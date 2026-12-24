@@ -60,21 +60,6 @@ public struct MenuState: Sendable, Equatable {
         }
     }
 
-    /// The microphone, as the mute row needs to know it.
-    public enum Mic: String, Sendable {
-        case live, muted
-        /// The input device has no mute to switch (or there is no input device).
-        case cannotMute
-    }
-
-    /// The song a player has, playing or paused.
-    public struct Track: Sendable, Equatable {
-        public var name: String
-        public var artist: String
-        public var playing: Bool
-        public init(name: String, artist: String, playing: Bool) { self.name = name; self.artist = artist; self.playing = playing }
-    }
-
     /// Whether Tishka starts when the user logs in.
     public enum AtLogin: String, Sendable {
         case off, on
@@ -98,7 +83,7 @@ public struct MenuState: Sendable, Equatable {
     /// Hands-free listening is on.
     public var handsFree = false
     /// The system's input device, for every app.
-    public var mic = Mic.live
+    public var mic = MicState.on
     /// The song a player has; nil when there is none.
     public var track: Track?
     /// The focus timer. In the break between two blocks it runs too: the next one begins by itself.
@@ -108,9 +93,7 @@ public struct MenuState: Sendable, Equatable {
     /// A permission missing here counts as never asked. Automation is the exception: macOS answers about it
     /// only while a player runs, so without an entry its row is left out.
     public var permissions: [Permission: PermissionStatus] = [:]
-    /// The brain that answers right now (what "auto" resolved to). nil: none can, or, while `brains` is empty, nobody has said yet.
-    public var brain: LLMProviderID?
-    /// What each brain could do when it was last asked; `problem` says why one cannot answer. A brain missing here
+    /// What each brain could do when it was last asked, in the order "auto" tries them; `problem` says why one cannot answer. A brain missing here
     /// gets a plain description instead. Asking takes time (a local server is asked over HTTP), so the menu cannot
     /// do it while opening: keep the last answers, and ask again at launch, after a settings change, after
     /// `openKeys` and each time the menu opens.

@@ -226,11 +226,10 @@ import TishkaCore
         state.claudeFound = claudeCode.found
         (state.sessions, state.summary) = island.sessions
         state.handsFree = voice.handsFree
-        state.mic = switch mic.state { case .on: .live; case .muted: .muted; case .unavailable: .cannotMute }
-        state.track = ambient.track.map { MenuState.Track(name: $0.name, artist: $0.artist, playing: $0.playing) }
+        state.mic = mic.state
+        state.track = ambient.track
         state.focus = ambient.focusPhase
         state.brains = brains
-        state.brain = brains.first { $0.problem == nil }?.provider
         state.islandVisible = !settings.value.hidden
         state.refusedHotKeys = hotKeys.refused
         askBrains()   // for the next time it opens: a key may have been added since
@@ -258,9 +257,7 @@ import TishkaCore
             settings.update { $0.hidden = false }
             island.openChat(typing: false)
             brain.send(text, onText: nil, onEnd: nil)
-        case .music(let command):
-            let command: MusicCommand = switch command { case .playPause: .playPause; case .next: .next; case .previous: .previous }
-            Task { await ambient.music(command) }
+        case .music(let command): Task { await ambient.music(command) }
         case .toggleMic: toggleMic()
         case .focus(let on): ambient.focus(on)
         case .chooseLook: looks.show()

@@ -16,7 +16,7 @@ public enum MenuAction: Sendable, Equatable {
     /// Open a session, as a click on its tile does.
     case openTile(String)
     /// A command for the player that has the song.
-    case music(Music)
+    case music(MusicCommand)
     /// Mute or unmute the microphone for every app.
     case toggleMic
     /// Start (true) or stop the focus session.
@@ -46,8 +46,6 @@ public enum MenuAction: Sendable, Equatable {
     /// Leave and start again: the only way a running app comes to see that the screen was allowed.
     /// The platform shell arranges the new start (`AppShell.reopenAfterQuit()` on the Mac); leaving is then the same as for `quit`.
     case reopen
-
-    public enum Music: String, Sendable { case playPause, next, previous }
 
     /// A setting with two positions.
     public enum Flag: String, Sendable, CaseIterable {

@@ -90,7 +90,7 @@ import TishkaCore
         var busy = MenuState()
         busy.hooks = .connected
         busy.handsFree = true
-        busy.track = .init(name: "Midnight City", artist: "M83", playing: true)
+        busy.track = .init(player: "Music", name: "Midnight City", artist: "M83", playing: true)
         busy.displayCount = 2
         busy.permissions = [.microphone: .granted, .screen: .unavailable]
         for state in [MenuState(), busy] {
