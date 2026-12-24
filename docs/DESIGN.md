@@ -69,7 +69,7 @@ Rules for everything:
 | `Sources/{TishkaCore,TishkaKit}/Ambient` | Claude Code's session list, other agents' processes, nudges, meetings, music, the focus timer, keeping awake, the microphone switch. |
 | `Sources/{TishkaCore,TishkaKit}/Brain` | Keys, model providers, the choice between them, the chat. |
 | `Sources/{TishkaCore,TishkaKit}/Voice` | When a phrase has ended, the hands-free loop, dictation; capture, speech, pasting. |
-| `Sources/{TishkaCore,TishkaKit}/Hands` | Using the Mac: instant commands, the task loop, what must be asked first; the screen, Accessibility, input. Not connected to the app yet. |
+| `Sources/{TishkaCore,TishkaKit}/Hands` | Using the Mac: instant commands, the task loop, what must be asked first; the screen, Accessibility, input. |
 | `Sources/TishkaKit/Island`, `Mascot` | The window, the views, the painter that draws the vector canvas. |
 | `Sources/TishkaKit/App`, `Sources/tishka` | Everything put together. |
 | `Tests/TishkaCoreTests`, `Tests/TishkaKitTests` | Tests, in the same directories. |
@@ -372,8 +372,13 @@ them, those in the background included, by their names.
   script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.
 - **Dictation.** Hold fn (or right ⌥). The front app is read at key-down by bundle id. Paste restores the
   clipboard only if it is still ours, marks the item transient, and refuses while secure input is on.
-- **Hands.** Start on the strong model. Everything consequential asks first; "yes" by voice must be a clear yes.
-  Needs a provider that sees images.
+- **Hands.** Start on the strong model; needs a provider that sees images. One gate for every action: he points, looks
+  afresh at what is really there, judges it by the rules, asks or has the fast model check it, looks again after any
+  wait, and only then acts. What stands on the screen may be written to steer him, so a yes to the model's own question
+  never answers the gate's, and a question shows everything it covers or the action is refused. "Yes" by voice must be a
+  clear yes. The user comes first: another app in front, a locked or dark screen, Esc twice, and nothing more runs.
+  What no rule can see: a pixel that Accessibility has no name for, and words typed into a page, which may read them
+  before they are sent.
 - **Ambient.** Native probes, event-driven where the system offers events (battery, thermal state, calendar
   changes, player notifications); no processes spawned. Meeting reminders only for events that have not started;
   the camera check is opt-in and only for meetings with a call link. Focus is an explicit state machine.
@@ -383,7 +388,8 @@ them, those in the background included, by their names.
 
 ## 6. Privacy and security
 
-- Nothing leaves the Mac except what the user sends to the model they chose.
+- Nothing leaves the Mac except what goes to the model the user chose: their message with a note of the moment, dictated
+  text to tidy up, and pictures of the screen for the hands, without the windows of password managers.
 - The island shows a folder name, a redacted first line of the prompt and short tool lines. No file contents, no
   command output, no transcripts.
 - On disk: settings, keys (0600), the log (no payloads, prompts or keys), and session tiles with their titles.

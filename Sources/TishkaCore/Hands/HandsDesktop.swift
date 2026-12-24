@@ -20,7 +20,7 @@ public struct HandsShot: Sendable, Equatable {
     func requestPermissions(_ state: SetupState)
     /// The main display, in pt.
     var screenSize: CGSize { get }
-    /// The frontmost ordinary app that is not Tishka.
+    /// The app in front, Tishka aside.
     func frontApp() -> HandsApp?
     /// Bring it forward so keys reach it. false: it did not come forward, or is not running any more.
     func activate(_ app: HandsApp) async -> Bool
@@ -28,8 +28,15 @@ public struct HandsShot: Sendable, Equatable {
     func elements(of app: HandsApp) async -> HandsScreen
     /// What is at a point (pt), or with nil what has the keyboard. The app is filled in whenever it is known.
     func inspect(at point: CGPoint?) async -> HandsTarget?
+    /// Element #n of the last list as it is now; nil when it is gone.
+    func inspect(element id: Int) async -> HandsTarget?
+    /// Takes the keyboard from whichever window of Tishka's own has it, so that keys reach the app in front.
+    /// false: a window kept it.
+    func freeKeyboard() async -> Bool
     /// Where the pointer is, in pt.
     var pointer: CGPoint { get }
+    /// Shows where he is about to act, in pt, and returns once that is shown. The pointer itself stays where it is.
+    func point(at point: CGPoint) async
     /// The main display or a part of it (pt), without Tishka's own windows. Throws `HandsError`.
     func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot
     /// Throws `HandsError` with a reason the model can read. Ends early, with everything let go, when the task is cancelled.
@@ -43,6 +50,8 @@ public struct HandsShot: Sendable, Equatable {
     /// Ask it to quit, the way its own Quit command would. false: it did not take the request.
     func quit(_ app: HandsApp) -> Bool
     func clipboard() -> HandsClipboard
+    /// Its change count alone: reading that never makes the system tell the user that his clipboard was read.
+    var clipboardChange: Int { get }
     /// A task that uses the keyboard and the pointer begins: show where he acts, listen for Esc twice.
     func begin(onStop: @escaping @MainActor () -> Void)
     /// It is over, however it ended: the drop goes away and nobody listens for Esc any more. Keys

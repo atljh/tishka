@@ -6,14 +6,19 @@ import TishkaCore
 /// is `HandsEngine` in TishkaCore; this gives it the real desktop and the island.
 @MainActor public final class Hands: HandsPort {
     private let engine: HandsEngine
+    let presence = PresenceWatch()
 
     /// - Parameters:
     ///   - island: shows what he is doing, his questions and how a task ended.
     ///   - llm: the user's model. A task needs one that takes images and tools.
-    public init(island: Island, llm: any LLMClient) {
+    ///   - willAct: called right before keys go to another app. A window of Tishka's own that has the keyboard
+    ///     gives it back then; one that still has it half a second later fails that step.
+    public init(island: Island, llm: any LLMClient, willAct: @escaping @MainActor () -> Void = {}) {
         let input = NativeInput()
-        engine = HandsEngine(llm: llm, desktop: MacDesktop(input: input), mac: MacCommands(input: input),
+        engine = HandsEngine(llm: llm, desktop: MacDesktop(input: input, willAct: willAct), mac: MacCommands(input: input),
                              work: { island.setWork($0) }, post: { island.post($0) })
+        // A locked or dark screen, sleep, another user: nobody is there to see what he does, or to answer him.
+        presence.start { [weak engine] _, away in if away { engine?.stop(away: true) } }
     }
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
@@ -27,7 +32,7 @@ import TishkaCore
     public var isBusy: Bool { engine.isBusy }
 
     public func instant(_ text: String) async -> HandsReply? {
-        await engine.reply(to: text)
+        await engine.instant(text)
     }
 
     public func run(task: String) async -> HandsOutcome {
@@ -44,7 +49,7 @@ import TishkaCore
 
     /// The user's Allow or Cancel on a question the hands asked. An answer to a question that is
     /// no longer waiting does nothing.
-    public func answer(confirm id: String, approved: Bool) {
-        engine.answer(confirm: id, approved: approved)
+    public func answer(_ id: String, approved: Bool) {
+        engine.answer(id, approved: approved)
     }
 }

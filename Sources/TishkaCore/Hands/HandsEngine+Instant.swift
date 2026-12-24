@@ -6,7 +6,7 @@ enum InstantPlan: Equatable {
     case quit(HandsApp?, said: String)
     case open(String)
     case scroll(ScrollDirection, amount: Int)
-    case key(KeyCombo, written: String)
+    case key(KeyCombo)
 }
 
 // Commands carried out at once, with no model: the hands' own ("open Safari", "next tab") and the Mac's ("lock the screen").
@@ -19,22 +19,23 @@ extension HandsEngine {
             if let app = running(said) { return .quit(app, said: app.name) }
             return await desktop.locateApp(said) != nil ? .quit(nil, said: said) : nil
         case .open(let said):
-            if case .app(let name) = OpenRules.target(said, home: home), await desktop.locateApp(name) == nil { return nil }
+            if case .app(let name) = await offMain({ [home] in OpenRules.target(said, home: home) }), await desktop.locateApp(name) == nil { return nil }
             return .open(said)
         case .scroll(let direction, let amount):
             return .scroll(direction, amount: amount)
         case .key(let written):
             guard let combo = try? KeyCombo.parse(written), combo.key != nil else { return nil }
-            return .key(combo, written: written)
+            return .key(combo)
         }
     }
 
     func instantly(_ plan: InstantPlan, _ run: HandsRun) async throws -> HandsOutcome {
-        let action: HandsAction
+        let action: HandsAction, input: HandsInput
         switch plan {
         case .quit(let app, let said):
             // Quitting and opening need no permission at all, and never show the drop.
             guard let app else { return ended(run, .done, tr("\(said) isn't open.", "Приложение \(said) не запущено.")) }
+            guard try await gate(.quitApp(app.name), run) else { return ended(run, .stopped, tr("I left \(app.name) open.", "Не стал закрывать \(app.name).")) }
             guard desktop.quit(app) else {
                 throw HandsError(tr("\(app.name) didn't take my request to quit.", "\(app.name) не ответил на просьбу закрыться."))
             }
@@ -42,7 +43,7 @@ extension HandsEngine {
             return ended(run, .done, tr("Quit \(app.name).", "Закрыл \(app.name)."))
         case .open(let said):
             // The same gate as the model's `open`: a program, an alias or an odd place asks first.
-            guard case .go = try await gate(HandsCall(action: .open(said), label: "open"), run), let place = run.opening else {
+            guard try await gate(.open(said), run), let place = run.opening else {
                 return ended(run, .stopped, tr("I didn't open \(said).", "Я не стал открывать \(said)."))
             }
             run.app = try await desktop.open(place)
@@ -50,55 +51,71 @@ extension HandsEngine {
             return ended(run, .done, tr("Opened \(said).", "Открыл \(said)."))
         case .scroll(let direction, let amount):
             action = .scroll(at: nil, direction: direction, amount: amount, modifiers: [])
-        case .key(let combo, let written):
-            action = .key(combo, written: written, repeats: 1)
+            input = .scroll(at: desktop.pointer, direction: direction, amount: amount, modifiers: [])
+        case .key(let combo):
+            action = .key(combo, repeats: 1)
+            input = .key(combo, repeats: 1)
         }
         // A scroll or a key needs Accessibility only.
         try await setup(run, needScreen: false)
         await prepare(run)
-        let did = try await perform(HandsCall(action: action, label: action.tool), run)
-        if did.declined { return ended(run, .stopped, tr("OK, I left it.", "Хорошо, не трогаю.")) }
-        if let refused = did.refused { return ended(run, .stopped, refused) }
-        if did.failed { throw HandsError(tr("That didn't work.", "Не получилось.")) }
+        do {
+            guard try await gate(action, run) else { return ended(run, .stopped, tr("OK, I left it.", "Хорошо, не трогаю.")) }
+            try await desktop.perform(input)
+        } catch let error as HandsError {
+            if error.refused { return ended(run, .stopped, error.message) }
+            throw HandsError(tr("That didn't work.", "Не получилось."))   // the reason itself is worded for a model
+        }
+        run.acted.append(HandsDoing.phrase(action))
         return ended(run, .done, tr("Done.", "Готово."))
     }
 
     // MARK: - Mac commands
 
     /// Never throws: whatever goes wrong becomes the reply.
-    func runMac(_ command: MacCommand) async -> (reply: String, ok: Bool) {
+    /// - Parameter own: the user said it himself, and reads the reply himself.
+    func runMac(_ command: MacCommand, own: Bool) async -> (reply: HandsReply, ok: Bool) {
+        var quotes = false
         do {
-            return (try await carryOut(command), true)
+            let text = try await carryOut(command, own, &quotes)
+            return (HandsReply(text, quotesScreen: quotes), true)
         } catch let error as HandsError {
-            return (error.message, false)
+            return (HandsReply(error.message), false)
         } catch {
             Log.error("hands: a Mac command failed (\(type(of: error)))")
-            return (tr("That didn't work. macOS may need to allow \(AppInfo.name) first.", "Не получилось. Возможно, macOS сначала должна разрешить это \(AppInfo.name)."), false)
+            return (HandsReply(tr("That didn't work. macOS may need to allow \(AppInfo.name) first.", "Не получилось. Возможно, macOS сначала должна разрешить это \(AppInfo.name).")), false)
         }
     }
 
-    private func carryOut(_ command: MacCommand) async throws -> String {
+    private func carryOut(_ command: MacCommand, _ own: Bool, _ quotes: inout Bool) async throws -> String {
         switch command {
         case .lock:
             guard desktop.permissions().accessibility else {
                 throw HandsError(tr("I need Accessibility permission to lock the screen (System Settings → Privacy & Security → Accessibility).",
                                     "Чтобы заблокировать экран, мне нужно разрешение «Универсальный доступ» (Системные настройки → Конфиденциальность и безопасность → Универсальный доступ)."))
             }
+            // Whatever he was doing ends first: nothing may go on typing at a locked screen.
+            stop(away: true)
+            _ = await run?.job?.value
+            guard await desktop.freeKeyboard() else { throw keyboardKept }
             try await mac.lockScreen()
             return tr("Locked.", "Заблокировал.")
         case .screenText:
+            guard desktop.permissions().screen else { throw cannotSee() }
             let lines = try await mac.screenText()
             guard !lines.isEmpty else { return tr("I couldn't find any text on your screen.", "Я не нашёл текста на экране.") }
             mac.copy(lines.joined(separator: "\n"))
             return tr("Copied \(lines.count) \(lines.count == 1 ? "line" : "lines") from your screen.",
                       "Скопировал с экрана \(lines.count) \(L10n.plural(lines.count, "строку", "строки", "строк")).")
         case .screenCode:
+            guard desktop.permissions().screen else { throw cannotSee() }
             let codes = try await mac.screenCodes()
             guard let first = codes.first else { return tr("I don't see a QR code on your screen.", "Я не вижу QR-кода на экране.") }
             mac.copy(first)
-            // What a code says stays on this Mac: this reply may end up in a model's memory.
-            return codes.count == 1 ? tr("Copied the code.", "Скопировал код.")
-                : tr("Copied the first of \(codes.count) codes.", "Скопировал первый из \(codes.count) кодов.")
+            let copied = codes.count == 1 ? tr("Copied the code", "Скопировал код") : tr("Copied the first of \(codes.count) codes", "Скопировал первый из \(codes.count) кодов")
+            guard own else { return copied + "." }   // a model asked, and what a code says stays on this Mac
+            quotes = true
+            return "\(copied): \(first.oneLine.visible.clipped(200))"
         case .sleepDisplay:
             try await mac.sleepDisplay()
             return tr("Display off.", "Экран выключен.")
@@ -167,22 +184,10 @@ extension HandsEngine {
         }
     }
 
-    /// Asks, and does `yes` only after an Allow. The island is told how it ended either way, so the card never lingers.
+    /// Asks, and does `yes` only after an Allow. How it went is the reply, and nothing else.
     private func confirmed(_ question: String, no: String, yes: () async throws -> String) async throws -> String {
         guard run == nil, !questions.isPending else { throw HandsError(busy) }
-        guard await ask(question, until: .distantFuture) else {
-            post(IslandEvent(session: SessionID.hands, text: no, interrupted: true))
-            return no
-        }
-        post(IslandEvent(session: SessionID.hands, mood: .working, text: thanks))
-        do {
-            let reply = try await yes()
-            post(IslandEvent(session: SessionID.hands, mood: .done, text: reply, icon: .bolt))
-            return reply
-        } catch {
-            post(IslandEvent(session: SessionID.hands, mood: .failed, text: tr("That didn't work", "Не получилось"), turnEnded: true))
-            throw error
-        }
+        return try await ask(question, nil) ? try await yes() : no
     }
 
     /// A process name comes from outside: one line, and not too long.

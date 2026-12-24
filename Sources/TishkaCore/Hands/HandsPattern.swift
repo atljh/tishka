@@ -25,11 +25,6 @@ struct HandsPattern: @unchecked Sendable {   // NSRegularExpression is immutable
     func group(_ n: Int, in text: String) -> String? {
         groups(text).flatMap { $0.indices.contains(n) ? $0[n] : nil }
     }
-
-    /// Every match, in order.
-    func all(_ text: String) -> [String] {
-        regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
-    }
 }
 
 extension String {
@@ -41,6 +36,23 @@ extension String {
     /// One line: line breaks and runs of spaces become a single space.
     var oneLine: String {
         split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+
+    /// A control's name inside one of his sentences. Curly quotes in it become straight ones, so that
+    /// no name can close the quotation and go on in his voice.
+    var named: String {
+        let name = String(map { "“”„«»".contains($0) ? "\"" : $0 })
+        return tr("“\(name)”", "«\(name)»")
+    }
+
+    /// With every character spelled out that shows nothing, breaks the line or turns the text around it,
+    /// so that what the user reads is what is there, all of it. The joiners inside emoji stay.
+    var visible: String {
+        unicodeScalars.map { scalar in
+            let hidden = scalar.properties.isDefaultIgnorableCodePoint
+                || [.control, .format, .privateUse, .unassigned, .lineSeparator, .paragraphSeparator].contains(scalar.properties.generalCategory)
+            return hidden && ![0x200C, 0x200D, 0xFE0F].contains(scalar.value) ? "\\u{\(String(scalar.value, radix: 16))}" : String(scalar)
+        }.joined()
     }
 
     /// As a double-quoted JSON string: quotes, backslashes and control characters escaped, the rest as is.

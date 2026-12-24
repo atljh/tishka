@@ -38,13 +38,14 @@ import TishkaCore
             try Task.checkCancellation()
             post(down)
             post(up)
-            try await wait(pace.key)
+            await rest(pace.key)
         }
     }
 
     /// Keeps the key down for `seconds`, or until the task is cancelled; then lets go.
     func hold(_ combo: KeyCombo, seconds: Double) async throws {
         let (down, up) = try pair(combo)
+        try Task.checkCancellation()
         post(down)
         defer { post(up) }
         try await wait(seconds)
@@ -59,7 +60,7 @@ import TishkaCore
                 try Task.checkCancellation()
                 post(enter.down)
                 post(enter.up)
-                try await wait(pace.key)
+                await rest(pace.key)
             }
             for chunk in TypingRules.chunks(String(line)) {
                 try Task.checkCancellation()
@@ -70,7 +71,7 @@ import TishkaCore
                 up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
                 post(down)
                 post(up)
-                try await wait(pace.chunk)
+                await rest(pace.chunk)
             }
         }
     }
@@ -166,6 +167,9 @@ import TishkaCore
     private func wait(_ seconds: Double) async throws {
         try await Task.sleep(for: .seconds(seconds))
     }
+
+    /// The gap after a key. Stopping in the last one stops nothing: every key has gone out.
+    private func rest(_ seconds: Double) async { try? await wait(seconds) }
 
     private static let unmade = HandsError("the system would not make that event")
 

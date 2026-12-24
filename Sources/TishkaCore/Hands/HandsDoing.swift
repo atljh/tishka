@@ -4,7 +4,7 @@ import Foundation
 public enum HandsDoing {
     /// - Parameter element: what a `press_element` or `type_into` lands on, when it is in the list.
     public static func phrase(_ action: HandsAction, element: HandsElement? = nil) -> String {
-        let onto = element.map { $0.name.map { tr("“\($0)”", "«\($0)»") } ?? HandsStepText.role($0.role) }
+        let onto = element.map { $0.name?.named ?? HandsStepText.role($0.role) }
         switch action {
         case .pressElement:
             return onto.map { tr("Pressing \($0)", "Нажимаю \($0)") } ?? tr("Pressing", "Нажимаю")
@@ -12,7 +12,7 @@ public enum HandsDoing {
             let typing = tr("Typing “\(short(text))”", "Печатаю «\(short(text))»")
             return onto.map { tr("\(typing) into \($0)", "\(typing) в \($0)") } ?? typing
         case .type(let text): return tr("Typing “\(short(text))”", "Печатаю «\(short(text))»")
-        case .key(_, let written, _), .holdKey(_, let written, _): return tr("Pressing \(written)", "Нажимаю \(written)")
+        case .key(let combo, _), .holdKey(let combo, _): return tr("Pressing \(combo.shown)", "Нажимаю \(combo.shown)")
         case .open(let target): return tr("Opening \(short(target, 60))", "Открываю \(short(target, 60))")
         case .quitApp(let app): return tr("Quitting \(app)", "Закрываю \(app)")
         case .scroll(_, let direction, _, _):
@@ -34,6 +34,4 @@ public enum HandsDoing {
 
     /// Typed text in the working view: its start only, on one line.
     private static func short(_ text: String, _ limit: Int = 30) -> String { text.oneLine.clipped(limit) }
-
-    static func lowerFirst(_ text: String) -> String { text.prefix(1).lowercased() + text.dropFirst() }
 }

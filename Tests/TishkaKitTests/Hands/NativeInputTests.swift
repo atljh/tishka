@@ -96,17 +96,37 @@ extension CGEvent {
         #expect(sink.types == [.keyDown, .keyUp])
     }
 
+    @Test func whatIsStoppedBeforeItBeganPressesNothing() async {
+        let input = sink.input()
+        let stopped = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            try? await input.hold(KeyCombo(key: "a"), seconds: 1)
+            try? await input.key(KeyCombo(key: "a"), repeats: 2)
+            try? await input.type("a\nb")
+        }
+        await stopped.value
+        #expect(sink.events.isEmpty)
+    }
+
+    @Test func aStopAfterTheLastKeyIsNoFailure() async throws {
+        let input = sink.input(pace: NativeInput.Pace(key: 5, chunk: 5))
+        let typing = Task { try await input.type("done") }
+        await sink.eventually { sink.events.count == 2 }
+        typing.cancel()
+        try await typing.value
+    }
+
     // MARK: - Typing
 
     @Test func textIsTypedAsItsCharactersAndALineBreakIsAReturnPress() async throws {
         let first = "héllo wörld, привет 👨‍👩‍👧‍👦 and more"
-        try await sink.input().type(first + "\n\nsecond\tline")
+        try await sink.input().type(first + "\n\nsecond line")
         let downs = sink.events.filter { $0.type == .keyDown }
         #expect(sink.events.count == downs.count * 2 && sink.types.enumerated().allSatisfy { $0.element == ($0.offset % 2 == 0 ? .keyDown : .keyUp) })
         let returns = downs.indices.filter { downs[$0].keyCode == 36 }
         #expect(returns.count == 2, "one Return per line break")
         let text = downs.filter { $0.keyCode != 36 }
-        #expect(text.map(\.typed).joined() == first + "second\tline")
+        #expect(text.map(\.typed).joined() == first + "second line")
         #expect(text.allSatisfy { $0.typed.utf16.count <= 16 && !$0.typed.isEmpty })
         #expect(text.map(\.typed).contains { $0.contains("👨‍👩‍👧‍👦") }, "a character is never cut in two")
         // No modifier flags, whatever the user happens to be holding: text must not turn into shortcuts.
@@ -225,5 +245,7 @@ extension CGEvent {
         }
         #expect(layout.command.isEmpty || letters.allSatisfy { layout.command[$0] != nil })
         #expect(layout.control.isEmpty || letters.allSatisfy { layout.control[$0] != nil }, "a letter key says its control character")
+        // Return and Tab say ^M and ^I too: "ctrl+m" must never press Return.
+        #expect(letters.allSatisfy { !KeyCombo.fixedCodes.values.contains(layout.key($0, with: .control)?.code ?? 0) })
     }
 }

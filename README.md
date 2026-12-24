@@ -104,13 +104,13 @@ Everything here is optional, and he asks for a permission only when you first us
   nor the network.
 - **Voice.** Hold <kbd>fn</kbd> to dictate into any app; press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> to talk without
   touching anything.
+- **Hands.** Ask him to do something on the Mac. He looks at the screen, clicks and types, shows every step, and asks
+  before anything that matters; <kbd>Esc</kbd> twice stops him. It takes a model that sees pictures: Claude, Gemini, or
+  a local one with vision.
 - **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery
   runs low, the Mac runs hot or it is time for bed. Each has its own switch.
 - **Awake while they work.** The Mac does not fall asleep in the middle of a session.
 - **Microphone off, everywhere:** <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd>.
-
-Next to come: hands. You will be able to ask him to do something on the Mac; he will look at the screen, click and
-type, and ask before anything that matters.
 
 ## How it works
 
@@ -129,8 +129,10 @@ listens. The looks are code as well: vector light computed from the time and the
 
 ## Privacy
 
-- No analytics, no update checks, no account. He uses the network only for a chat with a model in the cloud, if you
-  give him a key for one.
+- No analytics, no update checks, no account. All that ever leaves the Mac is what he asks a model in the cloud, and
+  only if you give him a key for one: your message with the time and the state of your sessions; dictated text to tidy
+  up, which can be switched off; and a picture of the screen when you ask for something that needs a look at it, without
+  the windows of password managers. With a model on your own machine nothing leaves it.
 - The island shows names of folders and sessions, the redacted beginning of a prompt, and short lines such as
   "editing Island.swift". Never what is in a file, what a command printed, or a transcript.
 - The socket takes events and nothing else. It cannot be used to steer the app, and a web page cannot reach it.

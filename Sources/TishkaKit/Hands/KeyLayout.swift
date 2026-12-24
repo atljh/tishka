@@ -42,8 +42,9 @@ struct KeyLayout {
     }
 
     /// The character keys of the main block (0...50), plus the two extra ones of JIS keyboards. The
-    /// keypad is left out on purpose: "+" is Shift and "=", the key a person would press.
-    private static let characterKeys: [UInt16] = Array(0...50) + [93, 94]
+    /// keypad is left out on purpose: "+" is Shift and "=", the key a person would press. So are Return
+    /// and Tab: with Control down they say ^M and ^I, and "ctrl+m" would press Return.
+    private static let characterKeys = (Array(0...50) + [93, 94]).filter { !KeyCombo.fixedCodes.values.contains($0) }
 
     /// - Parameter held: `cmdKey` or `controlKey`, to read the layout as the system does with that modifier down.
     @MainActor private static func keys(of source: TISInputSource?, holding held: Int = 0) -> [String: Key] {

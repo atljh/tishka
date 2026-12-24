@@ -35,7 +35,7 @@ import Testing
 
         let second = await rig.engine.run(task: "another")
         #expect(second == HandsOutcome(state: .failed, error: "My hands are busy with another task. Press Esc twice to stop it."))
-        #expect(await rig.engine.instant("scroll down") == "My hands are busy with another task. Press Esc twice to stop it.")
+        #expect(await rig.tell("scroll down") == "My hands are busy with another task. Press Esc twice to stop it.")
         #expect(rig.events.count == events, "being busy is said to the caller only")
         #expect(rig.engine.isBusy)
 
@@ -189,27 +189,49 @@ import Testing
 
     @Test func theTaskStaysInItsAppUnlessHeMovedItHimself() async {
         let notes = HandsApp(name: "Notes", bundleID: "com.apple.Notes", pid: 20)
-        let mail = HandsApp(name: "Mail", bundleID: "com.apple.mail", pid: 30)
         rig.desktop.running = [rig.desktop.front!, notes, mail]
         rig.show(fiveButtons)
         rig.show(fiveButtons, app: "Notes")
         rig.show(fiveButtons, app: "Mail")
-        rig.llm.then(.calls(("wait", ["seconds": 1, "say": ""])), .calls(("press_element", ["element": 1, "say": ""])), .says("Done."))
-        // After step 1 (a look) the user clicks into Mail; after step 2 (a press) Notes comes forward.
-        rig.llm.before { [rig] n in
-            await MainActor.run {
-                if n == 2 { rig.desktop.front = notes }
-            }
-        }
+        rig.llm.then(.calls(Tool.wait(1)), .calls(Tool.press(1)), .says("Done."))
+        rig.desktop.during = { [rig] _ in rig.desktop.front = notes }   // what he presses in step 2 opens Notes
         async let running = rig.engine.run(task: "stay")
         await rig.eventually("waiting") { rig.clock.waits.contains(1) }
-        rig.desktop.front = mail
+        rig.desktop.front = mail   // during step 1, which only looks, the user clicks into Mail
         rig.clock.advance(by: 1)
         let outcome = await running
 
         #expect(rig.desktop.reads == ["TextEdit", "TextEdit", "Notes"], "Mail was the user's doing and is never read")
         #expect(outcome.app == "Notes")
         #expect(rig.last?.project == "Notes")
+    }
+
+    @Test func anAppThatIsSlowToComeForwardStillGetsTheTask() async {
+        let safari = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid: 2)
+        rig.desktop.running = [rig.desktop.front!, safari]
+        rig.desktop.opens = safari
+        rig.desktop.opensAtOnce = false
+        rig.show(fiveButtons)
+        rig.show(fiveButtons, app: "Safari")
+        rig.llm.then(.calls(Tool.open("Safari")), .calls(Tool.screenshot))
+        let outcome = await rig.engine.run(task: "look something up")
+        #expect(rig.desktop.reads == ["TextEdit", "Safari", "Safari"], "the app it was opened from does not take the task back")
+        #expect(rig.desktop.front?.name == "Safari" && outcome.app == "Safari")
+    }
+
+    @Test func whenAnotherAppOpensInsteadThatOneGetsTheTask() async {
+        // A launcher hands over to the app it starts.
+        let launcher = HandsApp(name: "Launcher", pid: 2), game = HandsApp(name: "Game", pid: 3)
+        rig.desktop.running = [rig.desktop.front!, launcher, game]
+        rig.desktop.installed["Launcher"] = "/Applications/Test Launcher.app"
+        rig.desktop.opens = launcher
+        rig.show(fiveButtons)
+        rig.show(fiveButtons, app: "Game")
+        rig.llm.then(.calls(Tool.open("Launcher")), .says("Done."))
+        rig.llm.before { [rig] n in await MainActor.run { if n == 1 { rig.desktop.opensAtOnce = false } } }
+        rig.desktop.whileOpening = { [rig] in rig.desktop.front = game }
+        #expect(await rig.engine.run(task: "start the game").app == "Game")
+        #expect(rig.desktop.reads == ["TextEdit", "Game"])
     }
 
     @Test func aPasswordManagerIsNeverRead() async {

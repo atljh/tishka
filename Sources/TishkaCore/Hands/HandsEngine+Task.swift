@@ -23,12 +23,16 @@ extension HandsEngine {
 
     /// Waits, for two minutes at most, until the Mac lets him act (and look, when the task needs it).
     func setup(_ run: HandsRun, needScreen: Bool) async throws {
+        // For an instant command nothing else follows the checklist, so it leaves by itself.
+        var shown = false
+        defer { if shown, run.own { closeCard() } }
         var state = desktop.permissions()
         func ready() -> Bool { state.accessibility && (state.screen || !needScreen) }
         if ready() { return }
         // An instant scroll or key needs no screenshot, so it never asks for Screen Recording.
         desktop.requestPermissions(needScreen ? state : SetupState(accessibility: state.accessibility, screen: true))
         func show() {
+            shown = true
             let both = !state.accessibility && !state.screen && needScreen
             post(IslandEvent(session: SessionID.hands, mood: .needsYou,
                              text: both ? tr("I need two permissions to use your Mac", "Мне нужны два разрешения, чтобы работать на вашем Mac")
@@ -55,7 +59,7 @@ extension HandsEngine {
                 if !ready() { show() }
             }
         }
-        post(IslandEvent(session: SessionID.hands, mood: .working, text: tr("All set, on it", "Всё готово, приступаю"), setup: state))
+        if !run.own { post(IslandEvent(session: SessionID.hands, mood: .working, text: tr("All set, on it", "Всё готово, приступаю"), setup: state)) }
     }
 
     /// The screen's size as the model will see it, and the app the task starts in.
@@ -70,9 +74,11 @@ extension HandsEngine {
     /// it is brought back, and another one is followed only when his own last step brought it forward.
     func retarget(_ run: HandsRun) async {
         let front = desktop.frontApp()
-        if let front, let pinned = run.app, !front.isSame(as: pinned), run.mayHaveSwitched { run.app = front }
+        // Still the app he opened the new one from: that one is on its way, and `activate` waits for it.
+        let slow = run.left.map { front?.isSame(as: $0) ?? true } ?? false
+        if let front, run.mayHaveSwitched, !slow { run.app = front }
         if run.app == nil { run.app = front }
-        run.mayHaveSwitched = false
+        run.left = nil
         guard let app = run.app else { return }
         if await desktop.activate(app) { return }
         run.app = front   // it quit, or would not come forward: carry on with what is in front
@@ -89,10 +95,11 @@ extension HandsEngine {
             try checkpoint(run)
             run.step = step
             await retarget(run)
+            try checkpoint(run)
             if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app) } else { run.list = HandsScreen() }
             if run.list.elements.count < HandsLimits.fewElements { needShot = true }
             let app = run.app?.name ?? "none"
-            work(WorkStatus(doing: tr("Looking at \(app)", "Смотрю на \(app)"), task: run.task, step: step))
+            doing(tr("Looking at \(app)", "Смотрю на \(app)"), run)
 
             // Every step is a new conversation of one message. No old screenshot and no tool result
             // is ever sent again: the plan and the history lines carry the task forward.
@@ -123,8 +130,8 @@ extension HandsEngine {
                 return ended(run, .refused, tr("I declined that one.", "От этого я отказался."))
             case .maxTokens, .other:
                 // Cut off, or ended some odd way: a call may be half written, so none of them runs.
-                did = [Did(line: "(your reply was cut off before it ended, so nothing ran: write less)", risk: "a reply was cut off: nothing ran", failed: true)]
-                run.history.did(step: step, did[0].line, risk: did[0].risk)
+                did = [Did(line: "(your reply was cut off before it ended, so nothing ran: write less)", failed: true)]
+                run.history.did(step: step, did[0].line, risk: "a reply was cut off: nothing ran")
             case .end, .toolUse:
                 keep(reply.text.trimmingCharacters(in: .whitespacesAndNewlines), run)
                 if reply.turn.toolCalls.isEmpty { return finish(run) }
@@ -133,7 +140,6 @@ extension HandsEngine {
 
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.pixels || $0.wantShot }
-            run.mayHaveSwitched = did.contains { $0.changed && !$0.failed }
             if circles.add(did.map(\.line).joined(separator: "|")) {
                 return ended(run, .stopped, tr("I was going in circles, so I stopped.", "Я ходил по кругу, поэтому остановился."))
             }
@@ -179,10 +185,15 @@ extension HandsEngine {
             guard !desktop.permissions().screen else {
                 throw HandsError(tr("I couldn't take a picture of your screen.", "Мне не удалось сделать снимок экрана."))
             }
-            desktop.requestPermissions(SetupState(accessibility: true, screen: false))
-            throw HandsError(tr("I can't see your screen: allow Screen Recording for \(AppInfo.name) (System Settings → Privacy & Security → Screen Recording).",
-                                "Я не вижу экран: разрешите \(AppInfo.name) запись экрана (Системные настройки → Конфиденциальность и безопасность → Запись экрана)."))
+            throw cannotSee()
         }
+    }
+
+    /// Asks the system for Screen Recording, and says so.
+    func cannotSee() -> HandsError {
+        desktop.requestPermissions(SetupState(accessibility: true, screen: false))
+        return HandsError(tr("I can't see your screen: allow Screen Recording for \(AppInfo.name) (System Settings → Privacy & Security → Screen Recording).",
+                             "Я не вижу экран: разрешите \(AppInfo.name) запись экрана (Системные настройки → Конфиденциальность и безопасность → Запись экрана)."))
     }
 }
 
@@ -190,8 +201,6 @@ extension HandsEngine {
 struct Did {
     /// For the model's history.
     var line: String
-    /// For the quick check: fixed words only.
-    var risk: String
     var failed = false
     /// It used a point on the screenshot, so the next step needs a fresh one.
     var pixels = false
@@ -201,7 +210,4 @@ struct Did {
     var changed = false
     /// The user said no to the model's own question: nothing else of this reply runs.
     var endsStep = false
-    /// Why it did not run, when the user (declined) or the rules (refused) said so.
-    var declined = false
-    var refused: String?
 }

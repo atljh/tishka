@@ -19,9 +19,8 @@ public enum HandsAction: Sendable, Equatable {
     case drag(from: CGPoint, to: CGPoint, modifiers: KeyModifiers)
     case scroll(at: CGPoint?, direction: ScrollDirection, amount: Int, modifiers: KeyModifiers)
     case type(String)
-    /// `written`: the combo as the model spelled it, for the question that may quote it.
-    case key(KeyCombo, written: String, repeats: Int)
-    case holdKey(KeyCombo, written: String, seconds: Double)
+    case key(KeyCombo, repeats: Int)
+    case holdKey(KeyCombo, seconds: Double)
     case screenshot
     case zoom(CGRect)
     case wait(Double)
@@ -56,20 +55,23 @@ public enum HandsAction: Sendable, Equatable {
         }
     }
 
-    /// Presses a mouse button somewhere.
-    var isPointer: Bool {
+    /// Reaches the app in front through the keyboard.
+    var usesKeyboard: Bool {
         switch self {
-        case .click, .drag: true
+        case .type, .typeInto, .key, .holdKey: true
         default: false
         }
     }
 
-    /// Text as he may type it: line breaks are "\n", and no control character but Tab survives.
-    /// In a terminal the others are keys (0x0F runs the line), so they go before the text is judged.
+    /// How often its key is pressed.
+    var times: Int { if case .key(_, let repeats) = self { repeats } else { 1 } }
+
+    /// Text as he may type it: line breaks are "\n", and no control character but Tab survives. In a terminal the others
+    /// are keys (0x0F runs the line), as 0xF700 and up are to every app (arrows, F keys), so they go before the text is judged.
     public static func typable(_ text: String) -> String {
         let unified = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         return String(String.UnicodeScalarView(unified.unicodeScalars.filter { u in
-            !((0x00...0x08).contains(u.value) || (0x0B...0x1F).contains(u.value) || (0x7F...0x9F).contains(u.value))
+            !((0x00...0x08).contains(u.value) || (0x0B...0x1F).contains(u.value) || (0x7F...0x9F).contains(u.value) || (0xF700...0xF747).contains(u.value))
         }))
     }
 }
@@ -138,14 +140,13 @@ extension HandsAction {
                            modifiers: try a.modifiers("modifiers"))
         case "type": return .type(try a.typed("text"))
         case "key":
-            let (combo, written) = try a.combo("keys")
             // Lenient on purpose: a repeat that is zero, negative, fractional, huge or not a number is brought into 1...100.
-            let repeats = min(HandsLimits.keyRepeats, max(1, Int(a.value["repeat"]?.double ?? 1)))
-            return .key(combo, written: written, repeats: repeats)
+            // Clamped before it becomes an Int: a larger number than an Int holds would end the app.
+            let repeats = Int(min(Double(HandsLimits.keyRepeats), max(1, a.value["repeat"]?.double ?? 1)))
+            return .key(try a.combo("keys"), repeats: repeats)
         case "hold_key":
-            let (combo, written) = try a.combo("keys")
             let seconds = try a.number("seconds")
-            return .holdKey(combo, written: written, seconds: min(seconds > 0 ? seconds : 1, HandsLimits.holdSeconds))
+            return .holdKey(try a.combo("keys"), seconds: min(seconds > 0 ? seconds : 1, HandsLimits.holdSeconds))
         case "screenshot": return .screenshot
         case "zoom":
             let a0 = try a.point("left", "top"), a1 = try a.point("right", "bottom")
@@ -190,6 +191,8 @@ private struct Arguments {
         guard let text = raw.string else { throw Problem("\(key) must be a string") }
         let clean = HandsAction.typable(text)
         guard !clean.isEmpty else { throw Problem("\(key) is empty") }
+        // It moves on to a button, which the next space presses, or to a password field. As a key of its own it is followed by a fresh look.
+        guard !clean.contains("\t") else { throw Problem("\(key) has a Tab in it: fill one field at a time, and press Tab with key") }
         guard clean.count <= HandsLimits.typedCharacters else {
             throw Problem("\(key) is too long (\(clean.count) characters; at most \(HandsLimits.typedCharacters) per action)")
         }
@@ -203,7 +206,7 @@ private struct Arguments {
     }
 
     func integer(_ key: String) throws -> Int {
-        let number = try number(key)
+        let number = try self.number(key)
         guard abs(number) < 1e9 else { throw Problem("\(key) is out of range") }
         return Int(number.rounded())
     }
@@ -237,10 +240,10 @@ private struct Arguments {
         return try KeyCombo.parse(text).modifiers
     }
 
-    func combo(_ key: String) throws -> (KeyCombo, String) {
+    func combo(_ key: String) throws -> KeyCombo {
         let written = try text(key, limit: 60)
         let combo = try KeyCombo.parse(written)
         guard combo.key != nil else { throw Problem("no key in \(written)") }
-        return (combo, written)
+        return combo
     }
 }
