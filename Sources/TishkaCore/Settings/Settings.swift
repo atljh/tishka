@@ -73,9 +73,6 @@ public struct Settings: Codable, Equatable, Sendable {
     /// Notice other coding agents (Codex, Cursor, OpenCode, Copilot, Gemini, Antigravity) by their processes.
     public var agentScan = true
 
-    // MARK: Shell
-    public var launchAtLogin = false
-
     public init() {}
 
     /// Reads a settings file's bytes. Unknown keys are ignored; a key of the wrong type falls back

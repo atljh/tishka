@@ -177,7 +177,7 @@ extension MenuBuilder {
         return MenuItem(tr("Settings", "Настройки"), children: rows)
     }
 
-    /// The login item's real state, not the wish kept in the settings: the user can remove it in System Settings.
+    /// The login item's real state: the user can remove it in System Settings.
     private var loginRow: MenuItem {
         let label = tr("Launch at login", "Запускать при входе в систему")
         switch state.loginItem {

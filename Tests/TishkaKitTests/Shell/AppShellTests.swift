@@ -34,7 +34,7 @@ import TishkaCore
         #expect(LoginItem.status == .unavailable)
         #expect(LoginItem.set(true) == .unavailable)
         #expect(AppShell.perform(.launchAtLogin(true), settings: store))
-        #expect(store.value.launchAtLogin == false)
+        #expect(store.value == Settings())
     }
 
     @Test func theLoginItemsStateIsTheSystems() {

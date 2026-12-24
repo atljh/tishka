@@ -117,7 +117,7 @@ public struct MenuState: Sendable, Equatable {
     public var brains: [LLMCapabilities] = []
     /// The island is on screen (the user has not hidden it).
     public var islandVisible = true
-    /// What System Settings says about launching at login, not what the settings file wishes.
+    /// What System Settings says about launching at login.
     public var loginItem = AtLogin.unavailable
     /// How many displays are attached.
     public var displayCount = 1
