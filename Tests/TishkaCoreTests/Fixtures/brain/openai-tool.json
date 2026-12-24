@@ -1,0 +1,30 @@
+{
+  "id": "chatcmpl-9f1",
+  "object": "chat.completion",
+  "created": 1798120001,
+  "model": "gemini-flash-latest",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "<THINK>plan</THINK>Let me open Mail.",
+        "tool_calls": [
+          {
+            "id": "",
+            "type": "function",
+            "function": { "name": "use_computer", "arguments": "{\"task\":\"open Mail\"}" },
+            "extra_content": { "google": { "thought_signature": "CiQB0e2Kb3sig" } }
+          },
+          {
+            "id": "call_look_7",
+            "type": "function",
+            "function": { "name": "look_at_screen", "arguments": "{not json" }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": { "prompt_tokens": 800, "completion_tokens": 40, "total_tokens": 840 }
+}

@@ -1,0 +1,273 @@
+import Foundation
+
+/// The chat with Tishka: a message in, a reply out to the island.
+///
+/// A message is a command his hands do at once, or a question for the model. The model may use
+/// his hands (five rounds at most, one tool at a time), and whatever happens the turn ends: the
+/// island is told, `isBusy` clears, `onEnd` runs once.
+@MainActor
+public final class Brain: ChatPort {
+    /// His hands, where the Mac side has them. Without them he only talks.
+    public var hands: (any HandsPort)?
+    /// What the Mac is up to, for the "right now" note.
+    public var ambientMood: @MainActor () -> AmbientMood = { .idle }
+    public private(set) var isBusy = false
+
+    /// A longer message is cut: it is a question, not a document.
+    static let longestMessage = 4000
+    /// Five rounds may use a tool; the sixth must be words.
+    static let rounds = 6
+
+    private let llm: any LLMClient
+    /// Where the turn shows. Tests put a recorder here.
+    var surface: ChatSurface
+    var soulFile = Paths.soul
+    var meFile = Paths.me
+    var clock: @MainActor () -> Date = { Date() }
+    private(set) var memory = ChatMemory()
+    private var task: Task<Void, Never>?
+    private var handsAtWork = false
+
+    public init(llm: any LLMClient, island: Island) {
+        self.llm = llm
+        surface = ChatSurface(island)
+    }
+
+    /// `onEnd` runs once for every call, after `send` has returned: also when the message is
+    /// empty or a turn is already running (then nothing else happens but a short notice).
+    public func send(_ text: String, onText: (@MainActor (String) -> Void)?, onEnd: (@MainActor () -> Void)?) {
+        let words = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Brain.longestMessage))
+        guard !words.isEmpty, !isBusy else {
+            if !words.isEmpty { surface.notice(tr("Still thinking about the last one.", "Ещё думаю над прошлым.")) }
+            Task { onEnd?() }
+            return
+        }
+        isBusy = true
+        surface.heard(words)
+        surface.began()
+        let reply = Reply { [surface] piece in
+            surface.append(piece)
+            onText?(piece)
+        }
+        task = Task {
+            await self.answer(words, reply)
+            self.surface.ended()
+            self.task = nil
+            self.isBusy = false
+            onEnd?()
+        }
+    }
+
+    public func cancel() {
+        guard let task else { return }
+        task.cancel()
+        // His hands do not watch the task: they are told themselves.
+        if handsAtWork { hands?.stop() }
+    }
+
+    // MARK: A turn
+
+    private func answer(_ words: String, _ reply: Reply) async {
+        if let hands {
+            handsAtWork = true
+            let line = await hands.instant(words)
+            handsAtWork = false
+            if let line {
+                reply.say(line)
+                memory.rememberCommand(words, result: line)
+                return
+            }
+        }
+        // One provider, with its model and address, for the whole turn.
+        let llm = await (self.llm as? LLMRouter)?.current() ?? self.llm
+        let abilities = await llm.capabilities()
+        guard !Task.isCancelled else { return }
+        if let problem = abilities.problem {
+            reply.tell(problem)
+            return
+        }
+        let tools = hands != nil && abilities.tools && abilities.images ? ChatTools.all : []
+        let files = await Persona.files(soul: soulFile, me: meFile)
+        let now = NowNote.text(at: clock(), mood: ambientMood(), sessions: surface.recent())
+        let turn = Turn(words: words, now: now, system: Persona.text(hands: !tools.isEmpty, soul: files.soul, me: files.me),
+                        tools: tools, streams: abilities.provider.streams)
+        do {
+            try await converse(turn, llm, reply)
+            memory.remember(user: turn.user, said: reply.said, lines: turn.lines)
+        } catch is Refused {
+            // Kept out of the history on purpose: a declined request that stays in it gets the
+            // next ones declined too. What his hands did before it is still on record.
+            reply.tell(tr("I'd rather not get into that one.", "На это я лучше не буду отвечать."))
+            memory.note(turn.lines)
+        } catch is CancellationError {
+            if !turn.lines.isEmpty || !reply.said.isEmpty {
+                memory.remember(user: turn.user, said: reply.said.isEmpty ? "(stopped before answering)" : reply.said, lines: turn.lines)
+            }
+        } catch {
+            let known = error as? LLMError
+            if known == nil { Log.error("chat failed: \(type(of: error))") }
+            reply.tell(known?.message ?? tr("Something went wrong. The log has the details.", "Что-то пошло не так. Подробности в журнале."))
+            // The user's words are kept, so "try again" means something; the error sentence is
+            // the app's, not his, and is not. After a request that was too long he starts afresh:
+            // a history that does not fit would fail every message after this one too.
+            if known?.kind == .tooLong {
+                memory = ChatMemory()
+            } else {
+                memory.remember(user: turn.user, said: reply.said.isEmpty ? "(something broke before I could answer)" : reply.said,
+                                lines: turn.lines)
+            }
+        }
+    }
+
+    /// The rounds of one turn: ask, run what the model asks for, ask again.
+    private func converse(_ turn: Turn, _ llm: any LLMClient, _ reply: Reply) async throws {
+        var messages = memory.history + [.user(turn.user)]
+        var failed = ""   // the latest tool's error, if it failed
+        var unsaid = ""   // the newest words written beside a later tool call
+        for round in 1...Brain.rounds {
+            var request = LLMRequest(tier: .fast, system: turn.system, messages: messages, tools: turn.tools, maxTokens: 4000)
+            request.toolChoice = round < Brain.rounds ? .auto : .none
+            request.oneToolAtATime = true
+            request.cacheSystem = true
+            let answer = turn.streams ? try await streamed(request, llm, reply) : try await llm.complete(request)
+            try Task.checkCancellation()
+            if answer.stop == .refusal { throw Refused() }
+            let calls = round < Brain.rounds && answer.stop == .toolUse ? answer.turn.toolCalls : []
+            let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+
+            if !turn.streams {
+                if !calls.isEmpty {
+                    // Words before the first tool are a plan, and are shown as they are: nothing
+                    // has run that they could misreport. Later ones wait, in case no answer follows.
+                    if round == 1 { reply.say(text) } else if !text.isEmpty { unsaid = text }
+                } else if case let last = text.isEmpty ? unsaid : text, !last.isEmpty {
+                    let doubtful = await ClaimsCheck.unsupported(last, record: turn.lines, earlier: memory.ran, asked: turn.words,
+                                                                 around: turn.now, llm: llm)
+                    try Task.checkCancellation()
+                    reply.say(!doubtful ? last : failed.isEmpty ? ClaimsCheck.doubt(last, steps: turn.steps) : Brain.couldNotFinish(failed),
+                              after: " ")
+                }
+            }
+            guard !calls.isEmpty, let hands else {
+                if reply.said.isEmpty {
+                    reply.say(!failed.isEmpty ? Brain.couldNotFinish(failed)
+                        : !turn.steps.isEmpty ? tr("What I did: \(turn.steps.suffix(5).joined(separator: ", ")).",
+                                                   "Что я сделал: \(turn.steps.suffix(5).joined(separator: ", ")).")
+                        : tr("I don't have an answer for that one.", "На это у меня нет ответа."))
+                }
+                return
+            }
+
+            var results: [LLMToolResult] = []
+            for call in calls {
+                // Some models ask for several at once however they are told: a stop ends them all.
+                try Task.checkCancellation()
+                handsAtWork = true
+                let ran = await ChatTools.run(call, with: hands)
+                handsAtWork = false
+                results.append(ran.result)
+                turn.lines.append(ran.line)
+                turn.steps += ran.steps
+                failed = ran.error ?? ""
+            }
+            try Task.checkCancellation()
+            messages += [.assistant(answer.turn), .toolResults(results)]
+        }
+    }
+
+    /// Asks with the text shown as it arrives, in order, on the main actor.
+    private func streamed(_ request: LLMRequest, _ llm: any LLMClient, _ reply: Reply) async throws -> LLMReply {
+        let (pieces, feed) = AsyncStream<String>.makeStream()
+        let showing = Task {
+            var first = true
+            for await piece in pieces {
+                // Between rounds: a space, and only once there is something to put it before.
+                if first { reply.say(piece, after: " ") } else { reply.say(piece) }
+                first = false
+            }
+        }
+        let outcome: Result<LLMReply, Error>
+        do {
+            outcome = .success(try await llm.complete(request) { feed.yield($0) })
+        } catch {
+            outcome = .failure(error)
+        }
+        // Everything that arrived is on screen before the turn goes on (or ends).
+        feed.finish()
+        await showing.value
+        return try outcome.get()
+    }
+
+    private static func couldNotFinish(_ error: String) -> String {
+        tr("I couldn't finish that. \(error)", "Не получилось довести до конца. \(error)")
+    }
+
+    private struct Refused: Error {}
+}
+
+/// One turn's bookkeeping, shared by the loop and by whatever ends it.
+@MainActor
+private final class Turn {
+    let words: String
+    let now: String
+    /// The user's turn as the model reads it: the note, then the words.
+    let user: String
+    let system: String
+    let tools: [LLMTool]
+    let streams: Bool
+    /// What ran this turn, for the record.
+    var lines: [String] = []
+    /// What his hands did this turn.
+    var steps: [String] = []
+
+    init(words: String, now: String, system: String, tools: [LLMTool], streams: Bool) {
+        self.words = words; self.now = now; self.system = system; self.tools = tools; self.streams = streams
+        user = "<now>\n\(now)\n</now>\n\n\(words)"
+    }
+}
+
+/// What has been shown of a reply.
+@MainActor
+private final class Reply {
+    /// His own words so far: what is remembered as what he said.
+    private(set) var said = ""
+    private var shown = ""
+    private let show: @MainActor (String) -> Void
+
+    init(_ show: @escaping @MainActor (String) -> Void) { self.show = show }
+
+    /// His words. `after`: put this before them unless they start the reply or follow white space.
+    func say(_ piece: String, after separator: String = "") {
+        guard !piece.isEmpty else { return }
+        let joined = shown.isEmpty || shown.last?.isWhitespace == true || piece.first?.isWhitespace == true
+        let piece = joined ? piece : separator + piece
+        said += piece
+        shown += piece
+        show(piece)
+    }
+
+    /// The app's words (a failure, a refusal): shown on a line of their own, not remembered as his.
+    func tell(_ sentence: String) {
+        let piece = shown.isEmpty ? sentence : "\n" + sentence
+        shown += piece
+        show(piece)
+    }
+}
+
+/// Where the chat shows: the island. Closures, so a test can watch a turn without one.
+struct ChatSurface {
+    var heard: @MainActor (String) -> Void
+    var began: @MainActor () -> Void
+    var append: @MainActor (String) -> Void
+    var ended: @MainActor () -> Void
+    var notice: @MainActor (String) -> Void
+    var recent: @MainActor () -> [SessionActivity]
+}
+
+extension ChatSurface {
+    @MainActor init(_ island: Island) {
+        self.init(heard: { island.chatHeard($0) }, began: { island.chatReplyBegan() },
+                  append: { island.chatReply(appending: $0) }, ended: { island.chatReplyEnded() },
+                  notice: { island.chatNotice($0) }, recent: { island.recentActivity() })
+    }
+}

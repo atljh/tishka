@@ -1,0 +1,19 @@
+{
+  "id": "chatcmpl-702",
+  "object": "chat.completion",
+  "created": 1798120000,
+  "model": "qwen3-vl:8b-instruct",
+  "system_fingerprint": "fp_ollama",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "<think>The user asks who is working. Two sessions.</think>\n\nTwo agents are busy.",
+        "reasoning": "The user asks who is working."
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": { "prompt_tokens": 512, "completion_tokens": 28, "total_tokens": 540 }
+}

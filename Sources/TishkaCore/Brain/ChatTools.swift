@@ -1,0 +1,75 @@
+import Foundation
+
+/// The two things the chat model may ask of Tishka's hands, and what is written down when it does.
+enum ChatTools {
+    static let useComputer = LLMTool(
+        name: "use_computer",
+        description: "Do something on the user's Mac with your hands: open an app, click, type, read what a window says. "
+            + "Call it only when the user asks for something to be done. Your hands ask the user themselves before "
+            + "anything that sends, deletes or pays. The result says how it ended (state), what was really done "
+            + "(actions) and what was found (notes). Call it once for a request; never call it again to check or to redo.",
+        schema: ["type": "object",
+                 "properties": ["task": ["type": "string", "description": "The request in plain words, as the user put it."]],
+                 "required": ["task"], "additionalProperties": false])
+
+    static let lookAtScreen = LLMTool(
+        name: "look_at_screen",
+        description: "See the user's screen as it is right now. Use it when they ask about something on the screen, or to check a result.",
+        schema: ["type": "object", "properties": [:], "required": [], "additionalProperties": false])
+
+    static let all = [useComputer, lookAtScreen]
+
+    /// One call, carried out.
+    struct Ran {
+        /// What the model is told.
+        var result: LLMToolResult
+        /// What the app writes down: only what its own code saw happen. The hands' notes are the
+        /// model's words and may be the false claim, so they are never part of it; nor is a screenshot.
+        var line: String
+        var steps: [String] = []
+        /// The sentence for the user when the call failed.
+        var error: String?
+    }
+
+    /// Carries out one call. Never throws: a failure is a result the model can talk about.
+    @MainActor static func run(_ call: LLMToolCall, with hands: any HandsPort) async -> Ran {
+        switch call.name {
+        case lookAtScreen.name:
+            guard let picture = await hands.screenshot() else {
+                return failed(call, what: call.name, tr("I am not allowed to look at the screen yet.", "Мне пока нельзя смотреть на экран."))
+            }
+            return Ran(result: LLMToolResult(id: call.id, parts: [.jpeg(picture)]), line: "looked at the screen")
+
+        case useComputer.name:
+            let task = call.arguments["task"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !task.isEmpty else {
+                return failed(call, what: call.name, tr("I did not get what to do.", "Я не понял, что нужно сделать."))
+            }
+            let what = "hands, asked for \"\(ChatMemory.plain(task, 200))\""
+            let outcome = await hands.run(task: task)
+            let steps = outcome.actions.suffix(10).map { ChatMemory.plain($0, 100) }
+            let ranSteps = "Steps that ran: \(steps.isEmpty ? "none" : steps.joined(separator: ", "))"
+            var report: JSONValue = ["state": .string(outcome.state.rawValue),
+                                     "actions": .array(outcome.actions.suffix(10).map(JSONValue.string)),
+                                     "notes": .array(outcome.notes.suffix(6).map(JSONValue.string))]
+            if let app = outcome.app { report["app"] = .string(app) }
+            guard outcome.state != .failed else {
+                let error = outcome.error ?? tr("My hands did not work.", "Руки не послушались.")
+                report["error"] = .string(error)
+                let why = ChatMemory.plain(error, 200)
+                return Ran(result: LLMToolResult(id: call.id, text: report.serialized(), isError: true),
+                           line: "\(what): FAILED \(why.hasSuffix(".") ? String(why.dropLast()) : why). \(ranSteps)", steps: steps, error: error)
+            }
+            return Ran(result: LLMToolResult(id: call.id, text: report.serialized()),
+                       line: "\(what): \(outcome.state.rawValue). looked at the screen. \(ranSteps)", steps: steps)
+
+        default:
+            return failed(call, what: ChatMemory.plain(call.name, 40), tr("I have no tool called \(call.name).", "У меня нет инструмента \(call.name)."))
+        }
+    }
+
+    private static func failed(_ call: LLMToolCall, what: String, _ error: String) -> Ran {
+        Ran(result: LLMToolResult(id: call.id, text: error, isError: true),
+            line: "\(what): FAILED \(ChatMemory.plain(error, 200))", error: error)
+    }
+}
