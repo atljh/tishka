@@ -1,2 +1,150 @@
-# tishka
-Tishka: a quiet little creature in your Mac's notch that keeps an eye on your AI coding agents. Native Swift, no Electron.
+<p align="center">
+  <img src="docs/assets/tishka.png" width="148" alt="">
+</p>
+
+<h1 align="center">Tishka</h1>
+
+<p align="center">
+  <b>A quiet light in your Mac's notch that keeps an eye on your AI coding agents.</b>
+</p>
+
+<p align="center">
+  <a href="https://github.com/atljh/tishka/actions/workflows/macos.yml"><img src="https://github.com/atljh/tishka/actions/workflows/macos.yml/badge.svg" alt="macOS build"></a>
+  <a href="https://github.com/atljh/tishka/actions/workflows/linux.yml"><img src="https://github.com/atljh/tishka/actions/workflows/linux.yml/badge.svg" alt="Linux build of the core"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white" alt="macOS 14 or later">
+  <img src="https://img.shields.io/badge/dependencies-0-30d158" alt="no dependencies">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0a84ff" alt="MIT license"></a>
+</p>
+
+<p align="center"><a href="README.ru.md">Русский</a></p>
+
+<p align="center">
+  <img src="docs/assets/hero.webp" width="860" alt="Tishka in the notch: at rest, when a session finishes, and when one needs you">
+</p>
+
+You start three agents, turn to something else, and come back to find that one of them has been waiting for your
+"yes" since the first minute. Тишка (*TEESH-ka*, "the quiet one") watches them for you.
+
+- **He sees every Claude Code session**, the ones in the background too, by the names they have. Nothing to set up.
+- **While they work, he stays out of the way:** a small light, and a dot for each session. Nothing moves unless
+  something happens.
+- **When one finishes, he says which.** One line for four seconds, then quiet again.
+- **When one needs you, he grows into a card** you will not miss, and one click opens exactly that session.
+- **Point at him to see them all:** what each is doing, for how long, whether its tests failed or its pull request
+  is ready.
+
+No notch? He lives in a small capsule in the menu bar.
+
+## Pick his light
+
+<p align="center">
+  <img src="docs/assets/looks.webp" width="840" alt="The seven looks side by side, going through the same moods">
+</p>
+
+In the picture, from the left: the five balls of light above, the two pairs of eyes below.
+
+| | |
+|---|---|
+| **Whirl** | A ball of energy with streams whirling inside it. The one he starts with. |
+| **Aurora** | Soft lights flowing through one another. |
+| **Pulse** | One ring of light. The quietest. |
+| **Ember** | A living flame. |
+| **Wave** | Ribbons of light that move like a voice. |
+| **Gaze** | Two burning eyes: the ring round each pupil opens into a turning storm while he works. |
+| **Horizon** | Two eclipses: light that bends round a black sun. |
+
+Any colour, and three ways to move: calm (perfectly still at rest), lively, or cross-fades only. What the colours
+mean never changes: yellow needs you, green is done, red went wrong. Menu bar icon → **Appearance…**
+
+## Light, in the other sense too
+
+| | |
+|---|---|
+| **Processor** | about 0.5 % of one core while sessions work beside him, next to nothing when they rest |
+| **Memory** | 28 MB in Activity Monitor |
+| **Disk** | 5 MB |
+| **Processes** | one, native, with no dependencies |
+
+<sub>Measured on an Apple M5 Pro with macOS 27, over 24 minutes beside real Claude Code sessions. `scripts/measure.sh`
+does it on yours.</sub>
+
+## Install
+
+You need macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`). Xcode is not needed.
+
+```sh
+git clone https://github.com/atljh/tishka && cd tishka
+scripts/build-app.sh
+open dist/Tishka.app
+```
+
+Your sessions are there at once. To let him see what each is doing as it happens, choose **Connect Claude Code** in
+his menu. That adds one entry per event to `~/.claude/settings.json`, leaves every other byte of it alone and keeps a backup
+beside it; **Settings → Claude Code** takes exactly those entries out again.
+
+The same from a terminal:
+
+```sh
+alias tishka="$PWD/dist/Tishka.app/Contents/MacOS/tishka"
+tishka install     # connect Claude Code; `tishka uninstall` takes it back
+tishka status      # what is connected, and whether he is running
+tishka demo        # a short made-up story of two sessions
+```
+
+Codex, Cursor, OpenCode and Copilot have no list of their own to read: he notices them by their processes and shows
+whether they work or rest.
+
+## What else he can do
+
+Everything here is optional, and he asks for a permission only when you first use what needs it.
+
+- **Chat.** Click him and type, or talk. He answers with Claude or Gemini if you give him a key, with a model on your
+  own machine (Ollama, LM Studio), or with Apple's on-device model (macOS 26 and later), which needs neither a key
+  nor the network.
+- **Voice.** Hold <kbd>fn</kbd> to dictate into any app; press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> to talk without
+  touching anything.
+- **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery
+  runs low, the Mac runs hot or it is time for bed. Each has its own switch.
+- **Awake while they work.** The Mac does not fall asleep in the middle of a session.
+- **Microphone off, everywhere:** <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd>.
+
+Next to come: hands. You will be able to ask him to do something on the Mac; he will look at the screen, click and
+type, and ask before anything that matters.
+
+## How it works
+
+```
+Claude Code's session list ─┐
+Claude Code's hooks ────────┤
+other agents' processes ────┼──▶ events ──▶ the island's rules ──▶ one value ──▶ what you see
+calendar, music, battery ───┤
+chat, voice ────────────────┘
+```
+
+Hooks arrive over a Unix socket in your home folder: no server, no port, no account. Every rule lives in a portable
+core that knows nothing of the Mac, is tested without a screen, and also builds on Linux; the Mac part draws and
+listens. The looks are code as well: vector light computed from the time and the mood, with no images and no engine.
+[docs/DESIGN.md](docs/DESIGN.md) is the map.
+
+## Privacy
+
+- No analytics, no update checks, no account. He uses the network only for a chat with a model in the cloud, if you
+  give him a key for one.
+- The island shows names of folders and sessions, the redacted beginning of a prompt, and short lines such as
+  "editing Island.swift". Never what is in a file, what a command printed, or a transcript.
+- The socket takes events and nothing else. It cannot be used to steer the app, and a web page cannot reach it.
+- Speech is recognised on this Mac.
+
+## Contributing
+
+Issues and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) says how to build and test, and what a good
+change looks like.
+
+## Thanks
+
+To [Sourav Dey](https://github.com/Souravdey777) for [Bob the Notchling](https://github.com/Souravdey777/notchling),
+the companion for coding agents that had this idea first. Tishka is written from scratch and shares none of its code.
+
+## License
+
+[MIT](LICENSE)

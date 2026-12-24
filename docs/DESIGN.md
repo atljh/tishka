@@ -390,17 +390,23 @@ them, those in the background included, by their names.
   way in from a web page, and other users are kept out by the `0700` directory. The server speaks just enough
   HTTP for curl: `POST /event`, `GET /health`, `Expect: 100-continue` answered at once, bodies up to 5 MiB,
   always `200 {}`.
-- The command, one per event, `async: true`, tagged so uninstalling removes only ours:
+- The command, one per event, tagged so uninstalling removes only ours. It prints nothing, whatever goes wrong:
 
   ```
-  curl -s -m 1 -o /dev/null --unix-socket "$HOME/.tishka/hook.sock" -H 'Content-Type: application/json' -H "X-Tishka-App: $__CFBundleIdentifier" -H "X-Tishka-Term: $TERM_PROGRAM" --data-binary @- http://localhost/event || true #tishka
+  curl -q -m 1 --unix-socket "$HOME/.tishka/hook.sock" -H 'Content-Type: application/json' -H "X-Tishka-App: $__CFBundleIdentifier" -H "X-Tishka-Term: $TERM_PROGRAM" --data-binary @- http://localhost/event >/dev/null 2>&1 || true #tishka
   ```
+  `async: true` for every event but `SessionEnd`, which Claude Code waits for (milliseconds; a second at most if he
+  hangs): a `claude -p` run kills its background hooks when it exits.
 - Events: the reference's ten, plus `SessionEnd` (the tile leaves with the session) and `Interrupt` (Esc ends the
-  turn without `Stop`), each only where the installed Claude Code knows it.
-- `Notification` is filtered by `notification_type`: only the ones that mean "waiting for you" become questions.
-- The installer edits `settings.json` in place with the order-preserving JSON type, writes what Claude Code itself
-  would write, keeps a backup, never touches entries that are not ours, and coexists with the reference's `#bob`
-  hooks. It is run by the user (`tishka install`, or the menu), never silently.
+  turn without `Stop`). Each is written only where the installed Claude Code knows it (`HooksInstaller.since`): before
+  2.1.101 one unknown name makes Claude Code ignore the whole settings file. When the version cannot be read, 2.1.101
+  is assumed.
+- `Notification` is filtered by `notification_type`: only the ones that mean "waiting for you" become questions, and
+  they carry no text of their own, so they never replace a question that says more. A `Stop` with helpers still
+  running is not the end: the session goes on working, "waiting for helpers".
+- The installer keeps every byte that is not ours (`JSONPatch` writes into the original text), refuses a file it
+  cannot read with certainty (broken, with comments, or with `hooks` or an event written twice), keeps a backup, and
+  coexists with the reference's `#bob` hooks. It is run by the user (`tishka install`, or the menu), never silently.
 - Raw payloads are parsed and mapped off the main actor and dropped at once. Only the mapped `IslandEvent`
   travels. Nothing from a payload is logged.
 

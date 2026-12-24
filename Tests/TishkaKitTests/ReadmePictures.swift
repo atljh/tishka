@@ -92,16 +92,13 @@ import Testing
         }
     }
 
-    /// The looks side by side through one round of `MascotReel`, 20 frames a second. `TISHKA_PART=i/n`: every n-th frame, for n processes at once.
-    @Test(.enabled(if: env["TISHKA_LOOKS"] != nil)) func looks() async throws {
-        try await speaking {
-            let part = (Self.env["TISHKA_PART"] ?? "0/1").split(separator: "/").compactMap { Int($0) }
-            for index in stride(from: part[0], to: Int(MascotReel.seconds * 20), by: part[1]) {
-                // The second round: the first one has no past to change from, and the picture must join end to start.
-                let renderer = ImageRenderer(content: Looks(time: MascotReel.seconds + Double(index) / 20))
-                renderer.scale = 1.5
-                try keep(NSBitmapImageRep(cgImage: #require(renderer.cgImage)), String(format: "%05d.png", index), in: Self.env["TISHKA_LOOKS"]!)
-            }
+    /// The looks side by side through one round of `MascotReel`, 20 frames a second. No words, so one picture serves every language.
+    @Test(.enabled(if: env["TISHKA_LOOKS"] != nil)) func looks() throws {
+        for index in 0..<Int(MascotReel.seconds * 20) {
+            // The second round: the first one has no past to change from, and the picture must join end to start.
+            let renderer = ImageRenderer(content: Looks(time: MascotReel.seconds + Double(index) / 20))
+            renderer.scale = 1.5
+            try keep(NSBitmapImageRep(cgImage: #require(renderer.cgImage)), String(format: "%05d.png", index), in: Self.env["TISHKA_LOOKS"]!)
         }
     }
 
@@ -109,26 +106,21 @@ import Testing
         var time: Double
 
         var body: some View {
-            VStack(spacing: 26) {
+            VStack(spacing: 22) {
                 ForEach(LookView.rows, id: \.self) { row in
                     HStack(spacing: 0) {
                         ForEach(row, id: \.self) { form in
-                            VStack(spacing: 8) {
-                                LightView(picture: MovingPicture { _, height in Mascot.draw(MascotReel.frame(at: time, look: MascotLook(form: form)), style: .full, size: height) },
-                                          key: time, at: .now)
-                                    .frame(width: 124 * form.aspect, height: 124)
-                                Text(verbatim: form.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
-                            }
-                            .frame(maxWidth: .infinity)
+                            LightView(picture: MovingPicture { _, height in Mascot.draw(MascotReel.frame(at: time, look: MascotLook(form: form)), style: .full, size: height) },
+                                      key: time, at: .now)
+                                .frame(width: 128 * form.aspect, height: 128)
+                                .frame(maxWidth: .infinity)
                         }
                     }
                 }
-                MoodLegend(mood: MascotReel.mood(at: time))
             }
-            .padding(.vertical, 30)
+            .padding(.vertical, 22)
             .frame(width: 840)
             .background(.black)
-            .environment(\.colorScheme, .dark)
         }
     }
 }

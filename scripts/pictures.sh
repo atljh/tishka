@@ -16,16 +16,14 @@ draw() {
   mkdir -p "$2"
   env "$1=$2" TISHKA_LANG="$3" swift test --skip-build --filter ReadmePictures >"$2/log.txt" 2>&1 || { cat "$2/log.txt" >&2; exit 1; }
 }
-languages="en ru"
-suffix() { [ "$1" = en ] || echo ".$1"; }
 finished() { local job; for job in $(jobs -p); do wait "$job"; done; }   # and stop if one of them failed
-for language in $languages; do draw TISHKA_STORY "$work/story$language" "$language" & done; finished
-for language in $languages; do draw TISHKA_LOOKS "$work/looks$language" "$language" & done; finished
+draw TISHKA_STORY "$work/en" en & draw TISHKA_STORY "$work/ru" ru & finished
+draw TISHKA_LOOKS "$work/looks" en
+
 # Whole frames often (-kmax): where only the changes are kept, light that moves on leaves a trace behind.
-for language in $languages; do
-  (cd "$work/story$language" && img2webp -loop 0 -lossy -q 80 -m 4 -kmin 3 -kmax 8 $(cat frames.txt) -o "$assets/hero$(suffix "$language").webp") &
-  (cd "$work/looks$language" && img2webp -loop 0 -lossy -q 50 -m 4 -kmin 0 -kmax 1 -d 50 ./*.png -o "$assets/looks$(suffix "$language").webp") &
-done
+film() { (cd "$1" && img2webp -loop 0 -lossy -q 80 -m 4 -kmin 3 -kmax 8 $(cat frames.txt) -o "$assets/$2"); }
+film "$work/en" hero.webp & film "$work/ru" hero.ru.webp &
+(cd "$work/looks" && img2webp -loop 0 -lossy -q 50 -m 4 -kmin 0 -kmax 1 -d 50 ./*.png -o "$assets/looks.webp") &
 finished
 
 .build/debug/tishka icon "$work/icon.iconset"
