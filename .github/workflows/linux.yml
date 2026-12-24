@@ -19,6 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     container: swift:6.2
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - run: swift build --build-tests
       - run: swift test --skip-build

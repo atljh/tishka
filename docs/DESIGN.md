@@ -324,10 +324,11 @@ middle of one starts from exactly what was showing.
 ### Look **[ours]**
 
 Tishka is a spirit, and has no one face: no cartoon character, no glyphs. He is light, and the user picks the
-form it takes (`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. One form,
-Gaze, is a pair of eyes in the dark: irises of light under lids you never see, with a pattern round the pupil
-that turns and transforms. It is drawn with the same means as the rest and is no more a cartoon than they are:
-no brows, no lashes, no mouth, no sparkle. A form says everything with motion, size, brightness and colour:
+form it takes (`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. Two forms are
+a pair of eyes in the dark: in Gaze a ring of ink round each pupil opens into a turning storm, in Horizon light bends
+round a black sun. They are drawn with the same means as the rest and are no more a cartoon than they are: lids of
+light, but no brows, no lashes, no mouth, no sparkle. A form says everything with motion, size, brightness and
+colour:
 
 | Mood | What every form has to say |
 |---|---|
