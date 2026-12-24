@@ -1,0 +1,24 @@
+# The Mac app itself, built and tested without Xcode's project files, exactly as the README says to.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Mac runners can take long to come: a run that waits for one keeps its place when more is pushed.
+concurrency:
+  group: macos-${{ github.ref }}
+
+jobs:
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version && sw_vers
+      - run: swift build --build-tests
+      - run: swift test --skip-build
