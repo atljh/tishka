@@ -67,7 +67,8 @@ public final class Island {
     /// When something last happened. The mascot moves for a while after it, then settles.
     public private(set) var stirredAt = Date.distantPast
 
-    @ObservationIgnored public var effects = IslandEffects()
+    /// Once wired (and whenever they change) the island says again when it next needs `tick()`.
+    @ObservationIgnored public var effects = IslandEffects() { didSet { tick() } }
     /// Show AI coding sessions at all: tiles, questions, moods, chimes. Hands and ambient always show.
     public var showSessions = true { didSet { if showSessions != oldValue { tick() } } }
     /// Sound effects.
@@ -79,67 +80,178 @@ public final class Island {
     public init(now: @escaping @MainActor () -> Date = { Date() }, stateFile: URL? = nil) {
         self.now = now
         self.stateFile = stateFile
+        let time = now()
+        if let stateFile {
+            let kept = StateFile.load(stateFile, now: time)
+            core.sessions = Sessions(kept.sessions)
+            saved = kept.onDisk
+        }
+        core.stirredAt = time   // he has just appeared: awake, and worth a look
+        stirredAt = time
+        _ = core.advance(to: time)
+        core.effects = []
+        snapshot = core.snapshot(at: time).0
+        working = core.anySessionWorking
     }
 
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let stateFile: URL?
+    /// Everything the island knows. A plain value: the rules live in `Island/Logic`.
+    @ObservationIgnored private var core = Core()
+    /// What the state file holds (or will, once the write queued for it is through).
+    @ObservationIgnored private var saved: [StateFile.Saved] = []
+    @ObservationIgnored private var savedAt = Date.distantPast
+    /// Counts the passes of `settle`, to notice one that began inside another.
+    @ObservationIgnored private var pass = 0
+    @ObservationIgnored private var scheduled: Date?
+    /// Behind `anySessionWorking`, so that it can be observed.
+    private var working = false
 
     // MARK: - From the features
 
     /// Something happened: a hook, a scanned agent, Tishka's hands, a nudge.
-    public func post(_ event: IslandEvent) {}
+    public func post(_ event: IslandEvent) { change { core.post(event, now: $0) } }
 
     /// Add or update a meeting, the focus timer or the song. A dismissed card comes back when it changes.
-    public func setCard(_ card: Card) {}
-    public func removeCard(_ id: String) {}
+    public func setCard(_ card: Card) { change { _ in core.cards.set(card) } }
+    public func removeCard(_ id: String) { change { _ in core.cards.remove(id) } }
     /// Remove every card of a kind (the feature was switched off).
-    public func removeCards(_ kind: Card.Kind) {}
+    public func removeCards(_ kind: Card.Kind) { change { _ in core.cards.remove(kind) } }
 
     /// What Tishka's hands are doing; nil when they stop.
-    public func setWork(_ work: WorkStatus?) {}
+    public func setWork(_ work: WorkStatus?) { change { core.setWork(work, now: $0) } }
 
-    public func setHandsFree(_ on: Bool) {}
+    public func setHandsFree(_ on: Bool) { change { _ in core.handsFree = on } }
     /// Hold-to-dictate began or ended: "Dictating 0:07" takes the status line.
-    public func setDictating(_ on: Bool) {}
+    public func setDictating(_ on: Bool) { change { core.setDictating(on, now: $0) } }
     /// The microphone's loudness, 0…1, while anything records.
-    public func setLevel(_ level: Double) {}
+    public func setLevel(_ level: Double) {
+        let level = level.isFinite ? min(max(level, 0), 1) : 0
+        if level != self.level { self.level = level }
+    }
 
     /// Show the tiles for a while without the pointer (a shortcut was used).
-    public func reveal(for seconds: TimeInterval = 5) {}
+    public func reveal(for seconds: TimeInterval = 5) { change { core.reveal.show(for: seconds, now: $0) } }
 
     /// The camera check before a call: show the mirror for a while.
-    public func cameraCheck(for seconds: TimeInterval = 15) {}
+    public func cameraCheck(for seconds: TimeInterval = 15) { change { core.cameraCheck(for: seconds, now: $0) } }
 
     // MARK: Chat (the brain and the voice write; the island decides when the chat shows and folds)
 
     /// Open the chat. `typing`: with the text field (the shell makes the panel key).
-    public func openChat(typing: Bool) {}
+    public func openChat(typing: Bool) { change(stir: true) { _ in core.chat.open(typing: typing) } }
     /// What the user said or typed: echoed above the reply, and the previous reply is cleared.
-    public func chatHeard(_ text: String) {}
+    public func chatHeard(_ text: String) { change(stir: true) { _ in core.chat.heard(Text.clamp(text, Text.question)) } }
     /// A voice question is being recorded, or no longer.
-    public func chatListening(_ on: Bool) {}
-    public func chatReplyBegan() {}
-    public func chatReply(appending text: String) {}
+    public func chatListening(_ on: Bool) { change(stir: true) { core.chat.listening(on, now: $0) } }
+    public func chatReplyBegan() { change(stir: true) { _ in core.chat.replyBegan() } }
+    public func chatReply(appending text: String) { change { core.chatReply(appending: text, now: $0) } }
     /// The reply is complete: the chat folds away a while later, unless the user is typing or talking.
-    public func chatReplyEnded() {}
+    public func chatReplyEnded() { change { core.chat.replyEnded(now: $0) } }
     /// Said instead of a reply ("I didn't catch that."): shown briefly, then the chat folds.
-    public func chatNotice(_ text: String) {}
-    public func closeChat() {}
+    public func chatNotice(_ text: String) {
+        guard let text = Text.clamp(text, Text.question) else { return }
+        change(stir: true) { core.chat.notice(text, now: $0) }
+    }
+    public func closeChat() { change { _ in core.chat.close() } }
 
     // MARK: - From the shell
 
-    public func handle(_ action: IslandAction) {}
+    public func handle(_ action: IslandAction) { change { core.handle(action, now: $0) } }
 
     // MARK: - Time
 
     /// Apply everything that depends on the clock. Returns when it next needs calling (also sent to `effects.schedule`).
-    @discardableResult public func tick() -> Date? { nil }
+    @discardableResult public func tick() -> Date? { settle(at: now()) }
 
     // MARK: - For the other features
 
     /// What the coding sessions did lately, most recent first.
-    public func recentActivity(within seconds: TimeInterval = 1800, limit: Int = 3) -> [SessionActivity] { [] }
+    public func recentActivity(within seconds: TimeInterval = 1800, limit: Int = 3) -> [SessionActivity] {
+        guard showSessions, limit > 0 else { return [] }
+        let since = now().addingTimeInterval(-seconds)
+        return core.sessions.all.reversed().lazy.filter { !$0.isHands && $0.last >= since }.prefix(limit).map { session in
+            let state: String
+            switch session.state {
+            case .working: state = "working"
+            case .waiting: state = "waiting for you"
+            case .done: state = "done"
+            case .failed: state = "stopped"
+            case .idle: state = "idle"
+            }
+            return SessionActivity(agent: session.agent ?? "Claude Code", project: session.project, state: state,
+                                   activity: session.activity, at: session.last)
+        }
+    }
 
     /// A coding session is working right now (the Mac should stay awake).
-    public var anySessionWorking: Bool { false }
+    public var anySessionWorking: Bool { working }
+
+    // MARK: - How it runs
+
+    /// One input: change the state, then let everything that follows from it happen.
+    private func change(stir: Bool = false, _ body: (Date) -> Void) {
+        let time = now()
+        body(time)
+        if stir { core.stirredAt = time }
+        settle(at: time)
+    }
+
+    /// Bring everything up to `time`: what is due, what shows, what to save, what to do in the
+    /// world, and when to look again. The only place that assigns `snapshot`.
+    @discardableResult private func settle(at time: Date) -> Date? {
+        pass &+= 1
+        let mine = pass
+        core.showSessions = showSessions
+        var soon = Soonest(now: time)
+        soon.add(core.advance(to: time))
+        let (fresh, refresh) = core.snapshot(at: time)
+        soon.add(refresh)
+        soon.add(save(at: time))
+        if fresh != snapshot { snapshot = fresh }
+        if core.stirredAt != stirredAt { stirredAt = core.stirredAt }
+        if core.anySessionWorking != working { working = core.anySessionWorking }
+
+        let todo = core.effects
+        core.effects = []
+        for effect in todo { perform(effect) }
+        // An effect may come straight back in (hands answering a confirm, the brain echoing a
+        // question). That pass saw the newer state and has named the next deadline already.
+        guard pass == mine else { return scheduled }
+        scheduled = soon.date
+        effects.schedule(soon.date)
+        return soon.date
+    }
+
+    /// Keep the tiles on disk: at most every two seconds, and once more after the last change.
+    private func save(at time: Date) -> Date? {
+        guard let stateFile else { return nil }
+        let wanted = StateFile.saved(core.sessions.all)
+        guard wanted != saved else { return nil }
+        let earliest = savedAt.addingTimeInterval(StateFile.atMostEvery)
+        guard time >= earliest else { return earliest }
+        saved = wanted
+        savedAt = time
+        StateFile.save(wanted, to: stateFile)
+        return nil
+    }
+
+    private func perform(_ effect: Effect) {
+        switch effect {
+        case .focusSession(let session, let app): effects.focusSession(session, app)
+        case .focusApp(let name): effects.focusApp(name)
+        case .openURL(let link): effects.openURL(link)
+        case .openPermissions(let state): effects.openPermissions(state)
+        case .answerConfirm(let id, let approved): effects.answerConfirm(id, approved)
+        case .sendChat(let text): effects.sendChat(text)
+        case .chime(let chime): if sounds { effects.chime(chime) }
+        case .holdConfirmKeys(let hold): effects.holdConfirmKeys(hold)
+        case .stopHands: effects.stopHands()
+        case .talk: effects.talk()
+        case .cancelVoice: effects.cancelVoice()
+        case .stopHandsFree: effects.stopHandsFree()
+        case .toggleMusic: effects.toggleMusic()
+        case .showMenu: effects.showMenu()
+        }
+    }
 }
