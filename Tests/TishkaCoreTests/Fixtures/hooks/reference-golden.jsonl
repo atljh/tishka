@@ -1,0 +1,413 @@
+{"fn":"redact","in":"password=hunter2 ok","out":"password=*** ok"}
+{"fn":"redact","in":"--token abc def","out":"--token *** def"}
+{"fn":"redact","in":"Authorization: Bearer xyz","out":"Authorization: Bearer ***"}
+{"fn":"redact","in":"API_TOKEN=abc123 curl x","out":"API_TOKEN=*** curl x"}
+{"fn":"redact","in":"export AWS_SECRET_ACCESS_KEY=abc","out":"export AWS_SECRET_ACCESS_KEY=***"}
+{"fn":"redact","in":"SECRET_KEY_BASE=abc","out":"SECRET_KEY_BASE=abc"}
+{"fn":"redact","in":"--api-key abc","out":"--api-key ***"}
+{"fn":"redact","in":"--password-file /x","out":"--password-file /x"}
+{"fn":"redact","in":"make a basic login page","out":"make a basic *** page"}
+{"fn":"redact","in":"bearer of bad news","out":"bearer *** bad news"}
+{"fn":"redact","in":"monkey=banana","out":"monkey=***"}
+{"fn":"redact","in":"curl -u user:pass https://x","out":"curl -u user:pass https://x"}
+{"fn":"redact","in":"git clone https://user:ghp_abc@github.com/o/r","out":"git clone https://user:ghp_abc@github.com/o/r"}
+{"fn":"redact","in":"Authorization: token ghp_abc","out":"Authorization: token ghp_abc"}
+{"fn":"redact","in":"TOKEN=abc","out":"TOKEN=***"}
+{"fn":"redact","in":"Password=abc","out":"Password=***"}
+{"fn":"redact","in":"curl -H \"Authorization: Bearer abc123\" https://x","out":"curl -H \"Authorization: Bearer *** https://x"}
+{"fn":"redact","in":"basic  auth","out":"basic ***"}
+{"fn":"redact","in":"-key x","out":"-key ***"}
+{"fn":"redact","in":"-token y","out":"-token ***"}
+{"fn":"redact","in":"token=","out":"token="}
+{"fn":"redact","in":"key= value","out":"key= value"}
+{"fn":"redact","in":"--token=abc def","out":"--token=*** def"}
+{"fn":"redact","in":"mysql -ppass -u root","out":"mysql -ppass -u root"}
+{"fn":"redact","in":"PGPASSWORD=x psql","out":"PGPASSWORD=*** psql"}
+{"fn":"redact","in":"GITHUB_TOKEN=ghp_x gh pr list","out":"GITHUB_TOKEN=*** gh pr list"}
+{"fn":"redact","in":"a_secret=1,b=2","out":"a_secret=***"}
+{"fn":"redact","in":"Basic\tdXNlcjpwYXNz","out":"Basic ***"}
+{"fn":"redact","in":"rm -rf dist --token abc","out":"rm -rf dist --token ***"}
+{"fn":"redact","in":"x --secret  two  three","out":"x --secret  ***  three"}
+{"fn":"redact","in":"passwords=3","out":"passwords=3"}
+{"fn":"redact","in":"keys=a","out":"keys=a"}
+{"fn":"redact","in":"the token is abc","out":"the token is abc"}
+{"fn":"redact","in":"ключ=значение token=значение","out":"ключ=значение token=***"}
+{"fn":"stripDirs","in":"cat /Users/me/secret/proj/src/Header.tsx","out":"cat Header.tsx"}
+{"fn":"stripDirs","in":"S=/private/tmp/claude-501/x/scratchpad; cd ~/work/app/","out":"S=scratchpad; cd app"}
+{"fn":"stripDirs","in":"node scripts/demo.ts \"./a b/c.txt\"","out":"node demo.ts \"c.txt\""}
+{"fn":"stripDirs","in":"curl https://example.com/api/v1 2>&1","out":"curl https://example.com/api/v1 2>&1"}
+{"fn":"stripDirs","in":"ls / && echo hi","out":"ls / && echo hi"}
+{"fn":"stripDirs","in":"git checkout feature/login","out":"git checkout login"}
+{"fn":"stripDirs","in":"curl -H 'Content-Type: application/json' x","out":"curl -H 'json' x"}
+{"fn":"stripDirs","in":"sed s/foo/bar/ file","out":"sed bar file"}
+{"fn":"stripDirs","in":"echo \"a\\nb\"","out":"echo \"nb\""}
+{"fn":"stripDirs","in":"cd C:\\Users\\me\\proj","out":"cd proj"}
+{"fn":"stripDirs","in":"open \"https://x.com/a b\"","out":"open \"https://x.com/a b\""}
+{"fn":"stripDirs","in":"rm -rf ./dist/","out":"rm -rf dist"}
+{"fn":"stripDirs","in":"ls ..","out":"ls .."}
+{"fn":"stripDirs","in":"ls ../","out":"ls .."}
+{"fn":"stripDirs","in":"cat a/b=c/d","out":"cat b=d"}
+{"fn":"stripDirs","in":"echo //","out":"echo //"}
+{"fn":"stripDirs","in":"grep -r 'foo/bar' src/","out":"grep -r 'bar' src"}
+{"fn":"stripDirs","in":"echo \"it's /a/b\"","out":"echo \"it's b\""}
+{"fn":"stripDirs","in":"cp /a/b/c.txt /d/e/","out":"cp c.txt e"}
+{"fn":"stripDirs","in":"FOO=\"/x/y z\" run","out":"FOO=\"y z\" run"}
+{"fn":"stripDirs","in":"echo `cat /a/b`","out":"echo `cat b`"}
+{"fn":"stripDirs","in":"python3 -m pytest tests/unit/test_a.py::test_one","out":"python3 -m pytest test_a.py::test_one"}
+{"fn":"stripDirs","in":"docker run -v /host/dir:/container/dir img","out":"docker run -v dir img"}
+{"fn":"stripDirs","in":"echo 1/2","out":"echo 2"}
+{"fn":"stripDirs","in":"git log origin/main..HEAD","out":"git log main..HEAD"}
+{"fn":"stripDirs","in":"tar -C /opt/x -xzf ./pkg/a.tgz","out":"tar -C x -xzf a.tgz"}
+{"fn":"stripDirs","in":"ssh me@host:/srv/www","out":"ssh www"}
+{"fn":"stripDirs","in":"cat ~/.ssh/id_rsa","out":"cat id_rsa"}
+{"fn":"stripDirs","in":"npm run test -- --watch=false Header","out":"npm run test -- --watch=false Header"}
+{"fn":"stripDirs","in":"cd /","out":"cd /"}
+{"fn":"stripDirs","in":"echo '/only/quoted path/with space'","out":"echo 'with space'"}
+{"fn":"stripDirs","in":"a/","out":"a"}
+{"fn":"stripDirs","in":"/","out":"/"}
+{"fn":"stripDirs","in":"x=/","out":"x=/"}
+{"fn":"stripDirs","in":"echo ./","out":"echo ."}
+{"fn":"stripDirs","in":"scp a.txt user@h:/tmp/","out":"scp a.txt tmp"}
+{"fn":"stripDirs","in":"curl -o /tmp/out.json https://api.example.com/v1/x?y=/z","out":"curl -o out.json https://api.example.com/v1/x?y=/z"}
+{"fn":"prettifyTool","in":"TodoWrite","out":"todo write"}
+{"fn":"prettifyTool","in":"mcp__github__create_pull_request","out":"create pull request"}
+{"fn":"prettifyTool","in":"mcp__claude_ai_Gmail__create_draft","out":"create draft"}
+{"fn":"prettifyTool","in":"mcp__claude-in-chrome__tabs_create_mcp","out":"tabs create mcp"}
+{"fn":"prettifyTool","in":"mcp__plugin_montage_montage__authenticate","out":"authenticate"}
+{"fn":"prettifyTool","in":"WebSearch","out":"web search"}
+{"fn":"prettifyTool","in":"ExitPlanMode","out":"exit plan mode"}
+{"fn":"prettifyTool","in":"LS","out":"ls"}
+{"fn":"prettifyTool","in":"mcp__a__b__c","out":"b c"}
+{"fn":"prettifyTool","in":"mcp__x","out":"mcp x"}
+{"fn":"prettifyTool","in":"HTTPServer","out":"httpserver"}
+{"fn":"prettifyTool","in":"getHTTPResponse","out":"get httpresponse"}
+{"fn":"prettifyTool","in":"","out":""}
+{"fn":"prettifyTool","in":"AskUserQuestion","out":"ask user question"}
+{"fn":"prettifyTool","in":"BashOutput","out":"bash output"}
+{"fn":"prettifyTool","in":"KillShell","out":"kill shell"}
+{"fn":"prettifyTool","in":"Skill","out":"skill"}
+{"fn":"prettifyTool","in":"ToolSearch","out":"tool search"}
+{"fn":"prettifyTool","in":"mcp__ide__getDiagnostics","out":"get diagnostics"}
+{"fn":"prettifyTool","in":"mcp___x__y","out":"mcp x y"}
+{"fn":"prettifyTool","in":"mcp__a_b_c__d_e","out":"d e"}
+{"fn":"prettifyTool","in":"some-tool_name","out":"some tool name"}
+{"fn":"prettifyTool","in":"  Pad  ","out":"pad"}
+{"fn":"prettifyTool","in":"mcp__srv__","out":""}
+{"fn":"isTest","in":"npm test","out":true}
+{"fn":"isTest","in":"npm run test","out":true}
+{"fn":"isTest","in":"npm run test:unit","out":true}
+{"fn":"isTest","in":"npm run tests","out":false}
+{"fn":"isTest","in":"npm t","out":false}
+{"fn":"isTest","in":"npx vitest run","out":true}
+{"fn":"isTest","in":"python -m pytest","out":true}
+{"fn":"isTest","in":"xcodebuild test","out":false}
+{"fn":"isTest","in":"bun test","out":true}
+{"fn":"isTest","in":"yarn test","out":true}
+{"fn":"isTest","in":"echo \"jest\"","out":true}
+{"fn":"isTest","in":"cat jest.config.js","out":true}
+{"fn":"isTest","in":"git commit -m \"fix npm test\"","out":true}
+{"fn":"isTest","in":"go test ./...","out":true}
+{"fn":"isTest","in":"cargo test","out":true}
+{"fn":"isTest","in":"swift test","out":true}
+{"fn":"isTest","in":"mix test","out":true}
+{"fn":"isTest","in":"dotnet test","out":true}
+{"fn":"isTest","in":"make test","out":true}
+{"fn":"isTest","in":"make tests","out":false}
+{"fn":"isTest","in":"npx playwright test","out":true}
+{"fn":"isTest","in":"playwright  test","out":false}
+{"fn":"isTest","in":"pnpm  run   test","out":true}
+{"fn":"isTest","in":"NPM TEST","out":false}
+{"fn":"isTest","in":"npm run testing","out":false}
+{"fn":"isTest","in":"mocha","out":true}
+{"fn":"isTest","in":"gotest","out":false}
+{"fn":"isTest","in":"ls","out":false}
+{"fn":"isTest","in":"npm run build","out":false}
+{"fn":"isTest","in":"pytest-watch","out":true}
+{"fn":"isTest","in":"vitest","out":true}
+{"fn":"isTest","in":"bunx jest --ci","out":true}
+{"fn":"isTest","in":"npm run test-e2e","out":true}
+{"fn":"isTest","in":"deno test","out":false}
+{"fn":"isTest","in":"rspec","out":false}
+{"fn":"isTest","in":"phpunit","out":false}
+{"fn":"isTest","in":"./gradlew test","out":false}
+{"fn":"isTest","in":"mvn test","out":false}
+{"fn":"isTest","in":"tox","out":false}
+{"fn":"buildKind","in":"npm run build","out":"Build failed"}
+{"fn":"buildKind","in":"npm build","out":"Build failed"}
+{"fn":"buildKind","in":"vercel --prod","out":"Deploy failed"}
+{"fn":"buildKind","in":"ls","out":"__undefined__"}
+{"fn":"buildKind","in":"next dev","out":"Build failed"}
+{"fn":"buildKind","in":"npx vite","out":"Build failed"}
+{"fn":"buildKind","in":"vitest","out":"__undefined__"}
+{"fn":"buildKind","in":"tsc --noEmit","out":"Build failed"}
+{"fn":"buildKind","in":"webpack","out":"Build failed"}
+{"fn":"buildKind","in":"xcodebuild -scheme A","out":"Build failed"}
+{"fn":"buildKind","in":"cargo build","out":"Build failed"}
+{"fn":"buildKind","in":"go build ./...","out":"Build failed"}
+{"fn":"buildKind","in":"swift build","out":"Build failed"}
+{"fn":"buildKind","in":"docker build .","out":"Build failed"}
+{"fn":"buildKind","in":"netlify deploy","out":"Deploy failed"}
+{"fn":"buildKind","in":"fly deploy","out":"Deploy failed"}
+{"fn":"buildKind","in":"wrangler publish","out":"Deploy failed"}
+{"fn":"buildKind","in":"firebase deploy","out":"Deploy failed"}
+{"fn":"buildKind","in":"railway up","out":"Deploy failed"}
+{"fn":"buildKind","in":"npm run deploy","out":"Deploy failed"}
+{"fn":"buildKind","in":"yarn deploy","out":"Deploy failed"}
+{"fn":"buildKind","in":"npm run build && echo deploy","out":"Deploy failed"}
+{"fn":"buildKind","in":"git log --next","out":"Build failed"}
+{"fn":"buildKind","in":"echo fly","out":"Deploy failed"}
+{"fn":"buildKind","in":"pnpm run build:prod","out":"Build failed"}
+{"fn":"buildKind","in":"npm run builds","out":"__undefined__"}
+{"fn":"buildKind","in":"bun run build","out":"Build failed"}
+{"fn":"buildKind","in":"make build","out":"__undefined__"}
+{"fn":"buildKind","in":"gradle build","out":"__undefined__"}
+{"fn":"buildKind","in":"docker compose build","out":"__undefined__"}
+{"fn":"buildKind","in":"npm run build-storybook","out":"Build failed"}
+{"fn":"buildKind","in":"tsc","out":"Build failed"}
+{"fn":"buildKind","in":"esbuild src","out":"__undefined__"}
+{"fn":"buildKind","in":"npm run dev","out":"__undefined__"}
+{"fn":"buildKind","in":"butterfly","out":"__undefined__"}
+{"fn":"buildKind","in":"next","out":"Build failed"}
+{"fn":"buildKind","in":"xcodebuild test","out":"Build failed"}
+{"fn":"title","in":"null","out":""}
+{"fn":"title","in":"undefined","out":""}
+{"fn":"title","in":"","out":""}
+{"fn":"title","in":"  fix the\n login bug ","out":"fix the login bug"}
+{"fn":"title","in":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","out":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"fn":"title","in":"<system-reminder>secret stuff</system-reminder> fix the bug <b>now</b>","out":"fix the bug"}
+{"fn":"title","in":"a < b and c > d","out":"a d"}
+{"fn":"title","in":"use Array<string> here","out":"use Array here"}
+{"fn":"title","in":"make <div>hello</div> red","out":"make red"}
+{"fn":"title","in":"set password=hunter2 please","out":"set password=*** please"}
+{"fn":"title","in":"make a basic login page","out":"make a basic *** page"}
+{"fn":"title","in":"<ide_opened_file>The user opened /a/b.ts</ide_opened_file>refactor this","out":"refactor this"}
+{"fn":"title","in":"<a>one</a> mid <a>two</a> end","out":"mid end"}
+{"fn":"title","in":"<outer><inner>x</inner>y</outer> tail","out":"tail"}
+{"fn":"title","in":"line1\n\n\tline2","out":"line1 line2"}
+{"fn":"title","in":"<br/> hi","out":"hi"}
+{"fn":"title","in":"emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 ","out":"emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji "}
+{"fn":"title","in":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx token=abc","out":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx t"}
+{"fn":"title","in":"<SYSTEM-reminder>X</system-REMINDER> ok","out":"ok"}
+{"fn":"title","in":"<unclosed tag stays? yes","out":"<unclosed tag stays? yes"}
+{"fn":"title","in":"1 < 2","out":"1 < 2"}
+{"fn":"title","in":"<command-name>/foo</command-name><command-args>bar baz</command-args>","out":""}
+{"fn":"pre","in":{"tool":"Read","input":{"file_path":"/Users/me/secret/proj/src/Header.tsx"}},"out":{"state":"working","bubble":"reading Header.tsx","session":"s1"}}
+{"fn":"pre","in":{"tool":"Read","input":{}},"out":{"state":"working","bubble":"reading","session":"s1"}}
+{"fn":"pre","in":{"tool":"Grep","input":{"pattern":"x"}},"out":{"state":"working","bubble":"searching","session":"s1"}}
+{"fn":"pre","in":{"tool":"Glob","input":{"pattern":"**/*.ts"}},"out":{"state":"working","bubble":"searching","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebSearch","input":{"query":"q"}},"out":{"state":"working","bubble":"searching","session":"s1"}}
+{"fn":"pre","in":{"tool":"Edit","input":{"file_path":"/a/b/Header.tsx"}},"out":{"state":"working","bubble":"editing Header.tsx","session":"s1"}}
+{"fn":"pre","in":{"tool":"Write","input":{"file_path":"C:\\proj\\src\\index.ts"}},"out":{"state":"working","bubble":"editing index.ts","session":"s1"}}
+{"fn":"pre","in":{"tool":"MultiEdit","input":{}},"out":{"state":"working","bubble":"editing","session":"s1"}}
+{"fn":"pre","in":{"tool":"NotebookEdit","input":{"notebook_path":"/n/analysis.ipynb"}},"out":{"state":"working","bubble":"editing analysis.ipynb","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"npm test"}},"out":{"state":"working","bubble":"running npm test","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"API_TOKEN=abc123 curl https://example.com/very/long/path"}},"out":{"state":"working","bubble":"running API_TOKEN=*** curl https://e…","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"S=/private/tmp/claude-501/-Users-me/scratchpad; ls"}},"out":{"state":"working","bubble":"running S=scratchpad; ls","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"npm\n   test   "}},"out":{"state":"working","bubble":"running npm test","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":""}},"out":{"state":"working","bubble":"running","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{}},"out":{"state":"working","bubble":"running","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"npm run test -- --watch=false Header"}},"out":{"state":"working","bubble":"running npm run test -- --watch=fals…","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaaaaaa password=hunter2 rest"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaaaaaa password…","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaaaaaaaaaaaaaaa","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaaaaaaaaaaaaaaab"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaaaaaaaaaaaaaaa…","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"git clone https://user:ghp_secret123@github.com/o/r"}},"out":{"state":"working","bubble":"running git clone https://user:ghp_s…","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"curl -H \"Authorization: Bearer abcdef\" https://api.example.com"}},"out":{"state":"working","bubble":"running curl -H \"Authorization: Bear…","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaaaaaaa --token abc"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaaaaaaa --token…","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaaaaaaaaaa Basic zzzz"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaaaaaaaaaa Basi…","session":"s1"}}
+{"fn":"pre","in":{"tool":"Agent","input":{}},"out":{"state":"working","bubble":"calling in help","session":"s1"}}
+{"fn":"pre","in":{"tool":"Task","input":{}},"out":{"state":"working","bubble":"calling in help","session":"s1"}}
+{"fn":"pre","in":{"tool":"mcp__github__create_pull_request","input":{}},"out":{"state":"working","bubble":"create pull request","session":"s1"}}
+{"fn":"pre","in":{"tool":"TodoWrite","input":{}},"out":{"state":"working","bubble":"todo write","session":"s1"}}
+{"fn":"pre","in":{"tool":"","input":{}},"out":{"state":"working","bubble":"","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":"https://example.com/a?token=x"}},"out":{"state":"working","bubble":"reading example.com","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":""}},"out":{"state":"working","bubble":"reading the web","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{}},"out":{"state":"working","bubble":"reading the web","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":"file:///etc/passwd"}},"out":{"state":"working","bubble":"reading ","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":"not a url"}},"out":{"state":"working","bubble":"reading the web","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":"https://bücher.de/x"}},"out":{"state":"working","bubble":"reading xn--bcher-kva.de","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":"https://user:pass@example.com:8443/p"}},"out":{"state":"working","bubble":"reading example.com","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":"HTTP://EXAMPLE.COM"}},"out":{"state":"working","bubble":"reading example.com","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":"example.com/x"}},"out":{"state":"working","bubble":"reading the web","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":"mailto:a@b.c"}},"out":{"state":"working","bubble":"reading ","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":"http://127.0.0.1:3000/x"}},"out":{"state":"working","bubble":"reading 127.0.0.1","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":"https://[::1]:8080/"}},"out":{"state":"working","bubble":"reading [::1]","session":"s1"}}
+{"fn":"pre","in":{"tool":"WebFetch","input":{"url":" https://trim.me/ "}},"out":{"state":"working","bubble":"reading trim.me","session":"s1"}}
+{"fn":"mapHook","in":{"hook_event_name":"UserPromptSubmit"},"out":{"state":"listening","bubble":"on it"}}
+{"fn":"mapHook","in":{"hook_event_name":"UserPromptSubmit","prompt":"make the header sticky","session_id":"u","cwd":"/Users/me/secret/Bob"},"out":{"state":"listening","bubble":"on it","session":"u","title":"make the header sticky","project":"Bob"}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUseFailure"},"out":{"state":"failed","bubble":"that didn't work"}}
+{"fn":"mapHook","in":{"hook_event_name":"PermissionRequest"},"out":{"state":"needs_attention","bubble":"needs your OK: "}}
+{"fn":"mapHook","in":{"hook_event_name":"PermissionRequest","tool_name":"Bash"},"out":{"state":"needs_attention","bubble":"needs your OK: running"}}
+{"fn":"mapHook","in":{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"rm -rf dist --token abc"}},"out":{"state":"needs_attention","bubble":"needs your OK: running rm -rf dist --token ***"}}
+{"fn":"mapHook","in":{"hook_event_name":"PermissionRequest","tool_name":"Edit","tool_input":{"file_path":"/x/y/z.swift"}},"out":{"state":"needs_attention","bubble":"needs your OK: editing z.swift"}}
+{"fn":"mapHook","in":{"hook_event_name":"Notification"},"out":{"state":"needs_attention","bubble":"waiting for you"}}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":"idle_prompt"},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":"agent_completed"},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":"permission_prompt"},"out":{"state":"needs_attention","bubble":"waiting for you"}}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":"agent_needs_input"},"out":{"state":"needs_attention","bubble":"waiting for you"}}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":"elicitation_dialog"},"out":{"state":"needs_attention","bubble":"waiting for you"}}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":"elicitation_url_dialog"},"out":{"state":"needs_attention","bubble":"waiting for you"}}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":"quota_auto_resume_stale"},"out":{"state":"needs_attention","bubble":"waiting for you"}}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":"auth_success"},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":"plugin_notification"},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":""},"out":{"state":"needs_attention","bubble":"waiting for you"}}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":7},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"Stop"},"out":{"state":"done","bubble":"done"}}
+{"fn":"mapHook","in":{"hook_event_name":"Stop","cwd":"/Users/me/secret/Bob"},"out":{"state":"done","bubble":"done","project":"Bob"}}
+{"fn":"mapHook","in":{"hook_event_name":"Stop","cwd":"/"},"out":{"state":"done","bubble":"done"}}
+{"fn":"mapHook","in":{"hook_event_name":"Stop","cwd":"C:\\work\\proj\\"},"out":{"state":"done","bubble":"done","project":"proj"}}
+{"fn":"mapHook","in":{"hook_event_name":"Stop","cwd":5},"out":{"state":"done","bubble":"done"}}
+{"fn":"mapHook","in":{"hook_event_name":"StopFailure"},"out":{"state":"failed","bubble":"hit an error","ended":true}}
+{"fn":"mapHook","in":{"hook_event_name":"SubagentStart","agent_id":"a1"},"out":{"state":"working","bubble":"calling in help"}}
+{"fn":"mapHook","in":{"hook_event_name":"SubagentStop","agent_id":"a1"},"out":{}}
+{"fn":"mapHook","in":{"hook_event_name":"SubagentStop","session_id":"s","cwd":"/w/p"},"out":{"session":"s","project":"p"}}
+{"fn":"mapHook","in":{"hook_event_name":"SessionStart"},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"SessionEnd"},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"BobDance"},"out":{"state":"dance","bubble":"dance break!"}}
+{"fn":"mapHook","in":{},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"stop"},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"session_id":"s","tool_response":{"stdout":"https://github.com/acme/api/pull/42\n"}},"out":{"session":"s","badge":{"kind":"pr","text":"PR #42 ready","url":"https://github.com/acme/api/pull/42"}}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"session_id":"s","tool_response":"Creating pull request\nhttps://github.com/acme/api/pull/7"},"out":{"session":"s","badge":{"kind":"pr","text":"PR #7 ready","url":"https://github.com/acme/api/pull/7"}}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr create --fill"},"session_id":"s","tool_response":{"stdout":"no url here"}},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr create"},"session_id":"s","tool_response":{"stdout":"https://github.example.com/acme/api/pull/42"}},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr view"},"session_id":"s","tool_response":{"stdout":"https://github.com/acme/api/pull/42"}},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"npm test && gh pr create --fill"},"session_id":"s","tool_response":{"stdout":"ok https://github.com/a/b/pull/3 x"}},"out":{"session":"s","badge":{"kind":"pr","text":"PR #3 ready","url":"https://github.com/a/b/pull/3"}}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge 19 --merge"},"session_id":"s"},"out":{"session":"s","merged":19}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge --squash 7 && gh pr view 7"},"session_id":"s"},"out":{"session":"s","merged":7}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge https://github.com/acme/api/pull/42 --merge"},"session_id":"s"},"out":{"session":"s","merged":42}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge --merge"},"session_id":"s"},"out":{"session":"s","merged":true}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr view 19"},"session_id":"s"},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge --squash 2>&1"},"session_id":"s"},"out":{"session":"s","merged":2}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge --squash --subject \"Release 2 things\" 19"},"session_id":"s"},"out":{"session":"s","merged":2}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge feature-12"},"session_id":"s"},"out":{"session":"s","merged":true}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge 19a"},"session_id":"s"},"out":{"session":"s","merged":true}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge -R o/r 19"},"session_id":"s"},"out":{"session":"s","merged":19}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"cd x; gh  pr\tmerge 5"},"session_id":"s","cwd":"/w/api"},"out":{"session":"s","merged":5,"project":"api"}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge"},"session_id":"s","cwd":"/w/api"},"out":{"session":"s","merged":true,"project":"api"}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"gh pr merge --auto --squash #12"},"session_id":"s"},"out":{"session":"s","merged":true}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"npx vitest run"},"session_id":"s"},"out":{"session":"s","badge":null}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"npm run build"},"session_id":"s"},"out":{"session":"s","badge":null}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"ls"},"session_id":"s"},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"command":"npm test"},"session_id":"s"},"out":null}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"npm test"},"session_id":"s"},"out":{"state":"failed","bubble":"that didn't work","session":"s","badge":{"kind":"fail","text":"Tests failed"}}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"ls nope"},"session_id":"s"},"out":{"state":"failed","bubble":"that didn't work","session":"s"}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"npm run build"},"session_id":"s"},"out":{"state":"failed","bubble":"that didn't work","session":"s","badge":{"kind":"build","text":"Build failed"}}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"vercel --prod"},"session_id":"s"},"out":{"state":"failed","bubble":"that didn't work","session":"s","badge":{"kind":"build","text":"Deploy failed"}}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"npm run build && npm test"},"session_id":"s"},"out":{"state":"failed","bubble":"that didn't work","session":"s","badge":{"kind":"fail","text":"Tests failed"}}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUseFailure","tool_name":"Edit","tool_input":{"command":"npm test"},"session_id":"s"},"out":{"state":"failed","bubble":"that didn't work","session":"s","badge":{"kind":"fail","text":"Tests failed"}}}
+{"fn":"mapHook","in":{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"gh pr merge 3"},"session_id":"s"},"out":{"state":"failed","bubble":"that didn't work","session":"s"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaa password=hunter2 rest"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaa password=***","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaaa password=hunter2 rest"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaaa password=***","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaaaa password=hunter2 rest"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaaaa password=***","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaaaaa password=hunter2 rest"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaaaaa password=***","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaaaaaa password=hunter2 rest"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaaaaaa password…","session":"s1"}}
+{"fn":"pre","in":{"tool":"Bash","input":{"command":"aaaaaaaaaaaaaaaaaaaa Bearer abcdefgh tail"}},"out":{"state":"working","bubble":"running aaaaaaaaaaaaaaaaaaaa Bearer ***","session":"s1"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"UserPromptSubmit","prompt":"make the header sticky"},"out":{"state":"listening","bubble":"on it","session":"fire-session","title":"make the header sticky"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/repo/src/components/Header.tsx"}},"out":{"state":"working","bubble":"reading Header.tsx","session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"PreToolUse","tool_name":"Grep","tool_input":{"pattern":"useSticky"}},"out":{"state":"working","bubble":"searching","session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"PreToolUse","tool_name":"Edit","tool_input":{"file_path":"/repo/src/components/Header.tsx"}},"out":{"state":"working","bubble":"editing Header.tsx","session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"npm run test -- --watch=false Header"}},"out":{"state":"working","bubble":"running npm run test -- --watch=fals…","session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"PreToolUse","tool_name":"TodoWrite","tool_input":{}},"out":{"state":"working","bubble":"todo write","session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"PostToolUseFailure","tool_name":"Bash","error":"exit 1"},"out":{"state":"failed","bubble":"that didn't work","session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"PermissionRequest","tool_name":"Bash"},"out":{"state":"needs_attention","bubble":"needs your OK: running","session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"Stop"},"out":{"state":"done","bubble":"done","session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"StopFailure"},"out":{"state":"failed","bubble":"hit an error","session":"fire-session","ended":true}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"BobDance"},"out":{"state":"dance","bubble":"dance break!","session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"SubagentStart","agent_id":"fire-agent"},"out":{"state":"working","bubble":"calling in help","session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"SubagentStop","agent_id":"fire-agent"},"out":{"session":"fire-session"}}
+{"fn":"mapHook","in":{"session_id":"fire-session","hook_event_name":"Notification","tool_name":"Bash","message":"Claude needs your permission"},"out":{"state":"needs_attention","bubble":"waiting for you","session":"fire-session"}}
+{"fn":"updateCard","in":{"version":"0.0.3","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg","headline":"  Watches  Codex too "},"out":{"id":"update","kind":"update","title":"Bob v0.0.3","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg","note":"Watches Codex too"}}
+{"fn":"updateCard","in":{"version":"0.0.3","url":"https://github.com/Souravdey777/notchling/releases/tag/v0.0.3"},"out":{"id":"update","kind":"update","title":"Bob v0.0.3","url":"https://github.com/Souravdey777/notchling/releases/tag/v0.0.3"}}
+{"fn":"updateCard","in":{"version":"v0.0.3","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg"},"out":null}
+{"fn":"updateCard","in":{"version":"0.3","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg"},"out":null}
+{"fn":"updateCard","in":{"version":"9.9.9","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg"},"out":{"id":"update","kind":"update","title":"Bob v9.9.9","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg"}}
+{"fn":"updateCard","in":{"version":"0.0.3","url":"https://evil.example/Bob.dmg"},"out":null}
+{"fn":"updateCard","in":{"version":"0.0.3","url":"https://github.com/someone/bob-the-notchling/releases/download/v1/x.dmg"},"out":null}
+{"fn":"updateCard","in":{"version":"1; rm -rf","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg"},"out":null}
+{"fn":"updateCard","in":{"version":"12345.0.0","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg"},"out":null}
+{"fn":"updateCard","in":{"version":3,"url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg"},"out":null}
+{"fn":"updateCard","in":{"version":"0.0.3","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg","headline":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},"out":{"id":"update","kind":"update","title":"Bob v0.0.3","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg","note":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+{"fn":"updateCard","in":{"version":"0.0.3","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg","headline":"token=abc leaked"},"out":{"id":"update","kind":"update","title":"Bob v0.0.3","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg","note":"token=*** leaked"}}
+{"fn":"updateCard","in":{"version":"0.0.3","url":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg?x=1"},"out":null}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":" Bob is  up ","note":"Upvote","url":"https://peerlist.io/x","until":"2026-12-25T00:00:00Z"},"out":{"id":"news:a","kind":"news","title":"Bob is up","note":"Upvote","url":"https://peerlist.io/x","at":1798156800000}}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":" Bob is  up ","note":"Upvote","url":"http://x.io","until":"2026-12-25T00:00:00Z"},"out":null}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":" Bob is  up ","note":"Upvote","url":"file:///etc/passwd","until":"2026-12-25T00:00:00Z"},"out":null}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":" Bob is  up ","note":"Upvote","url":"nope","until":"2026-12-25T00:00:00Z"},"out":null}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":" Bob is  up ","note":"Upvote","url":"https://peerlist.io/x","until":"soon"},"out":null}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":" ","note":"Upvote","url":"https://peerlist.io/x","until":"2026-12-25T00:00:00Z"},"out":null}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a b","title":" Bob is  up ","note":"Upvote","url":"https://peerlist.io/x","until":"2026-12-25T00:00:00Z"},"out":null}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":" Bob is  up ","note":"Upvote","url":"https://peerlist.io/x","until":"2026-12-23T00:00:00Z"},"out":null}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":" Bob is  up ","note":"Upvote","url":"HTTPS://Peerlist.IO","until":"2026-12-25T00:00:00Z"},"out":{"id":"news:a","kind":"news","title":"Bob is up","note":"Upvote","url":"https://peerlist.io/","at":1798156800000}}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":" Bob is  up ","note":" ","url":"https://peerlist.io/x","until":"2026-12-25T00:00:00Z"},"out":{"id":"news:a","kind":"news","title":"Bob is up","url":"https://peerlist.io/x","at":1798156800000}}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":" Bob is  up ","note":7,"url":"https://peerlist.io/x","until":"2026-12-25T00:00:00Z"},"out":{"id":"news:a","kind":"news","title":"Bob is up","url":"https://peerlist.io/x","at":1798156800000}}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","title":" Bob is  up ","note":"Upvote","url":"https://peerlist.io/x","until":"2026-12-25T00:00:00Z"},"out":null}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{"id":"a","title":"tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt","note":"Upvote","url":"https://peerlist.io/x","until":"2026-12-25T00:00:00Z"},"out":{"id":"news:a","kind":"news","title":"tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt","note":"Upvote","url":"https://peerlist.io/x","at":1798156800000}}
+{"fn":"newsCard@2026-12-24T00:00:00Z","in":{},"out":null}
+{"fn":"focusPrUrl","in":"https://github.com/acme/api/pull/42","out":true}
+{"fn":"focusPrUrl","in":"https://github.com/acme/api/pull/42/files","out":false}
+{"fn":"focusPrUrl","in":"http://github.com/acme/api/pull/42","out":false}
+{"fn":"focusPrUrl","in":"https://github.com/acme/api/pull/42?x=1","out":false}
+{"fn":"focusPrUrl","in":"https://github.com/a/b/c/pull/1","out":false}
+{"fn":"focusPrUrl","in":"https://github.com/acme/api/pull/42\n","out":false}
+{"fn":"focusPrUrl","in":"https://github.com/acme/api/pull/","out":false}
+{"fn":"focusPrUrl","in":"https://github.com.evil.example/a/b/pull/1","out":false}
+{"fn":"focusReleaseUrl","in":"https://github.com/Souravdey777/notchling/releases/download/v0.0.3/Bob-the-Notchling-0.0.3-arm64.dmg","out":true}
+{"fn":"focusReleaseUrl","in":"https://github.com/Souravdey777/notchling/releases/tag/v0.0.5","out":true}
+{"fn":"focusReleaseUrl","in":"https://github.com/Souravdey777/notchling/releases/latest","out":false}
+{"fn":"focusReleaseUrl","in":"https://github.com/Souravdey777/notchling/releases/download/v0.0.5/x.pkg","out":false}
+{"fn":"focusReleaseUrl","in":"https://github.com/Souravdey777/notchling/releases/download/v0.0.5/../../x.dmg","out":false}
+{"fn":"focusCallUrl","in":"https://us02web.zoom.us/j/123?pwd=x","out":true}
+{"fn":"focusCallUrl","in":"https://meet.google.com/abc-defg-hij","out":true}
+{"fn":"focusCallUrl","in":"https://evil.example/?https://zoom.us/j/1","out":false}
+{"fn":"focusCallUrl","in":"https://zoom.us.evil.example/j/1","out":false}
+{"fn":"focusCallUrl","in":"https://a.b.zoom.us/j/1","out":false}
+{"fn":"focusCallUrl","in":"https://zoom.us/j/1 extra","out":false}
+{"fn":"focusCallUrl","in":"https://teams.microsoft.com/l/meetup-join/x","out":true}
+{"fn":"focusCallUrl","in":"https://acme.webex.com/meet/me","out":true}
+{"fn":"focusCallUrl","in":"https://whereby.com/room","out":true}
+{"fn":"focusCallUrl","in":"http://zoom.us/j/1","out":false}
+{"fn":"focusCallUrl","in":"https://zoom.us","out":false}
+{"fn":"focusAppName","in":"Safari","out":true}
+{"fn":"focusAppName","in":"Visual Studio Code","out":true}
+{"fn":"focusAppName","in":"-a Calculator","out":false}
+{"fn":"focusAppName","in":"Notes; rm -rf","out":false}
+{"fn":"focusAppName","in":"/Applications/Safari.app","out":false}
+{"fn":"focusAppName","in":"Über App (2)","out":true}
+{"fn":"focusAppName","in":"","out":false}
+{"fn":"focusAppName","in":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","out":true}
+{"fn":"focusAppName","in":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","out":false}
+{"fn":"focusAppName","in":" --args","out":true}
+{"fn":"focusAppName","in":"Pages & Numbers","out":true}
+{"fn":"focusAppName","in":"Bob’s App","out":true}
+{"fn":"focusAppName","in":"App_Name","out":false}
+{"fn":"focusAppName","in":"App/Name","out":false}
+{"fn":"focusAppName","in":"Tab\tApp","out":false}
+{"fn":"bundleId(after trim)","in":"com.apple.Terminal","out":true}
+{"fn":"bundleId(after trim)","in":"com.googlecode.iterm2","out":true}
+{"fn":"bundleId(after trim)","in":"ab","out":false}
+{"fn":"bundleId(after trim)","in":"abc","out":true}
+{"fn":"bundleId(after trim)","in":"-b","out":false}
+{"fn":"bundleId(after trim)","in":".com","out":false}
+{"fn":"bundleId(after trim)","in":"com.todesktop.230313mzl4w4u92","out":true}
+{"fn":"bundleId(after trim)","in":"a b.c","out":false}
+{"fn":"bundleId(after trim)","in":"com.apple.Terminal, com.x","out":false}
+{"fn":"bundleId(after trim)","in":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","out":true}
+{"fn":"bundleId(after trim)","in":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","out":false}
+{"fn":"bundleId(after trim)","in":"com.exämple","out":false}
+{"fn":"bundleId(after trim)","in":" com.apple.Terminal ","out":true}
+{"fn":"bundleId(after trim)","in":"com.apple.Terminal\n","out":true}
+{"fn":"bundleId(after trim)","in":"com_apple","out":false}
+{"fn":"bundleId(after trim)","in":"","out":false}
+{"fn":"sessionUuid","in":"c347a142-0000-4000-8000-000000000000","out":true}
+{"fn":"sessionUuid","in":"C347A142-0000-4000-8000-000000000000","out":true}
+{"fn":"sessionUuid","in":"fire-session","out":false}
+{"fn":"sessionUuid","in":"demo","out":false}
+{"fn":"sessionUuid","in":"agent:Codex:/Users/me/x","out":false}
+{"fn":"sessionUuid","in":"c347a142-0000-4000-8000-000000000000&x=1","out":false}
+{"fn":"sessionUuid","in":"","out":false}
+{"fn":"threadId","in":"local_c347a142-0000-4000-8000-000000000000","out":true}
+{"fn":"threadId","in":"local_","out":false}
+{"fn":"threadId","in":"local_a b","out":false}
+{"fn":"threadId","in":"remote_x","out":false}
+{"fn":"threadId","in":"local_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","out":true}
+{"fn":"threadId","in":"local_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","out":false}
+{"fn":"threadId","in":"local_x&y=1","out":false}

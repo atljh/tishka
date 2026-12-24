@@ -6,14 +6,14 @@ import PackageDescription
 // live in a per-platform shell; today there is one, TishkaKit, for macOS.
 var targets: [Target] = [
     .target(name: "TishkaCore"),
-    .testTarget(name: "TishkaCoreTests", dependencies: ["TishkaCore"]),
+    .testTarget(name: "TishkaCoreTests", dependencies: ["TishkaCore"], resources: [.copy("Fixtures")]),
 ]
 var binaryDependencies: [Target.Dependency] = ["TishkaCore"]
 
 #if os(macOS)
 targets += [
     .target(name: "TishkaKit", dependencies: ["TishkaCore"]),
-    .testTarget(name: "TishkaKitTests", dependencies: ["TishkaKit"]),
+    .testTarget(name: "TishkaKitTests", dependencies: ["TishkaKit"], resources: [.copy("Fixtures")]),
 ]
 binaryDependencies.append("TishkaKit")
 #endif
