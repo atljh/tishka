@@ -350,8 +350,11 @@ them, those in the background included, by their names.
   cannot tell or missed, and nothing in the 3 s after a hook spoke: a list is a look at a moment that has passed.
   Against a hook's "working" it is believed only when no hook has spoken for three minutes: helpers may still be at it
   while the session itself looks idle.
-- What only `state` says, and a question no hook has told of, has to stand for 5 s. A session is gone when two lists
-  in a row have not had it, and leaves without a chime: nobody knows how it ended.
+- What only `state` says, and a question no hook has told of, has to stand for 5 s. One marked `working` that has no
+  process has died: Claude Code keeps the process for as long as there is work.
+- A session is gone when two lists in a row have not had it. It leaves without a chime and without a tile: the user has
+  closed it. The same goes for one the island remembers from before he was started, except that a finished one nobody has
+  seen stays to be seen. The agent scan does likewise.
 - "Open": a background session opens in a new tab of the terminal Claude Code is open in (`claude attach`, by way of
   a small `.command` file: no permission needed), any other by bringing its app forward.
 
@@ -417,10 +420,12 @@ them, those in the background included, by their names.
   The user comes first: another app in front, a locked or dark screen, Esc twice, and nothing more runs.
   What no rule can see: a pixel that Accessibility has no name for, and words typed into a page, which may read them
   before they are sent.
-- **Ambient.** Native probes, event-driven where the system offers events (battery, thermal state, calendar
-  changes, player notifications); no process spawned but the command that lists the sessions. Meeting reminders only for events that have not started;
-  the camera check is opt-in and only for meetings with a call link. Focus is an explicit state machine.
-  The agent scan reads processes with libproc and keeps working folders out of ids and off disk.
+- **Ambient.** Native probes, event-driven where the system offers events (battery, calendar changes, player
+  notifications, the microphone's switch); no process spawned but the command that lists the sessions. Meeting reminders
+  only for events that have not started; the camera check is opt-in and only for meetings with a call link. Focus is an
+  explicit state machine. The agent scan reads processes with libproc and keeps working folders out of ids and off disk.
+  A mute goes with the user from one microphone to the next and through a restart. One that he only finds muted says
+  nothing of the next, and what another hand does with the switch he says only where it undoes the user's mute.
 - **Not in v0.1.** Update check and news (nothing phones home), neural voices, Whisper, tab-precise terminal
   focus, approving a Claude Code permission from the notch, Windows and Linux shells.
 
@@ -445,10 +450,11 @@ open him again. For LM Studio:
   picture where that is not enough. A picture leaves out the windows of password managers.
 - The island shows a folder name, a redacted first line of the prompt and short tool lines. No file contents, no
   command output, no transcripts.
-- On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the muted
-  microphones and the day of the last disk warning, and the two files the user may write, `me.md` and `soul.md`. Of the
-  settings he writes only what was changed, over what the file holds, and keeps what he does not know; a file that is not
-  JSON is put aside as `settings.json.broken`. What is edited there by hand counts from the next start.
+- On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the
+  microphones he has muted with the level of each, the day of the last disk warning, and the two files the user may
+  write, `me.md` and `soul.md`. Of the settings he writes only what was changed, over what the file holds, and keeps what
+  he does not know; a file that is not JSON is put aside as `settings.json.broken`. What is edited there by hand counts
+  from the next start.
 - The hook socket accepts JSON events only; it cannot be used to drive the app.
 - A link that came from outside (a pull request, a calendar event) is opened only if it is http(s). What his hands open
   goes through their gate.

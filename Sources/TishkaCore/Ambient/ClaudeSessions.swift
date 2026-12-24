@@ -2,11 +2,12 @@ import Foundation
 
 /// A session as Claude Code itself lists it: `claude agents --json`, its supported way to see them from outside.
 public struct ClaudeSession: Sendable, Equatable {
-    /// `.unknown`: there is no telling. Its process is gone in the middle of its work, or a later version has a new word for it.
+    /// `.died`: marked as working, and there is no process, which Claude Code keeps for as long as there is work.
+    /// `.unknown`: there is no telling. A menu is open, or a later version has a new word for it.
     public enum Phase: Sendable, Equatable {
-        case working, waiting, done, failed, stopped, idle, unknown
+        case working, waiting, done, failed, stopped, idle, died, unknown
 
-        var atRest: Bool { self == .done || self == .failed || self == .stopped || self == .idle }
+        var atRest: Bool { self == .done || self == .failed || self == .stopped || self == .idle || self == .died }
     }
 
     /// The id its hooks carry too.
@@ -54,8 +55,9 @@ public struct ClaudeSession: Sendable, Equatable {
     }
 
     private var urgency: Int { phase == .waiting ? 3 : phase == .working ? 2 : pid != nil ? 1 : 0 }
-    /// Only a mark, and wrong news if it is left from the turn before. (Done is right even then: this turn is over too.)
-    fileprivate var doubtful: Bool { !live && (phase == .waiting || phase == .failed || phase == .stopped) }
+    /// Only a mark, and wrong news if it is left from the turn before, or if its process is just being started again.
+    /// (Done is right even then: this turn is over too.)
+    fileprivate var doubtful: Bool { !live && (phase == .waiting || phase == .failed || phase == .stopped || phase == .died) }
 
     /// It becomes part of a command line: only what a short id is made of will do.
     static func isJob(_ text: String) -> Bool {
@@ -80,6 +82,7 @@ public struct ClaudeSession: Sendable, Equatable {
         case ("waiting", _): (.waiting, true)
         case ("busy", _): (.working, true)
         case (_?, "working"): (.working, false)   // between two steps of its own
+        case (nil, "working"): (.died, false)
         case (_, "blocked"): (.waiting, false)
         case (_, "done"): (.done, false)
         case (_, "failed"): (.failed, false)
@@ -105,6 +108,8 @@ public struct ClaudeSession: Sendable, Equatable {
 public struct ClaudeSessionTracker {
     /// A list shows the moment it was asked for: what a hook said later, or this shortly before, is newer.
     static let settles: TimeInterval = 3
+    /// How long a list may be on its way: its command is given five seconds.
+    static let onItsWay: TimeInterval = 10
     /// What only a mark says has to stand this long: it is brought up to date some seconds after the turn. So has a
     /// question that its hooks have not told of: they may be about to, and say it better.
     static let stands: TimeInterval = 5
@@ -112,7 +117,7 @@ public struct ClaudeSessionTracker {
     static let cap = 256
 
     private struct Known {
-        /// What the island has last been told, and when.
+        /// What the island has last been told, and when. `.distantPast`: nothing yet.
         var phase: ClaudeSession.Phase
         var told = Date.distantPast
         /// When its hooks last spoke. nil: they do not, and the list speaks for it.
@@ -129,14 +134,31 @@ public struct ClaudeSessionTracker {
         func isNewer(than asked: Date) -> Bool { heard.map { asked.timeIntervalSince($0) < settles } ?? false }
         /// The turn is over, and it was the hooks that said so.
         var toldOver: Bool { phase.atRest && heard == told }
+
+        /// The clock has been set back: what he remembers lies ahead, and would outrank every list until that hour has come again.
+        mutating func setBack(to asked: Date) {
+            let ahead = max(told, pending?.since ?? told).timeIntervalSince(asked)
+            guard ahead > onItsWay else { return }
+            told -= ahead
+            heard? -= ahead
+            pending?.since -= ahead
+        }
     }
 
     private let home: String
     private var known: [String: Known] = [:]
     var remembered: Int { known.count }
 
-    /// - Parameter home: the user's home directory; a session started there is shown as "~".
-    public init(home: String) { self.home = home }
+    /// - Parameters:
+    ///   - home: the user's home directory; a session started there is shown as "~".
+    ///   - tiles: where the island keeps its sessions from one launch to the next. One that left while he was closed has
+    ///     nobody else to say so.
+    public init(home: String, tiles: URL? = nil) {
+        self.home = home
+        for tile in tiles.map({ Island.StateFile.load($0, now: Date()).sessions }) ?? [] where tile.agent == HookMapper.agent {
+            known[tile.id] = Known(phase: .idle, listed: true)
+        }
+    }
 
     /// The last list had something that only another one can settle.
     public var unsure: Bool { known.values.contains { $0.missing || $0.pending != nil } }
@@ -150,9 +172,10 @@ public struct ClaudeSessionTracker {
         // stands. The list tells when it is gone.
         if event.sessionEnded, known[id]?.background == true { event.sessionEnded = false; event.keepsWaiting = true }
         var session = known[id] ?? Known(phase: .working)
-        if known[id] == nil || session.ended {
+        if session.told == .distantPast || session.ended {
             guard event.mood != nil || event.sessionEnded else { return event }   // a word that does not say what it is doing is no beginning
             session.phase = .working
+            session.listed = false   // the next list tells whether it has it: some never do
         }
         let stillAsks = session.phase == .waiting && event.keepsWaiting
         switch event.mood {
@@ -183,11 +206,11 @@ public struct ClaudeSessionTracker {
     /// - Returns: what the island does not know yet, in a stable order.
     public mutating func ingest(_ list: [ClaudeSession], at asked: Date, app: (Int32) -> String? = { _ in nil }) -> [IslandEvent] {
         var events: [IslandEvent] = []
+        for id in known.keys { known[id]?.setBack(to: asked) }
         for session in list {
-            let first = known[session.id] == nil
             var was = known[session.id] ?? Known(phase: .idle)
-            let late = was.isNewer(than: asked)
-            if first, session.job == nil { was.app = session.pid.flatMap(app) }
+            let first = was.told == .distantPast, late = was.isNewer(than: asked)
+            if first, was.project == nil, session.job == nil { was.app = session.pid.flatMap(app) }
             was.listed = true
             was.missing = false
             was.background = session.job != nil
@@ -213,12 +236,13 @@ public struct ClaudeSessionTracker {
         }
         let here = Set(list.map(\.id))
         for (id, was) in known.sorted(by: { $0.key < $1.key }) where (was.listed || was.ended) && !here.contains(id) && !was.isNewer(than: asked) {
-            // One list may be cut short: only a second one without it means that it is gone. That says nothing of how it
-            // ended (its terminal was closed, or it moved to the background under another id), so there is nothing to announce.
+            // One list may be cut short: only a second one without it means that it is gone. The user has closed it, or moved
+            // it to the background under another id: nothing to announce, and nothing left to show. (But who was last heard of
+            // before this launch may have finished unseen.)
             known[id]?.missing = true
             guard was.missing || was.ended else { continue }
             known[id] = nil
-            if !was.ended { events.append(IslandEvent(session: id, sessionEnded: true)) }
+            if !was.ended { events.append(IslandEvent(session: id, interrupted: was.told != .distantPast, sessionEnded: true)) }
         }
         return events
     }
@@ -261,12 +285,12 @@ public struct ClaudeSessionTracker {
             event.turnEnded = true
         case .stopped:
             event.sessionEnded = true
-        case .done, .idle:
+        case .done, .idle, .died:
             // Until then it is at work if they say so: only its helpers may be, and the session itself looks idle.
             guard !before.phase.atRest, silent || before.phase == .waiting else { return nil }
             // Its hooks tell when a turn is done. They did not: the user broke it off. And whoever was there to
-            // answer a question has seen what came of it.
-            if before.heard != nil || before.phase == .waiting { event.interrupted = true } else { event.mood = .done }
+            // answer a question has seen what came of it. One that died is not done.
+            if before.heard != nil || before.phase == .waiting || session.phase == .died { event.interrupted = true } else { event.mood = .done }
         }
         if !first, session.doubtful || session.phase == .waiting && before.heard != nil {
             let since = before.pending.flatMap { $0.phase == session.phase ? $0.since : nil } ?? asked
@@ -275,7 +299,7 @@ public struct ClaudeSessionTracker {
                 return nil
             }
         }
-        was.phase = session.phase
+        was.phase = first && session.phase == .died ? .failed : session.phase   // it will be marked so, and that is old news too
         was.told = asked
         return event
     }

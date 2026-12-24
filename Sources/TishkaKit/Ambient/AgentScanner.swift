@@ -77,22 +77,24 @@ public final class AgentScanner {
     /// The scanning itself, off the main actor: reading the process table and following the sessions.
     actor Scan {
         private let table: @Sendable () -> [AgentProcess]
-        private var tracker = AgentTracker(home: NSHomeDirectory())
+        private var tracker: AgentTracker
         private var slowest = Duration.milliseconds(50)
-        /// How long the last pass took.
-        private(set) var lastPass = Duration.zero
 
-        init(table: @escaping @Sendable () -> [AgentProcess]) { self.table = table }
+        /// - Parameter tiles: where the island keeps its sessions from one launch to the next.
+        init(tiles: URL = Paths.state, table: @escaping @Sendable () -> [AgentProcess]) {
+            self.table = table
+            tracker = AgentTracker(home: NSHomeDirectory(), tiles: tiles)
+        }
 
         func pass() -> (events: [IslandEvent], agentsAlive: Bool) {
             let clock = ContinuousClock()
             let began = clock.now
             let found = table()
             let events = tracker.ingest(found, at: Date()) { ProcessTable.app(hosting: $0) }
-            lastPass = clock.now - began
-            if lastPass > slowest {   // the budget is well under 50 ms; say so when a pass is the slowest yet
-                slowest = lastPass
-                Log.error("agent scan: a pass took \(lastPass)")
+            let took = clock.now - began
+            if took > slowest {   // the budget is well under 50 ms, but on a busy Mac: only the slowest yet is noted
+                slowest = took
+                Log.info("agent scan: a pass took \(took)")
             }
             return (events, !found.isEmpty)
         }

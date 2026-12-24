@@ -12,6 +12,18 @@ enum AmbientTestHome {
     }()
 }
 
+/// The state file of an island that was closed at `IslandRig.start` with these at work, each called like its project.
+/// - Parameter done: these had finished by then, and nobody has seen it.
+@MainActor func stateFile(atWork sessions: KeyValuePairs<String, String>, done: [String] = []) -> URL {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-tiles-\(UUID().uuidString)/state.json")
+    let rig = IslandRig(stateFile: file)
+    for (id, agent) in sessions { rig.post(IslandEvent(session: id, mood: .working, agent: agent, project: id)) }
+    for id in done { rig.post(IslandEvent(session: id, mood: .done)) }
+    rig.pass(5)
+    Island.StateFile.queue.sync {}
+    return file
+}
+
 /// The engine on a fake Mac: a clock the test moves, an idle time it sets, and a record of
 /// everything the engine asked to show.
 @MainActor

@@ -32,8 +32,16 @@ import TishkaCore
         let scan = AgentScanner.Scan { ProcessTable.agents() }
         let first = await scan.pass()
         #expect(first.events.isEmpty, "a session is reported at its second sighting")
-        #expect(await scan.lastPass > .zero)
         #expect(await scan.forget().isEmpty)
+    }
+
+    /// The island remembers it at work from before he was closed.
+    @Test func whoeverIsNotThereAnyMoreHasLeft() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-tiles-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let tile = #"{"id":"agent:Codex:left","agent":"Codex","state":"working","turnSince":1800000000,"last":1800000000,"unseen":false}"#
+        try Data(#"{"version":1,"sessions":[\#(tile)]}"#.utf8).write(to: file)
+        #expect(await AgentScanner.Scan(tiles: file) { [] }.pass().events == [IslandEvent(session: "agent:Codex:left", sessionEnded: true)])
     }
 
     @Test func thePeriodsAreTheOnesPromised() {

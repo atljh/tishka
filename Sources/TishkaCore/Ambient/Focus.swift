@@ -36,12 +36,6 @@ extension AmbientEngine {
         reschedule()
     }
 
-    /// When the running work block ends. nil outside one, the break included: see `focusPhase`.
-    public var focusEndsAt: Date? {
-        if case .work(let until) = focusPhase { return until }
-        return nil
-    }
-
     var focusDeadline: Date? {
         switch focusPhase {
         case .off: nil

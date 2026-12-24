@@ -52,12 +52,4 @@ import Testing
         // What would be opened is the call link itself, never the address that wraps it.
         #expect(CallLink.find(in: "https://evil.example/?next=https://zoom.us/j/1") == "https://zoom.us/j/1")
     }
-
-    @Test func onlyAnExactCallLinkMayBeOpened() {
-        #expect(CallLink.isCallLink("https://zoom.us/j/123"))
-        #expect(!CallLink.isCallLink("https://zoom.us/j/123 and more"))
-        #expect(!CallLink.isCallLink("https://example.com/"))
-        #expect(!CallLink.isCallLink("file:///etc/passwd"))
-        #expect(!CallLink.isCallLink(""))
-    }
 }

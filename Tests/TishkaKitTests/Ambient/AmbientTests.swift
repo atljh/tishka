@@ -59,7 +59,6 @@ private actor FakeCalendar {
         defer { ambient.stop() }
         #expect(ambient.nextWake == nil, "nothing is pending, so nothing will wake the app")
         #expect(ambient.track == nil)
-        #expect(ambient.focusEndsAt == nil)
         #expect(ambient.focusPhase == .off)
         #expect([.idle, .away].contains(ambient.mood), "whoever runs this may have stepped away")
         try? await Task.sleep(for: .milliseconds(100))
@@ -71,15 +70,13 @@ private actor FakeCalendar {
         ambient.start()
         defer { ambient.stop() }
         ambient.focus(true)
-        let ends = try #require(ambient.focusEndsAt)
+        let ends = try #require(ambient.nextWake)
         #expect(abs(ends.timeIntervalSinceNow - AmbientEngine.focusWork) < 5)
-        #expect(ambient.nextWake == ends)
         #expect(ambient.focusPhase == .work(until: ends))
         #expect([.focus, .away].contains(ambient.mood))
 
         ambient.focus(false)
         #expect(ambient.focusPhase == .off)
-        #expect(ambient.focusEndsAt == nil)
         #expect(ambient.nextWake == nil)
     }
 
@@ -196,9 +193,7 @@ private actor FakeCalendar {
         let ambient = ambient()
         ambient.start()
         defer { ambient.stop() }
-        #expect(!ambient.canControlMusic)
         #expect(await ambient.music(.pause) == nil, "nothing was sent")
-        #expect(ambient.calendarAccess == CalendarProbe.access)
-        #expect(ambient.calendarAccess != .notDetermined)
+        #expect(CalendarProbe.access != .notDetermined)
     }
 }

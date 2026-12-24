@@ -99,9 +99,6 @@ public final class Ambient {
     /// The song to show: the one playing, else a paused one. nil with "What's playing" off.
     public var track: Track? { engine.track }
 
-    /// When the running focus block ends. nil outside one, the break included: see `focusPhase`.
-    public var focusEndsAt: Date? { engine.focusEndsAt }
-
     /// Off, working, or on the break between two blocks (the next one starts by itself, so the
     /// menu offers "Stop" during the break too).
     public var focusPhase: FocusPhase { engine.focusPhase }
@@ -109,19 +106,12 @@ public final class Ambient {
     /// Start a focus session (25 minutes of work, 5 of rest, repeating), or stop it.
     public func focus(_ on: Bool) { engine.focus(on) }
 
-    /// Whether meetings can be read. `.needsBundle`: this binary is not the packaged app, so
-    /// macOS will not let it ask.
-    public var calendarAccess: CalendarAccess { CalendarProbe.access }
-
     /// Read the calendar again now. For when access may just have been given: nothing announces that.
     public func refreshMeetings() { readCalendar() }
 
-    /// Whether players can be commanded and asked what they hold. false: this binary is not the
-    /// packaged app (no `NSAppleEventsUsageDescription`), so songs show only as players announce them.
-    public var canControlMusic: Bool { PlayerLink.allowed }
-
     /// Play, pause or skip in the player that holds the song. Returns what it holds afterwards.
-    /// nil: nothing was sent, because no player has a song, or because `canControlMusic` is false.
+    /// nil: nothing was sent, because no player has a song, or because this binary is not the packaged app
+    /// (`PlayerLink.allowed`), where songs show only as players announce them.
     /// Works with "What's playing" off too: the players are then asked on the spot. The first
     /// command to a player is when macOS asks the user whether Tishka may control it.
     public func music(_ command: MusicCommand) async -> Track? {

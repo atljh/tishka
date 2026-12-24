@@ -16,7 +16,6 @@ import Testing
         #expect(rig.cards.first?.at == AmbientRig.at(12, 25))
         #expect(rig.cards.first?.held == [])
         #expect(rig.engine.focusPhase == .work(until: AmbientRig.at(12, 25)))
-        #expect(rig.engine.focusEndsAt == AmbientRig.at(12, 25))
         #expect(rig.engine.mood == .focus)
         #expect(rig.wakeAt == AmbientRig.at(12, 25), "one wake-up, when the block ends")
     }
@@ -31,7 +30,6 @@ import Testing
         #expect(rig.said.first?.icon == .figure)
         #expect(rig.outputs.contains(.removeCard("focus")), "nothing was held: the tile goes")
         #expect(rig.engine.focusPhase == .rest(until: AmbientRig.at(12, 30)))
-        #expect(rig.engine.focusEndsAt == nil)
         #expect(rig.engine.mood == .idle, "the mood is focus only during a work block")
 
         rig.take()

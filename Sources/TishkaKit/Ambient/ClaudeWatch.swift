@@ -13,7 +13,7 @@ import TishkaCore
     private let list: @Sendable () -> [ClaudeSession]?
     private let folder: URL
     private let onEvent: @MainActor (IslandEvent) -> Void
-    private var tracker = ClaudeSessionTracker(home: NSHomeDirectory())
+    private var tracker: ClaudeSessionTracker
     private var rounds = ClaudeRounds()
     private var sessions: [String: ClaudeSession] = [:]
     private var bell: FolderBell?
@@ -23,10 +23,12 @@ import TishkaCore
 
     /// - Parameters:
     ///   - folder: where Claude Code keeps a file for each running session.
+    ///   - tiles: where the island keeps its sessions from one launch to the next.
     ///   - onEvent: what a session did, ready for `Island.post`.
-    public init(settings: SettingsStore, folder: URL = Paths.claudeFolder.appendingPathComponent("sessions"),
+    public init(settings: SettingsStore, folder: URL = Paths.claudeFolder.appendingPathComponent("sessions"), tiles: URL = Paths.state,
                 list: @escaping @Sendable () -> [ClaudeSession]? = ClaudeCode.sessions, onEvent: @escaping @MainActor (IslandEvent) -> Void) {
         self.settings = settings; self.folder = folder; self.list = list; self.onEvent = onEvent
+        tracker = ClaudeSessionTracker(home: NSHomeDirectory(), tiles: tiles)
     }
 
     /// Follows the sessions while "AI coding sessions" is switched on, from here on.
