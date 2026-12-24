@@ -114,8 +114,6 @@ extension MenuState {
         for permission in Permission.allCases { permissions[permission] = Permissions.read(permission) }
         loginItem = LoginItem.status
         displayCount = NSScreen.screens.count
-        hasBuiltInDisplay = NSScreen.screens.contains { screen in
-            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map { CGDisplayIsBuiltin($0) != 0 } ?? false
-        }
+        hasBuiltInDisplay = NSScreen.screens.contains(where: \.isBuiltIn)
     }
 }

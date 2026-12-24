@@ -149,7 +149,7 @@ extension NSScreen {
         return NotchGeometry.metrics(for: facts, aspect: aspect)
     }
 
-    private var isBuiltIn: Bool {
+    var isBuiltIn: Bool {
         guard let id = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
         return CGDisplayIsBuiltin(id.uint32Value) != 0
     }

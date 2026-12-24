@@ -31,11 +31,11 @@ public enum IslandFixtures {
             return Fixture(name: name, snapshot: snapshot, level: level, hoveredTile: hover)
         }
         func dot(_ project: String, _ state: SessionDot.State) -> SessionDot {
-            SessionDot(id: project, hue: hue(of: project), state: state)
+            SessionDot(id: project, hue: Island.Text.hue(project), state: state)
         }
         func session(_ project: String, _ kind: Tile.Kind, tint: Tint = .neutral, icon: TileIcon? = nil, title: String, status: String,
                      activity: String? = nil, emphasized: Bool = false, dismissible: Bool = true) -> Tile {
-            Tile(id: project, kind: kind, mark: icon.map { .icon($0) } ?? .dot(hue: hue(of: project)), tint: tint, title: title,
+            Tile(id: project, kind: kind, mark: icon.map { .icon($0) } ?? .dot(hue: Island.Text.hue(project)), tint: tint, title: title,
                  subtitle: title == project ? nil : project, status: status, activity: activity, emphasized: emphasized, dismissible: dismissible)
         }
 
@@ -218,11 +218,5 @@ public enum IslandFixtures {
             },
             make("mirror") { $0.mirror = true },
         ]
-    }
-
-    /// A project's hue, as the island's logic computes it: `hash = hash * 31 + unit` over the name, times 137.5.
-    static func hue(of project: String) -> Double {
-        let hash = project.utf16.reduce(UInt32(0)) { $0 &* 31 &+ UInt32($1) }
-        return (Double(hash) * 137.5).truncatingRemainder(dividingBy: 360)
     }
 }

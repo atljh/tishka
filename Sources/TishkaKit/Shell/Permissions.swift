@@ -19,10 +19,6 @@ public final class PermissionWatch: Sendable {
 /// macOS kills a process that asks without the text, so where it is missing (run from a build folder)
 /// the answer is `.unavailable` and nothing is asked.
 public enum Permissions {
-    /// The players Tishka can drive. Automation is granted for one target app at a time.
-    // ponytail: the two players are named here a second time; take the list from the music feature when it drives a third.
-    private static let players = ["com.apple.Music", "com.spotify.client"]
-
     /// What the system says now. Never prompts. Accessibility and Screen Recording are `.granted` or
     /// `.notDetermined`: macOS does not tell a refusal from never having been asked.
     public static func status(_ permission: Permission) -> PermissionStatus {
@@ -168,9 +164,9 @@ public enum Permissions {
         return address.assumingMemoryBound(to: CFString?.self).pointee as String?
     }
 
-    /// macOS's answer for each player that is running; it has none for an app that is not.
+    /// macOS's answer for each player that is running; it has none for an app that is not. Automation is granted for one app at a time.
     private static func askPlayers(prompt: Bool) -> [OSStatus] {
-        players.filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }.map { id in
+        MusicPlayer.allCases.map(\.bundleID).filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }.map { id in
             var target = AEAddressDesc()
             guard AECreateDesc(DescType(typeApplicationBundleID), id, id.utf8.count, &target) == OSErr(noErr) else { return OSStatus(procNotFound) }
             defer { AEDisposeDesc(&target) }

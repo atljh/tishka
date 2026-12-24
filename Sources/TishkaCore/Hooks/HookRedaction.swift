@@ -42,7 +42,7 @@ extension HookText {
     }
 
     private static func isNameCharacter(_ c: Character) -> Bool { c.isLetter || c.isNumber || c == "_" || c == "." || c == "-" }
-    private static func isQuote(_ c: Character) -> Bool { c == "\"" || c == "'" }
+    static func isQuote(_ c: Character) -> Bool { c == "\"" || c == "'" }
 
     // MARK: Word by word
 
