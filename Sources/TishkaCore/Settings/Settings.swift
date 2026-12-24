@@ -23,7 +23,7 @@ public struct Settings: Codable, Equatable, Sendable {
     public var form = "whirl"
     /// His colour: empty for the form's own, an `AccentPreset` id ("blue", "pink", ...) or "#RRGGBB".
     public var accent = ""
-    /// "calm" (still at rest), "lively" (always gently moving) or "reduced" (cross-fades only).
+    /// "calm" (at rest, a slow breath now and then), "lively" (always gently moving) or "reduced" (cross-fades only).
     /// The system's Reduce Motion wins over all three.
     public var motion = "calm"
 

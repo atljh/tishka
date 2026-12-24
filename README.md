@@ -26,8 +26,8 @@ You start three agents, turn to something else, and come back to find that one o
 "yes" since the first minute. Тишка (*TEESH-ka*, "the quiet one") watches them for you.
 
 - **He sees every Claude Code session**, the ones in the background too, by the names they have. Nothing to set up.
-- **While they work, he stays out of the way:** a small light, and a dot for each session. Nothing moves unless
-  something happens.
+- **While they work, he stays out of the way:** a small light, and a dot for each session. He moves when
+  something happens; the rest of the time he only breathes.
 - **When one finishes, he says which.** One line for four seconds, then quiet again.
 - **When one needs you, he grows into a card** you will not miss, and one click opens exactly that session.
 - **Point at him to see them all:** what each is doing, for how long, whether its tests failed or its pull request
@@ -53,7 +53,7 @@ In the picture, from the left: the five balls of light above, the two pairs of e
 | **Gaze** | Two burning eyes: the ring round each pupil opens into a turning storm while he works. |
 | **Horizon** | Two eclipses: light that bends round a black sun. |
 
-Any colour, and three ways to move: calm (perfectly still at rest), lively, or cross-fades only. What the colours
+Any colour, and three ways to move: calm (at rest, a slow breath now and then), lively, or cross-fades only. What the colours
 mean never changes: yellow needs you, green is done, red went wrong. Menu bar icon → **Appearance…**
 
 ## Light, in the other sense too

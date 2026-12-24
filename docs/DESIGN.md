@@ -12,7 +12,7 @@ reference" below: the same idea, none of its code, and three goals of its own.
 
 | Goal | Budget | Reference (measured on the same Mac) |
 |---|---|---|
-| Quiet | 0 % CPU at rest: no timers, no polling loops, no redraws while nothing changes | about 15 % of a core, six processes |
+| Quiet | well under 1 % of a core, whatever the sessions do: nothing polls where an event exists, nothing is drawn while nothing changes, and at rest he only breathes, a few seconds in every twelve | about 15 % of a core, six processes |
 | Light | under 60 MB of memory, under 10 MB on disk, one process, zero dependencies | about 265 MB, 258 MB runtime |
 | Beautiful | one black shape that grows out of the notch; system fonts and colours; motion with a reason | a web page in a transparent window |
 
@@ -263,8 +263,8 @@ showing.
 
 ### Look **[ours]**
 
-He has no one face: no cartoon character, no glyphs. He is light, and the user picks the form it takes (`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. Two forms are
-a pair of eyes in the dark: in Gaze a ring of ink round each pupil opens into a turning storm, in Horizon light bends
+He has no one face: no cartoon character, no glyphs. He is light, and the user picks the form it takes
+(`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. Two forms are a pair of eyes in the dark: in Gaze a ring of ink round each pupil opens into a turning storm, in Horizon light bends
 round a black sun. They are drawn with the same means as the rest and are no more a cartoon than they are: lids of
 light, but no brows, no lashes, no mouth, no sparkle. A form says everything with motion, size, brightness and
 colour:
@@ -288,7 +288,7 @@ Rules for every form, checked by `MascotContractTests` and the render harness:
   shows: speed never changes, visibility does. Nothing pops, whatever follows whatever. Something happening in
   the middle of a mood (a stir) is a span of the same mood with the same start, blended in the same way: a form
   reads the mood and the stir from the spans, never from the frame directly.
-- **Still when nothing happens.** `stillFor` is exact. Once settled, a form is perfectly still (`lively` off) and the
+- **Still when nothing happens.** `stillFor` is exact. Between breaths a form is perfectly still (`lively` off) and the
   app draws nothing; curves end at exactly zero (`Motion.swell`, `smooth`) so a finished motion leaves no trace.
 - **Smooth.** Eased curves only: no linear ramps, no steps, no instant changes of size, place or brightness.
 - **Light on black.** Glows add up (`BlendMode.plusLighter`), soft edges come from gradients and the canvas blur,
