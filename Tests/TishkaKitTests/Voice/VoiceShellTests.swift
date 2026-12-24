@@ -107,10 +107,12 @@ import Testing
         voice.flow.keyCancelled()
     }
 
-    @Test func aQuestionFromHisHandsOpensHisEarsAndASpokenAnswerReachesIt() async {
+    /// Allow takes a hand. A yes goes nowhere, not to the chat either, and the question stays.
+    @Test(arguments: [("Нет.", [false]), ("Да.", [])] as [(String, [Bool])])
+    func aQuestionFromHisHandsOpensHisEarsForANoAlone(said: String, reaches: [Bool]) async {
         var answers: [Bool] = []
         island.effects.answerConfirm = { _, approved in answers.append(approved) }
-        await working(thenHears: "Да.")
+        await working(thenHears: said)
         #expect(voice.flow.recording == nil)            // he waits for the reply and listens to nobody
         island.post(IslandEvent(session: SessionID.hands, mood: .needsYou, text: "Delete it?",
                                 confirm: ConfirmRequest(id: "1", deadline: clock.now + 60)))
@@ -118,10 +120,10 @@ import Testing
         #expect(voice.flow.effects.confirmAsked() == clock.now)
         frames(16, rms: 0.002)
         await utter()
-        #expect(answers == [true])
+        #expect(answers == reaches)
         #expect(chat.sent.count == 1)
-        #expect(voice.flow.effects.confirmAsked() == nil)      // answered: there is nothing left to say yes to
-        #expect(await until { voice.flow.recording == nil })
+        #expect((voice.flow.effects.confirmAsked() == nil) == !reaches.isEmpty)
+        #expect(await until { (voice.flow.recording == nil) == !reaches.isEmpty }, "answered, or he listens on")
     }
 
     @Test func theIslandAndTheFaceKnowWhenHeReadsAloud() async {

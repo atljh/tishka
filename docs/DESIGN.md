@@ -415,8 +415,8 @@ them, those in the background included, by their names.
 - **Hands.** Start on the strong model; needs a provider that sees images. One gate for every action: he points, looks
   afresh at what is really there, judges it by the rules, asks or has the fast model check it, looks again after any
   wait, and only then acts. What stands on the screen may be written to steer him, so a yes to the model's own question
-  never answers the gate's, and a question shows everything it covers or the action is refused. "Yes" by voice counts when
-  all of it was said after the question had been up for a moment and it was nothing but a yes; a no counts at any time.
+  never answers the gate's, and a question shows everything it covers or the action is refused. A voice can stop him, never
+  let him go on: a sound does not say whose it is, so Allow takes a click or ⌘↩, and a spoken no counts at any time.
   The user comes first: another app in front, a locked or dark screen, Esc twice, and nothing more runs.
   What no rule can see: a pixel that Accessibility has no name for, and words typed into a page, which may read them
   before they are sent.

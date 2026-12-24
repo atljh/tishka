@@ -66,7 +66,8 @@ import TishkaCore
             if case .confirm(let asked, _, answered: false)? = island.snapshot.question?.kind { return asked }
             return nil
         }
-        effects.answerConfirm = { island.handle(.answer($0)) }
+        // A voice can stop him; it can never let him go on: a sound does not say whose it is. Allow takes a hand.
+        effects.answerConfirm = { if !$0 { island.handle(.answer(false)) } }
         effects.chatBusy = { chat.isBusy }
         effects.send = { [speaker] text, onText, onEnd in
             if settings.value.speak { speaker.prepare() }   // the reply is at least a moment away
