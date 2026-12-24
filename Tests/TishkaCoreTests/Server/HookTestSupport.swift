@@ -78,10 +78,16 @@ final class HookTestServer: @unchecked Sendable {
         SocketClient.request("POST", "/event", body: Data(payload.serialized().utf8), headers: [(AppInfo.appHeader, app)], socket: socket, timeout: 30)?.status
     }
 
-    /// Posts a `Stop` for `session` and waits until it has come out the other end: everything sent before it has been dealt with by then.
-    /// Posts again when it was itself too slow for a server with little patience.
+    /// Posts a `Stop` for `session` and waits until that very event has come out the other end: everything sent before it has been
+    /// dealt with by then. Posts again when it was itself too slow for a server with little patience.
     func settle(_ session: String = "settled") -> Bool {
-        (0..<20).contains { _ in post(["hook_event_name": "Stop", "session_id": .string(session)]) == 200 } && wait(for: 1)
+        guard (0..<20).contains(where: { _ in post(["hook_event_name": "Stop", "session_id": .string(session)]) == 200 }) else { return false }
+        // Not just the next delivery: one that came earlier may not have been waited for.
+        let deadline = DispatchTime.now() + 30
+        while !events.contains(where: { $0.session == session }) {
+            if arrived.wait(timeout: deadline) == .timedOut { return false }
+        }
+        return true
     }
 }
 
