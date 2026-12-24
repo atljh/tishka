@@ -14,8 +14,6 @@ public enum IslandRenderer {
         public var level = 0.0
         /// A tile to draw as if the pointer were on it.
         public var hoveredTile: String?
-        /// Increase Contrast.
-        public var strongContrast = false
         /// His look, and which key the hint row names.
         public var settings = TishkaCore.Settings()   // not SwiftUI's scene of that name
         public init() {}
@@ -51,7 +49,6 @@ public enum IslandRenderer {
         let width = backdrop ? max(metrics.stage.width, metrics.layout == .notch ? 1100 : 920) : metrics.stage.width
         let canvas = CGSize(width: width, height: (place.rect.maxY + (backdrop ? 44 : 0)).rounded(.up))
         let island = IslandView(snapshot: snapshot, place: place, ctx: ctx, canvas: canvas, hoveredTile: options.hoveredTile)
-            .environment(\.ink, Ink(strong: options.strongContrast))
             .environment(\.colorScheme, .dark)
         let renderer = ImageRenderer(content: ZStack(alignment: .top) {
             if backdrop { ScreenBackdrop(metrics: metrics).frame(width: canvas.width, height: canvas.height) }

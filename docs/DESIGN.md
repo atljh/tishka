@@ -292,7 +292,7 @@ no mouth, no sparkle. A form says everything with motion, size, brightness and c
 | sleep | Small and dim. |
 | dance | Play, on a beat. |
 
-Rules for every form, checked by `MascotContractTests` and the render harness:
+Rules for every form, checked by `MascotContractTests`, and by eye in what `tishka snapshot <dir>` draws:
 
 - **Pure.** The picture is a function of the `MascotFrame` alone: no state, no randomness (`Motion.hash`, `Motion.noise`).
 - **Seamless.** A form computes a pose (numbers that mix) for each mood span and mixes them by `frame.blend(over:)`.
