@@ -176,6 +176,18 @@ import Testing
         #expect(chat.brain.memory.history.last == .assistant("Hello there."))
     }
 
+    /// The user picks another model in the menu while his hands are at it.
+    @Test func aTurnStaysWithTheModelItBeganWith() async throws {
+        let settings = SettingsStore(file: nil)
+        settings.update { $0.provider = "apple" }
+        let first = ScriptedLLM(.apple, [.calls("", useComputer("open Notes")), .says("Done.")]), other = ScriptedWire([])
+        let chat = try Chat(first, through: LLMRouter(settings: settings, keys: try keys(), onDevice: first, transport: other))
+        chat.hands?.whileRunning = { settings.update { $0.provider = "local" } }
+        await chat.say("open Notes")
+        #expect(chat.hands?.tasks == ["open Notes"] && first.requests.count == 2 && other.requests.isEmpty)
+        #expect(chat.screen.reply == "Done.")
+    }
+
     @Test func fiveRoundsMayUseAToolAndTheSixthMustBeWords() async throws {
         let rounds = (1...5).map { ScriptedLLM.Step.calls("", useComputer("step \($0)", id: "call-\($0)")) }
         let chat = try Chat(ScriptedLLM(.claude, rounds + [.says("That is as far as I got.")]))

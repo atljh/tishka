@@ -103,10 +103,10 @@ import Testing
         // A hook payload carrying a whole file: about 2 MB of string with escapes.
         let body = String(repeating: "let x = \\\"value\\\"\\n", count: 100_000)
         let text = "{\"tool_input\":{\"content\":\"\(body)\"},\"hook_event_name\":\"PreToolUse\"}"
-        let start = Date()
+        let start = threadSeconds()
         let v = try JSONValue.parse(text)
         #expect(v["hook_event_name"]?.string == "PreToolUse")
         #expect((v["tool_input"]?["content"]?.string?.count ?? 0) > 1_000_000)
-        #expect(Date().timeIntervalSince(start) < 2)
+        #expect(threadSeconds() - start < 2)
     }
 }

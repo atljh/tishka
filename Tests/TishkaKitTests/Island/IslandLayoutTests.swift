@@ -327,6 +327,46 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
         #expect(idle > 0 && idle < 0.7 * done, "\(idle) of \(done)")
     }
 
+    /// Text from outside is drawn as it is. In Markdown `\*` is a star: the command on the card would not be the one that runs.
+    @Test(arguments: ["question title", "question", "confirm", "tile title", "tile activity", "tile status", "heard", "reply", "line"])
+    func nothingFromOutsideIsMarkdown(_ place: String) throws {
+        func shown(_ text: String) throws -> Data? {
+            var snapshot = IslandSnapshot(), chat = ChatSnapshot()
+            var tile = Tile(id: "a", kind: .working, mark: .icon(.question), tint: .working, title: "a", subtitle: "b", status: "c")
+            let now = IslandFixtures.now
+            switch place {
+            case "question title": snapshot.question = Question(session: "a", title: text, text: "b", kind: .open)
+            case "question": snapshot.question = Question(session: "a", title: "a", text: text, kind: .open)
+            case "confirm": snapshot.question = Question(session: "a", title: "a", text: text, kind: .confirm(asked: now, deadline: now + 60, answered: false))
+            case "tile title": tile.title = text
+            case "tile activity": tile.activity = text
+            case "tile status": tile.status = text
+            case "heard": chat.heard = text; snapshot.chat = chat
+            case "reply": chat.reply = text; snapshot.chat = chat
+            default: snapshot.line = StatusLine(kind: .message, icon: .check, tint: .done, text: text)
+            }
+            if place.hasPrefix("tile") { snapshot.revealed = true; snapshot.tiles = [tile] }
+            return try bitmap(snapshot, notch: true, scale: 1).tiffRepresentation
+        }
+        #expect(try shown("2*3") == shown("2*3"))
+        #expect(try shown("2\\*3") != shown("2*3"))
+    }
+
+    /// Motion "reduced", as with the system's Reduce Motion: once one mood has given way to the next, he holds still.
+    @Test func withReducedMotionHeHoldsStillAtWork() throws {
+        func pictures(_ motion: String) throws -> Int {
+            var snapshot = IslandSnapshot(), options = IslandRenderer.Options()
+            (snapshot.mood, snapshot.moodSince) = (.working, IslandFixtures.now)
+            options.settings.motion = motion
+            return Set([5.0, 5.4, 6.1].map { second -> Data? in
+                options.now = IslandFixtures.now + second
+                return IslandRenderer.png(snapshot, notch: true, scale: 1, options: options)
+            }).count
+        }
+        #expect(try pictures("reduced") == 1)
+        #expect(try pictures("calm") == 3)
+    }
+
     @Test func theBackdropIsTheTopOfAScreen() throws {
         let image = try bitmap(IslandSnapshot(), notch: false, scale: 1, backdrop: true)
         #expect(image.pixelsWide == 920 && image.pixelsHigh == 27 + 44)

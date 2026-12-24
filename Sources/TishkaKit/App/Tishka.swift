@@ -6,20 +6,20 @@ import TishkaCore
 /// the island and the features; this only carries it from one to the other.
 @MainActor final class Tishka: NSObject, NSApplicationDelegate {
     private let settings: SettingsStore
-    private let island: Island
+    let island: Island
     private let window: IslandWindowController
     private let looks: LookWindow
     private let ambient: Ambient
     private let scanner: AgentScanner
     private let claude: ClaudeWatch
-    private let keepAwake: KeepAwake
+    let keepAwake: KeepAwake
     private let mic = MicMute()
     private let router: LLMRouter
     private let brain: Brain
-    private let hands: Hands
+    let hands: Hands
     private let voice: Voice
     private let server: EventServer
-    private let hotKeys = HotKeys()
+    private let hotKeys: HotKeys
     private let chimes = Chimes()
     private var status: StatusItem?
     private var privacy: PermissionWatch?
@@ -34,11 +34,13 @@ import TishkaCore
     /// His hands' question can be answered from the keyboard now.
     private var confirming = false
 
-    init(settings: SettingsStore) {
+    /// - Parameters: tests bring a file, keys and a panel of their own.
+    init(settings: SettingsStore, stateFile: URL = Paths.state, hotKeys: HotKeys? = nil, panel: IslandPanel? = nil) {
         self.settings = settings
-        let island = Island(stateFile: Paths.state)
+        self.hotKeys = hotKeys ?? HotKeys()
+        let island = Island(stateFile: stateFile)
         self.island = island
-        let window = IslandWindowController(island: island, settings: settings)
+        let window = IslandWindowController(island: island, settings: settings, panel: panel ?? IslandPanel())
         self.window = window
         looks = LookWindow(settings: settings)
         ambient = Ambient(island: island, settings: settings)
@@ -61,28 +63,11 @@ import TishkaCore
         let isNew = !FileManager.default.fileExists(atPath: Paths.home.path)   // the log makes the folder
         Log.open()
         Log.info("\(AppInfo.name) \(AppInfo.version) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
-        connectIsland()
-        brain.ambientMood = { [ambient] in ambient.mood }
-        brain.hands = hands
-        hands.musicControl = { [ambient] in
-            guard let command = MusicCommand(rawValue: $0) else { return nil }
-            return await ambient.music(command)?.name
-        }
+        connect()
         status = StatusItem(state: { [unowned self] in menu() }, perform: { [unowned self] in perform($0) })
         hotKeys.register(.handsFree) { [unowned self] in toggleHandsFree() }
         hotKeys.register(.micMute) { [unowned self] in toggleMic() }
-        mic.onChange = { [unowned self] in island.post(mic.state.event) }
         privacy = Permissions.watch { [unowned self] in permissionsChanged() }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [island] _ in
-            MainActor.assumeIsolated { _ = island.tick() }   // timers do not count the time asleep
-        }
-
-        window.onVisible = { [unowned self] in
-            holdConfirmKeys()
-            if !window.isVisible { voice.away(true) }   // he does not listen out of sight
-        }
-        settings.observe { [unowned self] in follow($1, after: $0) }
-        follow(settings.value, after: nil)
         permissionsChanged()
         Task { await listen() }
         askClaudeCode()
@@ -91,13 +76,34 @@ import TishkaCore
         claude.start()
         voice.start()
         askBrains()
-        followWork()
         if isNew { greet() }
         if settings.isBroken {
             let file = Paths.shown(Paths.settings.path)
             island.chatNotice(tr("\(file) is not valid JSON, so I go by the defaults. If you change something in the menu, your file is kept beside it as settings.json.broken.",
                                  "\(file): некорректный JSON, поэтому всё по умолчанию. Если что-то поменять в меню, ваш файл останется рядом как settings.json.broken."))
         }
+    }
+
+    /// Connects the parts to one another, and starts none of them.
+    func connect() {
+        connectIsland()
+        brain.ambientMood = { [ambient] in ambient.mood }
+        brain.hands = hands
+        hands.musicControl = { [ambient] in
+            guard let command = MusicCommand(rawValue: $0) else { return nil }
+            return await ambient.music(command)?.name
+        }
+        mic.onChange = { [unowned self] in island.post(mic.state.event) }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [island] _ in
+            MainActor.assumeIsolated { _ = island.tick() }   // timers do not count the time asleep
+        }
+        window.onVisible = { [unowned self] in
+            holdConfirmKeys()
+            if !window.isVisible { voice.away(true) }   // he does not listen out of sight
+        }
+        settings.observe { [unowned self] in follow($1, after: $0) }
+        follow(settings.value, after: nil)
+        followWork()
     }
 
     /// Opened again while he runs: whoever does that is looking for him.
@@ -240,7 +246,7 @@ import TishkaCore
 
     private func askBrains() { Task { brains = await router.allCapabilities() } }
 
-    private func perform(_ action: MenuAction) {
+    func perform(_ action: MenuAction) {
         if AppShell.perform(action, settings: settings) { return }
         switch action {
         case .connectHooks: changeHooks(tr("Connected to Claude Code", "Claude Code подключён")) {

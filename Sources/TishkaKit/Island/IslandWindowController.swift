@@ -36,10 +36,6 @@ public final class IslandWindowController {
         didSet { if hints != oldValue { refresh() } }
     }
 
-    public convenience init(island: Island, settings: SettingsStore) {
-        self.init(island: island, settings: settings, panel: IslandPanel())
-    }
-
     /// Called after the island came onto the screen or left it.
     public var onVisible: () -> Void = {}
 

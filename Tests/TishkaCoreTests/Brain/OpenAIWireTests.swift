@@ -172,9 +172,9 @@ import Testing
 
     @Test func manySpansAreStrippedInOnePass() {
         let text = String(repeating: "x<think></think>", count: 16_384)
-        let began = Date()
+        let began = threadSeconds()
         #expect(OpenAIWire.withoutThinking(text).count == 16_384)
-        #expect(Date().timeIntervalSince(began) < 3)   // removed one by one they took ten seconds
+        #expect(threadSeconds() - began < 3)   // removed one by one they took ten seconds
     }
 
     @Test func aReplyFarBeyondItsLimitIsCut() throws {

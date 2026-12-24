@@ -64,6 +64,23 @@ struct IslandStateFileTests {
         }
     }
 
+    /// Whatever cuts him short in the middle of a write, the file is the old one or the new one: it is never written over.
+    @Test func aSavePutsAnotherFileInItsPlace() throws {
+        try scratch { folder, file in
+            let rig = IslandRig(stateFile: file), old = folder.appendingPathComponent("old.json")
+            rig.post(.session("a", .working))
+            Island.StateFile.queue.sync {}
+            try FileManager.default.linkItem(at: file, to: old)   // the very same file under a second name
+            let first = try Data(contentsOf: old)
+            rig.to(5)
+            rig.post(.session("b", .working))
+            rig.to(10)
+            Island.StateFile.queue.sync {}
+            #expect(try Data(contentsOf: file) != first)
+            #expect(try Data(contentsOf: old) == first)
+        }
+    }
+
     @Test func itSavesAtMostEveryTwoSecondsAndOnceMoreAfterTheLastChange() throws {
         try scratch { _, file in
             let rig = IslandRig(stateFile: file)
