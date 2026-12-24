@@ -21,6 +21,15 @@ struct IslandTextTests {
         #expect(Island.Text.clamp("e\u{301}e\u{301}e\u{301}", 2) == "e\u{301}…")
     }
 
+    @Test func oneCharacterIsNotAWayAroundTheLimit() {
+        let giant = "e" + String(repeating: "\u{301}", count: 100_000)
+        #expect(giant.count == 1)
+        #expect(Island.Text.clamp(giant, 60) == "…")
+        #expect(Island.Text.clamp("api " + giant, 60) == "api…", "what fits is kept")
+        let family = String(repeating: "👨‍👩‍👧‍👦", count: 60)   // seven scalars each
+        #expect(Island.Text.clamp(family, 60) == family, "no real writing comes near it")
+    }
+
     @Test func onlyWebLinksPass() {
         for good in ["https://github.com/acme/api/pull/42", "http://localhost:3000/x", "HTTPS://Example.com"] {
             #expect(Island.Text.webLink(good) == good)

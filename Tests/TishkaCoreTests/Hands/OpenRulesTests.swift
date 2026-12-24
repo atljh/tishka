@@ -3,7 +3,8 @@ import Testing
 @testable import TishkaCore
 
 /// What `open` may open without a question. Every case runs in a home folder of its own.
-@Suite struct OpenRulesTests {
+@Suite final class OpenRulesTests {
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-open-\(UUID().uuidString)").path
     private let home: String
     private let files = FileManager.default
 
@@ -11,7 +12,6 @@ import Testing
     private static let outside = "It's outside your usual folders."
 
     init() throws {
-        let root = files.temporaryDirectory.appendingPathComponent("tishka-open-\(UUID().uuidString)").path
         home = OpenRules.real(root + "/me", home: root)
         for folder in ["Documents", "Downloads", "Documents Old", ".ssh", "elsewhere"] {
             try files.createDirectory(atPath: home + "/" + folder, withIntermediateDirectories: true)
@@ -37,6 +37,8 @@ import Testing
         try files.createSymbolicLink(atPath: home + "/Documents/link", withDestinationPath: home + "/elsewhere")
     }
 
+    deinit { try? FileManager.default.removeItem(atPath: root) }
+
     private func write(_ path: String, _ text: String, executable: Bool = false) { write(path, Data(text.utf8), executable: executable) }
     private func write(_ path: String, _ data: Data, executable: Bool = false) {
         files.createFile(atPath: home + "/" + path, contents: data, attributes: [.posixPermissions: executable ? 0o755 : 0o644])
@@ -45,8 +47,7 @@ import Testing
     /// The question's second sentence for a target as someone would write it; nil when it opens without one.
     private func why(_ written: String) -> String? {
         guard case .path(let path) = OpenRules.target(written, home: home) else { return nil }
-        guard case .ask(let question, let cover) = OpenRules.check(path: path, home: home) else { return nil }
-        #expect(cover == nil, "nothing covers a file")
+        guard case .ask(let question) = OpenRules.check(path: path, home: home) else { return nil }
         return question.range(of: "? ").map { String(question[$0.upperBound...]) }
     }
 
@@ -81,7 +82,7 @@ import Testing
 
     @Test(arguments: [
         "~/Downloads/run.command", "~/Downloads/RUN.COMMAND", "~/Downloads/run.command/", "~/Downloads/Evil.app", "~/Downloads/missing.PKG",
-        "~/Downloads/x.dmg", "~/Documents/x.sh", "~/Downloads/tool", "~/Downloads/tool-1.2", "~/Documents/run", "~/Documents/link/x.command",
+        "~/Downloads/x.dmg", "~/Downloads/x.webloc", "~/Downloads/x.url", "~/Documents/x.sh", "~/Downloads/tool", "~/Downloads/tool-1.2", "~/Documents/run", "~/Documents/link/x.command",
         "/tmp/x.terminal", "FILE:///tmp/a%2Esh", "~/Downloads/a.out", "~/Downloads/run.txt", "/System/Volumes/Data/Users/me/Downloads/Evil.app",
         "~/Documents/setup.mobileconfig", "~/Downloads/x.jar", "~/Downloads/Thing.workflow",
     ])
@@ -129,7 +130,7 @@ import Testing
     @Test func theQuestionNamesWhatWouldReallyOpen() {
         func question(_ written: String) -> String? {
             guard case .path(let path) = OpenRules.target(written, home: home),
-                  case .ask(let question, _) = OpenRules.check(path: path, home: home) else { return nil }
+                  case .ask(let question) = OpenRules.check(path: path, home: home) else { return nil }
             return question
         }
         #expect(question("~/Documents/run") == "Open ~/elsewhere/x.command? It can run or install something.", "where the symlink leads")

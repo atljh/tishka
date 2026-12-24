@@ -3,7 +3,7 @@ import Foundation
 /// One process of a coding agent, as a scan found it.
 public struct AgentProcess: Sendable, Equatable {
     public var pid: Int32
-    /// "Codex", "Cursor", "OpenCode" or "Copilot".
+    /// "Codex", "Cursor"…
     public var agent: String
     /// Its working directory. Used to tell sessions apart and to name the project; never shown, never stored.
     public var cwd: String

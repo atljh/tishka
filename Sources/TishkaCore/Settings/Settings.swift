@@ -23,7 +23,12 @@ public struct Settings: Codable, Equatable, Sendable {
     public var form = "whirl"
     /// His colour: empty for the form's own, an `AccentPreset` id ("blue", "pink", ...) or "#RRGGBB".
     public var accent = ""
-    /// "calm" (still at rest), "lively" (always gently moving) or "reduced" (cross-fades only).
+    /// A pattern of your own for the irises of "gaze": one third of it as SVG path data (absolute M, L, C and Z) in a box
+    /// 300 wide with the pupil in the middle. Empty: his own eyes.
+    public var iris = ""
+    /// What that pattern becomes while there is work to do. Drawn with the same commands, the one flows into the other.
+    public var irisAwake = ""
+    /// "calm" (at rest, a slow breath now and then), "lively" (always gently moving) or "reduced" (cross-fades only).
     /// The system's Reduce Motion wins over all three.
     public var motion = "calm"
 
@@ -67,7 +72,7 @@ public struct Settings: Codable, Equatable, Sendable {
     public var health = true
     /// Keep the Mac awake while a coding session works.
     public var awake = true
-    /// Notice other coding agents (Codex, Cursor, OpenCode, Copilot) by their processes.
+    /// Notice other coding agents (Codex, Cursor, OpenCode, Copilot, Gemini, Antigravity) by their processes.
     public var agentScan = true
 
     // MARK: Shell

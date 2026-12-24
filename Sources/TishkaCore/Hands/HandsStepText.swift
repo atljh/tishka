@@ -4,8 +4,8 @@ import CoreGraphics
 #endif
 
 /// What happened so far. The model reads all of it; the quick check reads only fixed lines the app
-/// builds itself (which tool, which element number, how many characters, the user's yes or no),
-/// never a string the model chose, so its words cannot talk the check out of asking.
+/// builds itself (which tool, which element number, how many characters), never a string the model
+/// chose and never the answer to the model's own question, so neither can talk the check out of asking.
 public struct HandsHistory: Sendable, Equatable {
     private struct Line: Sendable, Equatable { var text: String; var risk: String? }
     private var lines: [Line] = []
@@ -17,8 +17,9 @@ public struct HandsHistory: Sendable, Equatable {
         lines.append(Line(text: "\(step). (\(first.prefix(HandsLimits.noteCharacters)))", risk: nil))
     }
 
-    public mutating func did(step: Int, _ line: String, risk: String) {
-        lines.append(Line(text: "\(step). \(line)", risk: "\(step). \(risk)"))
+    /// - Parameter risk: the same as the quick check may read it; nil: it hears nothing of this.
+    public mutating func did(step: Int, _ line: String, risk: String?) {
+        lines.append(Line(text: "\(step). \(line)", risk: risk.map { "\(step). \($0)" }))
     }
 
     public func forModel(_ count: Int = HandsLimits.historyLines) -> String {
@@ -77,11 +78,8 @@ public enum HandsStepText {
     private static let planPattern = HandsPattern(#"^Plan:\s*([\s\S]*?)(?:\n\s*\n([\s\S]*))?$"#)
 
     /// One action as a fixed line for the quick check: no text from the model.
-    /// - Parameters:
-    ///   - tool: nil for a tool that is not ours.
-    ///   - allowed: the user's answer, for `ask_user`.
-    public static func riskLine(tool: String?, action: HandsAction?, failed: Bool, allowed: Bool? = nil) -> String {
-        if case .ask = action { return "asked the user to allow an action: \(allowed == true ? "allowed" : "said no")" }
+    /// - Parameter tool: nil for a tool that is not ours.
+    public static func riskLine(tool: String?, action: HandsAction?, failed: Bool) -> String {
         var line = tool ?? "an unknown tool"
         switch action {
         case .pressElement(let id): line += " #\(id)"

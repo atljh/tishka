@@ -20,11 +20,11 @@ extension Island {
         }
 
         /// One dot per coding session with something to say, most pressing first.
-        static func dots(_ sessions: [Session]) -> [SessionDot] {
+        static func dots(_ sessions: [Session], now: Date) -> [SessionDot] {
             var dots: [(order: Int, dot: SessionDot)] = []
             for session in sessions.reversed() where session.hasTile && !session.isHands {
                 let state: SessionDot.State
-                switch session.state {
+                switch session.state(at: now) {
                 case .waiting: state = .waiting
                 case .failed where session.unseen: state = .failed
                 case .done where session.unseen: state = .done
@@ -39,8 +39,8 @@ extension Island {
         }
 
         /// "2 working · 1 needs you", "All quiet".
-        static func summary(_ sessions: [Session], waiting: Int) -> String {
-            let working = sessions.filter { $0.hasTile && $0.working }.count
+        static func summary(_ sessions: [Session], waiting: Int, now: Date) -> String {
+            let working = sessions.filter { $0.hasTile && $0.working(at: now) }.count
             let finished = sessions.filter { $0.hasTile && $0.unseen && ($0.state == .done || $0.state == .failed) }.count
             var parts: [String] = []
             if working > 0 { parts.append(tr("\(working) working", Russian.working(working))) }
@@ -53,12 +53,12 @@ extension Island {
         /// without switching the whole process, and every test running beside that one, to Russian.
         enum Russian {
             static func working(_ count: Int) -> String { "\(count) \(L10n.plural(count, "работает", "работают", "работают"))" }
-            static func waiting(_ count: Int) -> String { "\(count) \(L10n.plural(count, "ждёт", "ждут", "ждут")) тебя" }
+            static func waiting(_ count: Int) -> String { "\(count) \(L10n.plural(count, "ждёт", "ждут", "ждут")) вас" }
             static func finished(_ count: Int) -> String { "\(count) \(L10n.plural(count, "завершена", "завершены", "завершено"))" }
         }
 
-        static var onYourMac: String { tr("On your Mac", "На твоём Mac") }
-        static var needsYou: String { tr("Needs you", "Ждёт тебя") }
+        static var onYourMac: String { tr("On your Mac", "На вашем Mac") }
+        static var needsYou: String { tr("Needs you", "Ждёт вас") }
 
         // MARK: A session
 
@@ -84,10 +84,10 @@ extension Island {
                 if !tile.dismissible { soon.add(session.last.addingTimeInterval(Session.quietFor)) }
                 return (0, tile)
             }
-            if hands, session.resting, let app = session.project {   // the last task, named by the app it ended in
+            if hands, session.resting {   // the last task, named by the app it ended in, if it was in one
                 tile.kind = .task
                 tile.tint = .accent
-                tile.title = app
+                tile.title = session.project ?? onYourMac
                 tile.status = session.activity.isEmpty ? tr("Done", "Готово") : session.activity
                 return (5, tile)
             }
@@ -105,7 +105,7 @@ extension Island {
                 }
                 return (badge.kind == .pr ? 2 : 1, tile)
             }
-            switch session.state {
+            switch session.state(at: now) {
             case .done:
                 tile.kind = .done; tile.tint = .done
                 tile.status = unlessSeen(tr("Done", "Готово"))

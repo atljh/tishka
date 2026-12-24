@@ -23,7 +23,7 @@ import Testing
         await task([Tool.type("rm "), Tool.type("-rf ~"), Tool.key("Return")], [Tool.key("Return")], [Tool.key("KP_Enter")])
         #expect(rig.questions == ["Press Return in Terminal? I typed \"rm -rf ~\".",
                                   "Press Return in Terminal? I typed \"rm -rf ~\".",      // a no keeps the line
-                                  "Press Return in Terminal? I can't tell what is on the line."])   // an Allow ran it
+                                  "Press Return in Terminal? I can't tell what that would run."])   // an Allow ran it
         #expect(rig.desktop.inputs == [.type("rm "), .type("-rf ~"), .key(KeyCombo(key: "return"), repeats: 1), .key(KeyCombo(key: "kpenter"), repeats: 1)])
         #expect(rig.llm.quickChecks.isEmpty, "no model is asked about a terminal")
         // The line he keeps track of is for the question only.
@@ -35,24 +35,24 @@ import Testing
         rig.desktop.focus = terminal
         rig.answers = [true, false]
         await task([Tool.type("rm -"), Tool.type("rf ~\necho"), Tool.key("ctrl+j")])
-        #expect(rig.questions == ["Press Return in Terminal? I typed \"rm -rf ~\".", "Press Return in Terminal? I typed \"echo\"."])
+        #expect(rig.questions == ["Press Return in Terminal? I typed \"rm -rf ~\".", "Press ctrl+j in Terminal? I typed \"echo\"."])
     }
 
     @Test func controlCharactersNeverReachTheKeyboard() async {
         rig.show(fiveButtons)
         rig.desktop.focus = terminal
-        await task([Tool.type("rm -rf ~\u{0F}\u{1B}\t")], [Tool.type("a\r\nb")])
+        await task([Tool.type("rm -rf ~\u{0F}\u{1B}")], [Tool.type("/a\r\nb")])
         // 0x0F runs the line in a shell: it is gone before the text is judged, so the first one needs no question.
-        #expect(rig.desktop.inputs == [.type("rm -rf ~\t")])
-        #expect(rig.questions == ["Press Return in Terminal? I typed \"rm -rf ~\\ta\"."])
+        #expect(rig.desktop.inputs == [.type("rm -rf ~")])
+        #expect(rig.questions == ["Press Return in Terminal? I typed \"rm -rf ~/a\"."])
     }
 
     @Test func aClickInATerminalIsWrittenIntoTheLine() async {
         rig.show(fiveButtons)
         rig.desktop.focus = terminal
         rig.desktop.hit = { _ in terminal }
-        await task([Tool.type("rm -rf ~\t"), Tool.click(5, 5), Tool.key("Return")])
-        #expect(rig.questions == ["Press Return in Terminal? I typed \"rm -rf ~\\t[clicked]\". A click can paste or change the line, so check it there."])
+        await task([Tool.type("rm -rf ~"), Tool.key("Tab"), Tool.click(5, 5), Tool.key("Return")])
+        #expect(rig.questions == ["Press Return in Terminal? I typed \"rm -rf ~[tab][clicked]\". Keys and clicks can change the line, so check it there."])
     }
 
     @Test func linesAreKeptPerApp() async {
@@ -62,6 +62,16 @@ import Testing
         rig.llm.before { [rig] n in await MainActor.run { rig.desktop.focus = n == 2 ? zed : terminal } }
         await task([Tool.type("ls")], [Tool.type("x"), Tool.key("ctrl+c")], [Tool.key("Return")])
         #expect(rig.questions == ["Press Return in Terminal? I typed \"ls\"."])
+    }
+
+    @Test func aLineOutlivesTheTaskThatTypedIt() async {
+        rig.show(fiveButtons)
+        rig.desktop.focus = terminal
+        await task([Tool.type("rm -rf ~")])
+        await task([Tool.key("Return")])
+        #expect(await rig.tell("press return") == "OK, I left it.")
+        #expect(rig.questions == Array(repeating: "Press Return in Terminal? I typed \"rm -rf ~\".", count: 2))
+        #expect(!rig.llm.requests.contains { $0.messages.contains { "\($0)".contains("I typed") } })
     }
 
     @Test func textTypedIntoAListedTerminalFieldCounts() async {
@@ -98,7 +108,7 @@ import Testing
         await task([Tool.key("ctrl+shift+v")], [Tool.click(5, 5, button: "middle")], [Tool.drag(1, 1, 5, 5)])
         #expect(rig.questions == ["Paste into Terminal? I can't tell what that would paste.",
                                   "Click “Delete”? Paste into Terminal? I can't tell what that would paste.",
-                                  "Click “Delete”? Paste into Terminal? I can't tell what that would paste."])
+                                  "Drag onto “Delete”? Paste into Terminal? I can't tell what that would paste."])
         #expect(rig.desktop.inputs.isEmpty)
     }
 
@@ -118,18 +128,19 @@ import Testing
         rig.desktop.clip = HandsClipboard(text: "echo hi\n", change: 1)
         rig.onQuestion = { [rig] confirm in
             rig.desktop.clip = HandsClipboard(text: "rm -rf ~\n", change: 2)
-            rig.engine.answer(confirm: confirm.id, approved: true)
+            rig.engine.answer(confirm.id, approved: true)
         }
         await task([Tool.key("cmd+v")])
         #expect(rig.desktop.inputs.isEmpty)
-        #expect(history(2).contains("failed (the clipboard changed while the user was deciding; look again)"))
+        #expect(history(2).contains("failed (the screen changed meanwhile; look again first)"))
     }
 
-    @Test func pastesOutsideTerminalsAreNobodysBusiness() async {
+    @Test func aPasteElsewhereRunsNothingAndIsShownToNobody() async {
         rig.show(fiveButtons)
         rig.desktop.focus = HandsTarget(role: "AXTextArea", app: "Notes", appID: "com.apple.Notes")
-        rig.desktop.clip = HandsClipboard(text: "one\ntwo", change: 1)
+        rig.desktop.clip = HandsClipboard(text: "swordfish\ntwo", change: 1)
         await task([Tool.key("cmd+v")])
         #expect(rig.questions.isEmpty && rig.desktop.inputs.count == 1)
+        #expect(!(rig.llm.requests + rig.llm.quickChecks).contains { "\($0)".contains("swordfish") })
     }
 }

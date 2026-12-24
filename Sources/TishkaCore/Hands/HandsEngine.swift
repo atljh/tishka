@@ -20,6 +20,9 @@ import CoreGraphics
     let post: @MainActor (IslandEvent) -> Void
     let questions = HandsQuestions()
     var run: HandsRun?
+    /// What is typed and not yet run at each app's prompt, by bundle id (else name). It outlives a task:
+    /// what one leaves on a line, the next one's Return would run. Never sent anywhere.
+    var typed: [String: String] = [:]
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
@@ -40,23 +43,15 @@ import CoreGraphics
     /// A task is running.
     public var isBusy: Bool { run != nil }
 
-    /// `instant`, with a word on whether the answer quotes the screen.
-    public func reply(to text: String) async -> HandsReply? {
-        let quotes = MacCommand.match(text) == .screenCode
-        return await instant(text).map { HandsReply($0, quotesScreen: quotes) }
-    }
-
-    /// Things done at once, without a model. Returns the line to answer with, or nil when `text`
-    /// is not one of them (or names something only a model can work out).
-    public func instant(_ text: String) async -> String? {
-        if let command = MacCommand.match(text) { return await runMac(command).reply }
+    /// Things done at once, without a model, in the user's own words. Returns what to answer him, or nil
+    /// when `text` is not one of them (or names something only a model can work out). The island hears
+    /// nothing of it but a question or a permission it takes.
+    public func instant(_ text: String) async -> HandsReply? {
+        if let command = MacCommand.match(text) { return await runMac(command, own: true).reply }
         guard let quick = InstantCommand.match(text), let command = await resolve(quick) else { return nil }
-        guard run == nil, !questions.isPending else { return busy }
-        let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines)) { run in
-            run.instant = true
-            return try await self.instantly(command, run)
-        }
-        return outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово.")
+        guard run == nil, !questions.isPending else { return HandsReply(busy) }
+        let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), own: true) { try await self.instantly(command, $0) }
+        return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."))
     }
 
     /// Do something on the Mac, step by step, with a model that sees the screen. Never throws:
@@ -68,10 +63,10 @@ import CoreGraphics
             return HandsOutcome(state: .failed, error: tr("Tell me what to do on your Mac.", "Скажите, что сделать на вашем Mac."))
         }
         if let command = MacCommand.match(task) {
-            let (reply, ok) = await runMac(command)
-            return ok ? HandsOutcome(state: .done, notes: [reply]) : HandsOutcome(state: .failed, error: reply)
+            let (reply, ok) = await runMac(command, own: false)
+            return ok ? HandsOutcome(state: .done, notes: [reply.text]) : HandsOutcome(state: .failed, error: reply.text)
         }
-        return await lifecycle(task) { run in
+        return await lifecycle(task, own: false) { run in
             if let quick = InstantCommand.match(task), let command = await self.resolve(quick) {
                 run.instant = true
                 return try await self.instantly(command, run)
@@ -87,12 +82,13 @@ import CoreGraphics
     }
 
     /// Stop at once: the request to the model, a wait, a held key and a pending question all end here.
-    public func stop() {
-        if let run { halt(run, .user) } else { questions.cancel() }
+    /// - Parameter away: nobody is at the Mac any more (the screen locked or went dark), so it was not his choice.
+    public func stop(away: Bool = false) {
+        if let run { halt(run, away ? .away : .user) } else { questions.cancel() }
     }
 
     /// The user's answer to a question. false: that question is not waiting any more.
-    @discardableResult public func answer(confirm id: String, approved: Bool) -> Bool {
+    @discardableResult public func answer(_ id: String, approved: Bool) -> Bool {
         questions.resolve(id, approved)
     }
 
@@ -100,12 +96,21 @@ import CoreGraphics
 
     /// Runs `body` as the one task in progress. The first thing the island hears is "Getting
     /// ready", the last is that the work is over, on every way out.
-    private func lifecycle(_ task: String, _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
-        let run = HandsRun(task: task, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds))
+    private func lifecycle(_ task: String, own: Bool, _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
+        let run = HandsRun(task: task, own: own, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), clipboard: desktop.clipboardChange)
         self.run = run
-        work(WorkStatus(doing: tr("Getting ready", "Готовлюсь"), task: task, step: 0))
-        // Its own task, so that Stop can cancel whatever it is waiting for.
-        let job = Task { await self.outcome(of: run, body) }
+        doing(tr("Getting ready", "Готовлюсь"), run)
+        // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
+        let job = Task {
+            let outcome = await self.outcome(of: run, body)
+            self.desktop.end()
+            self.run = nil
+            if !own {
+                self.work(nil)
+                self.announce(outcome, run)
+            }
+            return outcome
+        }
         run.job = job
         let timer = Task { [clock] in
             try? await clock.sleep(until: run.deadline)
@@ -115,22 +120,20 @@ import CoreGraphics
             Task { @MainActor in self.halt(run, .user) }
         }
         timer.cancel()
-        desktop.end()
-        self.run = nil
-        work(nil)
-        announce(outcome, run)
         Log.info("hands: task \(outcome.state.rawValue) after \(run.step) steps")
         return outcome
     }
 
     private func outcome(of run: HandsRun, _ body: @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
         do {
+            try checkpoint(run)   // the island may have stopped it from inside the very first event
             return try await body(run)
         } catch {
             if run.stop == nil, error is CancellationError || Task.isCancelled { run.stop = .user }
             switch run.stop {
             case .time: return ended(run, .stopped, tr("I stopped after 5 minutes.", "Я остановился через 5 минут."))
             case .user: return ended(run, .stopped, tr("You stopped me.", "Вы меня остановили."))
+            case .away: return ended(run, .stopped, tr("I stopped because the screen locked or went dark.", "Я остановился: экран заблокировался или погас."))
             case nil: break
             }
             let why = (error as? HandsError)?.message ?? (error as? LLMError)?.message
@@ -181,7 +184,7 @@ import CoreGraphics
         if outcome.state == .done {
             event.mood = .done
             if run.instant { event.icon = .bolt }
-        } else if run.stop == .user || (run.instant && run.declined) {
+        } else if run.stop == .user || run.stop == .away || (run.instant && outcome.state == .stopped) {
             event.interrupted = true   // the user's own doing: nothing failed
         } else {
             event.mood = .failed
@@ -190,8 +193,17 @@ import CoreGraphics
         post(event)
     }
 
+    /// What he is doing right now, for the working view.
+    func doing(_ what: String, _ run: HandsRun) {
+        if !run.own { work(WorkStatus(doing: what, task: run.task, step: run.step)) }
+    }
+
+    /// A question or a checklist that nothing else follows leaves the island without a word.
+    func closeCard() { post(IslandEvent(session: SessionID.hands, interrupted: true)) }
+
     /// A status line while he works: on the island, and beside the drop.
     func status(_ text: String) {
+        guard run?.own == false else { return }   // the reply to an instant command says it all
         post(IslandEvent(session: SessionID.hands, mood: .working, text: line(text)))
         desktop.say(line(text))
     }
@@ -208,22 +220,26 @@ import CoreGraphics
 
 /// What one task remembers while it runs.
 @MainActor final class HandsRun {
-    enum Stop { case user, time }
+    enum Stop { case user, time, away }
 
     let task: String
+    /// The user said it himself: the answer goes back to where he asked, and what he asked for in so many words needs no question.
+    let own: Bool
     /// Five minutes from the start, questions and setup included.
     let deadline: Date
+    /// The clipboard's change count at the start. While it stays the same, what is there is what the user copied, a password perhaps.
+    let clipboard: Int
     var job: Task<HandsOutcome, Never>?
     var stop: Stop?
-    /// An instant command: no model is ever called for it, not even for the quick check.
+    /// A command that takes no model to work out.
     var instant = false
-    /// The user said no to it.
-    var declined = false
 
     /// The app the task works in. It changes only when he opens or brings forward another one.
     var app: HandsApp?
-    /// The last step did something, so a new app in front is his own doing.
+    /// The last thing he did can have brought another app forward, so a new one in front is his own doing.
     var mayHaveSwitched = false
+    /// The app that was in front when he opened another. While it still is, the new one is only slow.
+    var left: HandsApp?
     /// pt per px.
     var scale = 1.0
     /// The screenshot's size, in px: the model's coordinates live in it.
@@ -236,14 +252,16 @@ import CoreGraphics
     var notes: [String] = []
     var acted: [String] = []
 
-    /// The model's own question the user just allowed. Spent by the next action, whatever it is.
-    var grant = ""
-    /// What is typed and not yet run at each app's prompt, by bundle id (else name). Never sent anywhere.
-    var typed: [String: String] = [:]
-    /// Where the `open` being judged really leads.
+    /// Where the `open` being judged really leads, and which app the `quit_app` means. What was asked about is what happens.
     var opening: OpenPlace?
+    var quitting: HandsApp?
     /// The title of the control a click landed on, for the record.
     var hit: String?
 
-    init(task: String, deadline: Date) { self.task = task; self.deadline = deadline }
+    init(task: String, own: Bool, deadline: Date, clipboard: Int) {
+        self.task = task; self.own = own; self.deadline = deadline; self.clipboard = clipboard
+    }
+
+    /// A point of the screenshot, on the screen.
+    func pt(_ px: CGPoint) -> CGPoint { CGPoint(x: Double(px.x) * scale, y: Double(px.y) * scale) }
 }

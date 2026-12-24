@@ -13,37 +13,60 @@ extension Island {
         static let maxReply = 64_000
 
         private(set) var shown: ChatSnapshot?
+        /// An answer the user tucked away before it had ended. It goes on out of sight, and is there when the chat is opened again.
+        private var away: ChatSnapshot?
+        /// The chat, wherever it is.
+        private var current: ChatSnapshot? {
+            get { shown ?? away }
+            set { if shown == nil { away = newValue } else { shown = newValue } }
+        }
+        var isReplying: Bool { current?.replying == true }
         /// When to fold, once nobody is using it. nil: it stays until closed.
         private(set) var foldAt: Date?
         /// There is text in the field.
         private(set) var composing = false
 
         mutating func open(typing field: Bool) {
-            var chat = shown ?? ChatSnapshot()
-            if field { chat.typing = true }
-            shown = chat
+            show()
+            if field { shown?.typing = true }
             foldAt = nil
         }
 
-        mutating func close() { self = ChatBox() }
+        private mutating func show() {
+            shown = current ?? ChatSnapshot()
+            away = nil
+        }
 
+        mutating func close() {
+            guard var chat = shown else { return }
+            self = ChatBox()
+            guard chat.replying else { return }
+            chat.typing = false
+            chat.listening = false
+            away = chat
+        }
+
+        /// The last reply makes way for what the user says next, but not while it is still on its way:
+        /// the brain ends a turn before it takes another message, so this one is not being answered.
         mutating func heard(_ text: String?) {
+            guard !isReplying else { return }
             open(typing: false)
             shown?.heard = text
             shown?.reply = ""
             shown?.notice = nil
-            shown?.replying = false
         }
 
         mutating func listening(_ on: Bool, now: Date) {
             if on {
-                open(typing: false)
+                // What was on show keeps its time to fold: after every reply he reads aloud the voice
+                // listens again by itself, and nobody may have anything to say.
+                show()
                 shown?.listening = true
             } else if let chat = shown, chat.listening {
                 shown?.listening = false
                 // Nothing was said, or the words are on their way. Unless a reply begins, or there
-                // is a text field to come back to, do not stay open over silence.
-                if !chat.typing, !chat.replying {
+                // is an empty chat with its text field to come back to, do not stay open over silence.
+                if !chat.replying, foldAt != nil || !chat.typing {
                     let soon = now.addingTimeInterval(Self.noticeFor)
                     foldAt = max(foldAt ?? soon, soon)
                 }
@@ -58,20 +81,36 @@ extension Island {
         }
 
         mutating func reply(appending text: String) {
-            guard let chat = shown, chat.replying, chat.reply.utf8.count < Self.maxReply else { return }
-            shown?.reply += text.prefix(Self.maxReply)
+            guard let chat = current, chat.replying, chat.reply.utf8.count < Self.maxReply else { return }
+            current?.reply += text.prefix(Self.maxReply)
+            current?.notice = nil
         }
 
-        mutating func replyEnded(now: Date) {
-            guard let chat = shown, chat.replying else { return }
-            shown?.replying = false
-            foldAt = now.addingTimeInterval(chat.reply.isEmpty ? Self.noticeFor : Self.lingersFor)
+        /// - Returns: whether an answer now waits out of sight to be read.
+        mutating func replyEnded(now: Date) -> Bool {
+            guard let chat = current, chat.replying else { return false }
+            current?.replying = false
+            if shown != nil {
+                foldAt = now.addingTimeInterval(chat.reply.isEmpty ? Self.noticeFor : Self.lingersFor)
+            } else if chat.reply.isEmpty { away = nil }
+            return away != nil
         }
 
+        /// He has stopped reading aloud: the reply stays its half minute from his last word.
+        mutating func readOut(now: Date) {
+            guard foldAt != nil, shown?.notice == nil else { return }
+            foldAt = now.addingTimeInterval(Self.lingersFor)
+        }
+
+        /// Shown in a reply's place, so never over the words of one that is on its way. Until the
+        /// first of them there is nothing to hide.
         mutating func notice(_ text: String, now: Date) {
             open(typing: false)
+            if let chat = shown, chat.replying {
+                if chat.reply.isEmpty { shown?.notice = text }
+                return
+            }
             shown?.notice = text
-            shown?.replying = false
             foldAt = now.addingTimeInterval(Self.noticeFor)
         }
 
@@ -81,7 +120,7 @@ extension Island {
             if !on, let fold = foldAt { foldAt = max(fold, now.addingTimeInterval(Self.typingGrace)) }
         }
 
-        /// Fold when it is time and nobody is using it: `held` is the pointer on the island.
+        /// Fold when it is time and nobody is using it: `held` is the pointer on the island, or his voice.
         /// Returns when to look again.
         mutating func advance(held: Bool, now: Date) -> Date? {
             guard let chat = shown, let fold = foldAt, !held, !composing, !chat.listening, !chat.replying else { return nil }

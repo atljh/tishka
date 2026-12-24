@@ -46,7 +46,7 @@ extension AmbientEngine {
     func checkBreaks(_ now: Date) {
         if let at = waterCheckAt, now >= at {
             waterCheckAt = now + Self.waterEvery
-            if !isAway { say(tr("Water break", "Попей воды"), icon: .glass) }
+            if !isAway { say(tr("Water break", "Пора попить воды"), icon: .glass) }
         }
         if let at = bedCheckAt, now >= at {
             let hour = calendar.component(.hour, from: now)

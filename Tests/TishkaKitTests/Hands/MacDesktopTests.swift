@@ -5,12 +5,6 @@ import Testing
 @testable import TishkaCore
 @testable import TishkaKit
 
-/// Whatever the code under test logs goes to a throwaway folder, never to the real ~/.tishka.
-let handsKitTestHome: Void = {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-hands-kit-tests-\(UUID().uuidString)")
-    setenv("TISHKA_HOME", folder.path, 0)
-}()
-
 /// A small window of the test process, far off every screen: the only thing whose accessibility
 /// tree these tests read. Nothing of it is ever visible.
 @MainActor enum Offscreen {
@@ -80,6 +74,19 @@ let handsKitTestHome: Void = {
         await #expect(throws: HandsError("no element #999 on screen now")) { try await reader.press(999) }
     }
 
+    @Test(.enabled(if: AXIsProcessTrusted()))
+    func aListedElementIsReadAgainAsItIsNow() async throws {
+        let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton)
+        let reader = AccessibilityReader()
+        let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), display: Offscreen.region)
+        let id = try #require(screen.elements.first { $0.name == "Send" }?.id)
+        button.title = "Delete account"
+        defer { button.title = "Send" }
+        let now = await reader.inspect(id)
+        #expect(now?.role == "AXButton" && now?.name == "Delete account", "the page has changed it since the list was read")
+        #expect(await reader.inspect(999) == nil)
+    }
+
     @Test func aStaleElementIsNeverPressed() async {
         let reader = AccessibilityReader()
         await #expect(throws: HandsError("no element #1 on screen now")) { try await reader.press(1) }
@@ -126,6 +133,61 @@ let handsKitTestHome: Void = {
         await #expect(throws: HandsError("no element #3 on screen now")) { try await desktop.perform(.press(element: 3)) }
     }
 
+    /// Announces an app to this process only, as the system does when one comes to the front. None is really touched.
+    private func announce(_ app: NSRunningApplication?) {
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didActivateApplicationNotification, object: NSWorkspace.shared,
+                                                   userInfo: app.map { [NSWorkspace.applicationUserInfoKey: $0] })
+    }
+
+    @Test(.timeLimit(.minutes(1))) func theRestOfTheKeysStaysUnsentOnceAnotherAppIsInFront() async throws {
+        let desktop = MacDesktop(input: sink.input(pace: NativeInput.Pace(key: 0.02, chunk: 0.02)))
+        let front = NSWorkspace.shared.frontmostApplication
+        let other = try #require(NSWorkspace.shared.runningApplications.first { $0.processIdentifier != front?.processIdentifier })
+        let long: [HandsInput] = [.type(String(repeating: "abcdefgh", count: 400)), .key(KeyCombo(key: "down"), repeats: 100), .hold(KeyCombo(key: "down"), seconds: 300)]
+        for input in long {
+            sink.events = []
+            let sending = Task { try await desktop.perform(input) }
+            await sink.eventually { !sink.events.isEmpty }
+            if front != nil { announce(front) }   // it was in front already: nothing has changed
+            announce(other)
+            await #expect(throws: HandsError("another app came to the front while the keys were going out, so the rest of them did not; look again first")) {
+                try await sending.value
+            }
+            #expect(sink.events.count < 200 && sink.types.last == .keyUp, "and nothing is left held down")
+        }
+    }
+
+    @Test func stoppingTheTaskIsNotAnotherAppsDoing() async {
+        let desktop = MacDesktop(input: sink.input())
+        let holding = Task { try await desktop.perform(.hold(KeyCombo(key: "down"), seconds: 300)) }
+        await sink.eventually { !sink.events.isEmpty }
+        holding.cancel()
+        await #expect(throws: CancellationError.self) { try await holding.value }
+        #expect(sink.types == [.keyDown, .keyUp])
+    }
+
+    @Test(.timeLimit(.minutes(1))) func heAsksForTheKeyboardAndWaitsUntilItIsFree() async {
+        var asked = 0
+        let desktop = MacDesktop(input: sink.input(), willAct: { asked += 1 })
+        #expect(await desktop.freeKeyboard() && asked == 1, "no window of the test process ever has it")
+
+        let center = NotificationCenter(), name = Notification.Name("let go")
+        var kept = true
+        #expect(await MacDesktop.settles(name, from: center, within: 0.05) { !kept } == false, "a window that keeps it fails the step")
+        async let freed = MacDesktop.settles(name, from: center, within: 600) { !kept }
+        let letting = Task {
+            // Announced again and again: when the waiting began is not for the test to know.
+            while !Task.isCancelled {
+                kept = false
+                center.post(name: name, object: nil)
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        #expect(await freed, "it is told, not asking again and again")
+        letting.cancel()
+        #expect(await MacDesktop.settles(name, from: center, within: 600) { true })
+    }
+
     @Test func whatTheDesktopReportsAboutThisMac() async {
         let desktop = MacDesktop(input: sink.input())
         #expect(desktop.screenSize.width > 0 && desktop.screenSize == CGDisplayBounds(CGMainDisplayID()).size)
@@ -158,8 +220,7 @@ let handsKitTestHome: Void = {
 
     /// A listener of the test's own on the loopback interface, found the way "what's on port N" finds it.
     @Test func aListenerIsFoundByItsPort() async throws {
-        let listener = socket(AF_INET, SOCK_STREAM, 0)
-        defer { close(listener) }
+        let handle = FileHandle(fileDescriptor: socket(AF_INET, SOCK_STREAM, 0), closeOnDealloc: true), listener = handle.fileDescriptor
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         address.sin_family = sa_family_t(AF_INET)
@@ -174,7 +235,7 @@ let handsKitTestHome: Void = {
         let found = try await mac.listeners(on: port)
         #expect(found.map(\.pid) == [getpid()] && found.first?.user == mac.userName && found.first?.name.isEmpty == false)
         #expect(mac.ownPID == getpid())
-        close(listener)
+        try handle.close()
         #expect(try await mac.listeners(on: port).isEmpty, "nobody there any more")
     }
 }
@@ -188,10 +249,7 @@ private struct BlindModel: LLMClient {
 }
 
 @MainActor @Suite struct HandsWiringTests {
-    init() { _ = handsKitTestHome }
-
     @Test func theHandsAnswerThroughTheIslandWithoutTouchingTheMac() async {
-        #expect(ProcessInfo.processInfo.environment["TISHKA_HOME"]?.isEmpty == false, "a task writes a line to the log")
         let hands = Hands(island: Island(), llm: BlindModel())
         #expect(!hands.isBusy)
         #expect(await hands.instant("what is the weather like") == nil, "not a command: the chat answers")
@@ -203,7 +261,32 @@ private struct BlindModel: LLMClient {
         let outcome = await hands.run(task: "tidy up my desktop files")
         #expect(outcome.state == .failed && outcome.error?.contains("a model that sees the screen") == true)
         #expect(!hands.isBusy)
-        hands.answer(confirm: "nobody asked", approved: true)
+        hands.answer("nobody asked", approved: true)
         hands.stop()
+    }
+
+    /// Asked to open what is on no Mac, he asks first, so nothing can really open here.
+    @Test func whateverEndsAQuestionTakesItOffTheIsland() async {
+        // Told to this one watch only: a real announcement would reach every other test in the process.
+        func announce(_ name: Notification.Name, to hands: Hands) {
+            let changed = NSSelectorFromString("changed:")   // private over there: renamed, it must fail here and not crash
+            guard hands.presence.responds(to: changed) else { Issue.record("PresenceWatch hears announcements some other way now"); return }
+            hands.presence.perform(changed, with: Notification(name: name))
+        }
+        let endings: [(end: (Hands) -> Void, word: String)] = [
+            ({ $0.stop() }, "You stopped me."),
+            ({ announce(NSWorkspace.screensDidSleepNotification, to: $0) }, "I stopped because the screen locked or went dark."),
+            ({ announce(Notification.Name("com.apple.screenIsLocked"), to: $0) }, "I stopped because the screen locked or went dark."),
+        ]
+        for ending in endings {
+            let island = Island()
+            let hands = Hands(island: island, llm: BlindModel())
+            async let reply = hands.instant("open /nowhere/x.command")
+            for _ in 0..<4000 where island.snapshot.question == nil { try? await Task.sleep(for: .milliseconds(1)) }
+            #expect(island.snapshot.question?.text == "Open /nowhere/x.command? It can run or install something.")
+            ending.end(hands)
+            #expect(await reply?.text == ending.word)
+            #expect(island.snapshot.question == nil && !hands.isBusy)
+        }
     }
 }

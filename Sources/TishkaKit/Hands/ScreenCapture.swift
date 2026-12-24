@@ -6,7 +6,7 @@ import TishkaCore
 import UniformTypeIdentifiers
 
 /// Pictures of the main display, taken in memory and never written anywhere. Tishka's own windows
-/// (the island, the drop, a question) are left out of every one of them.
+/// (the island, the drop, a question) and password managers are left out of every one of them.
 enum ScreenCapture {
     static let jpegQuality = 0.7
 
@@ -28,8 +28,8 @@ enum ScreenCapture {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let main = CGMainDisplayID()
         guard let display = content.displays.first(where: { $0.displayID == main }) ?? content.displays.first else { throw failed }
-        let own = content.applications.filter { $0.processID == getpid() }
-        let filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+        let hidden = content.applications.filter { leavesOut(pid: $0.processID, name: $0.applicationName, bundleID: $0.bundleIdentifier) }
+        let filter = SCContentFilter(display: display, excludingApplications: hidden, exceptingWindows: [])
         let configuration = SCStreamConfiguration()
         configuration.showsCursor = false
         let whole = CGRect(x: 0, y: 0, width: display.width, height: display.height)
@@ -41,6 +41,10 @@ enum ScreenCapture {
         configuration.width = size.width
         configuration.height = size.height
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+    }
+
+    static func leavesOut(pid: pid_t, name: String, bundleID: String) -> Bool {
+        pid == getpid() || NeverRead.matches(name: name, bundleID: bundleID)
     }
 
     /// The pixel size of a picture of `size` pt whose longer edge is `longEdge` px. A 1512 × 982 pt
@@ -58,5 +62,5 @@ enum ScreenCapture {
         return inside.integral.intersection(display)
     }
 
-    private static let failed = HandsError("the screen could not be captured")
+    private static var failed: HandsError { HandsError(tr("I couldn't take a picture of your screen.", "Мне не удалось сделать снимок экрана.")) }
 }

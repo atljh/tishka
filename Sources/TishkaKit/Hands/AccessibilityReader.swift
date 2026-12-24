@@ -65,15 +65,28 @@ final class AccessibilityReader: @unchecked Sendable {
                 hit = Self.element(Self.copy(system, kAXFocusedUIElementAttribute))
             }
             guard let hit else { return point == nil ? front.map { HandsTarget(app: $0.name, appID: $0.bundleID) } : nil }
-            let owner = NSRunningApplication(processIdentifier: Self.pid(hit))
-            let secretive = owner == nil || NeverRead.matches(name: owner?.localizedName, bundleID: owner?.bundleIdentifier)
-            var silent = false
-            var target = AccessibilityWalk.target(hit: hit, secretive: secretive, parent: { Self.element(Self.copy($0, kAXParentAttribute)) },
-                                                  read: { Self.read($0, silent: &silent) })
-            target.app = owner?.localizedName ?? front?.name
-            target.appID = owner?.bundleIdentifier ?? front?.bundleID
-            return target
+            return Self.described(hit, front: front)
         }
+    }
+
+    /// Element #n of the last list as it is now; nil when it is gone.
+    func inspect(_ id: Int) async -> HandsTarget? {
+        await onQueue {
+            guard self.nodes.indices.contains(id - 1) else { return nil }
+            let target = Self.described(self.nodes[id - 1], front: nil)
+            return target.role == nil ? nil : target
+        }
+    }
+
+    private static func described(_ hit: AXUIElement, front: HandsApp?) -> HandsTarget {
+        let owner = NSRunningApplication(processIdentifier: pid(hit))
+        let secretive = owner == nil || NeverRead.matches(name: owner?.localizedName, bundleID: owner?.bundleIdentifier)
+        var silent = false
+        var target = AccessibilityWalk.target(hit: hit, secretive: secretive, parent: { element(copy($0, kAXParentAttribute)) },
+                                              read: { read($0, silent: &silent) })
+        target.app = owner?.localizedName ?? front?.name
+        target.appID = owner?.bundleIdentifier ?? front?.bundleID
+        return target
     }
 
     /// The accessibility "press" on element #n. The pointer stays where it is.

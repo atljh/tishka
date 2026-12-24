@@ -17,7 +17,7 @@ extension AmbientEngine {
     static let batteryWarnings = [10, 5]
     static let lowMemoryPercent = 10
     static let lowDiskGB = 10.0
-    static let diskEvery: TimeInterval = 24 * 3600
+    static let diskEvery: TimeInterval = 3600
 
     /// The battery changed. nil: no battery, or it cannot be read; neither ever warns.
     public func power(_ reading: PowerReading?) {

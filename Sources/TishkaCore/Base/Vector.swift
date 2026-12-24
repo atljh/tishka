@@ -196,6 +196,52 @@ public struct VectorPath: Sendable, Equatable {
     }
 }
 
+public extension VectorPath {
+    /// SVG path data as far as it needs no arithmetic: absolute M, L, C and Z. Anything else in it: nil.
+    init?(svg: String) {
+        self.init()
+        var command: Character = " ", points: [CGPoint] = [], x: Double?
+        let spaced = svg.map { $0 == "," ? " " : "MLCZ".contains($0) ? " \($0) " : String($0) }.joined()
+        for word in spaced.split(whereSeparator: \.isWhitespace) {
+            if word.count == 1, let letter = word.first, letter.isLetter {
+                guard "MLCZ".contains(letter), points.isEmpty, x == nil else { return nil }
+                command = letter
+                if letter == "Z" { closeSubpath() }
+                continue
+            }
+            guard let number = Double(word), abs(number) < 10_000 else { return nil }
+            guard let first = x else { x = number; continue }
+            points.append(CGPoint(x: first, y: number)); x = nil
+            switch command {
+            case "M": move(to: points[0]); command = "L"   // further points after a move are lines
+            case "L": addLine(to: points[0])
+            case "C": if points.count == 3 { addCurve(to: points[2], control1: points[0], control2: points[1]) } else { continue }
+            default: return nil
+            }
+            points = []
+        }
+        guard points.isEmpty, x == nil else { return nil }
+    }
+
+    /// The path `k` of the way from `a` to `b`, point by point. nil when they are not built alike.
+    static func mix(_ a: VectorPath, _ b: VectorPath, _ k: Double) -> VectorPath? {
+        guard a.elements.count == b.elements.count else { return nil }
+        func way(_ p: CGPoint, _ q: CGPoint) -> CGPoint { CGPoint(x: Double(p.x) + Double(q.x - p.x) * k, y: Double(p.y) + Double(q.y - p.y) * k) }
+        var out = VectorPath()
+        for pair in zip(a.elements, b.elements) {
+            switch pair {
+            case let (.move(p), .move(q)): out.move(to: way(p, q))
+            case let (.line(p), .line(q)): out.addLine(to: way(p, q))
+            case let (.quad(p, c), .quad(q, d)): out.addQuadCurve(to: way(p, q), control: way(c, d))
+            case let (.cubic(p, c1, c2), .cubic(q, d1, d2)): out.addCurve(to: way(p, q), control1: way(c1, d1), control2: way(c2, d2))
+            case (.close, .close): out.closeSubpath()
+            default: return nil
+            }
+        }
+        return out
+    }
+}
+
 /// One recorded drawing command.
 public struct VectorShape: Sendable, Equatable {
     public var path: VectorPath

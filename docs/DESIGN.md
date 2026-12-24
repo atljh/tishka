@@ -12,7 +12,7 @@ reference" below: the same idea, none of its code, and three goals of its own.
 
 | Goal | Budget | Reference (measured on the same Mac) |
 |---|---|---|
-| Quiet | 0 % CPU at rest: no timers, no polling loops, no redraws while nothing changes | about 15 % of a core, six processes |
+| Quiet | well under 1 % of a core, whatever the sessions do: nothing polls where an event exists, nothing is drawn while nothing changes, and at rest he only breathes, a few seconds in every twelve | about 15 % of a core, six processes |
 | Light | under 60 MB of memory, under 10 MB on disk, one process, zero dependencies | about 265 MB, 258 MB runtime |
 | Beautiful | one black shape that grows out of the notch; system fonts and colours; motion with a reason | a web page in a transparent window |
 
@@ -69,7 +69,7 @@ Rules for everything:
 | `Sources/{TishkaCore,TishkaKit}/Ambient` | Claude Code's session list, other agents' processes, nudges, meetings, music, the focus timer, keeping awake, the microphone switch. |
 | `Sources/{TishkaCore,TishkaKit}/Brain` | Keys, model providers, the choice between them, the chat. |
 | `Sources/{TishkaCore,TishkaKit}/Voice` | When a phrase has ended, the hands-free loop, dictation; capture, speech, pasting. |
-| `Sources/{TishkaCore,TishkaKit}/Hands` | Using the Mac: instant commands, the task loop, what must be asked first; the screen, Accessibility, input. Not connected to the app yet. |
+| `Sources/{TishkaCore,TishkaKit}/Hands` | Using the Mac: instant commands, the task loop, what must be asked first; the screen, Accessibility, input. |
 | `Sources/TishkaKit/Island`, `Mascot` | The window, the views, the painter that draws the vector canvas. |
 | `Sources/TishkaKit/App`, `Sources/tishka` | Everything put together. |
 | `Tests/TishkaCoreTests`, `Tests/TishkaKitTests` | Tests, in the same directories. |
@@ -114,9 +114,8 @@ gets a record.
    - `newTurn`: state working, `turnSince = now` **[ours: "Working · 3m" counts from the prompt, not from the session's first event]**, seen.
    - mood `working` or `listening`: state working. If the session was waiting and the event does not say
      `keepsWaiting`, its question is answered: remove it from the questions.
-   - mood `needsYou`: state waiting; the question is `text` (with `confirm` / `setup` for hands). A session
-     already waiting keeps its question unless the new one is more specific (a second, generic "waiting for you"
-     never replaces "needs your OK: …").
+   - mood `needsYou`: state waiting; the question is `text` (with `confirm` / `setup` for hands). Without a text it
+     says "Waiting for you", and never replaces what a session already asks; any other text is a new question.
    - mood `done`: state done, unseen (hands: seen).
    - mood `failed` with `turnEnded`: state failed, unseen. Without it **[ours]**: only the activity changes; no
      failed mood, no chime, the session is still working.
@@ -127,18 +126,23 @@ gets a record.
    - a bare event (session only) still counts as "it moved on" for a waiting session.
 4. Every accepted event sets `stirredAt = now`.
 
-Expiry, from `last`: unseen 24 h; done, failed or idle 10 min; otherwise 30 min. A session without a project gets
-no tile (except hands) but can still ask a question.
+Expiry, from `last`: unseen 24 h; done, failed or idle 10 min; otherwise 30 min. A working session that has been
+silent for 30 min no longer counts as working (mood, dots, tiles, summary, keeping awake); if it speaks again, the
+same turn goes on with its clock. A session without a project gets no tile (except hands) but can still ask a question.
 
 ### Questions
 
-**[ours]** Questions queue: every waiting session keeps its own, none is forgotten. `snapshot.question` is hands'
-confirm or setup if there is one, else the oldest waiting session's; `waitingCount` counts them all.
+**[ours]** Questions queue: every waiting session keeps its own, none is forgotten, and each has a card and three
+reminders to itself. `snapshot.question` is hands' confirm or checklist; else the one whose card is up; else the one
+that has waited longest among those whose card has yet to come up. One that has had its reminders makes way for the
+next, and one the user has opened goes last. `waitingCount` counts them all.
 
 - A new question opens the card for 12 s (longer while the pointer is on the island), plays the `needsYou` chime
   and sets the mood. Then **[ours]** the card folds: the bar keeps a yellow line "Needs you · api" and the mascot
   keeps asking. The reference holds the big card open for as long as it takes.
 - Reminders: every 30 s, three times: the chime again and the card open for 6 s.
+- Allow is only for text that is shown whole. A confirm longer than 240 characters is shown as a notice, without
+  buttons or keys, and no answer is a no.
 - A hands confirm stays open until answered or its `deadline` passes; the snapshot carries when it was asked too, so
   the countdown bar is right however late the card shows. `answer(true/false)` calls `effects.answerConfirm(id,
   approved)` once and marks it answered; hands owns the timeout. When hands end (`done`, `failed`, or stopped) a
@@ -200,7 +204,9 @@ does anything need me" without the pointer.
   returns with its next event) or hides a card until it changes.
 - `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, or Esc,
   closes it. `talk` is the microphone button. A reply folds 30 s after it ends unless the pointer is on the
-  island, the user is typing, or he is still reading it aloud (`setSpeaking`: the 30 s count from the last word).
+  island, the user is typing, or he is still reading it aloud (`setSpeaking`: the 30 s count from the last word, whether
+  or not the voice listens again). **[ours]** A chat closed in the middle of a reply does not lose it: he goes on out
+  of sight, says "The answer is ready", and it is there when the chat is opened again.
   Typing cancels a voice question being recorded (`cancelVoice`). What the user said or typed is echoed by the brain
   alone (`chatHeard`), and only once it has accepted the message: a message refused because a turn is running must not
   touch the reply on screen. The voice uses `chatHeard` for partial transcripts while it listens. A notice ("I didn't catch that.") folds after 4 s.
@@ -211,7 +217,7 @@ does anything need me" without the pointer.
 - Chimes on `needsYou` (and reminders), `done`, `failed` (turn ended), only when `sounds` is on, never for the
   chat's own replies.
 - `stateFile`: sessions with project, title, state, badge and times, written atomically (mode 0600) at most every
-  2 s. A waiting session is saved as done. Cards, questions and the chat are not saved.
+  2 s, and once more on quitting (`flush`). A waiting session is saved as done. Cards, questions and the chat are not saved.
 - Every deadline is a `Date`. After each change the island computes the earliest pending one and hands it to
   `effects.schedule`. `tick()` is idempotent and safe to call at any time (the shell calls it on wake).
 - `snapshot` is assigned only when it differs from the current one.
@@ -263,11 +269,11 @@ showing.
 
 ### Look **[ours]**
 
-He has no one face: no cartoon character, no glyphs. He is light, and the user picks the form it takes (`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. Two forms are
-a pair of eyes in the dark: in Gaze a ring of ink round each pupil opens into a turning storm, in Horizon light bends
-round a black sun. They are drawn with the same means as the rest and are no more a cartoon than they are: lids of
-light, but no brows, no lashes, no mouth, no sparkle. A form says everything with motion, size, brightness and
-colour:
+He has no one face: no cartoon character, no glyphs. He is light, and the user picks the form it takes
+(`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. Two forms are a pair of eyes in
+the dark: in Gaze the pupil lives, round at rest and a blade at work; in Horizon light bends round a black sun. They are
+drawn with the same means as the rest and are no more a cartoon than they are: lids of light, but no brows, no lashes,
+no mouth, no sparkle. A form says everything with motion, size, brightness and colour:
 
 | Mood | What every form has to say |
 |---|---|
@@ -288,7 +294,7 @@ Rules for every form, checked by `MascotContractTests` and the render harness:
   shows: speed never changes, visibility does. Nothing pops, whatever follows whatever. Something happening in
   the middle of a mood (a stir) is a span of the same mood with the same start, blended in the same way: a form
   reads the mood and the stir from the spans, never from the frame directly.
-- **Still when nothing happens.** `stillFor` is exact. Once settled, a form is perfectly still (`lively` off) and the
+- **Still when nothing happens.** `stillFor` is exact. Between breaths a form is perfectly still (`lively` off) and the
   app draws nothing; curves end at exactly zero (`Motion.swell`, `smooth`) so a finished motion leaves no trace.
 - **Smooth.** Eased curves only: no linear ramps, no steps, no instant changes of size, place or brightness.
 - **Light on black.** Glows add up (`BlendMode.plusLighter`), soft edges come from gradients and the canvas blur,
@@ -301,6 +307,20 @@ Rules for every form, checked by `MascotContractTests` and the render harness:
 
 Settings: `form`, `accent` (a preset or "#RRGGBB"; empty is the form's own) and `motion` ("calm", "lively",
 "reduced"; the system's Reduce Motion wins). The Appearance window sets all three and shows every look alive.
+
+#### A pattern of your own
+
+With `iris` in the settings the Gaze wears that pattern in place of his own eyes; the Appearance window takes one out of a
+file with the same two keys. It is SVG path data (absolute `M`, `L`, `C` and `Z`, nothing else) for one third of the
+pattern, in a box 300 wide with the pupil in the middle, and is laid three times round the pupil. `irisAwake` is what it
+becomes while he works or needs you: two paths made of the same commands flow into one another, any others fade. A hole
+runs against the outline round it. A third of a turn leaves the picture as it was, so he may turn it as long as there is
+work and still rest exactly as it was drawn. The iris keeps its colour in every mood, and what he has to say is in the
+light round it.
+
+```json
+{ "form": "gaze", "iris": "M 150 40 L 175 80 C 165 90 135 90 125 80 Z", "irisAwake": "M 150 20 L 190 120 C 180 140 120 140 110 120 Z" }
+```
 
 **Accessibility.** Every control has a label; a new question is announced; tiles are reachable by keyboard while
 the panel is key; Increase Contrast is honoured.
@@ -315,11 +335,15 @@ them, those in the background included, by their names.
 - `status` (what it does now) goes before `state` (where its work stands): a session that is answering may still be
   marked `blocked` from before.
 - The command costs some 70 ms of CPU, so it runs when Claude Code writes in its `sessions` folder (FSEvents; what is
-  in the files is its own business and is not read), at most every 3 s; besides, every 15 s while a session works or
-  waits, every minute otherwise.
+  in the files is its own business and is not read), at most every 3 s, less often while that brings nothing new, and
+  once more 5 s later; besides, every 15 s while a session works or waits, every minute otherwise.
 - What was over before he came is old news: no tile, no chime.
 - Hooks are quicker and know more, so they go first. For a session whose hooks speak, the list adds only what they
   cannot tell or missed, and nothing in the 3 s after a hook spoke: a list is a look at a moment that has passed.
+  Against a hook's "working" it is believed only when no hook has spoken for three minutes: helpers may still be at it
+  while the session itself looks idle.
+- What only `state` says, and a question no hook has told of, has to stand for 5 s. A session is gone when two lists
+  in a row have not had it, and leaves without a chime: nobody knows how it ended.
 - "Open": a background session opens in a new tab of the terminal Claude Code is open in (`claude attach`, by way of
   a small `.command` file: no permission needed), any other by bringing its window forward.
 
@@ -362,8 +386,13 @@ them, those in the background included, by their names.
   script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.
 - **Dictation.** Hold fn (or right ⌥). The front app is read at key-down by bundle id. Paste restores the
   clipboard only if it is still ours, marks the item transient, and refuses while secure input is on.
-- **Hands.** Start on the strong model. Everything consequential asks first; "yes" by voice must be a clear yes.
-  Needs a provider that sees images.
+- **Hands.** Start on the strong model; needs a provider that sees images. One gate for every action: he points, looks
+  afresh at what is really there, judges it by the rules, asks or has the fast model check it, looks again after any
+  wait, and only then acts. What stands on the screen may be written to steer him, so a yes to the model's own question
+  never answers the gate's, and a question shows everything it covers or the action is refused. "Yes" by voice must be a
+  clear yes. The user comes first: another app in front, a locked or dark screen, Esc twice, and nothing more runs.
+  What no rule can see: a pixel that Accessibility has no name for, and words typed into a page, which may read them
+  before they are sent.
 - **Ambient.** Native probes, event-driven where the system offers events (battery, thermal state, calendar
   changes, player notifications); no processes spawned. Meeting reminders only for events that have not started;
   the camera check is opt-in and only for meetings with a call link. Focus is an explicit state machine.
@@ -373,7 +402,8 @@ them, those in the background included, by their names.
 
 ## 6. Privacy and security
 
-- Nothing leaves the Mac except what the user sends to the model they chose.
+- Nothing leaves the Mac except what goes to the model the user chose: their message with a note of the moment, dictated
+  text to tidy up, and pictures of the screen for the hands, without the windows of password managers.
 - The island shows a folder name, a redacted first line of the prompt and short tool lines. No file contents, no
   command output, no transcripts.
 - On disk: settings, keys (0600), the log (no payloads, prompts or keys), and session tiles with their titles.

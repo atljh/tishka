@@ -16,6 +16,7 @@ import TishkaCore
     private let mic = MicMute()
     private let router: LLMRouter
     private let brain: Brain
+    private let hands: Hands
     private let voice: Voice
     private let server: EventServer
     private let hotKeys = HotKeys()
@@ -31,7 +32,8 @@ import TishkaCore
         self.settings = settings
         let island = Island(stateFile: Paths.state)
         self.island = island
-        window = IslandWindowController(island: island, settings: settings)
+        let window = IslandWindowController(island: island, settings: settings)
+        self.window = window
         looks = LookWindow(settings: settings)
         ambient = Ambient(island: island, settings: settings)
         scanner = AgentScanner(settings: settings) { island.post($0) }
@@ -40,6 +42,7 @@ import TishkaCore
         keepAwake = KeepAwake(settings: settings)
         router = LLMRouter(settings: settings, keys: KeyStore(), onDevice: OnDeviceModel.client())
         brain = Brain(llm: router, island: island)
+        hands = Hands(island: island, llm: router, willAct: window.releaseKeyboard)
         voice = Voice(island: island, settings: settings, chat: brain, llm: router)
         server = EventServer { events in
             // A queue rather than a task for each: what happened first is shown first.
@@ -49,13 +52,20 @@ import TishkaCore
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let isNew = !FileManager.default.fileExists(atPath: Paths.home.path)   // the log makes the folder
         Log.open()
         Log.info("\(AppInfo.name) \(AppInfo.version) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         connectIsland()
         brain.ambientMood = { [ambient] in ambient.mood }
+        brain.hands = hands
+        hands.musicControl = { [ambient] in
+            guard let command = MusicCommand(rawValue: $0) else { return nil }
+            return await ambient.music(command)?.name
+        }
         status = StatusItem(state: { [unowned self] in menu() }, perform: { [unowned self] in perform($0) })
         hotKeys.register(.handsFree) { [voice] in voice.toggleHandsFree() }
         hotKeys.register(.micMute) { [unowned self] in toggleMic() }
+        mic.onChange = { [unowned self] in island.post(mic.state.event) }
         privacy = Permissions.watch { [unowned self] in permissionsChanged() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [island] _ in
             MainActor.assumeIsolated { _ = island.tick() }   // timers do not count the time asleep
@@ -73,12 +83,25 @@ import TishkaCore
         voice.start()
         askBrains()
         followWork()
+        if isNew { island.post(IslandEvent(mood: .dance, text: tr("Hi! I live up here", "Привет! Я живу здесь"))) }
+    }
+
+    /// A key his hands hold down is let go first: the Mac would go on taking it for pressed.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard hands.isBusy else { return .terminateNow }
+        hands.stop()
+        Task {
+            for _ in 0..<50 where hands.isBusy { try? await Task.sleep(for: .milliseconds(20)) }
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         voice.cancel()
         hotKeys.unregisterAll()
         server.stop()
+        island.flush()   // after the last event
         Log.flush()
     }
 
@@ -96,6 +119,8 @@ import TishkaCore
         effects.focusApp = { [island] in island.answerClick(found: AppFocus.activate(appNamed: $0)) }
         effects.openURL = { AppShell.open($0) }
         effects.openPermissions = { Permissions.openFirstMissing($0) }
+        effects.answerConfirm = { [hands] in hands.answer($0, approved: $1) }
+        effects.stopHands = { [hands] in hands.stop() }
         effects.sendChat = { [brain] in brain.send($0, onText: nil, onEnd: nil) }
         effects.talk = { [voice] in voice.talk() }
         effects.cancelVoice = { [voice] in voice.cancel() }

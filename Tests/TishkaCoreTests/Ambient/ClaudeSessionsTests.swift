@@ -17,21 +17,40 @@ import Testing
 
     /// Seen for real: answering again, and still marked as blocked from before.
     @Test func whatItDoesNowGoesFirst() {
-        #expect(ClaudeSession.phase(status: "busy", state: "blocked") == .working)
-        #expect(ClaudeSession.phase(status: "waiting", state: "working") == .waiting)
-        #expect(ClaudeSession.phase(status: "idle", state: "blocked") == .waiting)
-        #expect(ClaudeSession.phase(status: "idle", state: "working") == .working, "between two steps of its own")
-        #expect(ClaudeSession.phase(status: nil, state: "blocked") == .waiting, "its process is gone, its question is not")
-        #expect(ClaudeSession.phase(status: "idle", state: "done") == .done)
-        #expect(ClaudeSession.phase(status: "idle", state: nil) == .idle)
-        #expect(ClaudeSession.phase(status: "pondering", state: "adrift") == .idle, "words of a later version")
+        func reads(_ status: String?, _ state: String?, _ phase: ClaudeSession.Phase, live: Bool) -> Bool {
+            ClaudeSession.phase(status: status, state: state) == (phase, live)
+        }
+        #expect(reads("busy", "blocked", .working, live: true))
+        #expect(reads("waiting", "working", .waiting, live: true))
+        #expect(reads("idle", "blocked", .waiting, live: false))
+        #expect(reads("idle", "working", .working, live: false), "between two steps of its own")
+        #expect(reads(nil, "blocked", .waiting, live: false), "its process is gone, its question is not")
+        #expect(reads(nil, "working", .unknown, live: false), "its process is gone: nobody is at work")
+        #expect(reads("idle", "done", .done, live: false))
+        #expect(reads("idle", nil, .idle, live: true))
+        #expect(reads("pondering", "adrift", .unknown, live: false), "words of a later version")
+    }
+
+    /// The same conversation resumed in a second terminal: two entries with one id, and the order they come in may change.
+    @Test func oneConversationInTwoTerminalsIsOneSession() {
+        let rests = #"{"pid":11,"cwd":"/a","sessionId":"s","status":"idle"}"#, asks = #"{"pid":12,"cwd":"/a","sessionId":"s","status":"waiting","waitingFor":"input needed"}"#
+        let works = #"{"pid":13,"cwd":"/a","sessionId":"s","status":"busy"}"#, gone = #"{"cwd":"/a","sessionId":"s","id":"1f2e3d4c","state":"done"}"#
+        #expect(read("[\(rests),\(asks),\(works)]")?.map(\.pid) == [12] && read("[\(works),\(asks),\(rests)]")?.map(\.pid) == [12])
+        #expect(read("[\(rests),\(works)]")?.map(\.pid) == [13] && read("[\(gone),\(rests)]")?.map(\.pid) == [11])
+    }
+
+    /// `/model` or `/resume` in a terminal: whoever opened it is sitting there.
+    @Test func aMenuOfHisOwnIsNoQuestion() {
+        let menu = #""cwd":"/a","sessionId":"s","status":"waiting","waitingFor":"dialog open""#
+        #expect(read("[{\(menu)}]")?.first?.phase == .unknown)
+        #expect(read(#"[{\#(menu),"id":"1f2e3d4c","state":"blocked"}]"#)?.first?.phase == .waiting, "in the background nobody sees it")
     }
 
     @Test func whatMakesNoSenseIsPassedOver() {
         #expect(read("") == nil && read("error: unknown option '--json'") == nil && read("{}") == nil)
         #expect(read("[]") == [])
         let list = read(#"[1, null, {"sessionId":"x"}, {"cwd":"/a"}, {"sessionId":"hands","cwd":"/a"}, {"sessionId":7,"cwd":"/a"}, {"sessionId":"ok","cwd":"/a","pid":99999999999,"name":5,"mood":{"new":true}}]"#)
-        #expect(list == [ClaudeSession(id: "ok", cwd: "/a", phase: .idle)])
+        #expect(list == [ClaudeSession(id: "ok", cwd: "/a", phase: .unknown, live: false)])
     }
 
     /// The short id ends up in a command line.
@@ -48,6 +67,14 @@ import Testing
         #expect(name("use sk-ant-REDACTED")?.contains("abcdefghij") == false)
         #expect((name(String(repeating: "long ", count: 40))?.count ?? 0) <= 60)
     }
+
+    /// Claude Code calls a session in a terminal "api-3f" until it has a name. What it was asked first says more.
+    @Test func aNameMadeUpFromTheFolderIsNone() {
+        func name(_ name: String, _ more: String = "") -> String? { read(#"[{"sessionId":"s","cwd":"/Users/me/my-app","name":"\#(name)"\#(more)}]"#)?.first?.name }
+        #expect(name("my-app-3f") == nil)
+        #expect(name("my-app-v2") == "my-app-v2" && name("my-app-3f7") == "my-app-3f7" && name("other-3f") == "other-3f", "somebody chose these")
+        #expect(name("my-app-3f", #","id":"1f2e3d4c""#) == "my-app-3f", "those in the background get no such names")
+    }
 }
 
 /// The list, beside the hooks.
@@ -55,8 +82,10 @@ import Testing
     private var tracker = ClaudeSessionTracker(home: "/Users/me")
     private func at(_ seconds: TimeInterval) -> Date { IslandRig.start.addingTimeInterval(seconds) }
 
-    private func session(_ phase: ClaudeSession.Phase, name: String? = "fix the login", job: String? = "1f2e3d4c", id: String = "s", cwd: String = "/Users/me/api") -> ClaudeSession {
-        ClaudeSession(id: id, job: job, name: name, cwd: cwd, pid: 11, phase: phase)
+    /// - Parameter live: whether its process says so itself. As the command has it, unless given: how a turn ended is only ever a mark.
+    private func session(_ phase: ClaudeSession.Phase, live: Bool? = nil, name: String? = "fix the login", job: String? = "1f2e3d4c", id: String = "s",
+                         cwd: String = "/Users/me/api") -> ClaudeSession {
+        ClaudeSession(id: id, job: job, name: name, cwd: cwd, pid: 11, phase: phase, live: live ?? [.working, .waiting, .idle].contains(phase))
     }
 
     /// The rows of an island that has heard all that and is being looked at.
@@ -89,7 +118,8 @@ import Testing
         #expect(tracker.ingest([session(.working)], at: at(100)).map(\.newTurn) == [true])
         #expect(tracker.ingest([session(.waiting)], at: at(120)).map(\.mood) == [.needsYou])
         #expect(tracker.ingest([session(.working)], at: at(140)).map(\.newTurn) == [false], "the same turn, answered")
-        #expect(tracker.ingest([session(.failed)], at: at(160)).map(\.turnEnded) == [true])
+        #expect(tracker.ingest([session(.failed)], at: at(160)).isEmpty && tracker.unsure, "a mark may be old: once more")
+        #expect(tracker.ingest([session(.failed)], at: at(165)).map(\.turnEnded) == [true] && !tracker.unsure)
     }
 
     /// The hook spoke while the list was on its way: the list shows what was.
@@ -104,11 +134,20 @@ import Testing
 
     @Test mutating func whatHooksCannotTell() {
         _ = tracker.heard(IslandEvent(session: "s", mood: .done, text: "done"), at: at(0))
+        #expect(tracker.ingest([session(.waiting)], at: at(5)).allSatisfy { $0.mood == nil } && tracker.unsure, "a hook may be about to say it better")
         let waits = tracker.ingest([session(.waiting)], at: at(10))
         #expect(waits.map(\.mood) == [.needsYou] && waits[0].text == nil, "it stopped to ask")
-        _ = tracker.heard(IslandEvent(session: "s", mood: .working), at: at(20))
-        let broken = tracker.ingest([session(.idle)], at: at(30))
-        #expect(broken.map(\.interrupted) == [true] && broken[0].mood == nil, "an Esc that no hook told of")
+        let left = tracker.ingest([session(.idle)], at: at(20))
+        #expect(left.map(\.interrupted) == [true] && left[0].mood == nil, "an Esc that no hook told of")
+    }
+
+    /// The turn is over and its helpers go on: the session itself looks idle then, and only their hooks tell.
+    @Test mutating func whileHooksSpeakOfWorkThereIsSome() {
+        for second in stride(from: 0.0, through: 600, by: 100) {
+            _ = tracker.heard(IslandEvent(session: "s", mood: .working, text: "reading"), at: at(second))
+            #expect(tracker.ingest([session(.idle, name: nil, job: nil)], at: at(second + 50)).isEmpty && !tracker.unsure)
+        }
+        #expect(tracker.ingest([session(.idle, name: nil, job: nil)], at: at(790)).map(\.interrupted) == [true], "helpers and all, broken off")
     }
 
     @Test mutating func aNameArrivesAndAnswersNothing() {
@@ -131,21 +170,151 @@ import Testing
         #expect(Set(tiles(rig, []).map(\.title)) == ["fix the login", "Claude Code"])
     }
 
+    /// A terminal that was closed, or one that moved to the background under another id: no word of how it ended, so no chime.
     @Test mutating func goneFromTheList() {
         _ = tracker.ingest([session(.working, id: "a"), session(.idle, id: "b"), session(.working, id: "c")], at: at(0))
         _ = tracker.heard(IslandEvent(session: "c", mood: .working), at: at(5))
         _ = tracker.heard(IslandEvent(session: "new", mood: .working), at: at(5))
-        let gone = tracker.ingest([], at: at(20))
-        #expect(gone.map(\.session) == ["a", "a", "b", "c"], "one that is not listed yet stays")
-        #expect(gone.map(\.mood) == [.done, nil, nil, nil] && gone.map(\.sessionEnded) == [false, true, true, true])
-        #expect(tracker.ingest([], at: at(40)).isEmpty)
+        #expect(tracker.ingest([], at: at(7)).isEmpty && tracker.ingest([], at: at(10)).map(\.session) == ["a", "b"], "c spoke after the first of these")
+        #expect(tracker.ingest([], at: at(13)) == [IslandEvent(session: "c", sessionEnded: true)], "one that no list had yet stays")
+        #expect(tracker.ingest([], at: at(40)).isEmpty && !tracker.unsure)
+    }
+
+    /// Claude Code may be replacing itself just then.
+    @Test mutating func oneShortListEndsNothing() {
+        _ = tracker.ingest([session(.working)], at: at(0))
+        #expect(tracker.ingest([], at: at(15)).isEmpty && tracker.unsure)
+        #expect(tracker.ingest([session(.working)], at: at(20)).isEmpty && !tracker.unsure)
+        #expect(tracker.ingest([], at: at(35)).isEmpty, "and it takes two in a row")
     }
 
     @Test mutating func stoppedByTheUser() {
         _ = tracker.ingest([session(.working)], at: at(0))
-        #expect(tracker.ingest([session(.stopped)], at: at(20)).map(\.sessionEnded) == [true])
+        #expect(tracker.ingest([session(.stopped)], at: at(20)).isEmpty)
+        #expect(tracker.ingest([session(.stopped)], at: at(25)).map(\.sessionEnded) == [true])
         #expect(tracker.ingest([session(.stopped)], at: at(40)).isEmpty)
     }
+
+    // MARK: What came in the wrong order
+
+    /// The hook said "done", with its chime. Whatever is still busy after that tidies up, and the mark comes late.
+    @Test mutating func aTurnThatIsOverIsNotBegunAgainByALateList() {
+        let rig = IslandRig()
+        _ = tiles(rig, tracker.ingest([session(.working)], at: at(0)))
+        #expect(tiles(rig, [tracker.heard(IslandEvent(session: "s", mood: .done), at: at(10))]).map(\.kind) == [.done])
+        for (second, late) in [(14.0, session(.working)), (20, session(.working, live: false)), (100, session(.working)), (3_000, session(.working, live: false))] {
+            #expect(tracker.ingest([late], at: at(second)).isEmpty, "\(second)")
+        }
+        #expect(tracker.ingest([session(.done)], at: at(3_010)).isEmpty)
+    }
+
+    /// His hooks were taken out of Claude Code while it ran.
+    @Test mutating func whereHooksHaveFallenSilentTheListSpeaks() {
+        _ = tracker.heard(IslandEvent(session: "s", mood: .done), at: at(0))
+        _ = tracker.ingest([session(.done)], at: at(5))
+        #expect(tracker.ingest([session(.working)], at: at(179)).isEmpty)
+        #expect(tracker.ingest([session(.working)], at: at(200)).map(\.newTurn) == [true])
+        #expect(tracker.ingest([session(.done)], at: at(260)).map(\.mood) == [.done], "and tells how it ended")
+    }
+
+    /// It looked idle, and that was wrong.
+    @Test mutating func aGuessOfHisOwnIsTakenBackAtOnce() {
+        _ = tracker.heard(IslandEvent(session: "s", mood: .working), at: at(0))
+        #expect(tracker.ingest([session(.idle)], at: at(200)).map(\.interrupted) == [true])
+        #expect(tracker.ingest([session(.working)], at: at(205)).map(\.mood) == [.working])
+    }
+
+    /// A helper works on beside the question. The question is answered, and no hook says so.
+    @Test mutating func aQuestionBesideWorkingHelpersIsCleared() {
+        let rig = IslandRig()
+        let asks = tracker.heard(IslandEvent(session: "s", mood: .needsYou, text: "needs your OK: running tests", project: "api"), at: at(0))
+        let helper = tracker.heard(IslandEvent(session: "s", mood: .working, text: "reading", keepsWaiting: true), at: at(2))
+        #expect(tiles(rig, [asks, helper]).map(\.kind) == [.waiting])
+        #expect(tiles(rig, tracker.ingest([session(.working)], at: at(20))).map(\.kind) == [.working])
+    }
+
+    /// Asked, answered, and answered again in a moment: the mark of the question before still stands.
+    @Test mutating func aMarkFromTheTurnBeforeIsNoQuestion() {
+        _ = tracker.ingest([session(.waiting, live: false)], at: at(0))
+        _ = tracker.ingest([session(.working)], at: at(10))
+        #expect(tracker.ingest([session(.waiting, live: false)], at: at(15)).isEmpty)
+        #expect(tracker.ingest([session(.done)], at: at(20)).map(\.mood) == [.done])
+        #expect(tracker.ingest([session(.waiting, live: false)], at: at(40)).isEmpty && tracker.ingest([session(.waiting, live: false)], at: at(43)).isEmpty)
+        #expect(tracker.ingest([session(.waiting, live: false)], at: at(46)).map(\.mood) == [.needsYou], "but it stands now")
+        #expect(tracker.ingest([session(.working)], at: at(60)).map(\.mood) == [.working])
+        #expect(tracker.ingest([session(.waiting)], at: at(70)).map(\.mood) == [.needsYou], "and a prompt on its screen is believed at once")
+    }
+
+    /// Its hooks told of "done" already: "stopped" for the same turn would be the second chime.
+    @Test mutating func aTurnIsAnnouncedOnce() {
+        _ = tracker.heard(IslandEvent(session: "s", mood: .done), at: at(0))
+        for second in [5.0, 10, 15, 300] {
+            #expect(tracker.ingest([session(.failed)], at: at(second)).allSatisfy { $0.mood == nil } && !tracker.unsure, "\(second)")
+        }
+    }
+
+    /// It was at rest when he first saw it. What happens after that is news.
+    @Test mutating func whatWasAtRestMayStillFail() {
+        _ = tracker.ingest([session(.idle, id: "a"), session(.done, id: "b")], at: at(0))
+        _ = tracker.ingest([session(.failed, id: "a"), session(.stopped, id: "b")], at: at(60))
+        let news = tracker.ingest([session(.failed, id: "a"), session(.stopped, id: "b")], at: at(65))
+        #expect(news.map(\.turnEnded) == [true, false] && news.map(\.sessionEnded) == [false, true])
+    }
+
+    /// The list was asked for while the session was still there.
+    @Test mutating func aLateListBringsNobodyBack() {
+        let terminal = session(.working, job: nil)
+        _ = tracker.ingest([terminal], at: at(0))
+        #expect(tracker.heard(IslandEvent(session: "s", sessionEnded: true), at: at(10)).sessionEnded)
+        #expect(tracker.ingest([terminal], at: at(9)).isEmpty && tracker.ingest([terminal], at: at(12)).isEmpty)
+        #expect(tracker.ingest([], at: at(14)).isEmpty && tracker.remembered == 0, "told already")
+        _ = tracker.heard(IslandEvent(session: "s", sessionEnded: true), at: at(20))
+        #expect(tracker.heard(IslandEvent(session: "s"), at: at(21)) == IslandEvent(session: "s"), "a stray hook")
+        #expect(tracker.ingest([terminal], at: at(30)).map(\.newTurn) == [true], "resumed")
+    }
+
+    /// Claude Code stops the process of a session in the background that has been at rest for an hour. Its question stands, and is not a new one.
+    @Test mutating func oneInTheBackgroundOutlivesItsProcess() {
+        let rig = IslandRig()
+        #expect(tiles(rig, tracker.ingest([session(.waiting)], at: at(0))).map(\.kind) == [.waiting])
+        rig.take()
+        #expect(tiles(rig, [tracker.heard(IslandEvent(session: "s", project: "api", sessionEnded: true), at: at(3_600))]).map(\.kind) == [.waiting])
+        #expect(tracker.ingest([session(.waiting, live: false)], at: at(3_610)).isEmpty && !rig.take().contains(.chime(.needsYou)))
+        _ = tracker.ingest([], at: at(3_700))
+        #expect(tiles(rig, tracker.ingest([], at: at(3_705))).isEmpty, "deleted")
+    }
+
+    /// Its process died, and it is still marked as working. Said again and again, that would keep the Mac awake for good.
+    @Test mutating func withoutAProcessNobodyWorks() {
+        let rig = IslandRig(), dead = session(.unknown, live: false)
+        #expect(tiles(rig, tracker.ingest([session(.working), session(.unknown, live: false, id: "old")], at: at(0))).map(\.id) == ["s"])
+        for second in stride(from: 15.0, to: 1_900, by: 15) { #expect(tiles(rig, tracker.ingest([dead], at: at(second))).count <= 1) }
+        rig.to(1_900)
+        #expect(!rig.island.anySessionWorking, "he lets go of it as of any that says nothing")
+    }
+
+    /// "Working · 3h" is still three hours after he was closed and opened again.
+    @Test mutating func whatHeRemembersAtWorkGoesOn() {
+        let rig = IslandRig()
+        #expect(tiles(rig, [IslandEvent(session: "s", mood: .working, project: "api")]).map(\.status) == ["Working"])
+        rig.pass(600)
+        #expect(tiles(rig, tracker.ingest([session(.working)], at: at(600))).map(\.status) == ["Working · 10m"])
+    }
+
+    /// The first thing heard of a session may be the end of a tool call, which says nothing.
+    @Test mutating func aBareWordIsNoBeginning() {
+        #expect(tracker.heard(IslandEvent(session: "s", project: "api"), at: at(0)) == IslandEvent(session: "s", project: "api"))
+        #expect(tracker.ingest([session(.working)], at: at(5)).map(\.mood) == [.working])
+    }
+
+    /// Claude goes about in folders, and a hook tells the one it is in. The tile stays with the project.
+    @Test mutating func theProjectStaysTheSame() {
+        let listed = session(.working, cwd: "/Users/me/shop/.claude/worktrees/v0.1")
+        #expect(tracker.ingest([listed], at: at(0)).map(\.project) == ["shop"])
+        #expect(tracker.heard(IslandEvent(session: "s", mood: .working, project: "Tests"), at: at(5)).project == "shop")
+    }
+
+    // MARK: The rest
 
     @Test mutating func aLongTurnIsStillATurn() {
         _ = tracker.ingest([session(.working)], at: at(0))
@@ -180,7 +349,66 @@ import Testing
     }
 
     @Test mutating func aFloodOfHooksIsForgotten() {
+        _ = tracker.ingest([session(.idle)], at: at(0))
         for n in 0..<1_000 { _ = tracker.heard(IslandEvent(session: "s\(n)", mood: .working), at: at(Double(n))) }
-        #expect(tracker.remembered == ClaudeSessionTracker.cap)
+        #expect(tracker.remembered == ClaudeSessionTracker.cap + 1)
+        #expect(tracker.ingest([session(.working)], at: at(1_000)).map(\.newTurn) == [true], "not the ones in the list")
+    }
+}
+
+/// When he looks. Time is a number here.
+@Suite struct ClaudeRoundsTests {
+    private var rounds = ClaudeRounds()
+    private func at(_ seconds: TimeInterval) -> Date { Date(timeIntervalSinceReferenceDate: seconds) }
+
+    /// One look that begins now and takes a tenth of a second. Returns how long after its end the next one is due.
+    private mutating func look(at second: TimeInterval, news: Bool = false, busy: Bool = false, unsure: Bool = false) -> TimeInterval {
+        rounds.begins()
+        return rounds.ends(news: news, busy: busy, unsure: unsure, at: at(second)).timeIntervalSince(at(second))
+    }
+
+    @Test mutating func afterABellOnceMoreAndThenTheSlowRound() {
+        #expect(look(at: 0, news: true) == 60)
+        #expect(rounds.rings(at: at(30)) == at(30), "at once")
+        #expect(look(at: 30, news: true, busy: true) == 5, "what rang may reach the list a moment later")
+        #expect(look(at: 35, busy: true) == 15)
+        #expect(look(at: 50, busy: true) == 15)
+        #expect(look(at: 65) == 60)
+        #expect(look(at: 125, unsure: true) == 5, "a doubt is settled soon")
+    }
+
+    @Test mutating func aBellSoonAfterALookOrDuringOneWaits() {
+        _ = look(at: 10)
+        #expect(rounds.rings(at: at(11)) == at(13))
+        rounds.begins()
+        _ = rounds.rings(at: at(13.05))
+        #expect(rounds.ends(news: true, busy: false, unsure: false, at: at(13.1)) == at(16.1))
+        #expect(rounds.rings(at: at(-9_000)) <= at(-8_997), "the clock was set back")
+    }
+
+    /// How often he looks in an hour, when it rings every second and each look brings the same.
+    private mutating func looksInAnHour(fails: Bool) -> Int {
+        var due = at(0), looks = 0
+        for second in 0..<3_600 {
+            due = min(due, rounds.rings(at: at(Double(second))))
+            guard due <= at(Double(second)) else { continue }
+            looks += 1
+            rounds.begins()
+            due = fails ? rounds.fails(at: at(Double(second))) : rounds.ends(news: false, busy: true, unsure: false, at: at(Double(second)))
+        }
+        return looks
+    }
+
+    @Test mutating func aFolderThatNeverRestsCostsNoMoreThanTheRound() {
+        #expect((230...245).contains(looksInAnHour(fails: false)))
+        #expect(look(at: 3_600, news: true) == 5 && rounds.rings(at: at(3_601)) == at(3_603), "and with the first news he is quick again")
+    }
+
+    /// `claude` hangs, or is too old to know the command.
+    @Test mutating func aCommandThatFailsIsAskedLessAndLess() {
+        #expect((14...17).contains(looksInAnHour(fails: true)))
+        rounds.begins()
+        #expect(rounds.fails(at: at(3_600)) == at(3_900) && rounds.rings(at: at(3_601)) == at(3_900))
+        #expect(look(at: 3_900) <= 60 && rounds.rings(at: at(4_000)) == at(4_000), "it is back")
     }
 }

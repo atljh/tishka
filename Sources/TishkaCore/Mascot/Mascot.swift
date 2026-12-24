@@ -52,16 +52,21 @@ public struct MascotFrame: Sendable, Equatable {
         self.lively = lively; self.look = look; self.before = before
     }
 
+    /// The moods before this one and this one, oldest first.
+    var spans: [MoodSpan] {
+        // The same mood with the same start as the span before: a stir, which begins to show when it happens.
+        let stir = before.last.map { $0.mood == mood && $0.start == moodStart } ?? false
+        return (before.isEmpty ? [MoodSpan(mood: previous, start: moodStart - 3600)] : before)
+            + [MoodSpan(mood: mood, start: moodStart, stirred: stirred, shown: stir ? stirred : moodStart)]
+    }
+
     /// The moods that show at this instant, oldest first, with how much of each: the weights add up to 1.
     ///
     /// A mood fades in over `seconds`; when the next one begins, its fade stops where it was. So at the
     /// instant a mood begins the mix is exactly the one that was showing, and a form that draws
     /// "its pose for each span, mixed by these weights" never jumps.
     public func blend(over seconds: Double) -> [(span: MoodSpan, weight: Double)] {
-        var spans = before.isEmpty ? [MoodSpan(mood: previous, start: moodStart - 3600)] : before
-        // The same mood with the same start as the span before: a stir, which begins to show when it happens.
-        let stir = before.last.map { $0.mood == mood && $0.start == moodStart } ?? false
-        spans.append(MoodSpan(mood: mood, start: moodStart, stirred: stirred, shown: stir ? stirred : moodStart))
+        let spans = spans
         var mix: [(span: MoodSpan, weight: Double)] = [(spans[0], 1)]
         for index in spans.indices.dropFirst() {
             let end = index + 1 < spans.count ? spans[index + 1].shown : time
@@ -124,7 +129,7 @@ public enum Mascot {
         case .pulse: PulseForm.icon(size: size, accent: look.accent)
         case .ember: EmberForm.icon(size: size, accent: look.accent)
         case .wave: WaveForm.icon(size: size, accent: look.accent)
-        case .gaze: GazeForm.icon(size: size, accent: look.accent)
+        case .gaze: look.iris.map { PatternedGaze.icon(size: size, accent: look.accent, $0) } ?? GazeForm.icon(size: size, accent: look.accent)
         case .horizon: HorizonForm.icon(size: size, accent: look.accent)
         }
     }

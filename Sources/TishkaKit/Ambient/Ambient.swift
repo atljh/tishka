@@ -228,7 +228,7 @@ public final class Ambient {
             guard let self else { return }
             self.readingCalendar = false
             guard self.started else { return }
-            if let events { self.engine.meetings(events) }
+            self.engine.meetings(events ?? [])   // one he may no longer read has none to show
             if self.calendarChangedSince {
                 self.calendarChangedSince = false
                 self.readCalendar()

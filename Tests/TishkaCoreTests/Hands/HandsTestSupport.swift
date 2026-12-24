@@ -2,12 +2,6 @@ import Foundation
 import Testing
 @testable import TishkaCore
 
-/// Whatever the code under test logs goes to a throwaway folder, never to the real ~/.tishka.
-let handsTestHome: Void = {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-hands-tests-\(UUID().uuidString)")
-    setenv("TISHKA_HOME", folder.path, 0)
-}()
-
 // MARK: - A model that says what the test tells it to
 
 final class HandsScriptedLLM: LLMClient, @unchecked Sendable {
@@ -25,19 +19,21 @@ final class HandsScriptedLLM: LLMClient, @unchecked Sendable {
     private var caps = LLMCapabilities(provider: .claude, images: true, tools: true)
     private var check: Step = .reply(.says(#"{"consequential": false, "question": ""}"#))
     private var hook: (@Sendable (Int) async -> Void)?
+    private var checking: (@Sendable () async -> Void)?
 
     func capabilities() async -> LLMCapabilities { lock.withLock { caps } }
 
     func complete(_ request: LLMRequest, onText: (@Sendable (String) -> Void)?) async throws -> LLMReply {
-        let (step, number, hook): (Step, Int, (@Sendable (Int) async -> Void)?) = lock.withLock {
+        let (step, wait): (Step, (@Sendable () async -> Void)?) = lock.withLock {
             if request.tier == .fast {
                 checks.append(request)
-                return (check, 0, nil)
+                return (check, checking)
             }
             seen.append(request)
-            return (script.isEmpty ? .reply(.says("Done.")) : script.removeFirst(), seen.count, self.hook)
+            let number = seen.count
+            return (script.isEmpty ? .reply(.says("Done.")) : script.removeFirst(), hook.map { hook in { @Sendable in await hook(number) } })
         }
-        if number > 0 { await hook?(number) }
+        await wait?()
         switch step {
         case .reply(let reply): return reply
         case .fail(let error): throw error
@@ -59,6 +55,8 @@ final class HandsScriptedLLM: LLMClient, @unchecked Sendable {
     func quickCheck(_ step: Step) { lock.withLock { check = step } }
     /// Runs before step request `n` (1-based) is answered.
     func before(_ hook: @escaping @Sendable (Int) async -> Void) { lock.withLock { self.hook = hook } }
+    /// Runs before the quick check is answered.
+    func duringCheck(_ hook: @escaping @Sendable () async -> Void) { lock.withLock { checking = hook } }
 
     /// The text of step request `n` (1-based).
     func text(_ n: Int) -> String {
@@ -146,14 +144,27 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     var hit: (CGPoint) -> HandsTarget? = { _ in nil }
     /// What has the keyboard.
     var focus: HandsTarget?
+    /// Whether an app moves the keyboard when it is asked to. It answers "done" either way.
+    var movesFocus = true
+    /// What element #n has become since the list was read; nil: it is gone.
+    var became: [Int: HandsTarget?] = [:]
+    /// Tishka's own window gives the keyboard back when it is asked to.
+    var letsGo = true
+    var freed = 0
     var inspected: [CGPoint?] = []
     var pointer = CGPoint(x: 7, y: 9)
+    var pointed: [CGPoint] = []
+    /// Runs while the drop is on its way there.
+    var whilePointing: () -> Void = {}
     var shots: [CGRect?] = []
     var shotFails = false
     var inputs: [HandsInput] = []
     var refuse: (HandsInput) -> String? = { _ in nil }
     var opened: [OpenPlace] = []
     var opens: HandsApp?
+    /// What `open` names comes to the front at once. A slow launch does not.
+    var opensAtOnce = true
+    var whileOpening: () -> Void = {}
     /// Paths that exist on no Mac, so that nothing here depends on the one the tests run on.
     var installed: [String: String] = ["Safari": "/Applications/Test Safari.app", "Notes": "/System/Applications/Test Notes.app"]
     var quitted: [String] = []
@@ -175,11 +186,22 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     }
     func elements(of app: HandsApp) async -> HandsScreen {
         reads.append(app.name)
-        return lists[app.name] ?? HandsScreen()
+        listed = lists[app.name] ?? HandsScreen()
+        return listed
     }
+    private var listed = HandsScreen()
     func inspect(at point: CGPoint?) async -> HandsTarget? {
         inspected.append(point)
         return point.map(hit) ?? focus
+    }
+    func inspect(element id: Int) async -> HandsTarget? {
+        if let now = became[id] { return now }
+        let element = listed.elements[id - 1]
+        return HandsTarget(role: element.role, subrole: element.subrole, name: element.name)
+    }
+    func freeKeyboard() async -> Bool {
+        freed += 1
+        return letsGo
     }
     func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot {
         if shotFails { throw HandsError("no picture") }
@@ -193,10 +215,12 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         if let reason = refuse(input) { throw HandsError(reason) }
         try await during(input)
         inputs.append(input)
+        if case .focus(let id) = input, movesFocus { focus = await inspect(element: id) }
     }
     func open(_ place: OpenPlace) async throws -> HandsApp? {
         opened.append(place)
-        if let opens { front = opens }
+        if let opens, opensAtOnce { front = opens }
+        whileOpening()
         return opens
     }
     func locateApp(_ name: String) async -> String? {
@@ -209,6 +233,11 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         return true
     }
     func clipboard() -> HandsClipboard { clip }
+    var clipboardChange: Int { clip.change }
+    func point(at point: CGPoint) async {
+        pointed.append(point)
+        whilePointing()
+    }
     func begin(onStop: @escaping @MainActor () -> Void) {
         began += 1
         self.onStop = onStop
@@ -263,22 +292,43 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     var answers: [Bool] = []
     /// Runs when a question arrives and no answer is queued. Unless a test says otherwise, the answer is no.
     var onQuestion: (ConfirmRequest) -> Void = { _ in }
+    /// Runs inside every event, and inside every change of what he is doing.
+    var during: () -> Void = {}
+    /// The real island, for the tests that want one. Then the answers come from it.
+    private(set) var island: Island?
     private(set) var engine: HandsEngine!
 
     init(home: String = "/Users/me") {
-        _ = handsTestHome
-        onQuestion = { [unowned self] in engine.answer(confirm: $0.id, approved: false) }
+        onQuestion = { [unowned self] in engine.answer($0.id, approved: false) }
         engine = HandsEngine(llm: llm, desktop: desktop, mac: mac,
-                             work: { [unowned self] in works.append($0) },
+                             work: { [unowned self] in
+                                 works.append($0)
+                                 island?.setWork($0)
+                                 during()
+                             },
                              post: { [unowned self] in heard($0) },
                              clock: clock, home: home, pauses: .none)
     }
 
+    /// Wires him to a real island, the way the app does.
+    func onIsland() -> Island {
+        let island = Island(now: { [clock] in clock.now })
+        island.effects.answerConfirm = { [unowned self] in engine.answer($0, approved: $1) }
+        island.effects.stopHands = { [unowned self] in engine.stop() }
+        self.island = island
+        return island
+    }
+
     private func heard(_ event: IslandEvent) {
         events.append(event)
-        guard let confirm = event.confirm else { return }
-        if answers.isEmpty { onQuestion(confirm) } else { engine.answer(confirm: confirm.id, approved: answers.removeFirst()) }
+        island?.post(event)
+        during()
+        guard let confirm = event.confirm, island == nil else { return }
+        if answers.isEmpty { onQuestion(confirm) } else { engine.answer(confirm.id, approved: answers.removeFirst()) }
     }
+
+    /// The answer to an instant command, as he reads it.
+    func tell(_ text: String) async -> String? { await engine.instant(text)?.text }
 
     /// Every question asked so far.
     var questions: [String] { events.filter { $0.confirm != nil }.compactMap(\.text) }
@@ -305,9 +355,14 @@ func button(_ id: Int, _ name: String, window: Int = 0, role: String = "AXButton
     HandsElement(id: id, window: window, role: role, name: name, frame: CGRect(x: 100 * id, y: 40, width: 60, height: 20))
 }
 
+func field(_ id: Int, _ name: String, window: Int = 0) -> HandsElement {
+    HandsElement(id: id, window: window, role: "AXTextField", name: name, frame: CGRect(x: 0, y: 30 * id, width: 90, height: 20))
+}
+
 /// Five plain buttons: enough of a list that a step needs no screenshot.
 let fiveButtons = (1...5).map { button($0, "Item \($0)") }
 
+let mail = HandsApp(name: "Mail", bundleID: "com.apple.mail", pid: 30)
 let terminal = HandsTarget(role: "AXTextArea", name: "shell", app: "Terminal", appID: "com.apple.Terminal")
 
 /// Tool calls as a model writes them, every argument present.
@@ -327,5 +382,6 @@ enum Tool {
     static func ask(_ question: String) -> (String, JSONValue) { ("ask_user", ["question": .string(question)]) }
     static func open(_ target: String) -> (String, JSONValue) { ("open", ["target": .string(target), "say": ""]) }
     static func quit(_ app: String) -> (String, JSONValue) { ("quit_app", ["app": .string(app), "say": ""]) }
+    static func wait(_ seconds: Double) -> (String, JSONValue) { ("wait", ["seconds": JSONValue(seconds), "say": ""]) }
     static let screenshot: (String, JSONValue) = ("screenshot", ["say": ""])
 }

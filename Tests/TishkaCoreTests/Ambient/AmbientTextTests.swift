@@ -33,4 +33,11 @@ import Testing
         #expect(AmbientText.clean(String(repeating: "a", count: 500)).count == 80)
         #expect(AmbientText.clean(String(repeating: "a", count: 500), limit: 10) == "aaaaaaaaa…")
     }
+
+    /// How long a title is, is up to a calendar's server or a player. And one character may carry thousands of marks.
+    @Test func cleanBoundsTheWorkAndTheSize() {
+        let marks = String(repeating: "a" + String(repeating: "\u{301}", count: 1_000), count: 80)
+        #expect(AmbientText.clean(marks).unicodeScalars.count <= 4 * 80 + 1)
+        #expect(AmbientText.clean(String(repeating: "\n", count: 100_000) + "late") == "…", "nobody reads that far")
+    }
 }

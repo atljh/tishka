@@ -2,7 +2,12 @@ import Foundation
 
 /// A session as Claude Code itself lists it: `claude agents --json`, its supported way to see them from outside.
 public struct ClaudeSession: Sendable, Equatable {
-    public enum Phase: Sendable, Equatable { case working, waiting, done, failed, stopped, idle }
+    /// `.unknown`: there is no telling. Its process is gone in the middle of its work, or a later version has a new word for it.
+    public enum Phase: Sendable, Equatable {
+        case working, waiting, done, failed, stopped, idle, unknown
+
+        var atRest: Bool { self == .done || self == .failed || self == .stopped || self == .idle }
+    }
 
     /// The id its hooks carry too.
     public var id: String
@@ -13,27 +18,44 @@ public struct ClaudeSession: Sendable, Equatable {
     public var cwd: String
     public var pid: Int32?
     public var phase: Phase
+    /// Its process says so itself, now. If not, it is the mark on its work, which may still be that of the turn before.
+    public var live: Bool
     /// With `.waiting`: what for, when it says.
     public var question: String?
 
-    public init(id: String, job: String? = nil, name: String? = nil, cwd: String, pid: Int32? = nil, phase: Phase, question: String? = nil) {
-        self.id = id; self.job = job; self.name = name; self.cwd = cwd; self.pid = pid; self.phase = phase; self.question = question
+    public init(id: String, job: String? = nil, name: String? = nil, cwd: String, pid: Int32? = nil, phase: Phase, live: Bool = true, question: String? = nil) {
+        self.id = id; self.job = job; self.name = name; self.cwd = cwd; self.pid = pid; self.phase = phase; self.live = live; self.question = question
     }
 
     /// What the command printed. nil when that is not a list. A later Claude Code may say more: fields and
     /// values not known here, and entries that make no sense, are passed over.
     public static func list(_ printed: Data) -> [ClaudeSession]? {
         guard case .array(let entries)? = try? JSONValue.parse(printed) else { return nil }
-        return entries.compactMap { entry in
-            guard let id = HookMapper.session(entry["sessionId"]), let cwd = entry["cwd"]?.string else { return nil }
-            let job = entry["id"]?.string.flatMap { isJob($0) ? $0 : nil }
-            // Until it has a name, a background session goes by its short id.
-            let name = entry["name"]?.string.map { HookText.short($0) }.flatMap { $0.isEmpty || $0 == job ? nil : $0 }
-            let phase = phase(status: entry["status"]?.string, state: entry["state"]?.string)
-            return ClaudeSession(id: id, job: job, name: name, cwd: cwd, pid: entry["pid"]?.int.flatMap(Int32.init(exactly:)), phase: phase,
-                                 question: phase == .waiting ? question(entry["waitingFor"]?.string) : nil)
+        var list: [ClaudeSession] = []
+        for session in entries.compactMap(read) {
+            // One conversation can be open in two terminals, and some versions list one twice: whichever needs him more stands for both.
+            if let twin = list.firstIndex(where: { $0.id == session.id }) {
+                if session.urgency > list[twin].urgency { list[twin] = session }
+            } else { list.append(session) }
         }
+        return list
     }
+
+    private static func read(_ entry: JSONValue) -> ClaudeSession? {
+        guard let id = HookMapper.session(entry["sessionId"]), let cwd = entry["cwd"]?.string else { return nil }
+        let job = entry["id"]?.string.flatMap { isJob($0) ? $0 : nil }
+        let name = entry["name"]?.string.flatMap { isMadeUp($0, job: job, cwd: cwd) ? nil : HookText.short($0) }
+        var (phase, live) = Self.phase(status: entry["status"]?.string, state: entry["state"]?.string)
+        let waitingFor = entry["waitingFor"]?.string
+        // In a terminal that is mostly a menu the user has opened himself (`/model`, `/resume`).
+        if job == nil, phase == .waiting, waitingFor == "dialog open" { (phase, live) = (.unknown, false) }
+        return ClaudeSession(id: id, job: job, name: name?.isEmpty == false ? name : nil, cwd: cwd, pid: entry["pid"]?.int.flatMap(Int32.init(exactly:)),
+                             phase: phase, live: live, question: phase == .waiting ? question(waitingFor) : nil)
+    }
+
+    private var urgency: Int { phase == .waiting ? 3 : phase == .working ? 2 : pid != nil ? 1 : 0 }
+    /// Only a mark, and wrong news if it is left from the turn before. (Done is right even then: this turn is over too.)
+    fileprivate var doubtful: Bool { !live && (phase == .waiting || phase == .failed || phase == .stopped) }
 
     /// It becomes part of a command line: only what a short id is made of will do.
     static func isJob(_ text: String) -> Bool {
@@ -42,17 +64,28 @@ public struct ClaudeSession: Sendable, Equatable {
         }
     }
 
+    /// Until it has a name, a background session goes by its short id, and one in a terminal by its folder and two
+    /// characters ("api-3f"). The first thing it was asked says more than either.
+    private static func isMadeUp(_ name: String, job: String?, cwd: String) -> Bool {
+        if let job { return name == job }
+        guard let folder = cwd.split(separator: "/").last, name.hasPrefix(folder + "-") else { return false }
+        let rest = name.dropFirst(folder.count + 1)
+        return rest.count == 2 && rest.utf8.allSatisfy { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) || (UInt8(ascii: "a")...UInt8(ascii: "f")).contains($0) }
+    }
+
     /// What it does right now (`status`) goes before where its work stands (`state`): a session that is answering
     /// may still be marked "blocked" from before.
-    static func phase(status: String?, state: String?) -> Phase {
+    static func phase(status: String?, state: String?) -> (phase: Phase, live: Bool) {
         switch (status, state) {
-        case ("waiting", _): .waiting
-        case ("busy", _), (_, "working"): .working
-        case (_, "blocked"): .waiting
-        case (_, "done"): .done
-        case (_, "failed"): .failed
-        case (_, "stopped"): .stopped
-        default: .idle
+        case ("waiting", _): (.waiting, true)
+        case ("busy", _): (.working, true)
+        case (_?, "working"): (.working, false)   // between two steps of its own
+        case (_, "blocked"): (.waiting, false)
+        case (_, "done"): (.done, false)
+        case (_, "failed"): (.failed, false)
+        case (_, "stopped"): (.stopped, false)
+        case ("idle", nil): (.idle, true)
+        default: (.unknown, false)
         }
     }
 
@@ -70,19 +103,32 @@ public struct ClaudeSession: Sendable, Equatable {
 /// Hooks are quicker and know more, so they go first. For a session whose hooks speak, the list only adds what they
 /// cannot tell, or missed: its name, that it waits for an answer after all, that the user broke it off, that it is gone.
 public struct ClaudeSessionTracker {
-    /// The list is a look at a moment that has passed: for this long after a hook spoke, the hook is right.
+    /// A list shows the moment it was asked for: what a hook said later, or this shortly before, is newer.
     static let settles: TimeInterval = 3
-    /// Remembered at once; whoever was heard of longest ago is forgotten first.
+    /// What only a mark says has to stand this long: it is brought up to date some seconds after the turn. So has a
+    /// question that its hooks have not told of: they may be about to, and say it better.
+    static let stands: TimeInterval = 5
+    /// Sessions that only their hooks told of, remembered at once; whoever was heard of longest ago is forgotten first.
     static let cap = 256
 
-    /// What the island has last been told about a session.
     private struct Known {
+        /// What the island has last been told, and when.
         var phase: ClaudeSession.Phase
-        var at: Date
-        var hooked = false
-        var listed = false
-        var name: String?
-        var app: String?
+        var told = Date.distantPast
+        /// When its hooks last spoke. nil: they do not, and the list speaks for it.
+        var heard: Date?
+        /// Its hooks said that it ended. Kept so that a list from before that does not bring it back.
+        var ended = false
+        /// A list has had it. The last one had not.
+        var listed = false, missing = false
+        /// What the list has and he has not told yet, for it has to stand a while; and since when.
+        var pending: (phase: ClaudeSession.Phase, since: Date)?
+        var background = false
+        var name: String?, project: String?, app: String?
+
+        func isNewer(than asked: Date) -> Bool { heard.map { asked.timeIntervalSince($0) < settles } ?? false }
+        /// The turn is over, and it was the hooks that said so.
+        var toldOver: Bool { phase.atRest && heard == told }
     }
 
     private let home: String
@@ -92,72 +138,87 @@ public struct ClaudeSessionTracker {
     /// - Parameter home: the user's home directory; a session started there is shown as "~".
     public init(home: String) { self.home = home }
 
+    /// The last list had something that only another one can settle.
+    public var unsure: Bool { known.values.contains { $0.missing || $0.pending != nil } }
+
     /// An event of a session's hooks, on its way to the island.
-    /// - Returns: the same, with the name the session has in the list.
+    /// - Returns: the same, with the name and the project the session has in the list.
     public mutating func heard(_ event: IslandEvent, at now: Date) -> IslandEvent {
         guard let id = event.session, id != SessionID.hands, id != SessionID.ambient, !SessionID.isAgent(id) else { return event }
-        guard !event.sessionEnded else { known[id] = nil; return event }
-        var session = known[id] ?? Known(phase: .idle, at: now)
+        var event = event
+        // One in the background outlives its process, which may be stopped after an hour at rest: what it asked still
+        // stands. The list tells when it is gone.
+        if event.sessionEnded, known[id]?.background == true { event.sessionEnded = false; event.keepsWaiting = true }
+        var session = known[id] ?? Known(phase: .working)
+        if known[id] == nil || session.ended {
+            guard event.mood != nil || event.sessionEnded else { return event }   // a word that does not say what it is doing is no beginning
+            session.phase = .working
+        }
+        let stillAsks = session.phase == .waiting && event.keepsWaiting
         switch event.mood {
-        case .working, .listening: session.phase = .working
         case .needsYou: session.phase = .waiting
         case .done: session.phase = .done
         case .failed where event.turnEnded: session.phase = .failed
-        default: if session.phase == .waiting, !event.keepsWaiting { session.phase = .working }   // it goes on: it was answered
+        case .working, .listening: if !stillAsks { session.phase = .working }
+        default: if session.phase == .waiting, !stillAsks { session.phase = .working }   // it goes on: it was answered
         }
-        if event.interrupted { session.phase = .idle }
-        session.hooked = true
-        session.at = now
+        if event.interrupted || event.sessionEnded { session.phase = .idle }
+        session.ended = event.sessionEnded
+        session.heard = now
+        session.told = now
+        session.missing = false
+        session.pending = nil
         known[id] = session
-        if known.count > Self.cap, let oldest = known.min(by: { $0.value.at < $1.value.at })?.key { known[oldest] = nil }
-        var event = event
+        let unlisted = known.filter { !$0.value.listed }
+        if unlisted.count > Self.cap, let oldest = unlisted.min(by: { $0.value.told < $1.value.told }) { known[oldest.key] = nil }
+
         event.name = event.name ?? session.name
+        event.project = session.project ?? event.project   // a hook tells the folder the session is in at the moment
         return event
     }
 
     /// - Parameters:
-    ///   - seen: when the list was asked for (not when the answer came).
+    ///   - asked: when the list was asked for (not when the answer came).
     ///   - app: the bundle id of the app a process runs in (its terminal), asked once per session.
     /// - Returns: what the island does not know yet, in a stable order.
-    public mutating func ingest(_ list: [ClaudeSession], at seen: Date, app: (Int32) -> String? = { _ in nil }) -> [IslandEvent] {
+    public mutating func ingest(_ list: [ClaudeSession], at asked: Date, app: (Int32) -> String? = { _ in nil }) -> [IslandEvent] {
         var events: [IslandEvent] = []
         for session in list {
             let first = known[session.id] == nil
-            var was = known[session.id] ?? Known(phase: .idle, at: .distantPast)
-            if !was.listed, !was.hooked, session.job == nil { was.app = session.pid.flatMap(app) }
+            var was = known[session.id] ?? Known(phase: .idle)
+            let late = was.isNewer(than: asked)
+            if first, session.job == nil { was.app = session.pid.flatMap(app) }
             was.listed = true
-
-            var event = IslandEvent(session: session.id)
-            var news = false
-            // What a hook has just said is newer than this list.
-            if !was.hooked || seen.timeIntervalSince(was.at) >= Self.settles { news = Self.tell(session, after: was, at: seen, in: &event) }
-            if news {
-                was.phase = session.phase
-                was.at = seen
-            } else if first {
-                // Over before he came: old news, and no tile. But if he remembers it at work, it no longer is.
-                was.phase = session.phase
-                event.mood = .idle
-                news = true
-            } else if session.name != was.name {
-                event.keepsWaiting = true   // a new name answers no question
-                news = true
+            was.missing = false
+            was.background = session.job != nil
+            was.project = AgentTracker.project(session.cwd, home: home)
+            if was.ended {
+                guard !late else { known[session.id] = was; continue }
+                was.ended = false
+                was.heard = nil
+                if session.phase.atRest { was.phase = session.phase }   // its hooks have told how it ended
             }
+
+            var news = late ? nil : Self.news(of: session, first: first, after: &was, at: asked)
+            if news == nil, session.name != nil, session.name != was.name { news = IslandEvent(keepsWaiting: true) }   // a new name answers no question
             was.name = session.name
             known[session.id] = was
-            guard news else { continue }
+            guard var event = news else { continue }
+            event.session = session.id
             event.agent = HookMapper.agent
-            event.project = AgentTracker.project(session.cwd, home: home)
+            event.project = was.project
             event.name = session.name
             event.app = was.app
             events.append(event)
         }
         let here = Set(list.map(\.id))
-        for (id, was) in known.sorted(by: { $0.key < $1.key }) where was.listed && !here.contains(id) {
+        for (id, was) in known.sorted(by: { $0.key < $1.key }) where (was.listed || was.ended) && !here.contains(id) && !was.isNewer(than: asked) {
+            // One list may be cut short: only a second one without it means that it is gone. That says nothing of how it
+            // ended (its terminal was closed, or it moved to the background under another id), so there is nothing to announce.
+            known[id]?.missing = true
+            guard was.missing || was.ended else { continue }
             known[id] = nil
-            // One that was at work and has no hooks to say so finished by exiting, which is worth telling.
-            if was.phase == .working, !was.hooked { events.append(IslandEvent(session: id, mood: .done)) }
-            events.append(IslandEvent(session: id, sessionEnded: true))
+            if !was.ended { events.append(IslandEvent(session: id, sessionEnded: true)) }
         }
         return events
     }
@@ -168,28 +229,99 @@ public struct ClaudeSessionTracker {
         return known.filter(\.value.listed).keys.sorted().map { IslandEvent(session: $0, sessionEnded: true) }
     }
 
-    /// Puts what is new about the session into `event`. false: nothing is.
-    private static func tell(_ session: ClaudeSession, after was: Known, at seen: Date, in event: inout IslandEvent) -> Bool {
+    /// What the island does not know yet about a session. nil: nothing.
+    private static func news(of session: ClaudeSession, first: Bool, after was: inout Known, at asked: Date) -> IslandEvent? {
+        let before = was
+        was.pending = nil
+        /// Hooks that say nothing for minutes are gone, or have nothing to say: then the list speaks for it.
+        let silent = before.heard.map { asked.timeIntervalSince($0) > AgentTracker.stillBusy } ?? true
+        var event = IslandEvent()
         switch session.phase {
-        case was.phase:
+        case .unknown:
+            return nil
+        case _ where first && session.phase.atRest:
+            // Over before he came: old news, and no tile. But if he remembers it at work, it no longer is.
+            event.mood = .idle
+        case before.phase where !first:
             // Still at it: said again from time to time, or its tile would go as that of one that died.
-            guard session.phase == .working, seen.timeIntervalSince(was.at) > AgentTracker.stillBusy else { return false }
+            guard session.phase == .working, asked.timeIntervalSince(before.told) > AgentTracker.stillBusy else { return nil }
             event.mood = .working
         case .working:
+            // Until then the turn is over if they said so: what is still busy tidies up, and a mark knows no better.
+            guard !before.toldOver || silent && session.live else { return nil }
+            if silent, before.phase.atRest { was.heard = nil }
             event.mood = .working
-            event.newTurn = was.phase != .waiting
+            event.newTurn = before.phase.atRest && !first
         case .waiting:
             event.mood = .needsYou
-            event.text = was.hooked ? nil : session.question   // its hooks say it better, and may be about to
+            event.text = before.heard == nil ? session.question : nil
+        case .failed:
+            guard !before.toldOver else { return nil }
+            event.mood = .failed
+            event.turnEnded = true
+        case .stopped:
+            event.sessionEnded = true
         case .done, .idle:
-            guard was.phase == .working || was.phase == .waiting else { return false }
+            // Until then it is at work if they say so: only its helpers may be, and the session itself looks idle.
+            guard !before.phase.atRest, silent || before.phase == .waiting else { return nil }
             // Its hooks tell when a turn is done. They did not: the user broke it off. And whoever was there to
             // answer a question has seen what came of it.
-            if was.hooked || was.phase == .waiting { event.interrupted = true } else { event.mood = .done }
-        case .failed, .stopped:
-            guard was.at != .distantPast else { return false }   // before he came
-            if session.phase == .stopped { event.sessionEnded = true } else { event.mood = .failed; event.turnEnded = true }
+            if before.heard != nil || before.phase == .waiting { event.interrupted = true } else { event.mood = .done }
         }
-        return true
+        if !first, session.doubtful || session.phase == .waiting && before.heard != nil {
+            let since = before.pending.flatMap { $0.phase == session.phase ? $0.since : nil } ?? asked
+            guard asked.timeIntervalSince(since) >= stands else {
+                was.pending = (session.phase, since)
+                return nil
+            }
+        }
+        was.phase = session.phase
+        was.told = asked
+        return event
+    }
+}
+
+/// When to ask for the list. Claude Code's folder rings when there may be news; in between, a slow round catches what
+/// rings no bell.
+public struct ClaudeRounds {
+    /// Counted from the end of the look before. What rang may reach the list a moment later: after a bell he looks once more.
+    static let echo: TimeInterval = 5, whileBusy: TimeInterval = 15, atRest: TimeInterval = 60
+    /// The least time between two looks, whatever rings. It grows while bells bring nothing new, and further while the command fails.
+    static let shortest: TimeInterval = 3, idleBells: TimeInterval = 15, broken: TimeInterval = 300
+
+    private var gap = shortest
+    private var ended = Date.distantPast
+    /// It has rung since the last look began. That look was for a bell itself.
+    private var rang = false, answers = false
+
+    public init() {}
+
+    /// A bell. Returns when to look.
+    public mutating func rings(at now: Date) -> Date {
+        rang = true
+        return now.addingTimeInterval(min(gap, max(0, gap - now.timeIntervalSince(ended))))   // `min`: the clock may have been set back
+    }
+
+    public mutating func begins() {
+        answers = rang
+        rang = false
+    }
+
+    /// The command failed. Returns when to try again: no bell brings that forward.
+    public mutating func fails(at now: Date) -> Date {
+        ended = now
+        gap = min(Self.broken, max(Self.idleBells, gap * 2))
+        return now.addingTimeInterval(gap)
+    }
+
+    /// - Parameters:
+    ///   - news: it brought something the island did not know.
+    ///   - busy: a session works or waits.
+    ///   - unsure: it had something that only another look can settle.
+    /// - Returns: when to look next, if nothing rings.
+    public mutating func ends(news: Bool, busy: Bool, unsure: Bool, at now: Date) -> Date {
+        ended = now
+        gap = news || !answers ? Self.shortest : min(Self.idleBells, gap * 2)
+        return now.addingTimeInterval(rang ? gap : answers || unsure ? max(Self.echo, gap) : busy ? Self.whileBusy : Self.atRest)
     }
 }

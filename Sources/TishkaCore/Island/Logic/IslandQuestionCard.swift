@@ -1,8 +1,10 @@
 import Foundation
 
 extension Island {
-    /// When the question card is open (docs/DESIGN.md, "Questions"). Who waits, and for what, is
-    /// in the sessions; this keeps the twelve seconds, the reminders and the confirm keys.
+    /// The question on top and its card (docs/DESIGN.md, "Questions"): the twelve seconds, the
+    /// reminders and the confirm keys. How far a question has come with them is kept in its `Asked`,
+    /// so one that makes way for another goes on from there: it reminds three times, not three
+    /// times more, and once the user has opened it, not at all. Then the next has its turn.
     struct QuestionCard: Equatable {
         static let opensFor: TimeInterval = 12
         static let remindsEvery: TimeInterval = 30
@@ -11,32 +13,7 @@ extension Island {
         /// A confirm takes Allow this long after it appeared: a key already on its way down approves nothing.
         static let armsAfter: TimeInterval = 0.6
 
-        /// The card shows until then (and for as long as the island is being looked at). nil: folded.
-        private(set) var openUntil: Date?
-        /// nil: no reminder is due any more.
-        private(set) var remindAt: Date?
-        private(set) var reminders = 0
-        /// Whose question was on top last time, to notice the next one coming up.
-        private(set) var top: String?
         private(set) var keysHeld = false
-
-        /// A question is new: show it, and start reminding from the beginning.
-        mutating func open(now: Date) {
-            openUntil = now.addingTimeInterval(Self.opensFor)
-            reminders = 0
-            remindAt = now.addingTimeInterval(Self.remindsEvery)
-        }
-
-        /// The question on top reads differently now: show it again.
-        mutating func reopen(now: Date) {
-            openUntil = now.addingTimeInterval(Self.opensFor)
-        }
-
-        /// The user has it: no more chimes.
-        mutating func quiet() { remindAt = nil }
-
-        /// The user went to answer it: fold, and no more chimes.
-        mutating func acknowledge() { openUntil = nil; remindAt = nil }
 
         /// Is Allow / Cancel on `question` still to be had?
         static func answerable(_ question: Asked, approving: Bool, now: Date) -> ConfirmRequest? {
@@ -45,49 +22,49 @@ extension Island {
             return confirm
         }
 
-        func isOpen(_ question: Asked?, now: Date) -> Bool {
+        static func isOpen(_ question: Asked?, now: Date) -> Bool {
             guard let question else { return false }
             if let confirm = question.confirm, now < confirm.deadline { return true }   // up until answered for, or void
-            return openUntil != nil
+            return question.openUntil != nil
         }
 
-        /// Remind, fold, hold or release the keys, as `now` calls for. `held`: the island is being
-        /// looked at, so nothing folds. Returns when to look again.
-        mutating func advance(top session: Session?, held: Bool, now: Date, effects: inout [Effect]) -> Date? {
-            guard let session, let question = session.asked else {
-                if keysHeld { effects.append(.holdConfirmKeys(false)) }
-                self = QuestionCard()
-                return nil
-            }
-            if top != session.id {   // the one before it was answered, or sessions were switched back on
-                top = session.id
-                open(now: now)
-            }
-            let confirm = question.confirm.flatMap { now < $0.deadline ? $0 : nil }
-            if question.confirm != nil, confirm == nil { remindAt = nil }   // too late to answer: nothing to be reminded of
-            if let due = remindAt, now >= due {
-                reminders += 1
-                effects.append(.chime(.needsYou))
-                let until = now.addingTimeInterval(Self.remindsFor)
-                openUntil = max(openUntil ?? until, until)
-                remindAt = reminders < Self.maxReminders ? now.addingTimeInterval(Self.remindsEvery) : nil
-            }
-            if confirm == nil, !held, let until = openUntil, now >= until { openUntil = nil }
+        /// Its card has yet to come up by itself, for the first time or to remind. Not once the user has
+        /// opened or answered it, or it is too late to.
+        static func willOpen(_ question: Asked, now: Date) -> Bool {
+            !question.acknowledged && !question.answered && question.turns <= maxReminders && question.confirm.map { now < $0.deadline } ?? true
+        }
 
-            let armed = question.at.addingTimeInterval(Self.armsAfter)
-            let hold = confirm != nil && !question.answered && now >= armed
+        /// Open, remind, fold, hold or release the keys, as `now` calls for. `held`: the island is
+        /// being looked at, so nothing folds. Returns when to look again.
+        mutating func advance(top: inout Asked?, held: Bool, now: Date, effects: inout [Effect]) -> Date? {
+            var soon = Soonest(now: now)
+            var hold = false
+            if var question = top {
+                let confirm = question.confirm.flatMap { now < $0.deadline ? $0 : nil }
+                if Self.willOpen(question, now: now) {
+                    if now >= question.nextTurn {
+                        if question.turns > 0 { effects.append(.chime(.needsYou)) }   // before the first it chimed as it came
+                        question.open(for: question.turns > 0 ? Self.remindsFor : Self.opensFor, now: now)
+                        question.turns += 1
+                        question.nextTurn = now.addingTimeInterval(Self.remindsEvery)
+                    }
+                    if question.turns <= Self.maxReminders { soon.add(question.nextTurn) }
+                }
+                if confirm == nil, !held, let until = question.openUntil, now >= until { question.openUntil = nil }
+
+                let armed = question.at.addingTimeInterval(Self.armsAfter)
+                hold = confirm != nil && !question.answered && now >= armed
+                if let confirm {
+                    soon.add(confirm.deadline)
+                    if !question.answered, now < armed { soon.add(armed) }
+                } else if !held {
+                    soon.add(question.openUntil)
+                }
+                top = question
+            }
             if hold != keysHeld {
                 keysHeld = hold
                 effects.append(.holdConfirmKeys(hold))
-            }
-
-            var soon = Soonest(now: now)
-            soon.add(remindAt)
-            if let confirm {
-                soon.add(confirm.deadline)
-                if !question.answered, now < armed { soon.add(armed) }
-            } else if !held {
-                soon.add(openUntil)
             }
             return soon.date
         }

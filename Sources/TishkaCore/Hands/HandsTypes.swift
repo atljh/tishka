@@ -12,7 +12,9 @@ import CoreGraphics
 /// Something the hands could not do, as one sentence that may be shown to the user.
 public struct HandsError: Error, Sendable, Equatable {
     public var message: String
-    public init(_ message: String) { self.message = message }
+    /// The rules' own no: the user reads the sentence as it is.
+    public var refused: Bool
+    public init(_ message: String, refused: Bool = false) { self.message = message; self.refused = refused }
 }
 
 /// The numbers a task lives by.
@@ -35,7 +37,8 @@ public enum HandsLimits {
     /// With fewer elements than this the list is not enough to work from: the step gets a screenshot.
     public static let fewElements = 5
     public static let typedCharacters = 4000
-    public static let questionCharacters = 300
+    /// What the island shows of a question. A longer one is never asked: the cut is where the rest would hide.
+    public static let questionCharacters = Island.Text.question
     public static let waitSeconds = 30.0
     public static let holdSeconds = 300.0
     public static let keyRepeats = 100
@@ -123,7 +126,7 @@ public enum HandsInput: Sendable, Equatable {
     case drag(from: CGPoint, to: CGPoint, modifiers: KeyModifiers)
     /// `amount` notches of three lines each.
     case scroll(at: CGPoint, direction: ScrollDirection, amount: Int, modifiers: KeyModifiers)
-    /// A line break is a Return press; Tab is typed as a character.
+    /// A line break is a Return press.
     case type(String)
     case key(KeyCombo, repeats: Int)
     case hold(KeyCombo, seconds: Double)

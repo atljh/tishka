@@ -26,8 +26,8 @@ You start three agents, turn to something else, and come back to find that one o
 "yes" since the first minute. Тишка (*TEESH-ka*, "the quiet one") watches them for you.
 
 - **He sees every Claude Code session**, the ones in the background too, by the names they have. Nothing to set up.
-- **While they work, he stays out of the way:** a small light, and a dot for each session. Nothing moves unless
-  something happens.
+- **While they work, he stays out of the way:** a small light, and a dot for each session. He moves when
+  something happens; the rest of the time he only breathes.
 - **When one finishes, he says which.** One line for four seconds, then quiet again.
 - **When one needs you, he grows into a card** you will not miss, and one click opens exactly that session.
 - **Point at him to see them all:** what each is doing, for how long, whether its tests failed or its pull request
@@ -50,10 +50,10 @@ In the picture, from the left: the five balls of light above, the two pairs of e
 | **Pulse** | One ring of light. The quietest. |
 | **Ember** | A living flame. |
 | **Wave** | Ribbons of light that move like a voice. |
-| **Gaze** | Two burning eyes: the ring round each pupil opens into a turning storm while he works. |
+| **Gaze** | Two coals in the dark: at work each pupil draws into a blade, and the light runs out through the iris. Or the eyes wear [a pattern of your own](docs/DESIGN.md#a-pattern-of-your-own). |
 | **Horizon** | Two eclipses: light that bends round a black sun. |
 
-Any colour, and three ways to move: calm (perfectly still at rest), lively, or cross-fades only. What the colours
+Any colour, and three ways to move: calm (at rest, a slow breath now and then), lively, or cross-fades only. What the colours
 mean never changes: yellow needs you, green is done, red went wrong. Menu bar icon → **Appearance…**
 
 ## Light, in the other sense too
@@ -92,8 +92,8 @@ tishka status      # what is connected, and whether he is running
 tishka demo        # a short made-up story of two sessions
 ```
 
-Codex, Cursor, OpenCode and Copilot have no list of their own to read: he notices them by their processes and shows
-whether they work or rest.
+Codex, Cursor, OpenCode, Copilot, Gemini and Antigravity have no list of their own to read: he notices them by their
+processes and shows whether they work or rest.
 
 ## What else he can do
 
@@ -104,13 +104,13 @@ Everything here is optional, and he asks for a permission only when you first us
   nor the network.
 - **Voice.** Hold <kbd>fn</kbd> to dictate into any app; press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> to talk without
   touching anything.
+- **Hands.** Ask him to do something on the Mac. He looks at the screen, clicks and types, shows every step, and asks
+  before anything that matters; <kbd>Esc</kbd> twice stops him. It takes a model that sees pictures: Claude, Gemini, or
+  a local one with vision.
 - **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery
   runs low, the Mac runs hot or it is time for bed. Each has its own switch.
 - **Awake while they work.** The Mac does not fall asleep in the middle of a session.
 - **Microphone off, everywhere:** <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd>.
-
-Next to come: hands. You will be able to ask him to do something on the Mac; he will look at the screen, click and
-type, and ask before anything that matters.
 
 ## How it works
 
@@ -129,8 +129,10 @@ listens. The looks are code as well: vector light computed from the time and the
 
 ## Privacy
 
-- No analytics, no update checks, no account. He uses the network only for a chat with a model in the cloud, if you
-  give him a key for one.
+- No analytics, no update checks, no account. All that ever leaves the Mac is what he asks a model in the cloud, and
+  only if you give him a key for one: your message with the time and the state of your sessions; dictated text to tidy
+  up, which can be switched off; and a picture of the screen when you ask for something that needs a look at it, without
+  the windows of password managers. With a model on your own machine nothing leaves it.
 - The island shows names of folders and sessions, the redacted beginning of a prompt, and short lines such as
   "editing Island.swift". Never what is in a file, what a command printed, or a transcript.
 - The socket takes events and nothing else. It cannot be used to steer the app, and a web page cannot reach it.

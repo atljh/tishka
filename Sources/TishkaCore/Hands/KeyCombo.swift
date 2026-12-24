@@ -53,11 +53,17 @@ public struct KeyCombo: Sendable, Equatable {
     /// One spelling per combo, for the risk rules: "super+BackSpace" is "cmd+delete", "KP_Enter" is
     /// "return". It is read off the parsed combo, so what the rules judge is what gets pressed.
     /// Modifiers come in a fixed order, Fn changes nothing, and both delete keys count as one.
-    public var normalized: String {
-        let held = [(KeyModifiers.command, "cmd"), (.control, "ctrl"), (.option, "alt"), (.shift, "shift")]
-            .filter { modifiers.contains($0.0) }.map(\.1)
-        let same = ["backspace": "delete", "forwarddelete": "delete", "kpenter": "return"]
-        return (held + (key.map { [same[$0] ?? $0] } ?? [])).joined(separator: "+")
+    public var normalized: String { written(plain) }
+
+    /// The same without its modifiers.
+    var plain: String { ["backspace": "delete", "forwarddelete": "delete", "kpenter": "return"][key ?? ""] ?? key ?? "" }
+
+    /// As the user reads it: "cmd+Delete", "Return", "ctrl+c". Never the way the model spelled it, which can hold more.
+    var shown: String { written(plain.count > 1 ? plain.prefix(1).uppercased() + plain.dropFirst() : plain) }
+
+    private func written(_ key: String) -> String {
+        let held = [(KeyModifiers.command, "cmd"), (.control, "ctrl"), (.option, "alt"), (.shift, "shift")].filter { modifiers.contains($0.0) }.map(\.1)
+        return (key.isEmpty ? held : held + [key]).joined(separator: "+")
     }
 
     static let modifierNames: [String: KeyModifiers] = [

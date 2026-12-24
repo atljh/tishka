@@ -4,8 +4,8 @@ import Foundation
 public struct AmbientMemory: Codable, Equatable, Sendable {
     /// The local day of the last "disk almost full", so a relaunch does not repeat it.
     public var diskWarnedDay: String?
-    /// The microphone's level before it was muted by turning it down, 0…1.
-    public var micLevel: Double?
+    /// The microphones he has muted, by the system's id for each, and the level each had, 0…1.
+    public var mutedMics: [String: Double] = [:]
 
     public init() {}
 

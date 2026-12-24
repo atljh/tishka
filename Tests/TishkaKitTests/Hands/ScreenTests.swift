@@ -24,6 +24,13 @@ import Testing
         #expect(ScreenCapture.clamped(CGRect(x: 10, y: 10, width: 0.2, height: 0.2), to: display) == display)
     }
 
+    @Test func hisOwnWindowsAndPasswordManagersAreInNoPicture() {
+        #expect(ScreenCapture.leavesOut(pid: getpid(), name: "Tishka", bundleID: "app.tishka"))
+        #expect(ScreenCapture.leavesOut(pid: 1, name: "1Password", bundleID: "com.1password.1password"))
+        #expect(ScreenCapture.leavesOut(pid: 1, name: "Пароли", bundleID: "com.apple.Passwords"))
+        #expect(!ScreenCapture.leavesOut(pid: 1, name: "Safari", bundleID: "com.apple.Safari"))
+    }
+
     /// One real capture: it stays in memory and is checked only for its size and encoding. Nothing
     /// is written, shown or sent anywhere. It shows whatever is on the screen of whoever runs the
     /// tests, so it runs only when asked: `TISHKA_TEST_SCREEN=1 swift test --filter ScreenCaptureTests`.

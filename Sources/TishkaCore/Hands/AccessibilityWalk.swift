@@ -54,7 +54,7 @@ public enum AccessibilityWalk {
                                   read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node]) {
         var screen = HandsScreen()
         var nodes: [Node] = []
-        let shown = windows.filter { !$0.minimized && ($0.frame.map { $0.intersects(display) && $0.width > 40 } ?? false) }
+        let shown = windows.filter { !$0.minimized && ($0.frame.map { visible($0, on: display) != nil && $0.width > 40 } ?? false) }
         for (index, window) in shown.prefix(windowLimit).enumerated() {
             let cap = caps(front: index == 0)
             screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == 0))
@@ -65,10 +65,10 @@ public enum AccessibilityWalk {
                 let info = read(node)
                 // A password field is not listed, and neither is anything inside it.
                 if info.subrole == secureField { continue }
-                if let role = tidy(info.role), let frame = info.frame, frame.width >= 4, frame.height >= 4, frame.intersects(display) {
-                    let name = ownName(info)
+                if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: display) }), frame.width >= 4, frame.height >= 4 {
+                    let name = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
-                    let value = RiskRules.isSecret(HandsTarget(name: name)) ? nil : tidy(info.value)
+                    let value = RiskRules.isSecret(HandsTarget(name: ownName(info))) ? nil : tidy(info.value)
                     // A link's own text, said again by the label inside it.
                     let echo = value != nil && value == screen.elements.last?.name
                     let label = role == "AXStaticText" && value != nil && !echo && labels < cap.labels
@@ -84,6 +84,16 @@ public enum AccessibilityWalk {
             }
         }
         return (screen, nodes)
+    }
+
+    /// The part of a frame that is on the display, nil when there is none. An app can report any numbers at all, and
+    /// `CGRect.intersection` is not for them: outside the Mac it stops the program on one that is no number.
+    static func visible(_ frame: CGRect, on display: CGRect) -> CGRect? {
+        let sides = [frame.origin.x, frame.origin.y, frame.size.width, frame.size.height].map { Double($0) }
+        guard sides.allSatisfy({ !$0.isNaN }), sides[0].isFinite, sides[1].isFinite, sides[2] > 0, sides[3] > 0 else { return nil }
+        let left = max(sides[0], Double(display.minX)), right = min(sides[0] + sides[2], Double(display.maxX))
+        let top = max(sides[1], Double(display.minY)), bottom = min(sides[1] + sides[3], Double(display.maxY))
+        return right > left && bottom > top ? CGRect(x: left, y: top, width: right - left, height: bottom - top) : nil
     }
 
     /// What an action lands on, from the element under the pointer or the one with the keyboard. A
@@ -104,7 +114,8 @@ public enum AccessibilityWalk {
                 target.subrole = tidy(info.subrole) ?? target.subrole
                 // The name is the control's own, or failing that the label that was hit. Never what a
                 // field holds: it goes into questions, and into the quick check's prompt.
-                if !secretive { target.name = ownName(info) ?? (role == "AXStaticText" ? tidy(info.value) : nil) ?? target.name }
+                // In full: what it is judged by, and what a question quotes, may stand at its very end.
+                if !secretive { target.name = ownName(info) ?? (role == "AXStaticText" ? line(info.value) : nil) ?? target.name }
                 if control { break }
             }
             node = parent(current)
@@ -113,14 +124,17 @@ public enum AccessibilityWalk {
     }
 
     static func ownName<Node>(_ info: AccessibilityInfo<Node>) -> String? {
-        tidy(info.title) ?? tidy(info.description) ?? tidy(info.placeholder)
+        line(info.title) ?? line(info.description) ?? line(info.placeholder)
     }
 
-    /// Text read from an app: one line, at most 60 characters, nil when empty.
-    static func tidy(_ text: String?) -> String? {
+    /// Text read from an app: one line, nil when empty.
+    private static func line(_ text: String?) -> String? {
         guard let line = text?.oneLine, !line.isEmpty else { return nil }
-        return String(line.prefix(textLimit))
+        return line
     }
+
+    /// The same for the list the model reads: at most 60 characters.
+    static func tidy(_ text: String?) -> String? { line(text).map { String($0.prefix(textLimit)) } }
 }
 
 /// Apps whose windows are never read and never described: password managers and the keychain.

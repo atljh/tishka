@@ -69,9 +69,9 @@ extension Island {
         }
 
         /// A card as the island keeps it: short strings, a link only if it is one, and nothing without a title.
-        /// Its id is kept as it came (the feature removes the card by it), or the card is not kept.
+        /// Its id is kept as it came, however long: the feature removes the card by it, and nobody else sees it.
         private static func tidy(_ raw: Card) -> Card? {
-            guard !raw.id.isEmpty, raw.id.utf8.count <= 256, let title = Text.clamp(raw.title, Text.title) else { return nil }
+            guard !raw.id.isEmpty, let title = Text.clamp(raw.title, Text.title) else { return nil }
             var card = raw
             card.title = title
             card.at = raw.at.flatMap { $0.timeIntervalSinceReferenceDate.isFinite ? $0 : nil }

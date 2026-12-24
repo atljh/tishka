@@ -74,7 +74,17 @@ public enum OpenRules {
         #endif
     }
 
-    // MARK: - Whether a path needs a yes
+    // MARK: - Whether it needs a yes
+
+    /// A link the model wrote. Its address alone can carry off what he has read, so the quick check hears
+    /// where it leads and how long it is. A mailto: link only makes a draft.
+    public static func link(_ url: String) -> Verdict {
+        if url.lowercased().hasPrefix("mailto:") { return .allow }
+        let host = URL(string: url)?.host.flatMap { hostName.matches($0) ? $0 : nil }
+        return .decide(description: "open a web page on \(host ?? "an unreadable host") (the address is \(url.count) characters long)",
+                       fallback: tr("Open \(url)?", "Открыть \(url)?"))
+    }
+    private static let hostName = HandsPattern(#"^[a-z0-9.-]{1,80}$"#)
 
     /// The check for a path already resolved by `target`: the very one that gets opened.
     public static func check(path: String, home: String) -> Verdict {
@@ -84,11 +94,17 @@ public enum OpenRules {
         return .ask(tr("Open \(shown)? \(why)", "Открыть \(shown)? \(why)"))
     }
 
-    /// Opening one of these runs it, installs it, or changes settings. A .terminal file can carry a command.
+    /// Opening one of these runs it, installs it, or changes settings. A .terminal file can carry a command, a .webloc any link at all.
     private static let runs: Set<String> = [
         ".app", ".command", ".tool", ".sh", ".bash", ".zsh", ".csh", ".ksh", ".fish", ".terminal", ".pkg", ".mpkg", ".dmg", ".jar",
-        ".py", ".pyw", ".workflow", ".action", ".prefpane", ".saver", ".mobileconfig", ".inetloc", ".fileloc",
+        ".py", ".pyw", ".workflow", ".action", ".prefpane", ".saver", ".mobileconfig", ".inetloc", ".fileloc", ".webloc", ".url",
     ]
+    /// Whether something with this name is one of those, as far as a name tells: a list may show an app without its ".app".
+    static func isProgram(_ name: String) -> Bool { runs.contains(ending(name)) }
+
+    /// ".command" for "x.command", empty when there is none.
+    private static func ending(_ name: String) -> String { name.dropFirst().lastIndex(of: ".").map { name[$0...].lowercased() } ?? "" }
+
     /// Not all of /System: /System/Volumes/Data is the whole user disk. Safari really lives in Cryptexes.
     private static let trustedApps = ["/Applications", "/System/Applications", "/System/Library", "/System/Cryptexes",
                                       "/System/Volumes/Preboot/Cryptexes", "~/Applications"]
@@ -108,7 +124,7 @@ public enum OpenRules {
             }
         }
         let name = path.split(separator: "/").last.map(String.init) ?? ""
-        let ext = name.dropFirst().lastIndex(of: ".").map { name[$0...].lowercased() } ?? ""
+        let ext = ending(name)
         if ext == ".app", inside(trustedApps) { return nil }
         // A program with no extension, or a version for one (tool-1.2), runs in Terminal. Other files can be
         // marked executable and still be documents (everything on a USB stick is), so those count only if
@@ -116,7 +132,7 @@ public enum OpenRules {
         let file = peek(path)
         let versionLike = ext.isEmpty || (ext.dropFirst().first?.isNumber ?? false)
         let program = file.head.map { head in programs.contains { head.starts(with: $0) } } ?? false
-        if runs.contains(ext) || (file.executable && (versionLike || program)) {
+        if isProgram(name) || (file.executable && (versionLike || program)) {
             return tr("It can run or install something.", "Это может что-то запустить или установить.")
         }
         guard let head = file.head else { return tr("I can't read it to check what it is.", "Я не могу прочитать его и проверить, что это.") }

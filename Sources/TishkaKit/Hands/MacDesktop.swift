@@ -8,14 +8,14 @@ import TishkaCore
 /// own windows.
 @MainActor final class MacDesktop: HandsDesktop {
     private let input: NativeInput
+    /// Asks the island to give the keyboard back.
+    private let willAct: @MainActor () -> Void
     private let reader = AccessibilityReader()
     /// Made for the first task: at rest he keeps no windows of his own.
     private lazy var drop = DropCursor()
     private let esc = EscMonitor()
-    /// The last list read, to point the drop at an element being pressed.
-    private var listed = HandsScreen()
 
-    init(input: NativeInput) { self.input = input }
+    init(input: NativeInput, willAct: @escaping @MainActor () -> Void = {}) { self.input = input; self.willAct = willAct }
 
     // MARK: - Permissions
 
@@ -49,10 +49,12 @@ import TishkaCore
         }
     }
 
-    /// The app of the frontmost ordinary window that is not Tishka's. While his chat has the keyboard
-    /// the task is still about the app behind it.
+    /// The app the system calls frontmost, the same one `activate` waits for: it may have no window at
+    /// all. Behind a window of Tishka's own it is the app whose window comes next.
     func frontApp() -> HandsApp? {
-        othersWindows().lazy.filter { $0.layer == 0 }.compactMap { NSRunningApplication(processIdentifier: $0.pid) }.first.map(HandsApp.init)
+        let front = NSWorkspace.shared.frontmostApplication
+        if let front, front.processIdentifier != getpid() { return HandsApp(front) }
+        return othersWindows().lazy.filter { $0.layer == 0 }.compactMap { NSRunningApplication(processIdentifier: $0.pid) }.first.map(HandsApp.init)
     }
 
     /// The app whose window is on top at `point` (pt), Tishka's own windows aside.
@@ -65,30 +67,43 @@ import TishkaCore
         if isFront(app.pid) { return true }
         NSApplication.shared.yieldActivation(to: running)
         running.activate()
-        if await arrives(app.pid) { return true }
+        // One that was only just opened comes forward by itself, once it has started.
+        if await arrives(app.pid, within: running.isFinishedLaunching ? 0.5 : 10) { return true }
         // macOS may ignore that from an app that is not in front itself. Opening a running app is
         // what a click on its Dock icon asks for, and that is honoured.
-        guard let bundle = running.bundleURL else { return false }
+        guard !Task.isCancelled, let bundle = running.bundleURL else { return false }
         _ = try? await NSWorkspace.shared.openApplication(at: bundle, configuration: NSWorkspace.OpenConfiguration())
-        return await arrives(app.pid)
+        return await arrives(app.pid, within: 0.5)
     }
 
     private func isFront(_ pid: pid_t) -> Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
 
-    /// Whether `pid` is the app in front, after waiting up to half a second for it to get there.
-    private func arrives(_ pid: pid_t) async -> Bool {
-        if isFront(pid) { return true }
+    private func arrives(_ pid: pid_t, within seconds: Double) async -> Bool {
+        await Self.settles(NSWorkspace.didActivateApplicationNotification, from: NSWorkspace.shared.notificationCenter, within: seconds) { self.isFront(pid) }
+    }
+
+    /// Whether `done` holds, waiting for it up to `seconds` and looking again at every `name` that `center` posts.
+    static func settles(_ name: Notification.Name, from center: NotificationCenter, within seconds: Double,
+                        _ done: @escaping @MainActor () -> Bool) async -> Bool {
+        if done() { return true }
+        // Listening begins here and now, before anything can be missed.
+        let news = AsyncStream<Void> { continuation in
+            nonisolated(unsafe) let token = center.addObserver(forName: name, object: nil, queue: nil) { _ in continuation.yield() }
+            continuation.onTermination = { _ in center.removeObserver(token) }
+        }
         await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                let activations = NSWorkspace.shared.notificationCenter.notifications(named: NSWorkspace.didActivateApplicationNotification)
-                    .map { ($0.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier }
-                for await front in activations where front == pid { return }
-            }
-            group.addTask { try? await Task.sleep(for: .milliseconds(500)) }
+            group.addTask { for await _ in news where await done() { return } }
+            group.addTask { try? await Task.sleep(for: .seconds(seconds)) }
             await group.next()
             group.cancelAll()
         }
-        return isFront(pid)
+        return done()
+    }
+
+    /// The island gives the keyboard back when it is told to; his windows get half a second to let go of it.
+    func freeKeyboard() async -> Bool {
+        willAct()
+        return await Self.settles(NSWindow.didResignKeyNotification, from: .default, within: 0.5) { NSApplication.shared.keyWindow == nil }
     }
 
     func runningApps() -> [HandsApp] {
@@ -147,15 +162,16 @@ import TishkaCore
     }
 
     func clipboard() -> HandsClipboard {
-        HandsClipboard(text: NSPasteboard.general.string(forType: .string) ?? "", change: NSPasteboard.general.changeCount)
+        HandsClipboard(text: NSPasteboard.general.string(forType: .string) ?? "", change: clipboardChange)
     }
+
+    var clipboardChange: Int { NSPasteboard.general.changeCount }
 
     // MARK: - Looking
 
     func elements(of app: HandsApp) async -> HandsScreen {
         guard app.pid != getpid(), AXIsProcessTrusted() else { return HandsScreen() }
-        listed = await reader.elements(of: app, display: display)
-        return listed
+        return await reader.elements(of: app, display: display)
     }
 
     func inspect(at point: CGPoint?) async -> HandsTarget? {
@@ -163,11 +179,15 @@ import TishkaCore
         return await reader.inspect(at: point, front: NSWorkspace.shared.frontmostApplication.map(HandsApp.init), under: point.flatMap(owner(at:)))
     }
 
+    func inspect(element id: Int) async -> HandsTarget? { await reader.inspect(id) }
+
     func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot {
         try await ScreenCapture.jpeg(region: region, longEdge: longEdge)
     }
 
     // MARK: - Acting
+
+    func point(at point: CGPoint) async { await drop.glide(to: point) }
 
     func perform(_ input: HandsInput) async throws {
         if let reason = Self.refusal(of: input, keyboardIsOurs: NSApplication.shared.keyWindow != nil,
@@ -176,31 +196,41 @@ import TishkaCore
         }
         switch input {
         case .click(let at, let button, let count, let modifiers):
-            try await glide(to: at)
             try await self.input.click(at: at, button: button, count: count, modifiers: modifiers)
         case .move(let to):
-            try await glide(to: to)
             try self.input.move(to: to)
         case .drag(let from, let to, let modifiers):
-            try await glide(to: from)
             async let arrived: Void = drop.glide(to: to)   // the drop travels with the drag
             try await self.input.drag(from: from, to: to, modifiers: modifiers)
             await arrived
         case .scroll(let at, let direction, let amount, let modifiers):
-            try await glide(to: at)
             try await self.input.scroll(at: at, direction: direction, amount: amount, modifiers: modifiers)
         case .type(let text):
-            try await self.input.type(text)
+            try await whileInFront { try await self.input.type(text) }
         case .key(let combo, let repeats):
-            try await self.input.key(combo, repeats: repeats)
+            try await whileInFront { try await self.input.key(combo, repeats: repeats) }
         case .hold(let combo, let seconds):
-            try await self.input.hold(combo, seconds: seconds)
+            try await whileInFront { try await self.input.hold(combo, seconds: seconds) }
         case .press(let id):
-            try await point(at: id)
             try await reader.press(id)
         case .focus(let id):
-            try await point(at: id)
             try await reader.focus(id)
+        }
+    }
+
+    /// Keys go to whichever app is in front, and the user can bring another one there in the middle of
+    /// a long text or a held key: the rest of them stays unsent.
+    private func whileInFront(_ send: @escaping @MainActor () async throws -> Void) async throws {
+        let center = NSWorkspace.shared.notificationCenter, front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let sending = Task { try await send() }
+        let token = center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: nil) { note in
+            if (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier != front { sending.cancel() }
+        }
+        defer { center.removeObserver(token) }
+        do {
+            try await withTaskCancellationHandler { try await sending.value } onCancel: { sending.cancel() }
+        } catch is CancellationError where !Task.isCancelled {
+            throw HandsError("another app came to the front while the keys were going out, so the rest of them did not; look again first")
         }
     }
 
@@ -221,16 +251,6 @@ import TishkaCore
             return keyboardIsOurs ? "\(AppInfo.name)'s own window has the keyboard, so the keys would go to \(AppInfo.name); look again first" : nil
         case .move, .scroll, .press, .focus: return nil
         }
-    }
-
-    /// The drop goes there first, so the user sees where the click will land.
-    private func glide(to point: CGPoint) async throws {
-        await drop.glide(to: point)
-        try Task.checkCancellation()
-    }
-
-    private func point(at element: Int) async throws {
-        if listed.elements.indices.contains(element - 1) { try await glide(to: listed.elements[element - 1].center) }
     }
 
     // MARK: - A task's beginning and end

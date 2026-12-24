@@ -53,6 +53,8 @@ final class AmbientRig {
     var hot = false
     var outputs: [AmbientOutput] = []
     var wakeAt: Date?
+    /// How often the engine has been woken by its timer.
+    private(set) var wakes = 0
     var diskReads = 0
     var calendarReads = 0
     let engine: AmbientEngine
@@ -73,14 +75,13 @@ final class AmbientRig {
 
     /// Move the clock, waking the engine at every moment it asked for on the way, as the shell's one timer would.
     func advance(_ seconds: TimeInterval) {
-        let end = now + seconds
-        var wakes = 0
+        let end = now + seconds, limit = wakes + 100_000
         while let at = wakeAt, at <= end {
             now = max(now, at)
             wakeAt = nil
             engine.tick()
             wakes += 1
-            if wakes > 100_000 {
+            if wakes > limit {
                 Issue.record("the engine keeps asking to be woken without the clock moving")
                 break
             }

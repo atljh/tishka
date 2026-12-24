@@ -8,13 +8,14 @@ extension Island {
         static let line = 80, title = 60, question = 240, meta = 40
 
         /// `text` without the white space around it, cut to `limit` Characters (the last one an
-        /// ellipsis then). nil if nothing is left.
+        /// ellipsis then). nil if nothing is left. One Character can be megabytes of combining
+        /// marks: eight scalars for each is more than any writing needs, and all there is.
         static func clamp(_ text: String?, _ limit: Int) -> String? {
             guard let text else { return nil }
             var body = text.drop(while: \.isWhitespace)
             while body.last?.isWhitespace == true { body = body.dropLast() }
             guard !body.isEmpty else { return nil }
-            let head = body.prefix(limit)
+            let head = Substring(body.unicodeScalars.prefix(limit * 8)).prefix(limit)
             guard head.endIndex != body.endIndex else { return String(body) }
             var kept = head.dropLast()
             while kept.last?.isWhitespace == true { kept = kept.dropLast() }

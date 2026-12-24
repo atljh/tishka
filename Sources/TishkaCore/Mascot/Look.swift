@@ -12,7 +12,7 @@ public enum MascotForm: String, CaseIterable, Sendable, Codable {
     case ember
     /// Ribbons of light flowing like a voice.
     case wave
-    /// Two burning eyes: the ring of ink round each pupil opens into a turning storm.
+    /// Two burning eyes whose pupils live: round at rest, a blade at work. Or they wear a pattern of the user's own.
     case gaze
     /// Two eclipses: light that bends round a black sun, from one corner of the eye to the other.
     case horizon
@@ -40,9 +40,11 @@ public struct MascotLook: Sendable, Equatable {
     /// The colours that carry meaning (he needs you, it worked, it failed) never change:
     /// they mean the same thing in every look.
     public var accent: RGBA?
+    /// A pattern of the user's own for the eyes of the Gaze.
+    public var iris: IrisPattern?
 
-    public init(form: MascotForm = .whirl, accent: RGBA? = nil) {
-        self.form = form; self.accent = accent
+    public init(form: MascotForm = .whirl, accent: RGBA? = nil, iris: IrisPattern? = nil) {
+        self.form = form; self.accent = accent; self.iris = iris
     }
 }
 
@@ -124,7 +126,16 @@ public struct AccentPreset: Sendable, Equatable {
 extension Settings {
     /// The look these settings describe. An unknown form is the default one.
     public var look: MascotLook {
-        MascotLook(form: MascotForm(rawValue: form) ?? MascotLook().form, accent: AccentPreset.color(accent))
+        MascotLook(form: MascotForm(rawValue: form) ?? MascotLook().form, accent: AccentPreset.color(accent),
+                   iris: iris.isEmpty ? nil : IrisPattern(rest: iris, awake: irisAwake))
+    }
+
+    /// Puts on the pattern of a file like the settings' own: its `iris` and `irisAwake`. False when there is none in it.
+    public mutating func wear(_ file: Data) -> Bool {
+        let other = Settings.decode(file)
+        guard !other.iris.isEmpty, IrisPattern(rest: other.iris, awake: other.irisAwake) != nil else { return false }
+        form = MascotForm.gaze.rawValue; iris = other.iris; irisAwake = other.irisAwake
+        return true
     }
 
     /// Cross-fades only: the user asked for it here, or the system's Reduce Motion is on.

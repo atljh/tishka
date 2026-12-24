@@ -40,6 +40,8 @@ struct IslandQuestionTests {
         #expect(rig.snapshot.waitingCount == 2)
         #expect(rig.take() == [.chime(.needsYou), .chime(.needsYou)])
 
+        rig.to(16)
+        #expect(rig.snapshot.question?.session == "api", "its card is up for the one behind it too")
         rig.to(18)
         #expect(rig.snapshot.question == nil)
         #expect(rig.snapshot.line?.text == "Needs you · api")
@@ -125,22 +127,131 @@ struct IslandQuestionTests {
         #expect(rig.take() == [], "no reminders either")
 
         rig.act { $0.showSessions = true }
-        #expect(rig.snapshot.question?.session == "api")
-        #expect(rig.take() == [], "back in sight, without the chime")
+        #expect(rig.snapshot.question == nil, "nobody followed it meanwhile: it may have been answered long ago")
+        #expect(rig.snapshot.waitingCount == 0)
+        #expect(rig.take() == [])
+        rig.handle(.hover(true))
+        #expect(rig.snapshot.tiles.map(\.status) == ["Idle"])
     }
 
-    @Test func aVaguerQuestionNeverReplacesTheOneOnShow() {
+    @Test func aGenericNotificationNeverReplacesTheQuestion() {
         let rig = IslandRig()
         rig.post(.session("api", .needsYou, "needs your OK: running swift test"))
         rig.to(13)
         rig.take()
-        rig.post(.session("api", .needsYou, "waiting for you"))
+        rig.post(.session("api", .needsYou))
         #expect(rig.snapshot.question == nil, "nothing new: no card")
         #expect(rig.take() == [], "and no chime")
+        #expect(rig.snapshot.waitingCount == 1)
+        rig.to(31)
+        #expect(rig.snapshot.question?.text == "needs your OK: running swift test", "it still asks what it asked")
+    }
 
+    @Test func wordsForAQuestionThatCameWithoutThemAreNoSecondQuestion() {
+        let rig = IslandRig()
+        rig.watch = { $0.question?.text ?? "-" }
+        rig.post(.session("api", .needsYou))
+        rig.to(5)
+        rig.post(.session("api", .needsYou, "needs your OK: git push"))
+        #expect(rig.take() == [.chime(.needsYou)], "it chimed when it began to wait")
+        rig.to(35)
+        #expect(rig.diary == ["0.0 -", "0.0 Waiting for you", "5.0 needs your OK: git push", "17.0 -", "30.0 needs your OK: git push"],
+                "its card is up long enough to be read, and the reminders are where they were")
+    }
+
+    @Test func theNextQuestionOfASessionIsANewOneHoweverShort() {
+        let rig = IslandRig()
         rig.post(.session("api", .needsYou, "needs your OK: running swift test --filter IslandTests"))
-        #expect(rig.snapshot.question?.text == "needs your OK: running swift test --filter IslandTests")
+        rig.to(100)
+        rig.handle(.openTile("api"))
+        rig.take()
+        rig.post(.session("api", .needsYou, "needs your OK: ls"))
+        #expect(rig.snapshot.question?.text == "needs your OK: ls")
+        #expect(rig.take() == [.chime(.needsYou)], "the user has seen the one before it, not this one")
+        rig.to(131)
+        #expect(rig.take() == [.chime(.needsYou)], "with reminders of its own")
+    }
+
+    @Test func aSessionThatAsksSomethingElseKeepsItsPlace() {
+        let rig = IslandRig()
+        rig.post(.session("api", .needsYou, "needs your OK: git push"))
+        rig.to(5)
+        rig.post(.session("web", .needsYou, "needs your OK: npm install"))
+        rig.to(10)
+        rig.post(.session("api", .needsYou, "needs your OK: git tag v2"))
+        #expect(rig.snapshot.question?.text == "needs your OK: git tag v2", "it has waited longer than web all the same")
+    }
+
+    @Test func aQuestionTheUserHasOpenedMakesWayForTheNext() {
+        let rig = IslandRig()
+        rig.watch = { $0.question?.text ?? "-" }
+        rig.post(.session("api", .needsYou, "git push?"))
+        rig.to(2)
+        rig.handle(.openQuestion)
+        rig.to(40)
+        rig.take()
+        rig.post(.session("web", .needsYou, "npm install?"))
+        rig.to(53)
+        #expect(rig.snapshot.line == StatusLine(kind: .lasting, icon: .exclamation, tint: .attention, text: "Needs you · web", meta: "+1"))
+        rig.rest()
+        #expect(rig.diary == ["0.0 -", "0.0 git push?", "2.0 -", "40.0 npm install?", "52.0 -", "70.0 npm install?", "76.0 -",
+                              "100.0 npm install?", "106.0 -", "130.0 npm install?", "136.0 -"])
+        #expect(rig.take() == Array(repeating: .chime(.needsYou), count: 4), "web asked and reminded three times; api, where the user has been, not again")
+        #expect(rig.snapshot.line?.text == "Needs you · web", "the one nobody has been to")
+
+        rig.post(.session("web", .working, "running npm install"))
+        #expect(rig.snapshot.line?.text == "Needs you · api", "it still waits")
+        #expect(rig.snapshot.question == nil)
         #expect(rig.take() == [])
+    }
+
+    @Test func everyQuestionHasACardAndRemindersOfItsOwn() {
+        let rig = IslandRig()
+        rig.watch = { $0.question?.session ?? "-" }
+        rig.post(.session("api", .needsYou, "git push?"))
+        rig.to(40)
+        rig.post(.session("web", .needsYou, "npm install?"))   // api still has reminders to come
+        rig.to(300)
+        rig.post(.session("cli", .needsYou, "ls?"))   // the others have had theirs
+        rig.rest()
+        #expect(rig.diary == ["0.0 -", "0.0 api", "12.0 -", "30.0 api", "36.0 -", "40.0 api", "52.0 -", "60.0 api", "66.0 -", "90.0 api",
+                              "96.0 web", "108.0 -", "126.0 web", "132.0 -", "156.0 web", "162.0 -", "186.0 web", "192.0 -",
+                              "300.0 cli", "312.0 -", "330.0 cli", "336.0 -", "360.0 cli", "366.0 -", "390.0 cli", "396.0 -"])
+        #expect(rig.take() == Array(repeating: .chime(.needsYou), count: 12))
+        #expect(rig.snapshot.waitingCount == 3)
+        #expect(rig.snapshot.line?.text == "Needs you · api", "all said: whoever has waited longest")
+    }
+
+    @Test func aQuestionOpenedBehindAnotherIsNotPutUpLater() {
+        let rig = IslandRig()
+        rig.post(.session("api", .needsYou, "needs your OK: git push"))
+        rig.post(.session("web", .needsYou, "needs your OK: npm install"))
+        rig.handle(.openTile("web"))
+        rig.take()
+        rig.post(.session("api", .working, "running git push"))
+        #expect(rig.snapshot.question == nil)
+        #expect(rig.snapshot.line?.text == "Needs you · web", "it still waits")
+        rig.rest()
+        #expect(rig.take() == [])
+    }
+
+    @Test func aQuestionHasThreeRemindersHoweverOftenAnotherComesBeforeIt() {
+        let rig = IslandRig()
+        rig.watch = { $0.question?.session ?? "-" }
+        func askAndAnswer(_ id: String, at seconds: TimeInterval) {
+            rig.to(seconds)
+            rig.post(.hands(.needsYou, "Send it?", confirm: ConfirmRequest(id: id, deadline: rig.now.addingTimeInterval(120))))
+            rig.to(seconds + 25)
+            rig.handle(.answer(true))
+            rig.post(.hands(.working, "sending"))
+        }
+        rig.post(.session("api", .needsYou, "needs your OK: git push"))
+        askAndAnswer("c1", at: 40)   // over the reminder due at 60
+        askAndAnswer("c2", at: 150)
+        rig.to(400)
+        #expect(rig.diary == ["0.0 -", "0.0 api", "12.0 -", "30.0 api", "36.0 -", "40.0 hands", "65.0 api", "71.0 -", "95.0 api", "101.0 -",
+                              "150.0 hands", "175.0 -"])
+        #expect(rig.take().filter { $0 == .chime(.needsYou) }.count == 6, "api asked and reminded three times; hands asked twice")
     }
 
     @Test func workBesideAQuestionDoesNotAnswerItButMovingOnDoes() {
