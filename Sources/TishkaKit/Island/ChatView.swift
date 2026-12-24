@@ -25,7 +25,14 @@ struct ChatView: View {
                         .font(.island(13)).foregroundStyle(ink.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                TalkButton(listening: chat.listening, ctx: ctx)
+                if chat.replying, !chat.listening {
+                    Button { ctx.send(.stopReply) } label: { Image(systemName: "stop.fill") }
+                        .buttonStyle(IconButtonStyle())
+                        .help(tr("Stop answering", "Остановить ответ"))
+                        .accessibilityLabel(tr("Stop answering", "Остановить ответ"))
+                } else {
+                    TalkButton(listening: chat.listening, ctx: ctx)
+                }
                 Button { ctx.send(.closeChat) } label: { Image(systemName: "chevron.up") }
                     .buttonStyle(IconButtonStyle())
                     .help(tr("Close the chat", "Свернуть чат"))
@@ -126,11 +133,18 @@ struct ChatField: View {
     }
 
     /// He takes one message at a time. One he takes he begins to answer at once; one he does not stays in the field.
+    /// While he answers only "stop" is meant for him.
     private func send() {
-        guard let island = ctx.island, island.snapshot.chat?.replying != true else { return }
+        guard let island = ctx.island else { return }
         let message = Self.message(ctx.draft.text)
-        if let message { ctx.send(.sendChat(message)) }
-        if message == nil || island.snapshot.chat?.replying == true { ctx.draft.text = "" }
+        if island.snapshot.chat?.replying == true {
+            guard let message, Brain.isStop(message) else { return }
+            ctx.send(.stopReply)
+            ctx.draft.text = ""
+        } else {
+            if let message { ctx.send(.sendChat(message)) }
+            if message == nil || island.snapshot.chat?.replying == true { ctx.draft.text = "" }
+        }
         // To the island a message sent is the end of the typing: it would fold the chat over words that are still there.
         ctx.send(.typing(!ctx.draft.text.isEmpty))
     }

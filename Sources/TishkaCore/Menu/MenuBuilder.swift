@@ -115,7 +115,7 @@ struct MenuBuilder {
         }
         let muted = state.mic == .muted, refused = state.refusedHotKeys.contains(.micMute)
         return MenuItem(muted ? tr("Unmute my mic", "Включить микрофон") : mute,
-                        sublabel: muted ? tr("Muted for every app", "Выключен для всех приложений") : refused ? taken(.micMute) : nil,
+                        sublabel: muted ? tr("An app set to another mic still hears you", "Приложение с другим микрофоном вас всё ещё слышит") : refused ? taken(.micMute) : nil,
                         hotKey: refused ? nil : .micMute, action: .toggleMic)
     }
 

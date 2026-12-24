@@ -189,7 +189,7 @@ struct IslandScheduleTests {
             let actions: [IslandAction] = [
                 .hover(true), .hover(false), .hover(flag), .tapBar, .openTile(id), .dismissTile(id),
                 .openQuestion, .answer(true), .answer(false), .stopWork, .sendChat("What's next?"), .typing(true), .typing(false),
-                .talk, .closeChat, .stopHandsFree, .menu,
+                .stopReply, .talk, .closeChat, .stopHandsFree, .menu,
             ]
             rig.handle(dice.pick(actions))
         default:

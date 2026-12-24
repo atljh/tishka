@@ -364,6 +364,8 @@ struct IslandChatTests {
         rig.handle(.menu)
         rig.handle(.stopWork)
         #expect(rig.take() == [.talk, .stopHandsFree, .showMenu, .stopHands])
+        rig.handle(.stopReply)
+        #expect(rig.take() == [.cancelVoice, .stopReply], "a stop is also the end of reading aloud")
 
         rig.to(5)
         rig.handle(.menu)

@@ -38,7 +38,7 @@ public struct AppleOnDevice: LLMClient {
             return tr("This Mac cannot run Apple's on-device model.", "Этот Mac не может запустить встроенную модель Apple.")
         case .appleIntelligenceNotEnabled:
             return tr("Apple Intelligence is off. Turn it on in System Settings and I can think right on this Mac.",
-                      "Apple Intelligence выключен. Включите его в Системных настройках, и я смогу думать прямо на этом Mac.")
+                      "Apple Intelligence выключен. Его включают в Системных настройках, но русского языка он пока не знает.")
         case .modelNotReady:
             return tr("The model on this Mac is still getting ready. Try me again in a little while.",
                       "Модель на этом Mac ещё готовится. Попробуйте чуть позже.")

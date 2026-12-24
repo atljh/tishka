@@ -161,7 +161,7 @@ import Testing
 
     @Test func showsThePathFromTheHomeFolder() {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        #expect(KeyStore(file: home.appendingPathComponent(".tishka/.env")).shownPath == "~/.tishka/.env")
-        #expect(KeyStore(file: URL(fileURLWithPath: "/tmp/elsewhere/.env")).shownPath == "/tmp/elsewhere/.env")
+        #expect(Paths.shown(home.appendingPathComponent(".tishka/.env").path) == "~/.tishka/.env")
+        #expect(Paths.shown("/tmp/elsewhere/.env") == "/tmp/elsewhere/.env")
     }
 }

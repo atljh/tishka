@@ -14,9 +14,6 @@ public struct KeyStore: Sendable {
     /// The value of `name`, trimmed; nil when it is missing or blank.
     public func value(_ name: String) -> String? { KeyStore.present(fileValues()[name]) }
 
-    /// The file as the user would write its path ("~/.tishka/.env"), for the sentences that point at it.
-    var shownPath: String { Paths.shown(file.path) }
-
     private static func present(_ value: String?) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
         return trimmed

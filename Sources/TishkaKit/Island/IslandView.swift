@@ -132,7 +132,7 @@ struct IslandView: View {
                 .buttonStyle(BareButtonStyle())
                 .offset(x: x(frame.minX), y: frame.minY)
                 .accessibilityHidden(place.header)   // with a bar row, the bar button speaks for him
-                .spoken(as: snapshot)
+                .spoken(as: snapshot, ctx)
             }
             .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
             .clipShape(outline)
@@ -166,7 +166,7 @@ struct IslandView: View {
             .buttonStyle(BareButtonStyle())
             .frame(width: rect.width, height: head)
             .offset(x: x(rect.minX), y: rect.minY)
-            .spoken(as: snapshot)
+            .spoken(as: snapshot, ctx)
     }
 
     /// What VoiceOver says he is up to: the mood, then the line.
@@ -183,7 +183,7 @@ struct IslandView: View {
         case .dance: mood = tr("dancing", "танцует")
         }
         let line = snapshot.line.map { [$0.text, $0.meta].compactMap { $0 }.joined(separator: " ") }
-        let dots = snapshot.line == nil && !snapshot.dots.isEmpty ? DotsView.summary(snapshot.dots) : nil
+        let dots = snapshot.line == nil && !snapshot.dots.isEmpty ? snapshot.summary.replacingOccurrences(of: " · ", with: ", ") : nil
         return [mood, line, dots].compactMap { $0 }.joined(separator: ". ")
     }
 
@@ -222,11 +222,13 @@ struct IslandView: View {
 }
 
 private extension View {
-    /// How the island's main button reads to VoiceOver: his name, what he is up to, what a click does.
-    func spoken(as snapshot: IslandSnapshot) -> some View {
+    /// How the island's main button reads to VoiceOver: his name, what he is up to, what a click does, and a way to the rows
+    /// that a pointer brings out.
+    func spoken(as snapshot: IslandSnapshot, _ ctx: IslandContext) -> some View {
         accessibilityLabel(Text(verbatim: AppInfo.name))
             .accessibilityValue(Text(verbatim: IslandView.spoken(snapshot)))
             .accessibilityHint(tr("Opens the chat", "Открывает чат"))
+            .accessibilityAction(named: tr("Show the list", "Показать список")) { ctx.island?.reveal(for: 60) }
     }
 }
 

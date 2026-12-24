@@ -120,7 +120,7 @@ struct OpenAICompatibleClient: LLMClient {
         return keys.value("GEMINI_API_KEY") == nil && keys.value("GOOGLE_API_KEY") != nil ? "GOOGLE_API_KEY" : "GEMINI_API_KEY"
     }
 
-    private var noKey: LLMError { .noKey(provider, variable: keyName, file: keys.shownPath) }
+    private var noKey: LLMError { .noKey(provider) }
 
     private var badAddress: LLMError {
         LLMError(kind: .unreachable, provider: provider, message: tr(

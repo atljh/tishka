@@ -1,5 +1,6 @@
 #!/bin/bash
-# Measures a running process over a quiet interval: average CPU, memory, and how often it wakes up.
+# Measures a running process over a quiet interval: average CPU and memory. Not in it: the processes it starts (Tishka asks
+# `claude` for the list of its sessions, some 70 ms each time).
 #
 #   scripts/measure.sh            the running Tishka, for 60 seconds
 #   scripts/measure.sh 120        for 120 seconds

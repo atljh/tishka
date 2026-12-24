@@ -18,6 +18,15 @@ public enum TishkaApp {
         let tishka = Tishka(settings: settings)   // the app does not keep its delegate alive
         app.delegate = tishka
         app.setActivationPolicy(.accessory)
+        app.mainMenu = closing()
         withExtendedLifetime(tishka) { app.run() }
+    }
+
+    /// Nobody ever sees this menu. It is what makes ⌘W close a window of his.
+    @MainActor private static func closing() -> NSMenu {
+        let bar = NSMenu(), rows = NSMenu()
+        rows.addItem(withTitle: tr("Close", "Закрыть"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = rows
+        return bar
     }
 }

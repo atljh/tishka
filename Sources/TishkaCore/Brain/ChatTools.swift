@@ -70,6 +70,9 @@ enum ChatTools {
         }
     }
 
+    /// For what is not carried out at all. Only the model hears of it.
+    static func tooMany(_ call: LLMToolCall) -> LLMToolResult { LLMToolResult(id: call.id, text: "Not done: too many calls at once.", isError: true) }
+
     private static func failed(_ call: LLMToolCall, what: String, _ error: String) -> Ran {
         Ran(result: LLMToolResult(id: call.id, text: error, isError: true),
             line: "\(what): FAILED \(ChatMemory.plain(error, 200))", error: error)

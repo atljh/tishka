@@ -121,6 +121,7 @@ import TishkaCore
         let brain = Brain(llm: Slow(), island: island)
         defer { brain.cancel() }
         island.effects.sendChat = { brain.send($0, onText: nil, onEnd: nil) }
+        island.effects.stopReply = { brain.cancel() }
         await open()
         type("what is next?")
         pressReturn()
@@ -130,6 +131,16 @@ import TishkaCore
         type("and write Anna")
         pressReturn()
         #expect(brain.isBusy && words == "and write Anna")
+
+        // Only "stop" is taken at once: it is about the answer he is at.
+        field?.currentEditor()?.selectAll(nil)
+        type("Stop!")
+        pressReturn()
+        #expect(!brain.isBusy && words == "")
+        #expect(await eventually { island.snapshot.chat?.replying == false })
+        clock.now += 10
+        island.tick()
+        #expect(island.snapshot.chat?.typing == true, "the field stays for another try")
     }
 
     /// The Edit menu's shortcuts as a Russian layout says them. The events are handed to the panel, never posted.

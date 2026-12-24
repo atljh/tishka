@@ -77,7 +77,10 @@ import TishkaCore
             MainActor.assumeIsolated { _ = island.tick() }   // timers do not count the time asleep
         }
 
-        window.onVisible = { [unowned self] in holdConfirmKeys() }
+        window.onVisible = { [unowned self] in
+            holdConfirmKeys()
+            if !window.isVisible { voice.away(true) }   // he does not listen out of sight
+        }
         settings.observe { [unowned self] in follow($1, after: $0) }
         follow(settings.value, after: nil)
         permissionsChanged()
@@ -149,6 +152,7 @@ import TishkaCore
         effects.answerConfirm = { [hands] in hands.answer($0, approved: $1) }
         effects.stopHands = { [hands] in hands.stop() }
         effects.sendChat = { [brain] in brain.send($0, onText: nil, onEnd: nil) }
+        effects.stopReply = { [brain] in brain.cancel() }
         effects.talk = { [voice] in voice.talk() }
         effects.cancelVoice = { [voice] in voice.cancel() }
         effects.stopHandsFree = { [voice] in if voice.handsFree { voice.toggleHandsFree() } }
@@ -195,7 +199,6 @@ import TishkaCore
         island.showSessions = new.sessions
         island.sounds = new.sounds
         if old?.hidden != new.hidden { new.hidden ? window.hide() : window.show() }
-        if new.hidden, voice.handsFree { voice.toggleHandsFree() }   // he does not listen out of sight
         if let old, old.language != new.language { island.tick() }   // what is on show, in the new language
         if let old, (old.provider, old.localURL, old.localFast) != (new.provider, new.localURL, new.localFast) { askBrains() }
         if let old, new.meetings, !old.meetings { Task { await Permissions.allow(.calendar) } }
@@ -232,6 +235,7 @@ import TishkaCore
         state.refusedHotKeys = hotKeys.refused
         askBrains()   // for the next time it opens: a key may have been added since
         if claudeCode.version == nil { askClaudeCode() }
+        Task { await listen() }   // nothing to do, unless his folder has been thrown away since
         return state
     }
 
@@ -240,7 +244,7 @@ import TishkaCore
     private func perform(_ action: MenuAction) {
         if AppShell.perform(action, settings: settings) { return }
         switch action {
-        case .connectHooks: changeHooks(tr("Connected. New sessions will show up here", "Готово. Новые сессии появятся здесь")) {
+        case .connectHooks: changeHooks(tr("Connected to Claude Code", "Claude Code подключён")) {
             try HooksInstaller.install(claudeVersion: ClaudeCode.installedVersion())
         }
         case .disconnectHooks: changeHooks(tr("Disconnected from Claude Code", "Claude Code отключён")) { try HooksInstaller.uninstall() }

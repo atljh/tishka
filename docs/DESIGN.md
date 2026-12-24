@@ -12,7 +12,7 @@ reference" below: the same idea, none of its code, and three goals of its own.
 
 | Goal | Budget | Reference (measured on the same Mac) |
 |---|---|---|
-| Quiet | well under 1 % of a core, whatever the sessions do: nothing polls where an event exists, nothing is drawn while nothing changes, and at rest he only breathes, a few seconds in every twelve | about 15 % of a core, six processes |
+| Quiet | well under 1 % of a core for himself, whatever the sessions do: nothing polls where an event exists, nothing is drawn while nothing changes, and at rest he only breathes, a few seconds in every twelve | about 15 % of a core, six processes |
 | Light | under 60 MB of memory, under 10 MB on disk, one process, zero dependencies | about 265 MB, 258 MB runtime |
 | Beautiful | one black shape that grows out of the notch; system fonts and colours; motion with a reason | a web page in a transparent window |
 
@@ -207,7 +207,9 @@ does anything need me" without the pointer.
   closes it. `talk` is the microphone button. A reply folds 30 s after it ends unless the pointer is on the
   island, the user is typing, or he is still reading it aloud (`setSpeaking`: the 30 s count from the last word, whether
   or not the voice listens again). **[ours]** A chat closed in the middle of a reply does not lose it: he goes on out
-  of sight, says "The answer is ready", and it is there when the chat is opened again.
+  of sight, says "The answer is ready", and it is there when the chat is opened again. **[ours]** While he answers, the
+  microphone's place is taken by a Stop (`stopReply`): it ends the reply, whatever his hands were doing for it, and the
+  reading aloud. A typed "stop" does the same; any other message waits in the field until he has finished.
   Typing cancels a voice question being recorded (`cancelVoice`). What the user said or typed is echoed by the brain
   alone (`chatHeard`), and only once it has accepted the message: a message refused because a turn is running must not
   touch the reply on screen. The voice uses `chatHeard` for partial transcripts while it listens. A notice ("I didn't catch that.") folds after 4 s.
@@ -243,7 +245,7 @@ this order, each present only when its data is:
    `deadline`; for setup a two-row checklist and "Open Settings". A thin yellow outline on the whole shape.
 2. Work: what he is doing (15, semibold), "Stop" on the right, "Step 3 · task" in grey 11 below, a quiet progress line.
 3. Chat: what was heard (grey 12), the reply (white 14, grows to 6 lines then scrolls), then the input row: text
-   field, microphone button, a chevron to close.
+   field, microphone button (while he answers, a Stop in its place **[ours]**), a chevron to close.
 4. Tiles: one row each, 44 pt: mark (project dot or icon), title (13, semibold, one line) over the activity or
    subtitle (grey 11, one line), status at the right in its tint, × on hover. Emphasised rows get a tinted hairline.
    Above the first row, the summary in small grey capitals.
@@ -326,8 +328,9 @@ light round it.
 { "form": "gaze", "iris": "M 150 40 L 175 80 C 165 90 135 90 125 80 Z", "irisAwake": "M 150 20 L 190 120 C 180 140 120 140 110 120 Z" }
 ```
 
-**Accessibility.** Every control has a label; a new question is announced; tiles are reachable by keyboard while
-the panel is key, and the same sessions open from the menu, with no pointer and no panel; Increase Contrast is honoured.
+**Accessibility.** Every control has a label; a new question, a finished reply and a notice are announced; the bar says how
+many sessions there are, more than there are dots, and has an action that brings the list out without a pointer; the
+sessions open from the menu too; Increase Contrast is honoured.
 
 ## 4. Claude Code
 
@@ -349,7 +352,7 @@ them, those in the background included, by their names.
 - What only `state` says, and a question no hook has told of, has to stand for 5 s. A session is gone when two lists
   in a row have not had it, and leaves without a chime: nobody knows how it ended.
 - "Open": a background session opens in a new tab of the terminal Claude Code is open in (`claude attach`, by way of
-  a small `.command` file: no permission needed), any other by bringing its window forward.
+  a small `.command` file: no permission needed), any other by bringing its app forward.
 
 ### Hooks
 
@@ -393,7 +396,8 @@ them, those in the background included, by their names.
   in `~/.tishka/.env` (mode 0600) and are read at each request, never logged. **[ours]** One in the environment does
   not count: it was given to another program. Provider, model and endpoint are fixed for the length of a turn.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one
-  tool at a time. History: 20 turns, in memory only. The claims check runs for providers that do not stream.
+  tool at a time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the
+  chat, because it is the model that decides on it. History: 20 turns, in memory only. The claims check runs for providers that do not stream.
   Of what a model declined only what his hands did is kept, or it would get the next messages declined too. What is
   typed stays in the field until he takes it, also across Esc, hiding and a change of language.
 - **Voice.** Apple speech on device, streaming, in the user's language; `AVSpeechSynthesizer` for replies. One
@@ -413,7 +417,7 @@ them, those in the background included, by their names.
   What no rule can see: a pixel that Accessibility has no name for, and words typed into a page, which may read them
   before they are sent.
 - **Ambient.** Native probes, event-driven where the system offers events (battery, thermal state, calendar
-  changes, player notifications); no processes spawned. Meeting reminders only for events that have not started;
+  changes, player notifications); no process spawned but the command that lists the sessions. Meeting reminders only for events that have not started;
   the camera check is opt-in and only for meetings with a call link. Focus is an explicit state machine.
   The agent scan reads processes with libproc and keeps working folders out of ids and off disk.
 - **Not in v0.1.** Update check and news (nothing phones home), neural voices, Whisper, tab-precise terminal
@@ -433,14 +437,17 @@ open him again. For LM Studio:
 
 ## 6. Privacy and security
 
-- Nothing leaves the Mac except what goes to the model the user chose: their message with a note of the moment, dictated
-  text to tidy up, and what a look at the screen takes. For his hands that is what Accessibility reads in the windows of
-  the app they work in, those behind included (never a password field), with a picture where that is not enough. A picture
-  leaves out the windows of password managers.
+- Nothing leaves the Mac except what goes to the model the user chose: their message with the chat before it, a note of
+  the moment (the time, the sessions, the Mac's state) and what they wrote in `me.md` and `soul.md`; dictated text to tidy
+  up, with the name of the app it goes into; and what a look at the screen takes. For his hands that is what
+  Accessibility reads in the windows of the app they work in, those behind included (never a password field), with a
+  picture where that is not enough. A picture leaves out the windows of password managers.
 - The island shows a folder name, a redacted first line of the prompt and short tool lines. No file contents, no
   command output, no transcripts.
-- On disk: settings, keys (0600), the log (no payloads, prompts or keys), and session tiles with their titles. Of the
+- On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the muted
+  microphones and the day of the last disk warning, and the two files the user may write, `me.md` and `soul.md`. Of the
   settings he writes only what was changed, over what the file holds, and keeps what he does not know; a file that is not
   JSON is put aside as `settings.json.broken`. What is edited there by hand counts from the next start.
 - The hook socket accepts JSON events only; it cannot be used to drive the app.
-- Links are opened only if they are http(s); apps are activated by bundle id.
+- A link that came from outside (a pull request, a calendar event) is opened only if it is http(s). What his hands open
+  goes through their gate.

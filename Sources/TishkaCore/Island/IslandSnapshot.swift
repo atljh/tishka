@@ -201,6 +201,8 @@ public enum IslandAction: Sendable, Equatable {
     /// "Stop" in the working view.
     case stopWork
     case sendChat(String)
+    /// "Stop" in the chat, while he answers.
+    case stopReply
     /// The user is typing in the chat field (true on the first key, false when the field empties).
     case typing(Bool)
     /// The chat's mic button: ask one question by voice (or, while recording, send it now).

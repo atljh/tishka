@@ -102,12 +102,17 @@ public final class EventServer: @unchecked Sendable {
 
     deinit { shutDown(wait: false) }
 
-    /// Starts listening. Does nothing when already listening.
+    /// Starts listening. Does nothing when already listening, unless the socket file has been removed since: then nobody
+    /// can find him by it any more, and he makes a new one.
     ///
     /// A socket file left by an instance that is gone is replaced, but only after nobody answered on it;
     /// that check can take a few seconds when the other side hangs, so do not call this on a thread that must not wait.
     /// - Throws: `Failure`.
     public func start() throws {
+        lock.lock()
+        let lost = listening.map { !holds($0) } ?? false
+        lock.unlock()
+        if lost { shutDown(wait: true) }
         lock.lock()
         defer { lock.unlock() }
         guard listening == nil else { return }
@@ -134,6 +139,17 @@ public final class EventServer: @unchecked Sendable {
         return (try? JSONValue.parse(reply.body))?["name"]?.string == AppInfo.name
     }
 
+    /// The file at `socket` is still the one made for it.
+    private func holds(_ listening: Listening) -> Bool {
+        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        var info = stat()
+        return lstat(socket.path, &info) == 0 && UInt64(truncatingIfNeeded: info.st_dev) == listening.device
+            && UInt64(truncatingIfNeeded: info.st_ino) == listening.inode
+        #else
+        return true
+        #endif
+    }
+
     private func shutDown(wait: Bool) {
         lock.lock()
         let old = listening
@@ -142,10 +158,7 @@ public final class EventServer: @unchecked Sendable {
         guard let old else { return }
         #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
         // The file goes before the descriptor: from here on a new instance finds either us answering or nothing at all.
-        var info = stat()
-        if lstat(socket.path, &info) == 0, UInt64(truncatingIfNeeded: info.st_dev) == old.device, UInt64(truncatingIfNeeded: info.st_ino) == old.inode {
-            unlink(socket.path)
-        }
+        if holds(old) { unlink(socket.path) }
         old.source.cancel()
         if wait, DispatchQueue.getSpecific(key: Self.owner) != ObjectIdentifier(self) { queue.sync(execute: dropVisits) } else { dropVisits() }
         if let lockFile = old.lockFile { close(lockFile) }

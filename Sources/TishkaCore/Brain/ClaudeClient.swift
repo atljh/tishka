@@ -18,7 +18,7 @@ struct ClaudeClient: LLMClient {
         LLMCapabilities(provider: .claude, images: true, tools: true, streams: true, problem: keys.value(ClaudeClient.keyName) == nil ? noKey.message : nil)
     }
 
-    private var noKey: LLMError { .noKey(.claude, variable: ClaudeClient.keyName, file: keys.shownPath) }
+    private var noKey: LLMError { .noKey(.claude) }
 
     func complete(_ request: LLMRequest, onText: (@Sendable (String) -> Void)?) async throws -> LLMReply {
         guard let key = keys.value(ClaudeClient.keyName) else { throw noKey }

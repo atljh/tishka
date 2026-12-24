@@ -50,7 +50,7 @@ import Testing
         let wire = ScriptedWire([])
         let client = try gemini(wire, keys: "GEMINI_API_KEY=  ")
         let error = await failure(client)
-        #expect(error == LLMError(kind: .noKey, provider: .gemini, message: "I need a Gemini key to think. Add GEMINI_API_KEY to \(client.keys.file.path)."))
+        #expect(error == LLMError(kind: .noKey, provider: .gemini, message: "I need a Gemini key to think. Add it in my menu: Brain › Add an API key…"))
         #expect(await client.capabilities() == LLMCapabilities(provider: .gemini, images: true, tools: true, problem: error.message))
         #expect(wire.requests.isEmpty)
         #expect(await (try gemini(wire)).capabilities().problem == nil)

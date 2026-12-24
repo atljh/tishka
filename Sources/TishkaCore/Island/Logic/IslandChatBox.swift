@@ -90,8 +90,8 @@ extension Island {
         mutating func replyEnded(now: Date) -> Bool {
             guard let chat = current, chat.replying else { return false }
             current?.replying = false
-            if shown != nil {
-                foldAt = now.addingTimeInterval(chat.reply.isEmpty ? Self.noticeFor : Self.lingersFor)
+            if shown != nil {   // stopped before his first word, he leaves the field for another try
+                foldAt = now.addingTimeInterval(chat.reply.isEmpty && !chat.typing ? Self.noticeFor : Self.lingersFor)
             } else if chat.reply.isEmpty { away = nil }
             return away != nil
         }

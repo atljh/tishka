@@ -63,8 +63,8 @@ public final class LLMRouter: LLMClient {
                 return Unavailable(provider: .local, kind: .modelMissing, problem: problem)
             }
             return Unavailable(provider: .claude, kind: .noKey, problem: tr(
-                "I have nothing to think with yet. Add ANTHROPIC_API_KEY or GEMINI_API_KEY to \(keys.shownPath), or start Ollama.",
-                "Мне пока нечем думать. Добавьте ANTHROPIC_API_KEY или GEMINI_API_KEY в \(keys.shownPath) либо запустите Ollama."))
+                "I have nothing to think with yet. Add a key in my menu (Brain › Add an API key…) or start Ollama.",
+                "Мне пока нечем думать. Добавьте ключ в моём меню (Мозг › Добавить ключ API…) или запустите Ollama."))
         }
     }
 

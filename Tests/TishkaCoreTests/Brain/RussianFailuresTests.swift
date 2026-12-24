@@ -15,8 +15,8 @@ import Testing
             func said(_ status: Int, _ type: String? = nil) -> String {
                 LLMError.response(.claude, status: status, type: type, model: "claude-haiku-5-5", variable: key).message
             }
-            #expect(LLMError.noKey(.claude, variable: key, file: "~/.tishka/.env").message
-                == "Чтобы думать, мне нужен ключ. Добавьте ANTHROPIC_API_KEY в ~/.tishka/.env.")
+            #expect(LLMError.noKey(.claude).message
+                == "Чтобы думать, мне нужен ключ. В моём меню: Мозг › Добавить ключ API…")
             #expect(LLMError.transport(.timedOut, provider: .claude).message == "Слишком долго жду ответа от Claude.")
             #expect(LLMError.transport(.unreachable, provider: .claude).message == "Не могу достучаться до Claude.")
             #expect(LLMError.cutOff(.claude).message == "Ответ оборвался. Попробуйте ещё раз.")
@@ -44,8 +44,8 @@ import Testing
             func said(_ status: Int) -> String {
                 LLMError.response(.gemini, status: status, model: "gemini-flash-latest", variable: "GEMINI_API_KEY").message
             }
-            #expect(LLMError.noKey(.gemini, variable: "GEMINI_API_KEY", file: "~/.tishka/.env").message
-                == "Чтобы думать, мне нужен ключ Gemini. Добавьте GEMINI_API_KEY в ~/.tishka/.env.")
+            #expect(LLMError.noKey(.gemini).message
+                == "Чтобы думать, мне нужен ключ Gemini. В моём меню: Мозг › Добавить ключ API…")
             #expect(LLMError.transport(.timedOut, provider: .gemini).message == "Слишком долго жду ответа от Gemini.")
             #expect(LLMError.transport(.connectionLost, provider: .gemini).message == "Не могу достучаться до Gemini.")
             #expect(said(403) == "Ключ Gemini не подошёл. Проверьте GEMINI_API_KEY.")
@@ -88,7 +88,7 @@ import Testing
             let router = LLMRouter(settings: settings, keys: store, onDevice: nil,
                                    transport: ScriptedWire([.fail(WireFailure.unreachable), .fail(WireFailure.unreachable)]))
             #expect(await router.capabilities().problem
-                == "Мне пока нечем думать. Добавьте ANTHROPIC_API_KEY или GEMINI_API_KEY в \(store.file.path) либо запустите Ollama.")
+                == "Мне пока нечем думать. Добавьте ключ в моём меню (Мозг › Добавить ключ API…) или запустите Ollama.")
             #expect(await router.allCapabilities().last?.problem == "Для модели на этом Mac нужны macOS 26 и Apple Intelligence.")
         }
     }

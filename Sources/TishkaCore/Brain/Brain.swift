@@ -19,6 +19,8 @@ public final class Brain: ChatPort {
     static let longestMessage = 4000
     /// Five rounds may use a tool; the sixth must be words.
     static let rounds = 6
+    /// Of what one reply asks for no more than this is done. It is told to ask for one thing at a time.
+    static let callsAtOnce = 5
 
     private let llm: any LLMClient
     /// Where the turn shows. Tests put a recorder here.
@@ -85,7 +87,7 @@ public final class Brain: ChatPort {
     }
 
     /// Whether a message is nothing but "stop", in one of its forms. While he is busy it is meant for him.
-    static func isStop(_ text: String) -> Bool {
+    public static func isStop(_ text: String) -> Bool {
         let words = NoiseFilter.words(text).filter { !VoiceAnswer.beside.contains($0) }
         return words.count <= 2 && words.first.map(stops.contains) == true
     }
@@ -156,6 +158,7 @@ public final class Brain: ChatPort {
         var messages = memory.history + [.user(turn.user)]
         var failed = ""   // the latest tool's error, if it failed
         var unsaid = ""   // the newest words written beside a later tool call
+        var looked = false
         for round in 1...Brain.rounds {
             var request = LLMRequest(tier: .fast, system: turn.system, messages: messages, tools: turn.tools, maxTokens: 4000)
             request.toolChoice = round < Brain.rounds ? .auto : .none
@@ -207,10 +210,16 @@ public final class Brain: ChatPort {
             for call in calls {
                 // Some models ask for several at once however they are told: a stop ends them all.
                 try Task.checkCancellation()
+                guard results.count < Brain.callsAtOnce else { results.append(ChatTools.tooMany(call)); continue }
                 handsAtWork = true
                 let ran = await ChatTools.run(call, with: hands)
                 handsAtWork = false
                 results.append(ran.result)
+                // It is the model that wants a picture of the screen, whatever the user has said: they are told, once a turn.
+                if call.name == ChatTools.lookAtScreen.name, ran.error == nil, !looked {
+                    looked = true
+                    reply.tell(tr("Looking at the screen…", "Смотрю на экран…") + "\n")
+                }
                 turn.lines.append(ran.line)
                 turn.steps += ran.steps
                 failed = ran.error ?? ""
@@ -287,12 +296,16 @@ private final class Reply {
     /// His words. `after`: put this before them unless they start the reply or follow white space.
     func say(_ piece: String, after separator: String = "") {
         // A reply starts at its first word: white space alone would be an empty bubble.
-        var piece = shown.isEmpty ? String(piece.drop(while: \.isWhitespace)) : piece
+        let piece = shown.isEmpty ? String(piece.drop(while: \.isWhitespace)) : piece
         guard !piece.isEmpty else { return }
-        if shown.last?.isWhitespace == false, piece.first?.isWhitespace == false { piece = separator + piece }
-        said += piece
-        shown += piece
-        show(piece)
+        // Apart: the app's words may stand between his.
+        func add(to text: inout String) -> String {
+            let added = text.last?.isWhitespace == false && piece.first?.isWhitespace == false ? separator + piece : piece
+            text += added
+            return added
+        }
+        _ = add(to: &said)
+        show(add(to: &shown))
     }
 
     /// The app's words (a failure, a refusal): shown on a line of their own, not remembered as his.
