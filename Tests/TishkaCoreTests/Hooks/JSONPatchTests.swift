@@ -69,9 +69,11 @@ import Testing
         switch value {
         case .string(let text): return string(text)
         case .array(let items):
-            return "[" + (items.isEmpty ? blank() : items.map { blank() + scrawl($0, &random) + blank() }.joined(separator: ",")) + "]"
+            let written = items.map { [blank(), scrawl($0, &random), blank()].joined() }
+            return "[\(written.isEmpty ? blank() : written.joined(separator: ","))]"
         case .object(let members):
-            return "{" + (members.isEmpty ? blank() : members.map { blank() + string($0.key) + blank() + ":" + blank() + scrawl($0.value, &random) + blank() }.joined(separator: ",")) + "}"
+            let written = members.map { [blank(), string($0.key), blank(), ":", blank(), scrawl($0.value, &random), blank()].joined() }
+            return "{\(written.isEmpty ? blank() : written.joined(separator: ","))}"
         default: return value.serialized()
         }
     }

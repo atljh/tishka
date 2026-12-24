@@ -85,7 +85,8 @@ extension CLITests {
     @Test func theDemoTellsItsStory() throws {
         let fixture = try HookTestServer()
         #expect(run("demo", socket: fixture.socket) == 0)
-        #expect(output.slept == CLI.story.map(\.hold).filter { $0 > 0 })
+        let pauses = CLI.story.map(\.hold).filter { $0 > 0 }
+        #expect(output.slept == pauses)
         #expect(output.slept.reduce(0, +) < 45, "a short story")
         #expect(output.printed.components(separatedBy: "\n").count == CLI.story.count)
         #expect(output.printed.hasPrefix("demo-api: UserPromptSubmit\ndemo-api: PreToolUse Read\ndemo-web: UserPromptSubmit\n"))
