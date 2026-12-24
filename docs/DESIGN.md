@@ -303,8 +303,9 @@ island's bounding box: clicks beside the island reach whatever is under it, with
 becomes key only while the chat's text field is in use.
 
 **Mascot.** Drawn from `Mascot.draw` through the vector renderer in a box as high as the bar minus 8 (52 in a
-card) and `MascotForm.aspect` times as wide: a square, or two squares for a pair of eyes. The view asks `Mascot.stillFor` and stops its timeline while the answer is not zero. It keeps the last few moods
-with their times and hands them to the frame (`before`), so a change of mood starts from exactly what was showing.
+card) and `MascotForm.aspect` times as wide: a square, or two squares for a pair of eyes. The view asks `Mascot.stillFor` and stops its timeline while the answer is not zero. It keeps a `MascotTrail`: the
+last few moods and stirs with their times, handed to the frame as `before`, so a change of mood or a stir in the
+middle of one starts from exactly what was showing.
 
 ### Look **[ours]**
 
@@ -330,7 +331,9 @@ Rules for every form, checked by `MascotContractTests` and the render harness:
 - **Pure.** The picture is a function of the `MascotFrame` alone: no state, no randomness (`Motion.hash`, `Motion.noise`).
 - **Seamless.** A form computes a pose (numbers that mix) for each mood span and mixes them by `frame.blend(over:)`.
   Anything that turns or flows does so on the frame's own clock always, and a mood only decides how much of it
-  shows: speed never changes, visibility does. Nothing pops, whatever follows whatever.
+  shows: speed never changes, visibility does. Nothing pops, whatever follows whatever. Something happening in
+  the middle of a mood (a stir) is a span of the same mood with the same start, blended in the same way: a form
+  reads the mood and the stir from the spans, never from the frame directly.
 - **Still when nothing happens.** `stillFor` is exact. Once settled, a form is perfectly still (`lively` off) and the
   app draws nothing; curves end at exactly zero (`Motion.swell`, `smooth`) so a finished motion leaves no trace.
 - **Smooth.** Eased curves only: no linear ramps, no steps, no instant changes of size, place or brightness.

@@ -131,6 +131,52 @@ import CoreGraphics
         #expect(settled.blend(over: 0.45).map(\.span.mood) == [.needsYou])
     }
 
+    /// A change of mood or a stir shows nothing at the instant it happens, in any form: the picture goes on
+    /// from what it was. A form that looks at the frame's mood or stir directly, past the blend, fails here.
+    @Test(arguments: MascotForm.allCases) func nothingJumpsWhenSomethingHappens(form: MascotForm) {
+        let look = MascotLook(form: form)
+        for (mood, quiet) in [(Mood.working, 40.0), (.working, 3), (.listening, 30), (.idle, 50), (.needsYou, 7.3), (.sleep, 100)] {
+            var trail = MascotTrail(at: 0)
+            trail.note(mood: mood, since: 1000, stirred: 1000)
+            let now = 1000 + quiet
+            let was = Self.shapes(trail.frame(at: now, look: look))
+            var stirred = trail
+            stirred.note(mood: mood, since: 1000, stirred: now)
+            #expect(Self.shapes(stirred.frame(at: now, look: look)) == was, "\(form) \(mood): a stir after \(quiet) s shows at once")
+            #expect(Mascot.stillFor(stirred.frame(at: now + 0.2, look: look)) == 0, "\(form) \(mood): the blend to a stir is not drawn")
+            for next in Mood.allCases where next != mood {
+                var changed = trail
+                changed.note(mood: next, since: now, stirred: now)
+                if Self.shapes(changed.frame(at: now, look: look)) != was {
+                    Issue.record("\(form) \(mood) to \(next) after \(quiet) s shows at once")
+                }
+            }
+        }
+    }
+
+    @Test func aStirContinuesTheMood() {
+        var trail = MascotTrail(at: 0)
+        #expect(trail.spans.count == 1 && trail.frame(at: 5).mood == .idle && trail.frame(at: 5).blend(over: 0.45).count == 1)
+        trail.note(mood: .working, since: 100, stirred: 100)
+        trail.note(mood: .working, since: 100, stirred: 100.3)   // too close to the mood's start: the same stir
+        #expect(trail.spans.count == 2 && trail.frame(at: 101).stirred == 100)
+        trail.note(mood: .working, since: 100, stirred: 130)     // a stir long after: a span of the same mood, the same age
+        trail.note(mood: .working, since: 100, stirred: 130)
+        #expect(trail.spans.count == 3)
+        let frame = trail.frame(at: 130.1)
+        #expect(frame.mood == .working && frame.moodStart == 100 && frame.stirred == 130 && frame.before.count == 2)
+        let mix = frame.blend(over: 0.45)
+        #expect(mix.count == 2 && mix[0].span.stirred == 100 && mix[1].span.stirred == 130)
+        #expect(abs(mix[0].weight + mix[1].weight - 1) < 1e-9 && mix[1].weight > 0.05 && mix[1].weight < 0.5)
+        #expect(trail.frame(at: 131).blend(over: 0.45).map(\.span.stirred) == [130])
+        // A one-shot asked for again is a new mood, not a stir: it starts over.
+        trail.note(mood: .done, since: 140, stirred: 140)
+        trail.note(mood: .done, since: 150, stirred: 150)
+        #expect(trail.spans.suffix(2).map(\.start) == [140, 150] && trail.frame(at: 150.1).blend(over: 0.45).count == 2)
+        for step in 0..<40 { trail.note(mood: .working, since: 200, stirred: 200 + Double(step)) }
+        #expect(trail.spans.count == 6)
+    }
+
     @Test func motionCurvesAreExactAtTheirEnds() {
         #expect(Motion.swell(0) == 0 && Motion.swell(1) == 0 && Motion.swell(1.7) == 0 && Motion.swell(0.5) == 1)
         #expect(Motion.smooth(-1) == 0 && Motion.smooth(2) == 1 && Motion.smoother(1) == 1)

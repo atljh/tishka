@@ -4,12 +4,20 @@ import CoreGraphics
 #endif
 
 /// A stretch of one mood: when it began and when something last happened in it.
+///
+/// Something happening in the middle of a mood (a stir) begins a new span of the same mood with the same
+/// `start`: the mood's age goes on, `stirred` is new, and the picture blends from the old span to the new one
+/// like from one mood to the next. So a form may let anything depend on how long ago he was stirred, and
+/// waking up is as smooth as any other change.
 public struct MoodSpan: Sendable, Equatable {
     public var mood: Mood
+    /// When the mood began.
     public var start: TimeInterval
     public var stirred: TimeInterval
-    public init(mood: Mood, start: TimeInterval, stirred: TimeInterval? = nil) {
-        self.mood = mood; self.start = start; self.stirred = stirred ?? start
+    /// When this span began to show: `start`, or the stir that began it.
+    public var shown: TimeInterval
+    public init(mood: Mood, start: TimeInterval, stirred: TimeInterval? = nil, shown: TimeInterval? = nil) {
+        self.mood = mood; self.start = start; self.stirred = stirred ?? start; self.shown = shown ?? start
     }
 }
 
@@ -51,11 +59,13 @@ public struct MascotFrame: Sendable, Equatable {
     /// "its pose for each span, mixed by these weights" never jumps.
     public func blend(over seconds: Double) -> [(span: MoodSpan, weight: Double)] {
         var spans = before.isEmpty ? [MoodSpan(mood: previous, start: moodStart - 3600)] : before
-        spans.append(MoodSpan(mood: mood, start: moodStart, stirred: stirred))
+        // The same mood with the same start as the span before: a stir, which begins to show when it happens.
+        let stir = before.last.map { $0.mood == mood && $0.start == moodStart } ?? false
+        spans.append(MoodSpan(mood: mood, start: moodStart, stirred: stirred, shown: stir ? stirred : moodStart))
         var mix: [(span: MoodSpan, weight: Double)] = [(spans[0], 1)]
         for index in spans.indices.dropFirst() {
-            let end = index + 1 < spans.count ? spans[index + 1].start : time
-            let k = seconds > 0 ? Motion.smooth((end - spans[index].start) / seconds) : 1
+            let end = index + 1 < spans.count ? spans[index + 1].shown : time
+            let k = seconds > 0 ? Motion.smooth((end - spans[index].shown) / seconds) : 1
             mix = mix.map { ($0.span, $0.weight * (1 - k)) }
             mix.append((spans[index], k))
         }
@@ -92,7 +102,9 @@ public enum Mascot {
     /// mood, `stirred`, `speaking` or look changes), so the shell can stop drawing and wake up then.
     /// This is what keeps Tishka at zero CPU while nothing happens.
     public static func stillFor(_ frame: MascotFrame) -> TimeInterval {
-        switch frame.look.form {
+        // Whatever the form, the second after a stir is drawn: the blend to the stirred span happens in it.
+        if frame.time >= frame.stirred, frame.time - frame.stirred < 1 { return 0 }
+        return switch frame.look.form {
         case .whirl: WhirlForm.stillFor(frame)
         case .aurora: AuroraForm.stillFor(frame)
         case .pulse: PulseForm.stillFor(frame)
@@ -131,7 +143,8 @@ public enum Mascot {
 enum MascotPlaceholder {
     static func draw(_ frame: MascotFrame, size: Double, tint: RGBA) -> VectorCanvas {
         var canvas = VectorCanvas()
-        let color = (frame.look.accent ?? tint).opacity(frame.mood == .sleep ? 0.35 : 1)
+        let asleep = frame.blend(over: 0.45).reduce(0) { $0 + ($1.span.mood == .sleep ? $1.weight : 0) }
+        let color = (frame.look.accent ?? tint).opacity(1 - 0.65 * asleep)
         canvas.fill(VectorPath { $0.addCircle(center: CGPoint(x: size / 2, y: size / 2), radius: size * 0.3) }, color)
         return canvas
     }
