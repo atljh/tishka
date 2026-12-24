@@ -49,6 +49,7 @@ import TishkaCore
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let isNew = !FileManager.default.fileExists(atPath: Paths.home.path)   // the log makes the folder
         Log.open()
         Log.info("\(AppInfo.name) \(AppInfo.version) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         connectIsland()
@@ -74,6 +75,7 @@ import TishkaCore
         voice.start()
         askBrains()
         followWork()
+        if isNew { island.post(IslandEvent(mood: .dance, text: tr("Hi! I live up here", "Привет! Я живу здесь"))) }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
