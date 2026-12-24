@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import TishkaCore
 
-/// Draws the island offscreen: for the README, for a debug menu, and for looking at every state
-/// without putting a window on screen. The views are the panel's own, with stand-ins where
+/// Draws the island offscreen, to look at every state (`tishka snapshot`) without putting a window
+/// on screen. The views are the panel's own, with stand-ins where
 /// offscreen drawing has none (the text field, a scrolling reply, the camera).
 public enum IslandRenderer {
     /// What a snapshot does not say but a picture needs.

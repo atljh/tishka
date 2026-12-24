@@ -2,7 +2,7 @@ import Foundation
 import TishkaCore
 
 /// Named snapshots covering every state the island can be in, in English and Russian. They stand
-/// in for the live model: the README's pictures, a debug menu and the render test all draw these.
+/// in for the live model: `tishka snapshot` draws these, and the layout is tested on them.
 public enum IslandFixtures {
     public struct Fixture: Sendable {
         public var name: String
