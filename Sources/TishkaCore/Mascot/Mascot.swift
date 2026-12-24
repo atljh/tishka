@@ -79,11 +79,10 @@ public enum Mascot {
     public static func draw(_ frame: MascotFrame, style: MascotStyle = .face, size: Double) -> VectorCanvas {
         switch frame.look.form {
         case .whirl: WhirlForm.draw(frame, style: style, size: size)
-        case .comet: CometForm.draw(frame, style: style, size: size)
         case .aurora: AuroraForm.draw(frame, style: style, size: size)
         case .pulse: PulseForm.draw(frame, style: style, size: size)
         case .ember: EmberForm.draw(frame, style: style, size: size)
-        case .fireflies: FirefliesForm.draw(frame, style: style, size: size)
+        case .wave: WaveForm.draw(frame, style: style, size: size)
         }
     }
 
@@ -94,11 +93,10 @@ public enum Mascot {
     public static func stillFor(_ frame: MascotFrame) -> TimeInterval {
         switch frame.look.form {
         case .whirl: WhirlForm.stillFor(frame)
-        case .comet: CometForm.stillFor(frame)
         case .aurora: AuroraForm.stillFor(frame)
         case .pulse: PulseForm.stillFor(frame)
         case .ember: EmberForm.stillFor(frame)
-        case .fireflies: FirefliesForm.stillFor(frame)
+        case .wave: WaveForm.stillFor(frame)
         }
     }
 
@@ -106,11 +104,10 @@ public enum Mascot {
     public static func icon(size: Double, look: MascotLook = MascotLook()) -> VectorCanvas {
         switch look.form {
         case .whirl: WhirlForm.icon(size: size, accent: look.accent)
-        case .comet: CometForm.icon(size: size, accent: look.accent)
         case .aurora: AuroraForm.icon(size: size, accent: look.accent)
         case .pulse: PulseForm.icon(size: size, accent: look.accent)
         case .ember: EmberForm.icon(size: size, accent: look.accent)
-        case .fireflies: FirefliesForm.icon(size: size, accent: look.accent)
+        case .wave: WaveForm.icon(size: size, accent: look.accent)
         }
     }
 
@@ -118,11 +115,10 @@ public enum Mascot {
     public static func iconGradient(for form: MascotForm = MascotLook().form) -> (top: RGBA, bottom: RGBA) {
         switch form {
         case .whirl: WhirlForm.iconGradient
-        case .comet: CometForm.iconGradient
         case .aurora: AuroraForm.iconGradient
         case .pulse: PulseForm.iconGradient
         case .ember: EmberForm.iconGradient
-        case .fireflies: FirefliesForm.iconGradient
+        case .wave: WaveForm.iconGradient
         }
     }
 }

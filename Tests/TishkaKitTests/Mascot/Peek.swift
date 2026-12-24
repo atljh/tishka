@@ -11,20 +11,24 @@ import TishkaCore
     let env = ProcessInfo.processInfo.environment
     let form = MascotForm(rawValue: env["TISHKA_FORM"] ?? "whirl") ?? .whirl
     let look = MascotLook(form: form, accent: AccentPreset.color(env["TISHKA_ACCENT"] ?? ""))
-    let times: [Double] = [0.1, 0.3, 0.6, 1.0, 1.5, 2.2, 4.0, 30]
+    let times: [Double] = env["TISHKA_TIMES"].map { $0.split(separator: ",").compactMap { Double($0) } } ?? [0.1, 0.3, 0.6, 1.0, 1.5, 2.2, 4.0, 30]
+    let moods: [Mood] = env["TISHKA_MOODS"].map { $0.split(separator: ",").compactMap { Mood(rawValue: String($0)) } } ?? Mood.allCases
+    // TISHKA_QUIET=<seconds since the last stir>: by default something has just happened (the mood has just begun).
+    let quiet = env["TISHKA_QUIET"].flatMap(Double.init)
     let from: [Mood: Mood] = [.idle: .done, .listening: .idle, .working: .listening, .needsYou: .working, .done: .working, .failed: .working, .sleep: .idle, .dance: .idle]
     func frame(_ mood: Mood, _ dt: Double) -> MascotFrame {
         let start = 1000.0, prev = from[mood] ?? .idle
-        return MascotFrame(time: start + dt, mood: mood, moodStart: start, previous: prev, look: look,
+        return MascotFrame(time: start + dt, mood: mood, moodStart: start, previous: prev, stirred: quiet.map { start + dt - $0 },
+                           reducedMotion: env["TISHKA_REDUCED"] != nil, lively: env["TISHKA_LIVELY"] != nil, look: look,
                            before: [MoodSpan(mood: prev, start: start - 4, stirred: start - 0.5)])
     }
     let box = Double(env["TISHKA_BOX"] ?? "") ?? 96
-    let style: MascotStyle = box >= 48 ? .full : .face
+    let style: MascotStyle = env["TISHKA_STYLE"] == "face" ? .face : env["TISHKA_STYLE"] == "full" ? .full : box >= 48 ? .full : .face
     let sheet = VStack(alignment: .leading, spacing: 4) {
-        ForEach(Mood.allCases, id: \.self) { mood in
+        ForEach(moods, id: \.self) { mood in
             HStack(spacing: 4) {
                 Text(mood.rawValue).font(.system(size: 11)).foregroundStyle(.gray).frame(width: 64, alignment: .leading)
-                ForEach(times, id: \.self) { dt in
+                ForEach(Array(times.enumerated()), id: \.offset) { _, dt in
                     Canvas { ctx, _ in ctx.draw(Mascot.draw(frame(mood, dt), style: style, size: box)) }.frame(width: box, height: box)
                 }
             }

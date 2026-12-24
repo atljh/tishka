@@ -4,25 +4,22 @@ import Foundation
 public enum MascotForm: String, CaseIterable, Sendable, Codable {
     /// A ball of energy with streams whirling inside it.
     case whirl
-    /// A white-hot core with comets orbiting it.
-    case comet
     /// Soft lights flowing through one another.
     case aurora
     /// One luminous ring: the quietest of them.
     case pulse
     /// A living flame from the hearth.
     case ember
-    /// A small swarm of lights.
-    case fireflies
+    /// Ribbons of light flowing like a voice.
+    case wave
 
     public var name: String {
         switch self {
         case .whirl: tr("Whirl", "Вихрь")
-        case .comet: tr("Comet", "Комета")
         case .aurora: tr("Aurora", "Сияние")
         case .pulse: tr("Pulse", "Пульс")
         case .ember: tr("Ember", "Огонёк")
-        case .fireflies: tr("Fireflies", "Светлячки")
+        case .wave: tr("Wave", "Волна")
         }
     }
 }
