@@ -126,7 +126,7 @@ struct IslandSessionTests {
         rig.post(IslandEvent(session: "api", interrupted: true))
         #expect(rig.take() == [])
         #expect(rig.snapshot.dots.isEmpty)
-        #expect(rig.snapshot.tiles == [Tile(id: "api", kind: .done, mark: .dot(hue: 335), tint: .neutral, title: "api", status: "Idle")])
+        #expect(rig.snapshot.tiles == [Tile(id: "api", kind: .idle, mark: .dot(hue: 335), tint: .neutral, title: "api", status: "Idle")])
     }
 
     @Test func aSessionSaidToBeIdleKeepsWhatItFinishedWith() {
