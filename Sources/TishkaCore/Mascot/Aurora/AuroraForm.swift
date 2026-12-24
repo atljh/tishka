@@ -309,10 +309,10 @@ enum AuroraForm {
                     canvas.fill(bound, .radial(stops, center: point(0, 0), startRadius: 0, endRadius: (crest + half) * r))
                 }
             }
-            // The heart: a pale glow with a white-hot middle.
+            // The heart: a pale glow, whiter towards the middle, with no edge and no point.
             let core = r * 0.62 * (0.55 + 0.45 * pose.heart), at = point(0, 0), beat = Motion.clamp(pose.heart) * glow
-            let stops = [0, 0.04, 0.09, 0.15, 0.22, 0.3, 0.45, 0.6, 0.8, 1].map { x -> GradientStop in
-                let wide = 0.28 * pow(1 - x * x, 2), white = x < 0.45 ? 0.75 * pow(1 - x / 0.45, 2.2) : 0
+            let stops = (0...8).map { i -> GradientStop in
+                let x = Double(i) / 8, k = 1 - x * x, wide = 0.3 * k * k, white = 0.26 * pow(k, 6)
                 return stop(RGBA.mix(pale, .white, white / max(wide + white, 1e-9)), (wide + white) * beat, x)
             }
             canvas.fill(disc(at, core), .radial(stops, center: at, startRadius: 0, endRadius: core))
