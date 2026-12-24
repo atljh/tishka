@@ -10,8 +10,9 @@ public struct IrisPattern: Sendable, Equatable {
     let rest: VectorPath, awake: VectorPath
 
     /// nil when `rest` is not path data. When `awake` is not, the pattern stays as it is at rest.
+    /// A pattern is a few hundred numbers; a whole drawing is not taken: it would be drawn six times in every frame.
     public init?(rest: String, awake: String = "") {
-        guard let first = VectorPath(svg: rest), !first.isEmpty else { return nil }
+        guard rest.utf8.count + awake.utf8.count < 20_000, let first = VectorPath(svg: rest), !first.isEmpty else { return nil }
         let second = VectorPath(svg: awake) ?? first
         self.rest = first
         self.awake = second.isEmpty ? first : second
