@@ -125,7 +125,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
     }
 
     /// What is about to be allowed is on the card to its last word, with Allow on the display under it. The island hands
-    /// on 240 characters today; 500 fit on the smallest display, in the widest letters, beside the widest form.
+    /// on 500 code points at most: they fit on the smallest display, in the widest letters, beside the widest form.
     @Test(arguments: [1, 2]) func aRequestIsShownWhole(_ aspect: Int) {
         let small = NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1280, height: 720), menuBar: 24), aspect: CGFloat(aspect))
         func height(_ text: String) -> CGFloat {
@@ -149,7 +149,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
     }
 
     /// As much of something wider than any letter is written smaller: its end is still there, and so are the buttons and
-    /// the time left under it. As much is 240 characters of eight code points at most, or 500 code points.
+    /// the time left under it.
     @Test(arguments: [1, 2]) func aRequestKeepsItsButtonsWhateverItIsMadeOf(_ aspect: Int) throws {
         let small = NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1280, height: 720), menuBar: 24), aspect: CGFloat(aspect))
         func card(_ text: String) throws -> (picture: NSBitmapImageRep, shape: CGRect) {
@@ -165,10 +165,12 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             renderer.scale = 1
             return (NSBitmapImageRep(cgImage: try #require(renderer.cgImage)), place.rect.offsetBy(dx: small.stage.width / 2, dy: 0))
         }
-        // The longest dash, a whole sentence in one sign, a cuneiform number, a tab, words a line long, a digit with seven signs before it.
-        let letters = ["\u{2E3B}", "\u{FDFD}", "\u{1242B}", "\t", "WWWWWWWWWWWWWWW ", String(repeating: "\u{600}", count: 7) + "\u{661}"]
+        // The longest dash, a whole sentence in one sign, a cuneiform number, a tab, words a line long, a digit with seven signs before it,
+        // a letter with seven vowel signs under it.
+        let letters = ["\u{2E3B}", "\u{FDFD}", "\u{1242B}", "\t", "WWWWWWWWWWWWWWW ", String(repeating: "\u{600}", count: 7) + "\u{661}",
+                       "\u{F40}" + String(repeating: "\u{F74}", count: 7)]
         for letter in letters {
-            let text = String(repeating: letter, count: max(239 / letter.count, 499 / letter.unicodeScalars.count))
+            let text = String(repeating: letter, count: 499 / letter.unicodeScalars.count)
             let (picture, shape) = try card(text + "A")
             // Allow is the only blue on the right; the bar under it needs 28 points more.
             var blue: [Int] = []

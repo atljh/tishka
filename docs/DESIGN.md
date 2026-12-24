@@ -240,9 +240,10 @@ first, then dots or the line. Geometry comes from `NSScreen` (`safeAreaInsets`, 
 **Open.** 420 pt wide (wider only if the notch demands it), bottom corners 24, content padding 14, sections in
 this order, each present only when its data is:
 
-1. Question: face 52 on the left; title (grey, 12, semibold), text (white, 15, semibold, up to 3 lines); button
-   at the bottom right: "Open", or "Cancel ⌘⎋" and "Allow ⌘↩" over a 2 pt countdown bar that tracks the real
-   `deadline`; for setup a two-row checklist and "Open Settings". A thin yellow outline on the whole shape.
+1. Question: face 52 on the left; title (grey, 12, semibold), text (white, 15, semibold, up to 3 lines; what Allow is
+   for is there to its last word, in smaller letters if it must); button at the bottom right: "Open", or "Cancel ⌘⎋"
+   and "Allow ⌘↩" over a 2 pt countdown bar that tracks the real `deadline`; for setup a two-row checklist and "Open
+   Settings". A thin yellow outline on the whole shape.
 2. Work: what he is doing (15, semibold), "Stop" on the right, "Step 3 · task" in grey 11 below, a quiet progress line.
 3. Chat: what was heard (grey 12), the reply (white 14, grows to 6 lines then scrolls), then the input row: text
    field, microphone button (while he answers, a Stop in its place **[ours]**), a chevron to close.
