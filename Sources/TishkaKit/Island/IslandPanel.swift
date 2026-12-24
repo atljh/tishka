@@ -1,0 +1,102 @@
+import AppKit
+import SwiftUI
+
+/// The island's window: a borderless panel above the menu bar, on every Space and over full-screen
+/// apps, that never brings Tishka to the front and takes the keyboard only for the chat's text field.
+///
+/// `ignoresMouseEvents` is deliberately never assigned: left alone, a click on a transparent pixel
+/// goes to whatever is under the panel, and assigning it (either way) switches that off for good.
+final class IslandPanel: NSPanel {
+    /// The chat's text field is in use: only then may the panel become key.
+    var wantsKeyboard = false
+    /// A right click, or a click with Control, anywhere on the island.
+    var onSecondaryClick: (() -> Void)?
+    /// Esc while the panel has the keyboard but the text field does not.
+    var onCancel: (() -> Void)?
+
+    init() {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        isFloatingPanel = true   // first: it resets the level
+        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)   // above the menu bar and its status items
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        becomesKeyOnlyIfNeeded = true
+        hidesOnDeactivate = false
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        isMovable = false
+        isReleasedWhenClosed = false
+        isExcludedFromWindowsMenu = true
+        animationBehavior = .none
+        appearance = NSAppearance(named: .darkAqua)
+    }
+
+    override var canBecomeKey: Bool { wantsKeyboard }
+    override var canBecomeMain: Bool { false }
+
+    /// AppKit would push a window off the menu bar; that is exactly where this one lives.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .rightMouseDown:
+            onSecondaryClick?()
+            return
+        case .leftMouseDown where event.modifierFlags.contains(.control):
+            onSecondaryClick?()
+            return
+        case .leftMouseDown where wantsKeyboard && !isKeyWindow:
+            makeKey()
+        default:
+            break
+        }
+        super.sendEvent(event)
+    }
+
+    override func cancelOperation(_ sender: Any?) { onCancel?() }
+
+    /// Tishka has no Edit menu, and the standard editing shortcuts are that menu's key equivalents.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, let action = Self.editAction(event.charactersIgnoringModifiers, event.modifierFlags),
+           NSApp.sendAction(action, to: nil, from: self) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    nonisolated static func editAction(_ key: String?, _ flags: NSEvent.ModifierFlags) -> Selector? {
+        let held = flags.intersection([.command, .shift, .option, .control])
+        switch (key?.lowercased(), held) {
+        case ("x", .command): return #selector(NSText.cut(_:))
+        case ("c", .command): return #selector(NSText.copy(_:))
+        case ("v", .command): return #selector(NSText.paste(_:))
+        case ("a", .command): return #selector(NSText.selectAll(_:))
+        case ("z", .command): return Selector(("undo:"))
+        case ("z", [.command, .shift]): return Selector(("redo:"))
+        default: return nil
+        }
+    }
+}
+
+/// The panel's content view: says when the pointer comes onto the panel and leaves it. A tracking
+/// area, so nothing watches the mouse anywhere else.
+final class HoverView: NSView {
+    var onHover: ((Bool) -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        autoresizesSubviews = false   // the stage is placed by hand: it stays put on screen while the panel resizes around it
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not in a nib") }
+
+    override func mouseEntered(with event: NSEvent) { onHover?(true) }
+    override func mouseExited(with event: NSEvent) { onHover?(false) }
+}
+
+/// Hosts the island's SwiftUI. A click reaches a button even though the panel is not key and the app not in front.
+final class StageHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}

@@ -1,0 +1,163 @@
+import SwiftUI
+import TishkaCore
+
+/// A session waits for the user: who asks, what, and the one thing to do about it.
+/// The face's place on the left is left empty here; `IslandView` moves the one mascot into it.
+struct QuestionCard: View {
+    var question: Question
+    /// All waiting sessions, this one included.
+    var waitingCount: Int
+    var ctx: IslandContext
+    @Environment(\.ink) private var ink
+
+    static let faceGap: CGFloat = 12
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: Self.faceGap) {
+                Color.clear.frame(width: Dim.cardFace, height: Dim.cardFace)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: question.title)
+                            .font(.island(12, .semibold)).foregroundStyle(ink.secondary).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if waitingCount > 1 {
+                            Text(verbatim: tr("+\(waitingCount - 1) more", "и ещё \(waitingCount - 1)"))
+                                .font(.island(11, .medium)).foregroundStyle(ink.tertiary).lineLimit(1).fixedSize()
+                        }
+                    }
+                    text.padding(.top, 2)
+                    details
+                }
+                // A line or two with no buttons sits beside the middle of his face, not above it.
+                .frame(minHeight: Dim.cardFace)
+            }
+            if case .confirm(let deadline, false) = question.kind {
+                // Under the whole card: the time runs out for all of it, not for the buttons.
+                CountdownBar(deadline: deadline, now: ctx.now).id(deadline).padding(.top, 12)
+            }
+        }
+        .padding(.horizontal, Dim.pad)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: tr("Question from \(question.title)", "Вопрос от \(question.title)")))
+    }
+
+    private var opens: Bool {
+        switch question.kind {
+        case .open, .setup: return true
+        case .confirm, .notice: return false
+        }
+    }
+
+    @ViewBuilder private var text: some View {
+        // What is about to be allowed is never cut short at three lines.
+        let asking: Bool = { if case .confirm = question.kind { return true } else { return false } }()
+        let body = Text(verbatim: question.text)
+            .font(.island(15, .semibold)).foregroundStyle(ink.primary)
+            .lineLimit(asking ? 8 : 3)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help(Text(verbatim: question.text))
+        if opens {
+            Button { ctx.send(.openQuestion) } label: { body.contentShape(Rectangle()) }
+                .buttonStyle(BareButtonStyle())
+        } else {
+            body
+        }
+    }
+
+    @ViewBuilder private var details: some View {
+        switch question.kind {
+        case .open:
+            actions { Button(tr("Open", "Открыть")) { ctx.send(.openQuestion) }.buttonStyle(PillButtonStyle(primary: true)) }
+        case .confirm(_, let answered):
+            if !answered {
+                actions {
+                    Button { ctx.send(.answer(false)) } label: {
+                        HStack(spacing: 6) { Text(verbatim: tr("Cancel", "Отмена")); KeyCap("⌘⎋") }
+                    }
+                    .buttonStyle(PillButtonStyle())
+                    .accessibilityLabel(tr("Cancel", "Отмена"))
+                    Button { ctx.send(.answer(true)) } label: {
+                        HStack(spacing: 6) { Text(verbatim: tr("Allow", "Разрешить")); KeyCap("⌘↩", onColor: true) }
+                    }
+                    .buttonStyle(PillButtonStyle(primary: true))
+                    .accessibilityLabel(tr("Allow", "Разрешить"))
+                }
+            }
+        case .setup(let state):
+            VStack(alignment: .leading, spacing: 6) {
+                check(state.accessibility, tr("Accessibility: mouse and keyboard", "Универсальный доступ: мышь и клавиатура"))
+                check(state.screen, tr("Screen Recording: seeing the screen", "Запись экрана: видеть экран"))
+            }
+            .padding(.top, 10)
+            actions { Button(tr("Open Settings", "Открыть настройки")) { ctx.send(.openQuestion) }.buttonStyle(PillButtonStyle(primary: true)) }
+        case .notice:
+            EmptyView()
+        }
+    }
+
+    private func actions<Buttons: View>(@ViewBuilder _ buttons: () -> Buttons) -> some View {
+        HStack(spacing: 8) {
+            Spacer(minLength: 0)
+            buttons()
+        }
+        .padding(.top, 12)
+    }
+
+    private func check(_ allowed: Bool, _ label: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: allowed ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(ink.color(allowed ? .done : .listening))
+                .frame(width: 16)
+            Text(verbatim: label).font(.island(12.5)).foregroundStyle(allowed ? ink.secondary : ink.primary).lineLimit(1)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityValue(allowed ? tr("allowed", "разрешено") : tr("not allowed yet", "ещё не разрешено"))
+    }
+}
+
+/// How long is left to answer: full when the card appears, empty at the deadline.
+///
+/// ponytail: the snapshot carries the deadline but not how long the question was given, so "full"
+/// is whatever was left when the card showed. Put the span in `Question.Kind.confirm` to make a
+/// card that comes back late start part-empty.
+struct CountdownBar: View {
+    var deadline: Date
+    /// A fixed moment (offscreen); nil runs on the clock.
+    var now: Date?
+    @Held private var began = Date()
+    @Environment(\.ink) private var ink
+
+    /// Offscreen there is no "when the card appeared": a full bar stands for this long.
+    static let nominal: TimeInterval = 120
+    static let step: TimeInterval = 0.25
+
+    var body: some View {
+        if let now {
+            bar(Self.fraction(left: deadline.timeIntervalSince(now), of: Self.nominal))
+        } else {
+            let span = deadline.timeIntervalSince(began)
+            // Ends with the deadline: nothing keeps ticking under an expired card.
+            let ticks = stride(from: 0, through: max(0, span), by: Self.step).lazy.map { began.addingTimeInterval($0) }
+            TimelineView(.explicit(ticks)) { bar(Self.fraction(left: deadline.timeIntervalSince($0.date), of: span)) }
+        }
+    }
+
+    nonisolated static func fraction(left: TimeInterval, of span: TimeInterval) -> Double {
+        span > 0 ? min(1, max(0, left / span)) : 0
+    }
+
+    private func bar(_ fraction: Double) -> some View {
+        Capsule().fill(ink.fill)
+            .frame(height: 2)
+            .overlay(alignment: .leading) {
+                GeometryReader { geo in Capsule().fill(ink.color(.attention)).frame(width: geo.size.width * fraction) }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(tr("Time left to answer", "Осталось времени на ответ"))
+            .accessibilityValue(Text(verbatim: tr("\(Int(fraction * 100))%", "\(Int(fraction * 100)) %")))
+    }
+}
