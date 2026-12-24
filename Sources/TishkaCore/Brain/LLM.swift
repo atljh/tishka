@@ -17,10 +17,12 @@ public struct LLMCapabilities: Sendable, Equatable {
     /// Accepts screenshots.
     public var images: Bool
     public var tools: Bool
+    /// The text arrives as it is written, rather than whole at the end.
+    public var streams: Bool
     /// A sentence for the user when the provider cannot be used right now (no key, server not running). nil: ready.
     public var problem: String?
-    public init(provider: LLMProviderID, images: Bool, tools: Bool, problem: String? = nil) {
-        self.provider = provider; self.images = images; self.tools = tools; self.problem = problem
+    public init(provider: LLMProviderID, images: Bool, tools: Bool, streams: Bool = false, problem: String? = nil) {
+        self.provider = provider; self.images = images; self.tools = tools; self.streams = streams; self.problem = problem
     }
 }
 
@@ -97,8 +99,8 @@ public struct LLMRequest: Sendable, Equatable {
     public var cacheSystem = false
     /// Ask for a JSON object of this schema instead of prose, where the provider can.
     public var jsonSchema: JSONValue?
-    /// Give up if nothing at all arrives for this long.
-    public var timeout: TimeInterval = 60
+    /// Give up if nothing at all arrives for this long. nil: the provider's own patience (a local model needs more of it).
+    public var timeout: TimeInterval?
 
     public init(tier: LLMTier = .fast, system: String = "", messages: [LLMMessage], tools: [LLMTool] = [],
                 maxTokens: Int = 2000) {
@@ -171,13 +173,22 @@ public struct HandsOutcome: Sendable, Equatable {
     }
 }
 
+/// The answer to something done at once, without a model.
+public struct HandsReply: Sendable, Equatable {
+    /// The line to show (and to say).
+    public var text: String
+    /// It quotes what is on the user's screen: shown to the user, but kept out of what a model is later told.
+    public var quotesScreen: Bool
+    public init(_ text: String, quotesScreen: Bool = false) { self.text = text; self.quotesScreen = quotesScreen }
+}
+
 /// What the chat can ask of Tishka's hands. Implemented on macOS; the chat works without it.
 @MainActor public protocol HandsPort: AnyObject {
     /// A task is running.
     var isBusy: Bool { get }
     /// Things done at once, without a model: "lock the screen", "open Safari", "next tab",
-    /// "what's on port 3000?". Returns the line to answer with, or nil if `text` is not one of them.
-    func instant(_ text: String) async -> String?
+    /// "what's on port 3000?". nil if `text` is not one of them.
+    func instant(_ text: String) async -> HandsReply?
     /// Do something on the Mac. Reports progress to the island itself, asks before anything
     /// consequential, never throws.
     func run(task: String) async -> HandsOutcome

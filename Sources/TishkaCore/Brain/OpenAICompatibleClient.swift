@@ -65,13 +65,10 @@ struct OpenAICompatibleClient: LLMClient {
         guard let key else { throw noKey }
         guard let url = OpenAIWire.url("chat/completions", base: base) else { throw badAddress }
         let model = request.tier == .fast || strong.isEmpty ? fast : strong
-        var wire = WireRequest(url: url, headers: ["Authorization": "Bearer \(key)", "Content-Type": "application/json"],
+        // Nothing arrives from these servers until the whole reply is ready, and a local model may have to load first.
+        let wire = WireRequest(url: url, headers: ["Authorization": "Bearer \(key)", "Content-Type": "application/json"],
                                body: Data(OpenAIWire.body(request, model: model, provider: provider).serialized().utf8),
-                               timeout: request.timeout)
-        // ponytail: nothing arrives from these servers until the whole reply is ready, and a local
-        // model may have to load first. A caller who left the default gets three minutes; a
-        // timeout chosen on purpose is kept. Upgrade: make `LLMRequest.timeout` optional.
-        if provider == .local, request.timeout == LLMRequest(messages: []).timeout { wire.timeout = 180 }
+                               timeout: request.timeout ?? (provider == .local ? 180 : 60))
 
         do {
             let response = try await Wire.send(wire, over: transport, sleep: sleep)

@@ -201,7 +201,7 @@ private let onScreenDirectory = ProcessInfo.processInfo.environment["TISHKA_ONSC
         try await show("question", midway: true)
         // A confirm whose time really runs: the bar is shorter in the second picture.
         let deadline = Date().addingTimeInterval(5)
-        let confirm = try await show("confirm") { $0.question?.kind = .confirm(deadline: deadline, answered: false) }
+        let confirm = try await show("confirm") { $0.question?.kind = .confirm(asked: Date(), deadline: deadline, answered: false) }
         try await wait(2.4)
         await shoot("confirm-later", around: confirm.rect)
         // The chat without its text field (the field would take the keyboard): a reply long enough to scroll.

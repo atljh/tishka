@@ -21,7 +21,7 @@ extension WhirlForm {
     static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
-        let pose = Pose.mix(frame.blend(over: blendTime).map { (pose($0.span, frame), $0.weight) })
+        let pose = Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) })
         // How much room there is for fine structure: none in the island, all of it from 120 pt up.
         let fine = style == .full ? Motion.smooth((size - 30) / 90) : 0
         let rich = fine > 0.5

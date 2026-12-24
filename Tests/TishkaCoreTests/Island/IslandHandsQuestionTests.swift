@@ -13,7 +13,7 @@ struct IslandHandsQuestionTests {
         let deadline = IslandRig.start.addingTimeInterval(120)
         rig.post(.hands(.needsYou, "Send the message to Anna?", confirm: ConfirmRequest(id: "c1", deadline: deadline)))
         #expect(rig.snapshot.question == Question(session: "hands", title: "On your Mac", text: "Send the message to Anna?",
-                                                  kind: .confirm(deadline: deadline, answered: false)))
+                                                  kind: .confirm(asked: IslandRig.start, deadline: deadline, answered: false)))
         #expect(rig.take() == [.chime(.needsYou)])
 
         rig.to(0.3)
@@ -26,7 +26,7 @@ struct IslandHandsQuestionTests {
         #expect(rig.snapshot.question != nil, "a confirm does not fold after the usual 12 s")
         rig.handle(.answer(true))
         #expect(rig.take() == [.answerConfirm("c1", true), .holdConfirmKeys(false)])
-        #expect(rig.snapshot.question?.kind == .confirm(deadline: deadline, answered: true))
+        #expect(rig.snapshot.question?.kind == .confirm(asked: IslandRig.start, deadline: deadline, answered: true))
         rig.handle(.answer(false))
         #expect(rig.take() == [], "an answer counts once")
 
@@ -97,7 +97,7 @@ struct IslandHandsQuestionTests {
         rig.take()
         rig.to(6)
         rig.post(.hands(.needsYou, "Send the message?", confirm: ConfirmRequest(id: "c2", deadline: deadline)))
-        #expect(rig.snapshot.question?.kind == .confirm(deadline: deadline, answered: false))
+        #expect(rig.snapshot.question?.kind == .confirm(asked: rig.now, deadline: deadline, answered: false))
         #expect(rig.take() == [.chime(.needsYou)])
         rig.handle(.answer(true))
         #expect(rig.take() == [], "the new one is armed from its own beginning")

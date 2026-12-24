@@ -55,6 +55,6 @@
 	<key>NSCalendarsUsageDescription</key>
 	<string>Tishka reminds you of meetings that are about to start.</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>Tishka shows the song that is playing and can pause it for you.</string>
+	<string>Tishka shows the song that is playing, can pause it, and can switch dark mode or empty the Trash when you ask him to.</string>
 </dict>
 </plist>

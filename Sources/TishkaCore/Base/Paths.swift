@@ -19,6 +19,8 @@ public enum Paths {
     public static var log: URL { home.appendingPathComponent("tishka.log") }
     /// Session tiles kept across restarts: what finished while Tishka was closed still waits for you.
     public static var state: URL { home.appendingPathComponent("state.json") }
+    /// What the ambient features remember between launches: the day of the last disk warning and the like.
+    public static var ambient: URL { home.appendingPathComponent("ambient.json") }
     /// His personality, and who you are: free text added to the chat prompt.
     public static var soul: URL { home.appendingPathComponent("soul.md") }
     public static var me: URL { home.appendingPathComponent("me.md") }

@@ -36,6 +36,8 @@ extension Island {
         var chat = ChatBox()
         var work: WorkStatus?
         var handsFree = false
+        /// He reads a reply aloud.
+        var speaking = false
         var dictatingSince: Date?
         var mirrorUntil: Date?
         var stirredAt = Date.distantPast

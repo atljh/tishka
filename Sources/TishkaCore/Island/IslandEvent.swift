@@ -79,6 +79,7 @@ public struct IslandEvent: Sendable, Equatable {
     /// nil: no change of mood.
     public var mood: Mood?
     /// One short line, redacted upstream: "editing Island.swift", "needs your OK: running swift test".
+    /// nil with `.needsYou`: it waits, and nobody said for what (a question already known is not replaced by that).
     public var text: String?
     /// Small grey text after the line: "6 steps".
     public var meta: String?
@@ -90,13 +91,14 @@ public struct IslandEvent: Sendable, Equatable {
     public var project: String?
     /// What the session is about: its title if Claude Code has one, else the start of the first prompt (redacted, at most 60 characters).
     public var title: String?
-    /// Bundle id of the app the session runs in, so "Open" can bring it forward.
+    /// The app the session runs in, so "Open" can bring it forward: a bundle id, or the terminal's own name for
+    /// itself (`$TERM_PROGRAM`) when the hook could not tell.
     public var app: String?
     /// The user sent a prompt: the "Working · 3m" clock restarts, a dismissed tile may come back, the session counts as seen.
     public var newTurn = false
     /// With `.failed`: the turn is over ("Stopped"), rather than one tool call that failed mid-turn.
     public var turnEnded = false
-    /// The user interrupted the turn (Esc): the session is at rest, with nothing to report.
+    /// The turn stopped short with nothing to report: the user interrupted it (Esc), or a scanned agent fell quiet.
     public var interrupted = false
     /// The session is gone: its tile goes too, unless it holds something you have not seen.
     public var sessionEnded = false

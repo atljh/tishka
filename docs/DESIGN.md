@@ -31,7 +31,8 @@ Rules for `TishkaCore` (the Linux CI job enforces them):
 - `import Foundation` only, plus `Observation`, and `FoundationNetworking` / `FoundationXML` behind `#if canImport`.
   `CGPoint`, `CGRect` need `#if canImport(CoreGraphics) import CoreGraphics #endif` on Apple platforms.
 - No `URLSession.bytes(for:)` (not on Linux): stream with a `URLSessionDataDelegate`.
-- No `os` module, no `OSAllocatedUnfairLock` (use `NSLock`), no `Process` (belongs in Kit), no AppKit, no SwiftUI.
+- No `os` module, no `OSAllocatedUnfairLock` (use `NSLock`), no AppKit, no SwiftUI. `Process` belongs in Kit; the one
+  exception is `Sources/TishkaCore/CLI`, which asks `claude --version` on every platform.
 - A feature that needs the system gets it through a closure or a small protocol declared in Core and implemented
   in Kit. Tests pass fakes.
 
@@ -44,6 +45,7 @@ Rules for everything:
 - Nothing polls when an event exists. Nothing draws when nothing moves. A timer exists only while something is
   actually pending, and wall-clock deadlines (`Date`) are re-checked on wake from sleep.
 - Every user-facing string is `tr("English", "Русский")`, written where it is used. Tishka is "he".
+- `Log` writes nowhere until the app calls `Log.open()`: tests and one-off commands leave nothing in the user's home.
 - Text that came from outside (prompts, titles, commands, song names) is drawn verbatim, never as Markdown, and is
   redacted and truncated before it reaches the island. Truncate by `Character`.
 - Tests use Swift Testing (`import Testing`); XCTest is not available with the Command Line Tools.
@@ -102,7 +104,9 @@ public final class EventServer {            // Unix socket, POSIX, portable
     public static func ping(socket: URL = Paths.socket) -> Bool      // is an instance answering?
 }
 public enum HooksInstaller { /* status(file:), install(file:), uninstall(file:) on a Claude Code settings file */ }
-public enum CLI { public static func run(_ arguments: [String]) -> Int32? }   // nil: no command, start the app
+public enum CLI {   // nil: no command, start the app. `extra`: commands only the Mac build has (icon, snapshot)
+    public static func run(_ arguments: [String], extra: [String: ([String]) -> Int32] = [:]) -> Int32?
+}
 
 // island-ui (Kit)
 @MainActor public final class IslandWindowController {
@@ -138,8 +142,9 @@ public final class LLMRouter: LLMClient { public init(settings: SettingsStore, k
 }
 
 // voice (Kit)
-@MainActor public final class Voice {
+@MainActor @Observable public final class Voice {   // echoes what it heard itself (`island.chatHeard`); the brain does not
     public init(island: Island, settings: SettingsStore, chat: any ChatPort, llm: any LLMClient); public func start()
+    public var speaking: Bool { get }                // also told to the island: `setSpeaking`
     public func talk(); public func cancel(); public var handsFree: Bool { get }; public func toggleHandsFree()
 }
 
@@ -192,8 +197,10 @@ confirm or setup if there is one, else the oldest waiting session's; `waitingCou
   and sets the mood. Then **[ours]** the card folds: the bar keeps a yellow line "Needs you · api" and the mascot
   keeps asking. The reference holds the big card open for as long as it takes.
 - Reminders: every 30 s, three times: the chime again and the card open for 6 s.
-- A hands confirm stays open until answered or its `deadline` passes. `answer(true/false)` calls
-  `effects.answerConfirm(id, approved)` once and marks it answered; hands owns the timeout.
+- A hands confirm stays open until answered or its `deadline` passes; the snapshot carries when it was asked too, so
+  the countdown bar is right however late the card shows. `answer(true/false)` calls `effects.answerConfirm(id,
+  approved)` once and marks it answered; hands owns the timeout. When hands end (`done`, `failed`, or stopped) a
+  confirm or checklist still pending goes with them. Two confirms in a row re-arm: `holdConfirmKeys(false)` between.
   `effects.holdConfirmKeys(true)` while a confirm is unanswered, `false` after. **[ours]** The global keys are
   ⌘↩ and ⌘⎋ and are armed 0.6 s after the card appears, so a key already on its way down cannot approve anything.
 - `openQuestion`: `effects.focusSession(session, app)` (or `openPermissions` for setup); the session counts as
@@ -251,7 +258,8 @@ does anything need me" without the pointer.
   returns with its next event) or hides a card until it changes.
 - `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, or Esc,
   closes it. `talk` is the microphone button. A reply folds 30 s after it ends unless the pointer is on the
-  island or the user is typing. A notice ("I didn't catch that.") folds after 4 s.
+  island, the user is typing, or he is still reading it aloud (`setSpeaking`: the 30 s count from the last word).
+  Typing cancels a voice question being recorded (`cancelVoice`). A notice ("I didn't catch that.") folds after 4 s.
 - `summary`: "2 working · 1 needs you", "All quiet".
 
 ### Sounds, persistence, time

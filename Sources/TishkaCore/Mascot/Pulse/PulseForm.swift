@@ -222,7 +222,7 @@ enum PulseForm {
         let line = rich ? 1 + size * 0.019 : max(1, (size * 0.136).rounded() / 2)
         func snapped(_ radius: Double) -> Double { ((half + rest * radius).rounded() - half) / rest }
         let pose = Pose.mix(frame.blend(over: blendTime).map { part in
-            var p = pose(part.span, frame)
+            var p = Self.pose(part.span, frame)
             p.radius = snapped(p.radius); p.focus = snapped(p.focus)
             p.width = max(1, (line * p.width * 2).rounded()) / 2 / line
             return (p, part.weight)

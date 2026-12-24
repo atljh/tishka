@@ -10,7 +10,7 @@ public struct AmbientMemory: Codable, Equatable, Sendable {
     public init() {}
 
     /// `ambient.json` in Tishka's own folder.
-    public static var file: URL { Paths.home.appendingPathComponent("ambient.json") }
+    public static var file: URL { Paths.ambient }
 
     /// - Parameter file: nil remembers nothing (tests).
     public static func load(_ file: URL?) -> AmbientMemory {

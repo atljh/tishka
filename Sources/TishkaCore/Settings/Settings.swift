@@ -15,6 +15,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var display = "primary"
     /// The island is hidden; the menu bar icon brings it back.
     public var hidden = false
+    /// Leave the island out of screenshots, recordings and shared screens.
+    public var hideFromCapture = false
 
     // MARK: Look
     /// The form he takes: one of `MascotForm` ("whirl", "aurora", ...).

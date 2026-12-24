@@ -233,7 +233,7 @@ enum AuroraForm {
     static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
-        let pose = Pose.mix(frame.blend(over: blendTime).map { (pose($0.span, frame), $0.weight) })
+        let pose = Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) })
         let rich = style == .full && size >= 48
         // Every light is drawn inside one round bound, and the blur melts the bound's edge: that is all the outline he has.
         let soft = size * ((rich ? 0.016 : 0.022) + 0.03 * Motion.clamp(pose.haze)), unit = size * 0.33

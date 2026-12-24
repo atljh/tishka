@@ -13,17 +13,18 @@ import Testing
     /// `run` and `instant` wait for `stop()`, as a task waiting on the user does.
     var waitsForStop = false
 
+    var quotesScreen = false
     private(set) var instants: [String] = []
     private(set) var tasks: [String] = []
     private(set) var looks = 0
     private(set) var stops = 0
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
-    func instant(_ text: String) async -> String? {
+    func instant(_ text: String) async -> HandsReply? {
         instants.append(text)
         guard let line = commands[text] else { return nil }
         await pause()
-        return line
+        return HandsReply(line, quotesScreen: quotesScreen)
     }
 
     func run(task: String) async -> HandsOutcome {

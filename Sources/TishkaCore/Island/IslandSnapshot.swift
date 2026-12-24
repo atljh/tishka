@@ -39,6 +39,8 @@ public struct IslandSnapshot: Sendable, Equatable {
     public var summary = ""
     /// Hands-free listening is on (the hint row says how to stop it).
     public var handsFree = false
+    /// He is reading a reply aloud: his light follows his voice, and the chat stays open until he is done.
+    public var speaking = false
     /// The camera check before a call: a mirrored preview under the island, for a few seconds.
     public var mirror = false
 
@@ -81,8 +83,9 @@ public struct Question: Sendable, Equatable {
     public enum Kind: Sendable, Equatable {
         /// A coding session asks in its terminal: one button, "Open".
         case open
-        /// Hands asks before something consequential. `answered`: the buttons are gone, hands has not moved on yet.
-        case confirm(deadline: Date, answered: Bool)
+        /// Hands asks before something consequential. The countdown runs from `asked` to `deadline`, wherever the card
+        /// comes from and however late it shows. `answered`: the buttons are gone, hands has not moved on yet.
+        case confirm(asked: Date, deadline: Date, answered: Bool)
         /// Hands needs permissions: the checklist, and "Open Settings".
         case setup(SetupState)
         /// Hands says something that is answered on screen: no button.

@@ -118,12 +118,12 @@ public enum IslandFixtures {
             },
             make("confirm", mood: .needsYou) {
                 $0.question = Question(session: SessionID.hands, title: t("On your Mac", "На вашем Mac"), text: confirmText,
-                                       kind: .confirm(deadline: now.addingTimeInterval(84), answered: false))
+                                       kind: .confirm(asked: now.addingTimeInterval(-36), deadline: now.addingTimeInterval(84), answered: false))
                 $0.waitingCount = 1
             },
             make("confirm-answered", mood: .working) {
                 $0.question = Question(session: SessionID.hands, title: t("On your Mac", "На вашем Mac"), text: confirmText,
-                                       kind: .confirm(deadline: now.addingTimeInterval(84), answered: true))
+                                       kind: .confirm(asked: now.addingTimeInterval(-36), deadline: now.addingTimeInterval(84), answered: true))
                 $0.waitingCount = 1
             },
             make("setup", mood: .needsYou) {

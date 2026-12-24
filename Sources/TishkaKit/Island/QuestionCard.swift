@@ -32,9 +32,9 @@ struct QuestionCard: View {
                 // A line or two with no buttons sits beside the middle of his face, not above it.
                 .frame(minHeight: Dim.cardFace)
             }
-            if case .confirm(let deadline, false) = question.kind {
+            if case .confirm(let asked, let deadline, false) = question.kind {
                 // Under the whole card: the time runs out for all of it, not for the buttons.
-                CountdownBar(deadline: deadline, now: ctx.now).id(deadline).padding(.top, 12)
+                CountdownBar(asked: asked, deadline: deadline, now: ctx.now).id(deadline).padding(.top, 12)
             }
         }
         .padding(.horizontal, Dim.pad)
@@ -70,7 +70,7 @@ struct QuestionCard: View {
         switch question.kind {
         case .open:
             actions { Button(tr("Open", "Открыть")) { ctx.send(.openQuestion) }.buttonStyle(PillButtonStyle(primary: true)) }
-        case .confirm(_, let answered):
+        case .confirm(_, _, let answered):
             if !answered {
                 actions {
                     Button { ctx.send(.answer(false)) } label: {
@@ -119,29 +119,24 @@ struct QuestionCard: View {
     }
 }
 
-/// How long is left to answer: full when the card appears, empty at the deadline.
-///
-/// ponytail: the snapshot carries the deadline but not how long the question was given, so "full"
-/// is whatever was left when the card showed. Put the span in `Question.Kind.confirm` to make a
-/// card that comes back late start part-empty.
+/// How long is left to answer: full when the question was asked, empty at the deadline.
 struct CountdownBar: View {
+    var asked: Date
     var deadline: Date
     /// A fixed moment (offscreen); nil runs on the clock.
     var now: Date?
     @Held private var began = Date()
     @Environment(\.ink) private var ink
 
-    /// Offscreen there is no "when the card appeared": a full bar stands for this long.
-    static let nominal: TimeInterval = 120
     static let step: TimeInterval = 0.25
 
     var body: some View {
         if let now {
-            bar(Self.fraction(left: deadline.timeIntervalSince(now), of: Self.nominal))
+            bar(Self.fraction(left: deadline.timeIntervalSince(now), of: deadline.timeIntervalSince(asked)))
         } else {
-            let span = deadline.timeIntervalSince(began)
+            let span = deadline.timeIntervalSince(asked)
             // Ends with the deadline: nothing keeps ticking under an expired card.
-            let ticks = stride(from: 0, through: max(0, span), by: Self.step).lazy.map { began.addingTimeInterval($0) }
+            let ticks = stride(from: 0, through: max(0, deadline.timeIntervalSince(began)), by: Self.step).lazy.map { began.addingTimeInterval($0) }
             TimelineView(.explicit(ticks)) { bar(Self.fraction(left: deadline.timeIntervalSince($0.date), of: span)) }
         }
     }

@@ -135,13 +135,13 @@ import Testing
 
     @Test func theLimitDoesNotWaitForWorkThatIgnoresCancellation() async {
         let stubborn = VoiceTestLLM { _ in
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            try? await Task.sleep(nanoseconds: 300_000_000)   // carries on after being cancelled
+            // Cancelling it changes nothing.
+            await withCheckedContinuation { done in DispatchQueue.global().asyncAfter(deadline: .now() + 8) { done.resume() } }
             return LLMReply(turn: LLMAssistantTurn(text: "late"), stop: .end)
         }
         let started = Date()
         #expect(await Dictation.tidy("as heard", app: nil, llm: stubborn, limit: 0.05) == "as heard")
-        #expect(Date().timeIntervalSince(started) < 0.3)
+        #expect(Date().timeIntervalSince(started) < 4)
     }
 
     @Test func aFastAnswerDoesNotWaitForTheLimit() async {

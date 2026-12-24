@@ -31,12 +31,8 @@ struct ChatMemory {
 
     /// Keeps a command done at once, without a model. Its result came from outside (a song, a
     /// program's name): it goes in the record, never in Tishka's own words.
-    mutating func rememberCommand(_ text: String, result: String) {
-        // What a code on the screen said stays out of what a model is sent.
-        let code = text.lowercased().split { !$0.isLetter && !$0.isNumber }.contains {
-            $0 == "qr" || $0.hasPrefix("qrcode") || $0.hasPrefix("barcode") || $0.hasPrefix("штрих") || $0.hasPrefix("куар")
-        }
-        let outcome = code ? "answered on screen (what the code says is not kept)" : ChatMemory.plain(result, 200)
+    mutating func rememberCommand(_ text: String, _ answer: HandsReply) {
+        let outcome = answer.quotesScreen ? "answered on screen (what the screen says is not kept)" : ChatMemory.plain(answer.text, 200)
         remember(user: text, said: "OK.", lines: ["command \"\(ChatMemory.plain(text, 100))\": \(outcome)"])
     }
 

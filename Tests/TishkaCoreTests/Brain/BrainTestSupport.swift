@@ -154,7 +154,7 @@ final class ScriptedLLM: LLMClient, @unchecked Sendable {
     let abilities: LLMCapabilities
 
     init(_ provider: LLMProviderID = .claude, images: Bool = true, tools: Bool = true, problem: String? = nil, _ steps: [Step] = []) {
-        abilities = LLMCapabilities(provider: provider, images: images, tools: tools, problem: problem)
+        abilities = LLMCapabilities(provider: provider, images: images, tools: tools, streams: provider == .claude || provider == .apple, problem: problem)
         self.steps = steps
     }
 

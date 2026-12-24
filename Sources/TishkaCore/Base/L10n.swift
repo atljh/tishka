@@ -3,7 +3,8 @@ import Foundation
 public enum Language: String, Codable, Sendable, CaseIterable { case en, ru }
 
 public enum L10n {
-    /// Set once at start-up from the settings; read everywhere.
+    /// Read everywhere, written by the main actor only: at start-up, and when the Language setting changes.
+    /// One byte, so a reader on another thread sees the old language or the new one, never something else.
     nonisolated(unsafe) public static var language: Language = .en
 
     /// "en" / "ru" as chosen, anything else ("auto") follows the system's first preferred language.

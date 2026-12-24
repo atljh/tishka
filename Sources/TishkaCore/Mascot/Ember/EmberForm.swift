@@ -177,7 +177,7 @@ enum EmberForm {
     static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
-        let pose = Pose.mix(frame.blend(over: blendTime).map { (pose($0.span, frame), $0.weight) })
+        let pose = Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) })
         let rich = style == .full && size >= 48
         let s = size, t = frame.time, cx = s / 2, floor = s * 0.86
         let tint = pose.tint, light = pose.light, glow = min(light, 1.3), bloom = min(light, 1.6)

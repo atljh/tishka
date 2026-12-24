@@ -23,7 +23,7 @@ public struct AppleOnDevice: LLMClient {
     public init() {}
 
     public func capabilities() async -> LLMCapabilities {
-        LLMCapabilities(provider: .apple, images: false, tools: false, problem: AppleOnDevice.problem)
+        LLMCapabilities(provider: .apple, images: false, tools: false, streams: true, problem: AppleOnDevice.problem)
     }
 
     /// Why the model cannot be asked right now; nil when it can.

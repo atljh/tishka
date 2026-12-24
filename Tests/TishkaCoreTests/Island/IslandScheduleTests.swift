@@ -67,7 +67,7 @@ struct IslandScheduleTests {
         rig.post(.hands(.needsYou, "Send it?", confirm: ConfirmRequest(id: "c", deadline: deadline)))
         rig.to(2)
         rig.handle(.answer(true))
-        #expect(seen == [.confirm(deadline: deadline, answered: true)], "the snapshot was settled before the effect ran")
+        #expect(seen == [.confirm(asked: IslandRig.start, deadline: deadline, answered: true)], "the snapshot was settled before the effect ran")
         #expect(rig.snapshot.question == nil)
         #expect(rig.snapshot.mood == .working)
         rig.rest()

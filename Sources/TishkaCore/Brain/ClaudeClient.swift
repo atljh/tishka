@@ -15,7 +15,7 @@ struct ClaudeClient: LLMClient {
     var sleep: Wire.Sleep = Wire.sleep
 
     func capabilities() async -> LLMCapabilities {
-        LLMCapabilities(provider: .claude, images: true, tools: true, problem: keys.value(ClaudeClient.keyName) == nil ? noKey.message : nil)
+        LLMCapabilities(provider: .claude, images: true, tools: true, streams: true, problem: keys.value(ClaudeClient.keyName) == nil ? noKey.message : nil)
     }
 
     private var noKey: LLMError { .noKey(.claude, variable: ClaudeClient.keyName, file: keys.shownPath) }
@@ -25,7 +25,7 @@ struct ClaudeClient: LLMClient {
         let model = request.tier == .fast ? fast : strong
         let wire = WireRequest(url: ClaudeWire.endpoint,
                                headers: ["x-api-key": key, "anthropic-version": ClaudeWire.version, "content-type": "application/json"],
-                               body: Data(ClaudeWire.body(request, model: model).serialized().utf8), timeout: request.timeout)
+                               body: Data(ClaudeWire.body(request, model: model).serialized().utf8), timeout: request.timeout ?? 60)
         let response: WireResponse
         do {
             response = try await Wire.send(wire, over: transport, sleep: sleep)

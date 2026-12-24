@@ -40,6 +40,12 @@ import CoreGraphics
     /// A task is running.
     public var isBusy: Bool { run != nil }
 
+    /// `instant`, with a word on whether the answer quotes the screen.
+    public func reply(to text: String) async -> HandsReply? {
+        let quotes = MacCommand.match(text) == .screenCode
+        return await instant(text).map { HandsReply($0, quotesScreen: quotes) }
+    }
+
     /// Things done at once, without a model. Returns the line to answer with, or nil when `text`
     /// is not one of them (or names something only a model can work out).
     public func instant(_ text: String) async -> String? {

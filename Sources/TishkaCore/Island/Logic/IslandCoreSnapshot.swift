@@ -23,7 +23,7 @@ extension Island.Core {
             case .notice: kind = .notice
             case .setup(let state): kind = .setup(state)
             // Past its deadline nothing can be answered any more: the buttons go.
-            case .confirm(let request): kind = .confirm(deadline: request.deadline, answered: asked.answered || now >= request.deadline)
+            case .confirm(let request): kind = .confirm(asked: asked.at, deadline: request.deadline, answered: asked.answered || now >= request.deadline)
             }
             snapshot.question = Question(session: session.id, title: Self.title(of: session), text: asked.text, kind: kind)
         }
@@ -41,6 +41,7 @@ extension Island.Core {
         snapshot.dots = Island.Tiles.dots(shown)
 
         snapshot.handsFree = handsFree
+        snapshot.speaking = speaking
         snapshot.mic = handsFree || dictatingSince != nil
         snapshot.mirror = mirrorUntil != nil
         let cardOpen = asking != nil || work != nil || chat.shown != nil

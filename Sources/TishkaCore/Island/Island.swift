@@ -122,6 +122,8 @@ public final class Island {
     public func setWork(_ work: WorkStatus?) { change { core.setWork(work, now: $0) } }
 
     public func setHandsFree(_ on: Bool) { change { _ in core.handsFree = on } }
+    /// He began, or stopped, reading a reply aloud. The chat does not fold while he does.
+    public func setSpeaking(_ on: Bool) { change { _ in core.speaking = on } }
     /// Hold-to-dictate began or ended: "Dictating 0:07" takes the status line.
     public func setDictating(_ on: Bool) { change { core.setDictating(on, now: $0) } }
     /// The microphone's loudness, 0…1, while anything records.

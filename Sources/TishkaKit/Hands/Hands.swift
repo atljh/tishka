@@ -26,8 +26,8 @@ import TishkaCore
 
     public var isBusy: Bool { engine.isBusy }
 
-    public func instant(_ text: String) async -> String? {
-        await engine.instant(text)
+    public func instant(_ text: String) async -> HandsReply? {
+        await engine.reply(to: text)
     }
 
     public func run(task: String) async -> HandsOutcome {

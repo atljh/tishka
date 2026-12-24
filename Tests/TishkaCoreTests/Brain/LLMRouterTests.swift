@@ -20,7 +20,7 @@ import Testing
 
     @Test func autoTakesClaudeWhenItHasAKey() async throws {
         let (router, wire, _) = try router(keys: bothKeys)
-        #expect(await router.capabilities() == LLMCapabilities(provider: .claude, images: true, tools: true))
+        #expect(await router.capabilities() == LLMCapabilities(provider: .claude, images: true, tools: true, streams: true))
         #expect(wire.requests.isEmpty)   // a key is enough: nobody is asked
     }
 
@@ -40,7 +40,7 @@ import Testing
     @Test func autoTakesTheModelOnThisMacLast() async throws {
         let onDevice = ScriptedLLM(.apple, images: false, tools: false, [.says("Right here.")])
         let (router, wire, _) = try router(wire: [.fail(WireFailure.unreachable), .fail(WireFailure.unreachable)], onDevice: onDevice)
-        #expect(await router.capabilities() == LLMCapabilities(provider: .apple, images: false, tools: false))
+        #expect(await router.capabilities() == LLMCapabilities(provider: .apple, images: false, tools: false, streams: true))
         #expect(try await router.complete(hi).text == "Right here.")
         #expect(wire.requests.count == 2)   // the local server was tried first, both times
     }
@@ -78,7 +78,7 @@ import Testing
         // Claude chosen, no Claude key: the problem is said, Gemini is not used behind the user's back.
         let (router, wire, keys) = try router("claude", keys: "GEMINI_API_KEY=g-test")
         let sentence = "I need a key to think. Add ANTHROPIC_API_KEY to \(keys.file.path)."
-        #expect(await router.capabilities() == LLMCapabilities(provider: .claude, images: true, tools: true, problem: sentence))
+        #expect(await router.capabilities() == LLMCapabilities(provider: .claude, images: true, tools: true, streams: true, problem: sentence))
         #expect(await failure { try await router.complete(hi) }.kind == .noKey)
         #expect(wire.requests.isEmpty)
     }

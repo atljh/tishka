@@ -70,11 +70,11 @@ public final class Brain: ChatPort {
     private func answer(_ words: String, _ reply: Reply) async {
         if let hands {
             handsAtWork = true
-            let line = await hands.instant(words)
+            let answer = await hands.instant(words)
             handsAtWork = false
-            if let line {
-                reply.say(line)
-                memory.rememberCommand(words, result: line)
+            if let answer {
+                reply.say(answer.text)
+                memory.rememberCommand(words, answer)
                 return
             }
         }
@@ -90,7 +90,7 @@ public final class Brain: ChatPort {
         let files = await Persona.files(soul: soulFile, me: meFile)
         let now = NowNote.text(at: clock(), mood: ambientMood(), sessions: surface.recent())
         let turn = Turn(words: words, now: now, system: Persona.text(hands: !tools.isEmpty, soul: files.soul, me: files.me),
-                        tools: tools, streams: abilities.provider.streams)
+                        tools: tools, streams: abilities.streams)
         do {
             try await converse(turn, llm, reply)
             memory.remember(user: turn.user, said: reply.said, lines: turn.lines)

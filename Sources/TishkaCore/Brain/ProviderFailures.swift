@@ -14,9 +14,6 @@ extension LLMProviderID {
         case .apple: return tr("the on-device model", of ? "встроенной модели" : "встроенная модель")
         }
     }
-
-    /// The reply arrives piece by piece. A provider that answers whole is asked the claims check before its reply shows.
-    var streams: Bool { self == .claude || self == .apple }
 }
 
 extension LLMError {

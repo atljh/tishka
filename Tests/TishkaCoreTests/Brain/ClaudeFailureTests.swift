@@ -53,7 +53,7 @@ import Testing
         #expect(error.kind == .noKey)
         #expect(error.message == "I need a key to think. Add ANTHROPIC_API_KEY to \(claude.keys.file.path).")
         #expect(wire.requests.isEmpty)
-        #expect(await claude.capabilities() == LLMCapabilities(provider: .claude, images: true, tools: true, problem: error.message))
+        #expect(await claude.capabilities() == LLMCapabilities(provider: .claude, images: true, tools: true, streams: true, problem: error.message))
         #expect(await (try client(wire)).capabilities().problem == nil)
     }
 

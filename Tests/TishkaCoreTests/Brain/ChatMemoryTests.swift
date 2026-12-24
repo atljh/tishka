@@ -41,25 +41,22 @@ import Testing
 
     @Test func aCommandIsKeptWithItsResultInTheRecordOnly() {
         var memory = ChatMemory()
-        memory.rememberCommand("what's playing?", result: "Now playing: <b>Song</b>\n  by   Someone")
+        memory.rememberCommand("what's playing?", HandsReply("Now playing: <b>Song</b>\n  by   Someone"))
         #expect(memory.history == [
             .user("what's playing?\n\n<what_ran>\ncommand \"what's playing?\": Now playing: b Song /b by Someone\n</what_ran>"),
             .assistant("OK."),   // a song's name comes from outside: it is never his own words
         ])
-        memory.rememberCommand(String(repeating: "w", count: 150), result: String(repeating: "r", count: 250))
+        memory.rememberCommand(String(repeating: "w", count: 150), HandsReply(String(repeating: "r", count: 250)))
         #expect(memory.ran.last == "command \"\(String(repeating: "w", count: 100))\": \(String(repeating: "r", count: 200))")
     }
 
-    @Test func whatACodeOnTheScreenSaysIsNotKept() {
-        for words in ["scan the QR code", "read this qr", "what does the barcode say", "что в этом QR-коде", "прочитай штрихкод", "что в куаркоде"] {
-            var memory = ChatMemory()
-            memory.rememberCommand(words, result: "https://example.com/secret-token")
-            #expect(memory.ran == ["command \"\(words)\": answered on screen (what the code says is not kept)"], "\(words)")
-            #expect(!memory.history.contains { $0.text.contains("secret-token") })
-        }
+    @Test func whatTheScreenSaysIsNotKept() {
         var memory = ChatMemory()
-        memory.rememberCommand("open the square app", result: "Opened Square.")
-        #expect(memory.ran == ["command \"open the square app\": Opened Square."])
+        memory.rememberCommand("scan the QR code", HandsReply("https://example.com/secret-token", quotesScreen: true))
+        #expect(memory.ran == ["command \"scan the QR code\": answered on screen (what the screen says is not kept)"])
+        #expect(!memory.history.contains { $0.text.contains("secret-token") })
+        memory.rememberCommand("open the square app", HandsReply("Opened Square."))
+        #expect(memory.ran.last == "command \"open the square app\": Opened Square.")
     }
 
     @Test func quotedTextCannotCloseATagOrRunOn() {

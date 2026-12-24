@@ -58,7 +58,7 @@ import TishkaCore
         effects.reveal = { island.reveal() }
         effects.chatOpen = { island.snapshot.chat != nil }
         effects.confirmPending = {
-            if case .confirm(_, answered: false)? = island.snapshot.question?.kind { return true }
+            if case .confirm(_, _, answered: false)? = island.snapshot.question?.kind { return true }
             return false
         }
         effects.answerConfirm = { island.handle(.answer($0)) }
