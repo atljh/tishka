@@ -5,18 +5,9 @@ import Foundation
 public struct HotKey: Sendable, Hashable {
     public enum Key: String, Sendable { case space, m, q, `return`, keypadEnter, escape }
 
-    public struct Modifiers: OptionSet, Sendable, Hashable {
-        public let rawValue: Int
-        public init(rawValue: Int) { self.rawValue = rawValue }
-        public static let control = Modifiers(rawValue: 1)
-        public static let option = Modifiers(rawValue: 2)
-        public static let shift = Modifiers(rawValue: 4)
-        public static let command = Modifiers(rawValue: 8)
-    }
-
     public var key: Key
-    public var modifiers: Modifiers
-    public init(_ key: Key, _ modifiers: Modifiers) { self.key = key; self.modifiers = modifiers }
+    public var modifiers: KeyModifiers
+    public init(_ key: Key, _ modifiers: KeyModifiers) { self.key = key; self.modifiers = modifiers }
 
     /// ⇧⌘Space: hands-free listening on or off, from any app.
     public static let handsFree = HotKey(.space, [.shift, .command])

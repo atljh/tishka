@@ -47,14 +47,6 @@ public enum AppFocus {
         return ids
     }
 
-    /// The value arrives in a header that any local process can send. Only what a bundle id is made of
-    /// gets as far as the system: ASCII letters, digits, dots and hyphens, 3 to 100 of them, not starting with a dot or a hyphen.
-    static func isBundleID(_ text: String) -> Bool {
-        let scalars = text.unicodeScalars
-        func alphanumeric(_ scalar: Unicode.Scalar) -> Bool {
-            ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar)
-        }
-        guard (3...100).contains(scalars.count), let first = scalars.first, alphanumeric(first) else { return false }
-        return scalars.allSatisfy { alphanumeric($0) || $0 == "." || $0 == "-" }
-    }
+    /// The value arrives in a header that any local process can send: only what a bundle id is made of gets as far as the system.
+    static func isBundleID(_ text: String) -> Bool { HookMapper.isBundleID(text) }
 }
