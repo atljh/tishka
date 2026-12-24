@@ -60,12 +60,12 @@ mean never changes: yellow needs you, green is done, red went wrong. Menu bar ic
 
 | | |
 |---|---|
-| **Processor** | about 0.5 % of one core while sessions work beside him, next to nothing when they rest |
-| **Memory** | 28 MB in Activity Monitor |
+| **Processor** | under 1 % of one core while sessions work beside him, next to nothing when they rest |
+| **Memory** | 30 MB in Activity Monitor |
 | **Disk** | 5 MB |
 | **Processes** | one, native, with no dependencies |
 
-<sub>Measured on an Apple M5 Pro with macOS 27, over 24 minutes beside real Claude Code sessions. `scripts/measure.sh`
+<sub>Measured on an Apple M5 Pro with macOS 27, over half an hour beside real Claude Code sessions. `scripts/measure.sh`
 does it on yours.</sub>
 
 ## Install
