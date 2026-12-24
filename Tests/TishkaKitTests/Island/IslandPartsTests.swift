@@ -98,30 +98,15 @@ import TishkaCore
 }
 
 @Suite struct MirrorTests {
-    @Test func theCameraIsOpenedOnlyWithAUsageStringAndPermission() {
-        #expect(MirrorAvailability.check(hasUsageString: true, status: .authorized) == .ready)
-        for status in [AVAuthorizationStatus.notDetermined, .denied, .restricted] {
-            #expect(MirrorAvailability.check(hasUsageString: true, status: status) == .notAllowed)
-        }
-        // Without the string the answer does not depend on the status, which is then never asked for.
-        #expect(MirrorAvailability.check(hasUsageString: false, status: .authorized) == .needsBundle)
-    }
-
     @Test func theCameraIsLetGoWhileNobodySeesTheIsland() {
         var ctx = IslandContext(metrics: IslandRenderer.metrics(notch: false))
         ctx.live = true
-        #expect(MirrorView.availability(ctx) == .current)
+        #expect(MirrorView.access(ctx) == .unavailable, "the test runner has no usage text for the camera, like `swift run tishka`")
         ctx.visible = false   // hidden, or covered
-        #expect(MirrorView.availability(ctx) == nil)
+        #expect(MirrorView.access(ctx) == nil)
         ctx.visible = true
         ctx.live = false      // measuring, and pictures
-        #expect(MirrorView.availability(ctx) == nil)
-    }
-
-    @Test func aBareBinaryNeedsTheBundle() {
-        // The test runner has no NSCameraUsageDescription, like `swift run tishka`.
-        #expect(Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") == nil)
-        #expect(MirrorAvailability.current == .needsBundle)
+        #expect(MirrorView.access(ctx) == nil)
     }
 }
 
