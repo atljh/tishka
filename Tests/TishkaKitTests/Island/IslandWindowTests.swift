@@ -81,7 +81,8 @@ final class StandInPanel: IslandPanel {
     }
 
     /// The tiles fold; while they do, a working session reports its next tool, which moves nothing.
-    @Test func aChangeThatMovesNothingDoesNotCutAShrinkShort() async throws {
+    /// With Reduce Motion (GitHub's Macs have it on) nothing shrinks: the shape is small at once, and so is the panel.
+    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) func aChangeThatMovesNothingDoesNotCutAShrinkShort() async throws {
         controller.show()
         controller.apply(try snapshot("tiles-8"), animated: false)
         let open = panel.frame
