@@ -238,9 +238,9 @@ import TishkaCore
 
     private func type(_ text: String) async throws -> NSText {
         #expect(await eventually { field() != nil })
-        let field = try #require(field())
-        window.makeFirstResponder(field)
-        let editor = try #require(field.currentEditor())
+        let input = try #require(field())
+        window.makeFirstResponder(input)
+        let editor = try #require(input.currentEditor())
         editor.insertText(text)
         #expect(await eventually { sent == [.typing(true)] })
         return editor
