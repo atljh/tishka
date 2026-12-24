@@ -102,7 +102,10 @@ struct IslandScheduleTests {
         #expect(Set(snapshot.tiles.map(\.id)).count == snapshot.tiles.count, sourceLocation: location)
         #expect(snapshot.tiles.allSatisfy { !$0.title.isEmpty && !$0.status.isEmpty && $0.title.count <= 60 }, sourceLocation: location)
         #expect((snapshot.line?.text.count ?? 1) <= 80 && snapshot.line?.text.isEmpty != true, sourceLocation: location)
-        #expect((snapshot.question?.text.count ?? 1) <= 240 && snapshot.question?.text.isEmpty != true, sourceLocation: location)
+        if let question = snapshot.question {
+            let asks = if case .confirm = question.kind { true } else { false }
+            #expect(!question.text.isEmpty && (asks ? question.text.unicodeScalars.count <= 500 : question.text.count <= 240), sourceLocation: location)
+        }
         #expect(snapshot.question == nil || snapshot.waitingCount > 0, sourceLocation: location)
         if snapshot.question != nil || snapshot.work != nil || snapshot.chat != nil {
             #expect(snapshot.line == nil || snapshot.line?.kind == .dictating, "nothing is said under an open card", sourceLocation: location)

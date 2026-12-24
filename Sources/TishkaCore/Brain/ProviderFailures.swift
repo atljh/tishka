@@ -67,7 +67,7 @@ extension LLMError {
                                           "На локальном сервере нет модели \(model). Выполните: ollama pull \(model)"))
                 : error(.modelMissing, tr("\(provider.spoken()) doesn't know the model \(model). Check its name in the settings.",
                                           "Модель \(model) не найдена у \(name). Проверьте её название в настройках."))
-        case (413, _), (_, "request_too_large"), (_, "exceed_context_size_error"):   // the last is llama.cpp's
+        case (413, _), (_, "request_too_large"):
             return error(.tooLong, tr("That is too much for me to take in at once.", "Это слишком много за один раз."))
         case (429, _), (_, "rate_limit_error"):
             return error(.rateLimited, tr("I've hit the rate limit. Try me again in a minute.",
@@ -98,17 +98,18 @@ extension LLMError {
         let body = (try? await response.data(limit: 64 << 10)) ?? Data()
         Log.error("\(provider.rawValue) said \(response.status): \(detail(of: body, secret: secret))")
 
+        let text = String(decoding: body, as: UTF8.self)
         // Gemini answers a bad key with 400 and this reason code, not with 401.
-        if provider == .gemini, response.status == 400, String(decoding: body, as: UTF8.self).contains("API_KEY_INVALID") {
+        if provider == .gemini, response.status == 400, text.contains("API_KEY_INVALID") {
             var rejected = LLMError.response(provider, status: 401, model: model, variable: variable)
             rejected.status = 400
             return rejected
         }
         let error = failure(in: body)
         var type = error?["type"]?.string
-        // Two that hide behind a wider type: a prompt that does not fit, as servers after OpenAI say
-        // it, and Claude's cap on the month's spending, which no minute's wait lifts.
-        if error?["code"]?.string == "context_length_exceeded" { type = "request_too_large" }
+        // Two that hide: a prompt that does not fit, as servers after OpenAI and llama.cpp say it (LM Studio hands
+        // the latter on inside a text), and Claude's cap on the month's spending, which no minute's wait lifts.
+        if error?["code"]?.string == "context_length_exceeded" || text.contains("exceed_context_size_error") { type = "request_too_large" }
         if error?["details"]?["error_code"]?.string == "enforced_spend_limit_reached" { type = "billing_error" }
         return .response(provider, status: response.status, type: type, model: model, variable: variable)
     }

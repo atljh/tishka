@@ -10,7 +10,7 @@ extension VoiceFlow {
         if asking { return .question }
         guard handsFree, !speaking else { return nil }
         if let quietUntil, effects.now() < quietUntil { return nil }
-        if awaitingReply, !effects.confirmPending() { return nil }
+        if awaitingReply, effects.confirmAsked() == nil { return nil }
         return .handsFree
     }
 
@@ -30,9 +30,17 @@ extension VoiceFlow {
             effects.closeMic()
         }
         if mic == .open, recording == nil, let wanted {
-            let endpointer = Endpointer(thresholds: thresholds, noise: roomNoise)
-            recording = Recording(owner: wanted, take: Take(mode: wanted == .dictation ? .held : .auto,
-                                                           feed: wanted == .handsFree ? .fromSpeech : .all, endpointer: endpointer))
+            recordings += 1
+            recording = Recording(id: recordings, owner: wanted, since: hearsFrom,
+                                  take: Take(mode: wanted == .dictation ? .held : .auto, feed: wanted == .handsFree ? .fromSpeech : .all,
+                                             endpointer: Endpointer(thresholds: thresholds, noise: roomNoise), amid: amid))
+        }
+        if mic != .opening { amid = nil }   // a sentence cut in two by a change of device is still going on when the next one opens
+        // He reads from the first sentence of a reply to the last, gaps between them included.
+        let reading = speaking || (spoken && voiced && replying)
+        if reading != self.reading {
+            self.reading = reading
+            effects.setSpeaking(reading)
         }
         let next = nextDeadline
         if next != scheduled {
@@ -55,12 +63,17 @@ extension VoiceFlow {
     public func micLost() {
         guard mic == .open else { return }
         mic = .closed
-        roomNoise = nil
-        if let current = recording { drop(current) }
+        // A question or a dictation goes on with the next microphone: half of what was said is not
+        // what was said. But there is a hole in it now, so it approves nothing.
+        if let current = recording, current.owner == .handsFree { drop(current) }
+        recording?.since = .distantPast
+        recording?.take.remeasure()
+        roomNoise = nil   // another microphone hears the room at another level
         let now = effects.now()
-        // Once is a pair of headphones; twice in a row is a device that will not stay: stop trying.
-        if let lostAt, now.timeIntervalSince(lostAt) < 2 { return fail(.noMicrophone) }
-        lostAt = now
+        // A headset arriving moves the sound more than once; three times in a moment is a device
+        // that will not stay: stop trying.
+        losses = losses.filter { now.timeIntervalSince($0) < 5 } + [now]
+        if losses.count > 2 { return fail(.noMicrophone) }
         reconcile()
     }
 
@@ -69,7 +82,7 @@ extension VoiceFlow {
         Log.error("voice: no microphone (\(problem))")
         var announce = asking || handsFree
         if hold?.shown == true {
-            endHold()
+            if let current = recording { dictationEnded(current) } else { endHold() }   // what it heard so far is typed
             announce = true
         } else if hold != nil {   // not a dictation yet (it may still be a tap): it is told once it is one
             hold?.problem = problem
@@ -84,18 +97,19 @@ extension VoiceFlow {
 
     /// One frame from the open microphone, with its loudness.
     public func frame(_ samples: [Float], rms: Double) {
+        makeWayForAnswer()
         guard var current = recording else { return }
         let step = current.take.feed(samples, rms: rms)
         if !step.transcribe.isEmpty {
             if current.session == nil {
                 var onPartial: (@MainActor @Sendable (String) -> Void)?
-                if current.owner == .question { onPartial = { [weak self] text in self?.partial(text) } }
+                if current.owner != .dictation { onPartial = { [weak self, id = current.id] text in self?.partial(text, of: id) } }
                 current.session = effects.transcribe(onPartial)
             }
             for frame in step.transcribe { current.session?.feed(frame) }
         }
         recording = current
-        effects.setLevel(step.level)
+        tell(level: step.level)
         guard step.ended else { return }
         switch current.owner {
         case .question: questionEnded(current, sendNow: false)
@@ -104,10 +118,28 @@ extension VoiceFlow {
         }
     }
 
-    /// The question so far, shown while it is being asked.
-    private func partial(_ text: String) {
-        guard asking, !text.isEmpty else { return }
-        effects.chatHeard(String(text.prefix(Self.chatLimit)))
+    /// What arrives from now on was said after this moment.
+    private var hearsFrom: Date { effects.now().addingTimeInterval(-Self.frameAge) }
+
+    /// A yes counts only in a recording begun once the question had been up for a moment
+    /// (`answered`). One that is open since before makes way for a new one as soon as nobody is
+    /// talking, so that nothing said earlier, not even the half second kept from before the first
+    /// sound, can be part of the answer.
+    private func makeWayForAnswer() {
+        guard let current = recording, current.owner != .dictation, !current.take.spoke, current.take.talking != true,
+              let from = yesCountsFrom, current.since < from, hearsFrom >= from else { return }
+        drop(current)
+        reconcile()
+    }
+
+    /// The recogniser has read this much of a recording that is still going on.
+    private func partial(_ text: String, of id: Int) {
+        let words = NoiseFilter.words(text)
+        guard let current = recording, current.id == id, words != current.words, !NoiseFilter.isNoise(text) else { return }
+        recording?.words = words
+        recording?.take.heardWords()
+        // A question shows while it is being asked, unless a reply is arriving: showing it would wipe that off the screen.
+        if current.owner == .question, !effects.chatBusy() { effects.chatHeard(String(text.prefix(Self.chatLimit))) }
     }
 
     /// The recording is over; what it heard may still become text.
@@ -115,8 +147,17 @@ extension VoiceFlow {
         recording = nil
         // A minute of "speech" without a pause is a noise that began after the room was measured
         // (a fan, music): the room has changed, and the next take measures it again.
-        roomNoise = current.take.full ? nil : current.take.noise ?? roomNoise
-        effects.setLevel(0)
+        roomNoise = current.take.full ? .infinity : current.take.noise ?? roomNoise
+        amid = current.take.talking
+        tell(level: 0)
+    }
+
+    /// The dot swells by half a point for a tenth of the level. Less than that nobody sees, and a
+    /// silent room would redraw it fifteen times a second for as long as hands-free is on.
+    private func tell(level: Double) {
+        guard level != self.level, level == 0 || abs(level - self.level) >= 0.1 else { return }
+        self.level = level
+        effects.setLevel(level)
     }
 
     /// The recording is not wanted any more: nothing of it goes anywhere.
@@ -133,6 +174,7 @@ extension VoiceFlow {
             if !hold.armed, hold.problem == nil { dates.append(hold.since.addingTimeInterval(Dictation.micDelay)) }
             if !hold.shown { dates.append(hold.since.addingTimeInterval(Dictation.holdThreshold)) }
         }
+        if let speechDue { dates.append(speechDue) }
         if handsFree {
             let now = effects.now()
             dates += [replyDue, quietUntil].compactMap { $0 }.filter { $0 > now }
@@ -146,6 +188,10 @@ extension VoiceFlow {
         if let hold {
             if now >= hold.since.addingTimeInterval(Dictation.micDelay) { arm() }
             if now >= hold.since.addingTimeInterval(Dictation.holdThreshold) { show() }
+        }
+        if let speechDue, now >= speechDue {   // the synthesiser never said it was done
+            effects.stopSpeaking()
+            speechEnded()
         }
         scheduled = nil
         reconcile()

@@ -180,8 +180,8 @@ struct IslandHandsQuestionTests {
     /// The end of a line is where a second command hides: what the card would have to cut cannot be allowed.
     @Test func allowIsOnlyForWhatIsShownToItsLastWord() {
         let rig = IslandRig()
-        let longest = "Press Return in Terminal? I typed “" + String(repeating: "x", count: 203) + "”."
-        #expect(longest.count == 240)
+        let longest = "Press Return in Terminal? I typed “" + String(repeating: "x", count: 463) + "”."
+        #expect(longest.unicodeScalars.count == 500)
         func ask(_ id: String, _ text: String) {
             rig.post(.hands(.needsYou, text, confirm: ConfirmRequest(id: id, deadline: IslandRig.start.addingTimeInterval(120))))
         }
@@ -205,8 +205,8 @@ struct IslandHandsQuestionTests {
         ask("c3", "Run e" + String(repeating: "\u{301}", count: 5000) + "; rm -rf ~?")
         #expect(rig.snapshot.question?.kind == .notice, "sixteen characters, and the end is cut off all the same")
 
-        rig.post(.hands(.needsYou, longest + "!"))
-        #expect(rig.snapshot.question?.text == longest.dropLast() + "…", "with nothing to allow it is cut like any other")
+        rig.post(.hands(.needsYou, longest))
+        #expect(rig.snapshot.question?.text == longest.prefix(239) + "…", "with nothing to allow it is cut like any other")
     }
 
     @Test func aConfirmThatLapsedMakesWay() {

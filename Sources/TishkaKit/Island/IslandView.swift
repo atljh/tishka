@@ -29,9 +29,13 @@ struct SectionsView: View {
         let asking = snapshot.question != nil
         let working = snapshot.work != nil && !asking
         let chatting = snapshot.chat != nil
+        let bar = header ? ctx.metrics.header(open: true) : 0, top = Self.topPad(header: header)
         VStack(alignment: .leading, spacing: 0) {
             if let question = snapshot.question {
                 QuestionCard(question: question, waitingCount: snapshot.waitingCount, ctx: ctx)
+                    // Its buttons stay on the display: past this height what is asked gives way.
+                    .frame(maxHeight: ctx.metrics.tallest - bar - top - Dim.pad, alignment: .top)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, Dim.pad)
                     .transition(.content())
             } else if let work = snapshot.work {
@@ -64,7 +68,7 @@ struct SectionsView: View {
                     .transition(.content())
             }
         }
-        .padding(.top, Self.topPad(header: header))
+        .padding(.top, top)
     }
 }
 

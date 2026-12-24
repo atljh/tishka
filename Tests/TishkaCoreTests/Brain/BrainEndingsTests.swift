@@ -6,6 +6,12 @@ import Testing
 @Suite @MainActor struct BrainEndingsTests {
     private let rateLimited = LLMError(kind: .rateLimited, provider: .claude, status: 429, message: "I've hit the rate limit. Try me again in a minute.")
     private let record = "hands, asked for \"send the draft\": done. looked at the screen. Steps that ran: Opening Mail"
+    private let refusal = ScriptedLLM.Step.says("", stop: .refusal)
+
+    /// A turn whose words are gone: only what his hands did is left of it.
+    private func deeds(_ lines: String) -> [LLMMessage] {
+        [.user("(what was said here is gone)\n\n<what_ran>\n\(lines)\n</what_ran>"), .assistant("(done)")]
+    }
 
     private func ended(_ chat: Chat) -> Bool {
         !chat.brain.isBusy && chat.screen.events.last == .ended && chat.screen.events.filter { $0 == .ended }.count == 1
@@ -24,16 +30,47 @@ import Testing
         #expect(chat.llm.requests.last?.messages == [.user(chat.turn("hello"))])
     }
 
-    @Test func aRefusalAfterHisHandsActedIsRemembered() async throws {
-        for (opening, remembered) in [("", "(something broke before I could answer)"), ("Opening Mail.", "Opening Mail.")] {
-            let chat = try Chat(ScriptedLLM(.claude, [.calls(opening, useComputer("send the draft")), .says("", stop: .refusal)]))
-            chat.hands?.outcomes = [HandsOutcome(state: .done, actions: ["Opening Mail"])]
-            #expect(await chat.say("send it") == 1)
-            #expect(chat.screen.reply == (opening.isEmpty ? "" : opening + "\n") + "I'd rather not get into that one.")
-            // Forgotten, he would deny it and do it twice. The refusal sentence is the app's, not his.
-            #expect(chat.brain.memory.history == [.user(chat.turn("send it") + "\n\n<what_ran>\n\(record)\n</what_ran>"), .assistant(remembered)])
-            #expect(chat.brain.memory.ran == [record])
-        }
+    @Test func ofARefusedTurnOnlyWhatHisHandsDidIsRemembered() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("send the draft")), .says("Here is how", stop: .refusal), .says("I did.")]))
+        chat.hands?.outcomes = [HandsOutcome(state: .done, actions: ["Opening Mail", "Pressing Send"])]
+        #expect(await chat.say("send it") == 1)
+        #expect(chat.screen.reply == "Opening Mail. Here is how\nI'd rather not get into that one.")
+        await chat.say("did you send it?")
+        // Forgotten, he would deny it and do it twice. The words are not kept, nor the record that quotes them.
+        let steps = "hands. Steps that ran: Opening Mail, Pressing Send"
+        #expect(chat.llm.requests.last?.messages == deeds(steps) + [.user(chat.turn("did you send it?"))])
+        #expect(chat.brain.memory.ran == [steps])
+    }
+
+    @Test func aRefusalAfterHeOnlyLookedLeavesNoTrace() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("Looking.", lookAtScreen()), refusal]))
+        await chat.say("what does it say?")
+        #expect(chat.brain.memory.history.isEmpty && chat.brain.memory.ran.isEmpty)
+    }
+
+    @Test func twoRefusalsInARowStartHimAfresh() async throws {
+        // Kept before anybody could decline them, the words would get every later message declined.
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("", useComputer("send the draft")), .says("Sent."), .fail(rateLimited), refusal, refusal, .says("Hello.")]))
+        chat.hands?.outcomes = [HandsOutcome(state: .done, actions: ["Opening Mail"])]
+        for words in ["send it", "something he will not do", "try again", "hello", "hello?"] { await chat.say(words) }
+        #expect(chat.llm.requests.last?.messages == deeds(record) + [.user(chat.turn("hello?"))])
+    }
+
+    @Test func aStepThatQuotesTheWordsDoesNotStayEither() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("", useComputer("type it")), refusal, refusal, .says("Hello.")]))
+        chat.hands?.outcomes = [HandsOutcome(state: .done, actions: ["Typing “something he will not do”"])]
+        for words in ["type something he will not do", "hello", "hello?"] { await chat.say(words) }
+        #expect(chat.llm.requests.last?.messages == [.user(chat.turn("hello?"))])
+    }
+
+    @Test func aRefusalAfterAnAnswerLeavesTheConversationAlone() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.says("One."), refusal, .says("Two."), refusal, .says("Three.")]))
+        for words in ["first", "something he will not do", "second", "something he will not do", "third"] { await chat.say(words) }
+        #expect(chat.llm.requests.last?.messages == [
+            .user(chat.turn("first") + "\n\n<what_ran>\nnothing\n</what_ran>"), .assistant("One."),
+            .user(chat.turn("second") + "\n\n<what_ran>\nnothing\n</what_ran>"), .assistant("Two."),
+            .user(chat.turn("third")),
+        ])
     }
 
     // MARK: Failure
@@ -69,6 +106,17 @@ import Testing
         #expect(chat.screen.reply == "That is too much for me to take in at once.")
         await chat.say("third")
         #expect(chat.llm.requests.last?.messages == [.user(chat.turn("third"))])
+    }
+
+    @Test func startingAfreshHeStillKnowsWhatHisHandsDid() async throws {
+        let tooLong = LLMError(kind: .tooLong, provider: .claude, status: 413, message: "That is too much for me to take in at once.")
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("", useComputer("send the draft")), .says("Sent."), .fail(tooLong), .fail(tooLong), .says("Hello.")]))
+        chat.hands?.outcomes = [HandsOutcome(state: .done, actions: ["Opening Mail"])]
+        for words in ["send it", "a long question", "did you send it?"] { await chat.say(words) }
+        #expect(chat.llm.requests.last?.messages == deeds(record) + [.user(chat.turn("did you send it?"))])
+        // With nothing else left it was too much all the same: the next message goes alone.
+        await chat.say("hello")
+        #expect(chat.llm.requests.last?.messages == [.user(chat.turn("hello"))])
     }
 
     @Test func aRequestThatGrewTooLongKeepsOnlyWhatHisHandsDid() async throws {
@@ -175,13 +223,33 @@ import Testing
         let first = chat.begin("first")
         await chat.until { chat.llm.requests.count == 1 }
         chat.brain.cancel()
-        // The stopped turn has not unwound yet: whoever replaces a turn does not wait for it.
+        // The stopped turn has not unwound yet: whoever replaces a turn does not wait for it, and sees at once that he was heard.
         let second = chat.begin("second")
         #expect(chat.brain.isBusy && first.count == 0)
+        #expect(chat.screen.events == [.heard("first"), .began, .ended, .heard("second"), .began])
         await chat.until { second.count > 0 }
         await chat.settle()
         #expect(first.count == 1 && second.count == 1 && !chat.brain.isBusy)
         #expect(chat.screen.events == [.heard("first"), .began, .ended, .heard("second"), .began, .text("Second answer."), .ended])
+    }
+
+    @Test func theNextTurnDoesNothingUntilTheStoppedOneHasUnwound() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("send the draft")), .says("Second answer.")]))
+        let hands = try #require(chat.hands)
+        hands.waitsForStop = true
+        hands.slowToStop = true
+        let first = chat.begin("first")
+        await chat.until { hands.tasks.count == 1 }
+        chat.brain.cancel()
+        let second = chat.begin("second")
+        await chat.settle()
+        // Two at once would mix in his hands and in the memory.
+        #expect(hands.stops == 1 && hands.instants == ["first"] && first.count == 0)
+        hands.comeBack()
+        await chat.until { second.count > 0 }
+        #expect(first.count == 1 && chat.screen.reply == "Second answer.")
+        // It knows what the stopped one did.
+        #expect(chat.llm.requests.last?.messages.first?.text.contains("stopped. looked at the screen. Steps that ran: Opening Mail") == true)
     }
 
     @Test func onlyAStoppedTurnGivesWay() async throws {
@@ -227,6 +295,35 @@ import Testing
         #expect(first.count == 1 && second.count == 1 && !chat.brain.isBusy)
         #expect(chat.hands?.instants == ["first"])   // not even a command of his hands
         #expect(chat.screen.events == [.heard("first"), .began, .ended, .heard("lock the screen"), .began, .ended])
+    }
+
+    @Test func aChatClosedAfterEverythingWasStoppedStaysClosed() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.hang]))
+        let island = Island()
+        chat.brain.surface = ChatSurface(island)
+        let first = chat.begin("first")
+        await chat.until { chat.llm.requests.count == 1 }
+        chat.brain.cancel()
+        let second = chat.begin("second")
+        #expect(island.snapshot.chat?.heard == "second")
+        chat.brain.cancel()
+        island.closeChat()
+        await chat.until { first.count > 0 && second.count > 0 }
+        await chat.settle()
+        #expect(first.count == 1 && second.count == 1 && island.snapshot.chat == nil)
+    }
+
+    @Test func aLateWordOfAStoppedTurnStaysOutOfTheNextReply() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.says("Hello.")]))
+        let hands = try #require(chat.hands)
+        hands.commands = ["lock the screen": "Locked."]
+        hands.waitsForStop = true
+        let first = chat.begin("lock the screen")
+        await chat.until { hands.isBusy }
+        chat.brain.cancel()   // too late: it is done all the same
+        #expect(await chat.say("hello") == 1)
+        #expect(first.count == 1 && chat.screen.reply == "Hello." && chat.spoken.pieces == ["Hello."])
+        #expect(chat.brain.memory.ran == ["command \"lock the screen\": Locked."])
     }
 
     @Test func aReplyThatArrivesAfterTheCancelStartsNothing() async throws {

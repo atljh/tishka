@@ -23,7 +23,7 @@ import Testing
         await rig.settle()
 
         #expect(rig.sent == ["What's the weather?"])
-        #expect(rig.heard == ["What's the weather?"])
+        #expect(rig.heard.isEmpty)              // the chat shows what it accepts by itself
         #expect(rig.listening == [true, false])
         #expect(rig.levels.last == 0)
         #expect(!rig.micIsOpen)
@@ -57,7 +57,118 @@ import Testing
         rig.quiet(1.1)
         rig.partial?("late")   // the recording is over: nothing more is shown from it
         await rig.settle()
-        #expect(rig.heard == ["What is", "What is on port", "What is on port 3000?"])
+        #expect(rig.heard == ["What is", "What is on port"])
+        #expect(rig.sent == ["What is on port 3000?"])
+    }
+
+    @Test func aReplyStillArrivingIsNotWipedOffTheScreen() async {
+        // `chatHeard` clears the reply. A question asked into a busy chat will not be taken, or is a yes for his hands.
+        let rig = VoiceRig()
+        rig.chatBusy = true
+        rig.flow.talk()
+        await rig.settle()
+        rig.speech(0.5)
+        rig.partial?("And another")
+        #expect(rig.heard.isEmpty)
+    }
+
+    // MARK: Talking softly, or too soon
+
+    @Test func aQuestionTheRecogniserHeardIsNotThrownAwayBecauseItWasQuiet() async {
+        let rig = VoiceRig()
+        rig.transcripts = [.success("What time is it?")]
+        rig.flow.talk()
+        await rig.settle()
+        rig.frames(5, rms: 0.002)
+        rig.frames(30, rms: 0.011)              // two seconds of soft speech, just under the floor
+        rig.partial?("What time is it")         // the recogniser has the words
+        rig.frames(70, rms: 0.002)
+        await rig.settle()
+        #expect(rig.sent == ["What time is it?"])
+        #expect((rig.sessions.first?.frames ?? .max) < 5 + 30 + 35)   // two seconds after the last word, not at the six-second mark
+    }
+
+    @Test func aSoftVoiceIsHeardOutHoweverLongItTalks() async {
+        let rig = VoiceRig()
+        rig.transcripts = [.success("one two three four five six seven eight")]
+        rig.flow.talk()
+        await rig.settle()
+        for count in 1...8 {                    // twelve seconds, a word every second and a half
+            rig.frames(23, rms: 0.011)
+            rig.partial?(["one", "two", "three", "four", "five", "six", "seven", "eight"].prefix(count).joined(separator: " "))
+        }
+        #expect(rig.listening == [true])
+        rig.partial?("One, two, three, four, five, six, seven, eight.")   // the same words, dressed up: nobody is talking
+        rig.frames(20, rms: 0.002)
+        rig.partial?("One, two, three, four, five, six, seven, eight.")
+        rig.frames(12, rms: 0.002)
+        await rig.settle()
+        #expect(rig.listening == [true, false])
+        #expect(rig.sent.count == 1)
+    }
+
+    @Test func aQuestionBegunBeforeTheMicrophoneOpenedIsNotLost() async {
+        let rig = VoiceRig()
+        rig.transcripts = [.success("Open Safari and go to the news.")]
+        rig.flow.talk()
+        await rig.settle()
+        // Two seconds of running speech from the very first frame: syllables and the dips between them.
+        let syllables = [0.20, 0.12, 0.24, 0.15, 0.09, 0.21, 0.17, 0.10, 0.23, 0.14]
+        for index in 0..<31 { rig.frames(1, rms: syllables[index % syllables.count]) }
+        rig.quiet(1.1)
+        await rig.settle()
+        #expect(rig.sent == ["Open Safari and go to the news."])
+    }
+
+    @Test func aQuestionGoesOnWithTheNextMicrophone() async {
+        // A headset switches to call mode as soon as its microphone opens, in the middle of the first words.
+        let rig = VoiceRig()
+        rig.transcripts = [.success("What is the weather in Paris?"), .success("in Paris?")]
+        rig.flow.talk()
+        await rig.settle()
+        rig.quiet(2)
+        rig.speech(1)
+        rig.micIsOpen = false
+        rig.flow.micLost()
+        await rig.settle()
+        #expect(rig.listening == [true])
+        rig.speech(1)
+        rig.frames(17, rms: 0.03)               // and the next one stands in a louder place
+        await rig.settle()
+        #expect(rig.sent == ["What is the weather in Paris?"])
+        #expect(rig.sessions.count == 1)
+        #expect(rig.listening == [true, false])
+    }
+
+    @Test func aWordBegunAsHeGivesUpIsHeardOut() async {
+        let rig = VoiceRig()
+        rig.transcripts = [.success("Never mind, open Safari")]
+        rig.flow.talk()
+        await rig.settle()
+        rig.frames(92, rms: 0.002)              // 5.9 s of thinking about it
+        rig.speech(1)
+        rig.quiet(1.1)
+        await rig.settle()
+        #expect(rig.sent == ["Never mind, open Safari"])
+    }
+
+    @Test func theWordsOfACancelledQuestionAreNotTheNextOnes() async {
+        let rig = VoiceRig()
+        rig.flow.talk()
+        await rig.settle()
+        rig.speech(0.5)
+        let late = rig.partial
+        rig.flow.cancel()
+        rig.flow.talk()
+        await rig.settle()
+        rig.quiet(0.3)
+        late?("the old question")               // still on its way from the recogniser
+        #expect(rig.heard.isEmpty)
+        rig.quiet(6)                            // and nobody has said a word to the new one
+        await rig.settle()
+        #expect(rig.sent.isEmpty)
+        #expect(rig.sessions.last?.cancelled == true)
+        #expect(rig.notices.isEmpty)
     }
 
     @Test func sixSecondsWithoutAWordEndItWithoutOne() async {
@@ -216,18 +327,5 @@ import Testing
         await rig.settle()
         await rig.utter()
         #expect(rig.sent.first?.count == 4000)
-    }
-
-    @Test func aSpokenYesAnswersTheHandsInsteadOfGoingToTheChat() async {
-        let rig = VoiceRig()
-        rig.confirmPending = true
-        rig.chatBusy = true   // his hands work inside a turn of the chat
-        rig.transcripts = [.success("Yes, go ahead.")]
-        rig.flow.talk()
-        await rig.settle()
-        await rig.utter()
-        #expect(rig.answers == [true])
-        #expect(rig.sent.isEmpty)
-        #expect(rig.notices.isEmpty)
     }
 }

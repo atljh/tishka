@@ -26,6 +26,20 @@ struct ChatMemory {
         ran = Array((ran + lines).suffix(ChatMemory.recordLines))
     }
 
+    /// Keeps only what his hands did, for a turn whose words must not stay.
+    mutating func rememberDeeds(_ lines: [String]) {
+        if !lines.isEmpty { remember(user: "(what was said here is gone)", said: "", lines: lines) }
+    }
+
+    /// Forgets what was said, but not what his hands did last: he would deny it and do it twice.
+    /// That stays as one short turn. Asked again with nothing else left, it goes too: it may be the trouble.
+    mutating func startAfresh() {
+        let before = history, done = Array(ran.suffix(3))
+        self = ChatMemory()
+        rememberDeeds(done)
+        if history == before { history = [] }
+    }
+
     /// Keeps a command done at once, without a model. Its result came from outside (a song, a
     /// program's name): it goes in the record, never in Tishka's own words.
     mutating func rememberCommand(_ text: String, _ answer: HandsReply) {

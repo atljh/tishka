@@ -182,6 +182,16 @@ import Testing
         #expect(key.flagsChanged(key: .fn, keyCode: 63, flags: fn) == .down)    // the next hold starts clean
     }
 
+    @Test func aMediaKeyMakesItAShortcutTooButIsNotTyping() {
+        // With "Use F1, F2, etc. keys as standard function keys" on, fn and F12 turn the volume up.
+        var key = HoldKey()
+        #expect(key.mediaKeyDown() == nil)
+        _ = key.flagsChanged(key: .fn, keyCode: 63, flags: fn)
+        #expect(key.mediaKeyDown() == .cancel)
+        #expect(key.mediaKeyDown() == nil)
+        #expect(key.flagsChanged(key: .fn, keyCode: 63, flags: 0) == nil)
+    }
+
     @Test func otherModifiersDoNotCancel() {
         var key = HoldKey()
         _ = key.flagsChanged(key: .fn, keyCode: 63, flags: fn)

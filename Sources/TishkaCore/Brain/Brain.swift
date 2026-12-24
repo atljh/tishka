@@ -32,6 +32,8 @@ public final class Brain: ChatPort {
     /// How many there were: tells a turn whether it is still the latest.
     private var turns = 0
     private var handsAtWork = false
+    /// The model declined the last message it was asked.
+    private var declined = false
 
     public init(llm: any LLMClient, island: Island) {
         self.llm = llm
@@ -40,7 +42,7 @@ public final class Brain: ChatPort {
 
     /// `onEnd` runs once for every call, after `send` has returned: also when the message is
     /// empty or a turn is already running (then nothing else happens but a short notice).
-    /// A message sent right after `cancel()` is taken, and answered once the stopped turn has unwound.
+    /// A message sent right after `cancel()` is taken and shown at once, and answered when the stopped turn has unwound.
     public func send(_ text: String, onText: (@MainActor (String) -> Void)?, onEnd: (@MainActor () -> Void)?) {
         let words = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Brain.longestMessage))
         guard !words.isEmpty, !isBusy else {
@@ -48,30 +50,27 @@ public final class Brain: ChatPort {
             Task { onEnd?() }
             return
         }
-        let begin: @MainActor () -> Void = { [surface] in
-            surface.heard(words)
-            surface.began()
-        }
-        let reply = Reply { [surface] piece in
+        // A turn is still here only if it was told to stop. The island goes to this one now, his hands and
+        // the memory when the other has unwound: two at once would mix there.
+        let stopped = task
+        if stopped != nil { surface.ended() }
+        surface.heard(words)
+        surface.began()
+        turns += 1
+        let turn = turns
+        let reply = Reply { [self] piece in
+            guard turns == turn else { return }   // too late: another reply stands there now
             surface.append(piece)
             onText?(piece)
         }
-        // A turn is still here only if it was told to stop. This one waits for its end: two at
-        // once would mix on the island, in his hands and in the memory.
-        let stopped = task
-        if stopped == nil { begin() }
-        turns += 1
-        let turn = turns
         task = Task {
-            if let stopped {
-                await stopped.value
-                begin()
-            }
-            // Stopped while it waited, it shows what was asked and does nothing about it: not
-            // even a command of his hands.
+            await stopped?.value
+            // Stopped while it waited, it does nothing about what was asked: not even a command of his hands.
             if !Task.isCancelled { await self.answer(words, reply) }
-            self.surface.ended()
-            if self.turns == turn { self.task = nil }
+            if self.turns == turn {
+                self.surface.ended()
+                self.task = nil
+            }
             onEnd?()
         }
     }
@@ -110,18 +109,22 @@ public final class Brain: ChatPort {
         let turn = Turn(words: words, now: now, system: Persona.text(hands: !tools.isEmpty, soul: files.soul, me: files.me),
                         tools: tools, streams: abilities.streams)
         /// Keeps a turn that did not come to its end. Once his hands have acted every such turn is
-        /// kept: forgotten, he would deny it and do it twice.
+        /// kept (of a declined one only that): forgotten, he would deny it and do it twice.
         func keep(unsaid: String = "(something broke before I could answer)") {
             memory.remember(user: turn.user, said: reply.said.isEmpty ? unsaid : reply.said, lines: turn.lines)
         }
         do {
             try await converse(turn, llm, reply)
+            declined = false
             memory.remember(user: turn.user, said: reply.said, lines: turn.lines)
         } catch is Refused {
             reply.tell(tr("I'd rather not get into that one.", "На это я лучше не буду отвечать."))
-            // Kept out of the history if it can be: a declined request that stays in it gets the
-            // next ones declined too.
-            if !turn.lines.isEmpty { keep() }
+            // Nothing that was said is kept: a declined request that stays in the history gets the next
+            // ones declined too. After two in a row one may be in there all the same (it failed or was
+            // stopped before anybody declined it, or another model took it): he starts afresh.
+            if declined { memory.startAfresh() }
+            declined = true
+            if !turn.steps.isEmpty { memory.rememberDeeds(["hands. Steps that ran: \(turn.steps.joined(separator: ", "))"]) }
         } catch is CancellationError {
             if !turn.lines.isEmpty || !reply.said.isEmpty { keep(unsaid: "(stopped before answering)") }
         } catch {
@@ -132,7 +135,7 @@ public final class Brain: ChatPort {
             // the app's, not his, and is not. After a request that was too long he starts afresh:
             // a history that does not fit would fail every message after this one too.
             let tooLong = known?.kind == .tooLong
-            if tooLong { memory = ChatMemory() }
+            if tooLong { memory.startAfresh() }
             if !tooLong || !turn.lines.isEmpty { keep() }
         }
     }
@@ -147,7 +150,20 @@ public final class Brain: ChatPort {
             request.toolChoice = round < Brain.rounds ? .auto : .none
             request.oneToolAtATime = true
             request.cacheSystem = true
-            let answer = turn.streams ? try await streamed(request, llm, reply) : try await llm.complete(request)
+            func ask() async throws -> LLMReply { turn.streams ? try await streamed(request, llm, reply) : try await llm.complete(request) }
+            let answer: LLMReply
+            do {
+                answer = try await ask()
+            } catch let error as LLMError where error.provider == .local && error.status == 400 && round == 1 && !memory.history.isEmpty {
+                // Most likely the conversation does not fit its context. Not every server says so in a form to go by
+                // (LM Studio has words for it, and changes them), so he asks again without it: an answer is the proof.
+                var afresh = memory
+                afresh.startAfresh()
+                messages = afresh.history + [.user(turn.user)]
+                request.messages = messages
+                answer = try await ask()
+                memory = afresh
+            }
             try Task.checkCancellation()
             if answer.stop == .refusal { throw Refused() }
             let calls = round < Brain.rounds && answer.stop == .toolUse ? answer.turn.toolCalls : []

@@ -11,17 +11,18 @@ import TishkaCore
 @MainActor @Observable public final class Voice {
     /// Hands-free listening is on.
     public private(set) var handsFree = false
-    /// He is reading a reply out loud right now (for the mascot).
+    /// He is reading a reply out loud right now. The island is told the same.
     public private(set) var speaking = false
 
     @ObservationIgnored private let island: Island
     @ObservationIgnored private let settings: SettingsStore
-    @ObservationIgnored private let flow: VoiceFlow
+    @ObservationIgnored let flow: VoiceFlow
     @ObservationIgnored private let capture = AudioCapture()
     @ObservationIgnored private let speaker = Speaker()
     @ObservationIgnored private let keys = KeyMonitor()
     @ObservationIgnored private let paster = Paster()
     @ObservationIgnored private let transcriber: Transcriber
+    @ObservationIgnored private let presence = PresenceWatch()
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var watchingIsland = false
     /// The browser in front when the dictation key went down, and the key event's time stamp.
@@ -57,9 +58,13 @@ import TishkaCore
         effects.status = { island.post(IslandEvent(text: $0, icon: .pencil)) }
         effects.reveal = { island.reveal() }
         effects.chatOpen = { island.snapshot.chat != nil }
-        effects.confirmPending = {
-            if case .confirm(_, _, answered: false)? = island.snapshot.question?.kind { return true }
-            return false
+        effects.setSpeaking = { [weak self] on in
+            island.setSpeaking(on)
+            self?.speaking = on
+        }
+        effects.confirmAsked = {
+            if case .confirm(let asked, _, answered: false)? = island.snapshot.question?.kind { return asked }
+            return nil
         }
         effects.answerConfirm = { island.handle(.answer($0)) }
         effects.chatBusy = { chat.isBusy }
@@ -79,7 +84,7 @@ import TishkaCore
             speaker.say($0, chosen: value.voice, fallback: Transcriber.language(value.voiceLanguage))
         }
         effects.stopSpeaking = { [speaker] in speaker.stop() }
-        effects.paste = { [paster] in await paster.paste($0) }
+        effects.paste = { [paster] in await paster.paste($0, into: $1) }
         effects.watchKeys = { [keys] in keys.watchKeys($0) }
         effects.schedule = { [weak self] in self?.schedule($0) }
         flow.effects = effects
@@ -87,7 +92,6 @@ import TishkaCore
         capture.onFrame = { [flow] frame, rms in flow.frame(frame, rms: rms) }
         capture.onLost = { [flow] in flow.micLost() }
         speaker.onEnd = { [flow] in flow.speechEnded() }
-        speaker.onSpeaking = { [weak self] in self?.speaking = $0 }
         keys.onDown = { [weak self, flow] time in
             let front = Frontmost.app()
             self?.browser = front.flatMap { AppStyles.isBrowser($0.app.bundleID) ? ($0.pid, time) : nil }
@@ -98,11 +102,13 @@ import TishkaCore
         keys.onTyped = { [flow] in flow.typed() }
     }
 
-    /// Begin watching the dictation key, and follow its settings. Call once, at launch.
+    /// Begin watching the dictation key, follow its settings, and stop listening whenever nobody
+    /// is at the Mac. Call once, at launch.
     public func start() {
         guard !started else { return }
         started = true
         watchKey()
+        presence.start { [weak self] _, away in self?.away(away) }
         settings.observe { [weak self] old, new in
             guard let self else { return }
             if old.dictation != new.dictation || old.dictationKey != new.dictationKey {
@@ -123,6 +129,14 @@ import TishkaCore
     /// Hands-free on or off: he listens, sends what he hears, waits for the answer, listens again.
     public func toggleHandsFree() { flow.toggleHandsFree() }
 
+    /// The screen was locked or went dark, the Mac fell asleep, another user took over; or that is
+    /// over. A timer stands still while the Mac sleeps, so the clock is looked at again at once.
+    func away(_ on: Bool) {
+        guard on else { return flow.tick() }
+        keys.forget()
+        flow.leave()
+    }
+
     /// In a browser the page decides how to write. Its title is read only now that the hold is
     /// a dictation: a tap of the key asks nothing of anyone.
     private func readPage() {
@@ -138,7 +152,7 @@ import TishkaCore
     }
 
     /// One timer, and only while the flow waits for a moment: a hold becoming a dictation, the
-    /// minute hands-free gives a reply.
+    /// minute hands-free gives a reply, the longest a reply can take to read.
     private func schedule(_ date: Date?) {
         timer?.invalidate()
         timer = date.map { date in

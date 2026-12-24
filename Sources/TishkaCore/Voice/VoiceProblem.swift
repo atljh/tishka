@@ -13,6 +13,8 @@ public enum VoiceProblem: Error, Sendable, Equatable {
     case accessibility
     /// A password field has the keyboard: nothing may be typed into it.
     case secureInput
+    /// The user has gone to another app since the text was dictated. It waits on the clipboard.
+    case anotherApp
     /// On-device recognition does not exist for this language (a locale id).
     case languageUnavailable(String)
     /// The system is still fetching its speech model for this language.
@@ -31,13 +33,15 @@ public enum VoiceProblem: Error, Sendable, Equatable {
         case .noMicrophone:
             return tr("I can't get to a microphone right now.", "Сейчас не могу подключиться к микрофону.")
         case .speechRecognition:
-            return tr("I can't turn speech into text yet. Allow speech recognition in my menu: Permissions.",
-                      "Пока не могу превращать речь в текст. Разрешите распознавание речи в моём меню: Разрешения.")
+            return tr("I can't turn speech into text yet. Allow it in my menu: Permissions › Speech recognition.",
+                      "Пока не могу превращать речь в текст. Разрешите это в моём меню: Разрешения › Распознавание речи.")
         case .accessibility:
-            return tr("To type for you I need Accessibility. Allow it in my menu: Permissions.",
-                      "Чтобы печатать за вас, мне нужен Универсальный доступ. Разрешите его в моём меню: Разрешения.")
+            return tr("I can't type for you yet. Allow it in my menu: Permissions › Use your Mac (mouse and keyboard).",
+                      "Пока не могу печатать за вас. Разрешите это в моём меню: Разрешения › Управление Mac (мышь и клавиатура).")
         case .secureInput:
             return tr("I can't type while a password field is active.", "Не могу печатать, пока активно поле пароля.")
+        case .anotherApp:   // a line beside the notch: what matters comes first
+            return tr("On the clipboard: you switched apps", "Текст в буфере обмена: вы сменили приложение")
         case .languageUnavailable(let id):
             return tr("This Mac has no on-device speech recognition for \(Self.name(id)).",
                       "На этом Mac нет распознавания речи на устройстве для языка: \(Self.name(id)).")

@@ -8,16 +8,11 @@ import TishkaCore
     /// A little above the voice's own pitch: small and friendly.
     static let pitch: Float = 1.12
 
-    /// Sound is coming out: from the first word of what is queued to the last.
-    private(set) var speaking = false {
-        didSet { if speaking != oldValue { onSpeaking?(speaking) } }
-    }
-    var onSpeaking: ((Bool) -> Void)?
     /// Everything given to `say` has been said to the end. Not called after `stop`.
     var onEnd: (() -> Void)?
 
-    // Made at the first sentence: an app that never talks never starts the synthesiser.
-    private var synthesizer: AVSpeechSynthesizer?
+    /// Made at the first sentence: an app that never talks never starts it. Tests put a mute one here.
+    var synthesizer: AVSpeechSynthesizer? { didSet { synthesizer?.delegate = self } }
     private var queued: [AVSpeechUtterance] = []
     /// What has been said since he last fell silent: a short sentence is in the language of its reply.
     private var said = ""
@@ -53,20 +48,15 @@ import TishkaCore
         let utterance = AVSpeechUtterance(string: sentence)
         utterance.voice = voice(for: language, chosen: chosen)
         utterance.pitchMultiplier = Self.pitch
-        let synthesizer = self.synthesizer ?? AVSpeechSynthesizer()
-        if self.synthesizer == nil {
-            synthesizer.delegate = self
-            self.synthesizer = synthesizer
-        }
+        if synthesizer == nil { synthesizer = AVSpeechSynthesizer() }
         queued.append(utterance)
-        synthesizer.speak(utterance)
+        synthesizer?.speak(utterance)
     }
 
     /// Fall silent at once; what was queued is forgotten.
     func stop() {
         queued = []
         said = ""
-        speaking = false
         synthesizer?.stopSpeaking(at: .immediate)
     }
 
@@ -92,34 +82,20 @@ import TishkaCore
         return voice
     }
 
-    private func changed(_ utterance: AVSpeechUtterance, began: Bool) {
-        guard let index = queued.firstIndex(where: { $0 === utterance }) else { return }   // stopped: that was said already
-        if began {
-            speaking = true
-            return
-        }
+    private func ended(_ utterance: AVSpeechUtterance) {
+        guard let index = queued.firstIndex(where: { $0 === utterance }) else { return }   // forgotten by `stop`
         queued.remove(at: index)
         guard queued.isEmpty else { return }
         said = ""
-        speaking = false
         onEnd?()
     }
 
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
-        hop(utterance, began: true)
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        hop(utterance, began: false)
-    }
-
-    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        hop(utterance, began: false)
-    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { hop(utterance) }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { hop(utterance) }
 
     /// The utterance itself travels to the main actor, alive: an address could belong to a newer one by then.
-    private nonisolated func hop(_ utterance: AVSpeechUtterance, began: Bool) {
+    private nonisolated func hop(_ utterance: AVSpeechUtterance) {
         let held = Loose(utterance)
-        DispatchQueue.main.async { MainActor.assumeIsolated { self.changed(held.value, began: began) } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { self.ended(held.value) } }
     }
 }

@@ -29,7 +29,7 @@ import Testing
         }
     }
 
-    private func frames(rate: Double, amplitudes: [Float]) -> [(samples: [Float], rms: Double)] {
+    private func delivered(rate: Double, amplitudes: [Float]) -> [(samples: [Float], rms: Double)] {
         let collected = Frames()
         let buffers = tone(rate: rate, amplitudes: amplitudes)
         guard let format = buffers.first?.format, let tap = MicrophoneTap(from: format, deliver: { collected.add($0, $1) }) else { return [] }
@@ -39,7 +39,7 @@ import Testing
 
     @Test(arguments: [48_000.0, 44_100.0, 16_000.0, 96_000.0])
     func deviceAudioBecomesFramesOf1024SamplesAt16kHz(rate: Double) {
-        let frames = frames(rate: rate, amplitudes: [0.5])
+        let frames = delivered(rate: rate, amplitudes: [0.5])
         // One second is 15.6 frames; the converter may keep a few samples back.
         #expect(frames.count == 15)
         #expect(frames.filter { $0.samples.count != Endpointer.frameSize }.isEmpty)
@@ -50,14 +50,14 @@ import Testing
 
     @Test func aMicrophoneOnOneInputOfAnInterfaceIsHeardAtFullLevel() {
         // Averaging the channels would halve it; taking the first would hear nothing.
-        let frames = frames(rate: 48_000, amplitudes: [0, 0.5])
+        let frames = delivered(rate: 48_000, amplitudes: [0, 0.5])
         #expect(frames.count == 15)
         for frame in frames.dropFirst() { #expect(abs(frame.rms - 0.5 / 2.0.squareRoot()) < 0.02) }
     }
 
     @Test func twoCapsulesOfAStereoMicrophoneAreNotSplicedTogether() {
         // The second channel is a little louder, but not clearly: it stays on the first.
-        let frames = frames(rate: 48_000, amplitudes: [0.4, 0.5])
+        let frames = delivered(rate: 48_000, amplitudes: [0.4, 0.5])
         for frame in frames.dropFirst() { #expect(abs(frame.rms - 0.4 / 2.0.squareRoot()) < 0.02) }
     }
 

@@ -8,6 +8,7 @@ struct IslandContext {
     /// The live island, for the two values that change too often to be in the snapshot. nil offscreen.
     var island: Island?
     var send: @MainActor (IslandAction) -> Void = { _ in }
+    var draft = ChatDraft()
     /// Off while measuring and offscreen: stand-ins replace the text field, the scroll view and the camera.
     var live = false
     /// Offscreen: the moment to draw. nil runs on the clock.
@@ -25,6 +26,10 @@ struct IslandContext {
     /// How loud the microphone hears the user, 0 to 1. Not followed while nobody sees it: every new value is a frame to draw.
     @MainActor var loudness: Double { visible ? min(1, max(0, island?.level ?? level)) : 0 }
 }
+
+/// What is typed in the chat's field so far. It outlives the field, which goes with the chat and with a change of language,
+/// and comes back to its words. Only the field writes here.
+final class ChatDraft { var text = "" }
 
 /// Which ways to talk the hint row may advertise. The wiring narrows this to what the Mac allows
 /// (microphone, key monitoring); dictation also needs `Settings.dictation`.

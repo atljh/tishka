@@ -26,6 +26,7 @@ import Testing
         #expect(rig.dictating == [true, false]) // "Dictating" ends with the key, not with the typing
         await rig.settle()
         #expect(rig.pasted == ["hello world"])
+        #expect(rig.pastedInto == ["com.apple.mail"])
         #expect(!rig.micIsOpen)
         #expect(rig.llm.requests.isEmpty)
         #expect(rig.statuses.isEmpty)
@@ -123,7 +124,7 @@ import Testing
         rig.flow.keyUp(at: 101)
         await rig.settle()
         #expect(rig.pasted.isEmpty)
-        #expect(rig.sessions[0].cancelled)
+        #expect(rig.sessions.first?.cancelled == true)
         #expect(!rig.micIsOpen)
         #expect(!rig.watching)
     }
@@ -138,7 +139,7 @@ import Testing
         #expect(rig.dictating == [true])
         rig.speech(0.2)                         // frame 938: sixty seconds
         #expect(rig.dictating == [true, false])
-        #expect(rig.sessions[0].frames == 938)
+        #expect(rig.sessions.first?.frames == 938)
         await rig.settle()
         #expect(rig.pasted == ["a very long thought"])
         #expect(!rig.micIsOpen)
@@ -217,6 +218,20 @@ import Testing
         #expect(!rig.watching)                  // nothing was typed: there is nothing to join the next one to
     }
 
+    @Test func inAnotherAppByThenTheTextWaitsOnTheClipboardAndALineSaysSo() async {
+        let rig = VoiceRig.raw()
+        rig.transcripts = [.success("Dear Anna"), .success("and Boris")]
+        rig.pasteProblem = .anotherApp          // the shell has put it there
+        await rig.dictate(into: mail)
+        #expect(rig.statuses == [VoiceProblem.anotherApp.notice])
+        #expect(rig.notices.isEmpty)            // no chat opens over what the user is doing by now
+        #expect(!rig.watching)
+
+        rig.pasteProblem = nil
+        await rig.dictate(into: mail)
+        #expect(rig.pasted == ["and Boris"])    // nothing was typed there: nothing to join it to
+    }
+
     @Test func holdingTheKeyInSilenceDoesNothingButUnclearSpeechSaysSo() async {
         let rig = VoiceRig.raw()
         rig.transcripts = [.success(""), .success("[BLANK_AUDIO]")]
@@ -252,7 +267,7 @@ import Testing
         await rig.dictate(into: mail)
         #expect(rig.pasted == ["First thing.", " And another."])
 
-        rig.flow.typed()                        // the user typed something: no telling where the caret is
+        rig.flow.typed()                        // the user typed or clicked somewhere: no telling where the caret is
         #expect(!rig.watching)
         await rig.dictate(into: mail)
         #expect(rig.pasted.last == "Fresh start.")
@@ -274,7 +289,7 @@ import Testing
         await rig.hold(into: mail)
         for _ in 0..<100 { await Task.yield() }
         #expect(rig.pasted.isEmpty)
-        rig.sessions[0].deliver()
+        rig.sessions.first?.deliver()
         await rig.settle()
         #expect(rig.pasted == ["one", " two"])
     }

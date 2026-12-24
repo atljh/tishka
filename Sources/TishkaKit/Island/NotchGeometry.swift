@@ -83,9 +83,11 @@ struct IslandMetrics: Equatable, Sendable {
     /// never leave a resting pointer outside: the island would fold, come back under the pointer and open again, for ever.
     func open(from closed: CGRect, content: CGFloat, header: Bool, sections: (CGFloat) -> CGFloat) -> CGRect {
         var rect = closed.union(CGRect(x: -(content / 2 + flare), y: top, width: content + 2 * flare, height: bar))
-        rect.size.height = min((header ? self.header(open: true) : 0) + sections(rect.width - 2 * flare), stage.height - top - 8)
+        rect.size.height = min((header ? self.header(open: true) : 0) + sections(rect.width - 2 * flare), tallest)
         return rect
     }
+    /// The shape at its tallest: it ends a little above the display's bottom edge.
+    var tallest: CGFloat { stage.height - top - 8 }
 
     /// How far above the display the island's panel begins. To decide whose click it is, the window
     /// server reads a see-through window one pixel row above the pointer (measured on macOS 27),

@@ -6,6 +6,9 @@ extension Island {
         /// The longest a line, a title, a question and a line's grey suffix may be, in Characters.
         /// Events are trusted to be redacted, not to be short.
         static let line = 80, title = 60, question = 240, meta = 40
+        /// The most that Allow can be asked for, in code points: a letter may carry any number of marks, and the card has
+        /// to show all of it with its buttons in sight.
+        static let confirm = 500
 
         /// `text` without the white space around it, cut to `limit` Characters (the last one an
         /// ellipsis then). nil if nothing is left. One Character can be megabytes of combining

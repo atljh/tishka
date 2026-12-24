@@ -15,15 +15,17 @@ import TishkaCore
     /// How long the front app gets to read the clipboard before it is put back. Shorter, and
     /// slow apps paste what was there before.
     private let restoreAfter: TimeInterval
+    private let front: @MainActor () -> FrontApp?
     private let problem: @MainActor () -> VoiceProblem?
     private let ownField: @MainActor () -> NSTextView?
     private let press: @MainActor () -> Bool
 
     init(pasteboard: NSPasteboard = .general, restoreAfter: TimeInterval = 0.5,
+         front: @escaping @MainActor () -> FrontApp? = { Frontmost.app()?.app },
          problem: @escaping @MainActor () -> VoiceProblem? = VoiceAccess.typing,
          ownField: @escaping @MainActor () -> NSTextView? = Paster.keyField,
          press: @escaping @MainActor () -> Bool = Paster.pressPaste) {
-        self.pasteboard = pasteboard; self.restoreAfter = restoreAfter
+        self.pasteboard = pasteboard; self.restoreAfter = restoreAfter; self.front = front
         self.problem = problem; self.ownField = ownField; self.press = press
     }
 
@@ -31,8 +33,15 @@ import TishkaCore
     var typesIntoOwnField: Bool { ownField() != nil }
 
     /// Returns when the text is in and the clipboard is the user's again; or with the reason
-    /// nothing was typed, in which case nothing was touched.
-    func paste(_ text: String) async -> VoiceProblem? {
+    /// nothing was typed, in which case nothing was touched. The one exception: the user has left
+    /// `app`, the one the text was dictated into. Then it is on the clipboard, and stays there.
+    func paste(_ text: String, into app: FrontApp?) async -> VoiceProblem? {
+        let front = self.front()
+        guard front?.bundleID == app?.bundleID, front?.name == app?.name else {
+            pasteboard.clearContents()
+            pasteboard.setString(text, forType: .string)
+            return .anotherApp
+        }
         let problem = self.problem()
         if problem == .secureInput { return problem }
         if let field = ownField() {

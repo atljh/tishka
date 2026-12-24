@@ -50,21 +50,33 @@ struct QuestionCard: View {
     }
 
     @ViewBuilder private var text: some View {
-        // What is about to be allowed is shown to its last word, however many lines that takes: the core hands on 240
-        // characters at most, and twice as many fit. Line breaks are folded, or a few would push the buttons off the display.
         let asking: Bool = { if case .confirm = question.kind { return true } else { return false } }()
-        let body = Text(verbatim: question.text.split(whereSeparator: \.isNewline).joined(separator: " "))
-            .font(.island(15, .semibold)).foregroundStyle(ink.primary)
-            .lineLimit(asking ? nil : 3)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help(Text(verbatim: question.text))
+        // In one paragraph: a few line breaks would push the buttons off the display.
+        let said = question.text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        let body = Group {
+            if asking {
+                // What is about to be allowed is shown to its last word, with the buttons under it. In the letters of any
+                // alphabet as much as the core hands on fits the smallest display; in wider signs (⸻, ﷽) it is written smaller.
+                // ponytail: six points are the end of it. Letters with seven vowel signs each, as in no word, would have to scroll.
+                ViewThatFits(in: .vertical) { ForEach([15, 10, 6], id: \.self) { words(said, size: $0) } }
+            } else {
+                words(said, size: 15).lineLimit(3)
+            }
+        }
+        .help(Text(verbatim: said))
         if opens {
             Button { ctx.send(.openQuestion) } label: { body.contentShape(Rectangle()) }
                 .buttonStyle(BareButtonStyle())
         } else {
             body
         }
+    }
+
+    private func words(_ text: String, size: CGFloat) -> some View {
+        Text(verbatim: text)
+            .font(.island(size, .semibold)).foregroundStyle(ink.primary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private var details: some View {

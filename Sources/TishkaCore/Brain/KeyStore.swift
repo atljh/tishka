@@ -3,22 +3,14 @@ import Foundation
 /// API keys, looked up at the moment they are needed.
 ///
 /// A key comes from the process environment or, failing that, from a dotenv-style file
-/// (`~/.tishka/.env`). The file is checked on every read (its date and size; it is parsed again
-/// only when they changed), so a key pasted while the app runs works on the next message and a
-/// removed one is gone. A blank value counts as missing, wherever it is. Values are never logged.
-public final class KeyStore: @unchecked Sendable {
+/// (`~/.tishka/.env`). The file is read anew every time (it is a few lines), so a key pasted while
+/// the app runs works on the next message and a removed one is gone. A blank value counts as
+/// missing, wherever it is. Values are never logged.
+public final class KeyStore: Sendable {
     /// The key file.
     public let file: URL
 
     private let environment: @Sendable () -> [String: String]
-    private let lock = NSLock()
-    private var stamp: Stamp?
-    private var values: [String: String] = [:]
-
-    private struct Stamp: Equatable {
-        var modified: Date
-        var size: Int
-    }
 
     public convenience init(file: URL = Paths.keys) {
         self.init(file: file, environment: { ProcessInfo.processInfo.environment })
@@ -46,19 +38,12 @@ public final class KeyStore: @unchecked Sendable {
     }
 
     private func fileValues() -> [String: String] {
-        // Of the file itself, where `.env` is a link to it: the link's own date and size never change.
-        let attributes = try? FileManager.default.attributesOfItem(atPath: file.resolvingSymlinksInPath().path)
-        let seen = (attributes?[.modificationDate] as? Date).map {
-            Stamp(modified: $0, size: (attributes?[.size] as? NSNumber)?.intValue ?? 0)
-        }
-        lock.lock()
-        defer { lock.unlock() }
-        guard seen != stamp else { return values }
-        stamp = seen
-        // A key file is a few lines: anything large is something else, and is not read.
-        let text = seen.flatMap { $0.size <= 1 << 20 ? try? Data(contentsOf: file) : nil }.map { String(decoding: $0, as: UTF8.self) }
-        values = text.map(KeyStore.parse) ?? [:]
-        return values
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return [:] }
+        defer { try? handle.close() }
+        // Anything larger than this is something else, and is left alone.
+        let largest = 1 << 20
+        guard let data = try? handle.read(upToCount: largest + 1), data.count <= largest else { return [:] }
+        return KeyStore.parse(String(decoding: data, as: UTF8.self))
     }
 
     /// Reads `NAME=value` lines.
@@ -67,7 +52,8 @@ public final class KeyStore: @unchecked Sendable {
     /// swallow the line after it. `#` starts a comment at the start of a line, or after white
     /// space in an unquoted value (`a#b` is a value). `export NAME=value` is accepted; values may
     /// sit in single, double or back quotes (`\n`, `\"` and `\\` are read inside double quotes);
-    /// the last duplicate wins; nothing is expanded; a byte-order mark is skipped.
+    /// the last duplicate wins, but a blank one hides nothing; nothing is expanded; a byte-order
+    /// mark is skipped.
     static func parse(_ text: String) -> [String: String] {
         var scalars = Substring(text).unicodeScalars
         if scalars.first == "\u{FEFF}" { scalars.removeFirst() }
@@ -81,7 +67,9 @@ public final class KeyStore: @unchecked Sendable {
             guard let equals = line.firstIndex(of: "=") else { continue }
             let name = line[..<equals].trimmingCharacters(in: .whitespaces)
             guard !name.isEmpty, name.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "_" }) else { continue }
-            found[name] = value(line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces))
+            let typed = value(line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces))
+            // The app's own file has a blank line for every key: one typed above it still counts.
+            if present(typed) != nil || found[name] == nil { found[name] = typed }
         }
         return found
     }

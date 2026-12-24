@@ -44,8 +44,6 @@ import Testing
 
     @Test func withoutAccessNothingStartsAndNothingCrashes() async {
         guard bare else { return }
-        let home = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-voice-kit-\(ProcessInfo.processInfo.processIdentifier)")
-        setenv("TISHKA_HOME", home.path, 0)   // anything logged goes there, never to the real ~/.tishka
         let voice = Voice(island: Island(), settings: SettingsStore(file: nil), chat: chat, llm: NoModel())
         #expect(!voice.handsFree)
         #expect(!voice.speaking)

@@ -38,6 +38,25 @@ import Testing
         #expect(memory.ran == (3...12).map { "line \($0)" })
     }
 
+    @Test func startingAfreshKeepsTheLastThingsHisHandsDid() {
+        var memory = ChatMemory()
+        memory.remember(user: "a", said: "b", lines: (1...4).map { "line \($0)" })
+        memory.remember(user: "c", said: "d", lines: [])
+        memory.startAfresh()
+        #expect(memory.history == [.user("(what was said here is gone)\n\n<what_ran>\nline 2\nline 3\nline 4\n</what_ran>"), .assistant("(done)")])
+        #expect(memory.ran == ["line 2", "line 3", "line 4"])
+        // Asked again with nothing else left, that goes too: it may be what is in the way.
+        memory.startAfresh()
+        #expect(memory.history.isEmpty)
+    }
+
+    @Test func startingAfreshWithNothingDoneLeavesNothing() {
+        var memory = ChatMemory()
+        memory.remember(user: "a", said: "b", lines: [])
+        memory.startAfresh()
+        #expect(memory.history.isEmpty && memory.ran.isEmpty)
+    }
+
     @Test func aCommandIsKeptWithItsResultInTheRecordOnly() {
         var memory = ChatMemory()
         memory.rememberCommand("what's playing?", HandsReply("Now playing: <b>Song</b>\n  by   Someone"))

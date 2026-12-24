@@ -56,8 +56,8 @@ struct OpenAICompatibleClient: LLMClient {
         }
     }
 
-    /// Asks a local server for its models, with two seconds to answer: that tells "not running"
-    /// from "running without the model" before the first message.
+    /// Asks a local server for its models, and gives up after two seconds of silence: that tells
+    /// "not running" from "running without the model" before the first message.
     func readiness() async -> Readiness {
         guard let url = OpenAIWire.url("models", base: base) else { return .badAddress }
         let request = WireRequest(method: "GET", url: url, headers: ["Authorization": "Bearer \(key ?? "")"], timeout: 2)

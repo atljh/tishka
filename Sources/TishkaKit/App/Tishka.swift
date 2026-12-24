@@ -161,6 +161,7 @@ import TishkaCore
         island.sounds = new.sounds
         if old?.hidden != new.hidden { new.hidden ? window.hide() : window.show() }
         if let old, old.language != new.language { island.tick() }   // what is on show, in the new language
+        if let old, (old.provider, old.localURL, old.localFast) != (new.provider, new.localURL, new.localFast) { askBrains() }
         if let old, new.meetings, !old.meetings { Task { await Permissions.allow(.calendar) } }
     }
 
@@ -210,6 +211,7 @@ import TishkaCore
         case .openChat:
             settings.update { $0.hidden = false }
             island.openChat(typing: true)
+            window.takeKeyboard()   // open already, it may have given it up
         case .ask(let text):
             settings.update { $0.hidden = false }
             island.openChat(typing: false)

@@ -2,7 +2,7 @@ import AVFoundation
 import TishkaCore
 
 /// The microphone, as the frames the endpointer understands: 16 kHz, mono, 1024 samples each,
-/// with the loudness of each (about 15 a second, which is also how often the island's dot moves).
+/// with the loudness of each (about 15 a second).
 ///
 /// There is one of these and it runs at most one audio engine. Who records, and the half second
 /// kept from before the first sound, are `VoiceFlow`'s and `Take`'s business: this only delivers.

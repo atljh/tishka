@@ -55,7 +55,7 @@ public enum Dictation {
         _ heard: String, app: FrontApp?, llm: any LLMClient, limit: TimeInterval = tidyLimit,
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
     ) async -> String {
-        let request = request(heard: heard, app: app)
+        let request = Self.request(heard: heard, app: app)
         let reply = await withLimit(limit, sleep: sleep) { try? await llm.complete(request) }
         guard let reply, let reply, let text = accepted(reply, heard: heard) else {
             Log.info("dictation: not tidied, typing it as heard")
@@ -66,8 +66,8 @@ public enum Dictation {
 
     /// `text` as it should be typed right after `previous` went into the same place: with a
     /// space between the two unless one of them already brings the gap.
-    // ponytail: goes by what was typed last, not by what is left of the caret; a click elsewhere
-    // within the window still gets the space. Reading the character before the caret through
+    // ponytail: goes by what was typed last, not by what is left of the caret; a caret moved by
+    // the app itself still gets the space. Reading the character before the caret through
     // Accessibility is the upgrade.
     public static func joined(_ text: String, after previous: String?) -> String {
         guard let last = previous?.last, let first = text.first else { return text }

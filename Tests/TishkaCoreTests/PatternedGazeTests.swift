@@ -38,7 +38,8 @@ import CoreGraphics
     @Test func aPatternIsPutOnFromAFile() {
         var settings = Settings()
         settings.accent = "pink"
-        for bad in ["", "[]", "{}", #"{"iris": 5}"#, #"{"iris": "not a path"}"#, #"{"irisAwake": "M 1 2 Z"}"#] {
+        let drawing = Array(repeating: Self.wedge, count: 1000).joined(separator: " ")
+        for bad in ["", "[]", "{}", #"{"iris": "\#(drawing)"}"#, #"{"iris": 5}"#, #"{"iris": "not a path"}"#, #"{"irisAwake": "M 1 2 Z"}"#] {
             let worn = settings.wear(Data(bad.utf8))
             #expect(!worn && settings.form == "whirl" && settings.iris.isEmpty, "\(bad)")
         }
