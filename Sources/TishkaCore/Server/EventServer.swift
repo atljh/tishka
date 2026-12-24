@@ -1,0 +1,252 @@
+import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
+
+/// Listens on a Unix socket for what Claude Code's hooks post, and hands on island events.
+///
+/// A payload is parsed, mapped and dropped on the server's own queue; only the events leave it.
+/// At rest the server costs nothing: one dispatch source on the listening descriptor, no timer, no thread.
+public final class EventServer: @unchecked Sendable {
+    /// Why the server could not start.
+    public enum Failure: Error, Equatable, CustomStringConvertible {
+        /// The socket's path does not fit the system's limit (`limit` bytes).
+        case pathTooLong(path: String, limit: Int)
+        /// Another instance holds the socket.
+        case alreadyRunning(path: String)
+        /// Something that is not a socket sits at the path; it is left alone.
+        case notASocket(path: String)
+        /// A system call failed: which one, and the system's reason.
+        case system(String)
+        /// No Unix sockets on this platform yet.
+        case unsupported
+
+        public var description: String {
+            switch self {
+            case .pathTooLong(let path, let limit):
+                return tr("The path to the hook socket is too long for the system (\(limit) bytes at most): \(path). Point TISHKA_HOME at a folder with a shorter path.",
+                          "Путь к сокету для хуков слишком длинный для системы (не больше \(limit) байт): \(path). Укажите в TISHKA_HOME папку с путём покороче.")
+            case .alreadyRunning(let path):
+                return tr("\(AppInfo.name) is already running (he holds \(path)).", "Тишка уже запущен (он держит \(path)).")
+            case .notASocket(let path):
+                return tr("\(path) exists and is not a socket. Move it away and start \(AppInfo.name) again.",
+                          "\(path) уже есть, и это не сокет. Уберите его и запустите Тишку снова.")
+            case .system(let reason):
+                return tr("Could not open the hook socket (\(reason)).", "Не удалось открыть сокет для хуков (\(reason)).")
+            case .unsupported:
+                return tr("The hook socket does not work on this system yet.", "На этой системе сокет для хуков пока не работает.")
+            }
+        }
+    }
+
+    /// What exists while the server listens.
+    fileprivate struct Listening {
+        var descriptor: Int32
+        var source: DispatchSourceRead
+        var closed: DispatchSemaphore
+        var lockFile: Int32?
+        /// The socket file we made: only that one is ours to delete.
+        var device: UInt64, inode: UInt64
+    }
+
+    private let socket: URL
+    private let onEvents: @Sendable ([IslandEvent]) -> Void
+    /// The longest one connection may take, start to end.
+    private let patience: TimeInterval
+    private let mapper = HookMapper()
+    private let queue = DispatchQueue(label: "tishka.hook-server")
+    private let health: String
+    private let lock = NSLock()
+    private var listening: Listening?
+    private static let owner = DispatchSpecificKey<ObjectIdentifier>()
+
+    /// - Parameters:
+    ///   - socket: where to listen. Its folder is created (user only) when missing.
+    ///   - onEvents: called on the server's queue, in the order the hooks connected. Never with an empty list.
+    public convenience init(socket: URL = Paths.socket, onEvents: @escaping @Sendable ([IslandEvent]) -> Void) {
+        self.init(socket: socket, patience: 1.5, onEvents: onEvents)
+    }
+
+    // The hook's curl gives up after one second, so a client that is still silent after `patience` is not a hook.
+    init(socket: URL, patience: TimeInterval, onEvents: @escaping @Sendable ([IslandEvent]) -> Void) {
+        self.socket = socket
+        self.patience = patience
+        self.onEvents = onEvents
+        health = (["name": .string(AppInfo.name), "version": .string(AppInfo.version),
+                   "pid": JSONValue(Int(ProcessInfo.processInfo.processIdentifier))] as JSONValue).serialized()
+        queue.setSpecific(key: Self.owner, value: ObjectIdentifier(self))
+    }
+
+    deinit { shutDown(wait: false) }
+
+    /// Starts listening. Does nothing when already listening.
+    ///
+    /// A socket file left by an instance that is gone is replaced, but only after nobody answered on it;
+    /// that check can take up to a second when the other side hangs, so do not call this on a thread that must not wait.
+    /// - Throws: `Failure`.
+    public func start() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard listening == nil else { return }
+        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        listening = try beginListening()
+        #else
+        throw Failure.unsupported
+        #endif
+    }
+
+    /// Stops listening and removes the socket file. When this returns, `onEvents` is not called any more
+    /// (unless it is `onEvents` itself that calls it). Does nothing when not listening.
+    public func stop() { shutDown(wait: true) }
+
+    /// Whether an instance answers at `socket`. Returns at once when nobody listens there, and within a second otherwise.
+    public static func ping(socket: URL = Paths.socket) -> Bool {
+        guard let reply = SocketClient.request("GET", "/health", socket: socket), reply.status == 200 else { return false }
+        return (try? JSONValue.parse(reply.body))?["name"]?.string == AppInfo.name
+    }
+
+    private func shutDown(wait: Bool) {
+        lock.lock()
+        let old = listening
+        listening = nil
+        lock.unlock()
+        guard let old else { return }
+        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        // The file goes before the descriptor: from here on a new instance finds either us answering or nothing at all.
+        var info = stat()
+        if lstat(socket.path, &info) == 0, UInt64(truncatingIfNeeded: info.st_dev) == old.device, UInt64(truncatingIfNeeded: info.st_ino) == old.inode {
+            unlink(socket.path)
+        }
+        old.source.cancel()
+        if wait, DispatchQueue.getSpecific(key: Self.owner) != ObjectIdentifier(self) { old.closed.wait() }
+        if let lockFile = old.lockFile { close(lockFile) }
+        #endif
+    }
+}
+
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+private extension EventServer {
+    func beginListening() throws -> Listening {
+        let path = socket.path
+        guard path.utf8.count <= UnixSocket.pathLimit else { throw Failure.pathTooLong(path: path, limit: UnixSocket.pathLimit) }
+        try makeFolder()
+        let lockFile = try takeLock(path + ".lock")
+        do {
+            try removeStale(path)
+            let bound = UnixSocket.bound(to: path)
+            guard let descriptor = bound.descriptor else { throw Failure.system("bind: \(String(cString: strerror(bound.error)))") }
+            // Nobody can connect before `listen`, so the file is never reachable with the modes `bind` gave it.
+            var info = stat()
+            guard chmod(path, 0o600) == 0, lstat(path, &info) == 0, listen(descriptor, SOMAXCONN) == 0 else {
+                let reason = String(cString: strerror(errno))
+                close(descriptor)
+                unlink(path)
+                throw Failure.system("listen: \(reason)")
+            }
+            let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
+            let closed = DispatchSemaphore(value: 0)
+            source.setEventHandler { [weak self] in self?.acceptWaiting(descriptor) }
+            source.setCancelHandler {
+                close(descriptor)
+                closed.signal()
+            }
+            source.resume()
+            return Listening(descriptor: descriptor, source: source, closed: closed, lockFile: lockFile,
+                             device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(truncatingIfNeeded: info.st_ino))
+        } catch {
+            if let lockFile { close(lockFile) }
+            throw error
+        }
+    }
+
+    /// The folder is made for the user alone. One that exists is left as it is, unless it is Tishka's own home.
+    func makeFolder() throws {
+        let folder = socket.deletingLastPathComponent()
+        let existed = FileManager.default.fileExists(atPath: folder.path)
+        if !existed {
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            } catch {
+                throw Failure.system(error.localizedDescription)
+            }
+        }
+        if !existed || folder.standardizedFileURL.path == Paths.home.standardizedFileURL.path { chmod(folder.path, 0o700) }
+    }
+
+    /// Held for as long as we listen, so that two instances starting together cannot each take the other's socket for a stale one.
+    /// nil where files cannot be locked: the check that nobody answers still protects an instance that is alive.
+    func takeLock(_ path: String) throws -> Int32? {
+        let descriptor = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { return nil }
+        if flock(descriptor, LOCK_EX | LOCK_NB) == 0 { return descriptor }
+        let held = errno == EWOULDBLOCK
+        close(descriptor)
+        if held { throw Failure.alreadyRunning(path: socket.path) }
+        return nil
+    }
+
+    func removeStale(_ path: String) throws {
+        guard let type = try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType else { return }
+        guard type == .typeSocket else { throw Failure.notASocket(path: path) }
+        if Self.ping(socket: socket) { throw Failure.alreadyRunning(path: path) }
+        unlink(path)
+    }
+
+    func isListening(on descriptor: Int32) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return listening?.descriptor == descriptor
+    }
+
+    /// One connection at a time, in the order they came: that is the order the events are handed on in.
+    // ponytail: a client that stalls holds the others up for `patience` at most (only this user's processes can connect);
+    // give each connection its own read source if hooks ever need to overlap.
+    func acceptWaiting(_ listener: Int32) {
+        while isListening(on: listener) {
+            let next = UnixSocket.accepted(from: listener)
+            guard let connection = next.descriptor else {
+                if next.error == EMFILE || next.error == ENFILE { lookAway() }
+                return
+            }
+            serve(connection)
+        }
+    }
+
+    /// The process is out of descriptors and the waiting connection keeps the listener readable:
+    /// stop watching it for a second instead of spinning.
+    func lookAway() {
+        lock.lock()
+        let source = listening?.source
+        lock.unlock()
+        guard let source else { return }
+        source.suspend()
+        queue.asyncAfter(deadline: .now() + 1) { source.resume() }
+    }
+
+    func serve(_ connection: Int32) {
+        var exchange = HTTPExchange(health: health)
+        var event: HTTPExchange.Event?
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        let deadline = DispatchTime.now() + patience
+        buffer.withUnsafeMutableBytes { bytes in
+            while let count = UnixSocket.receive(connection, into: bytes, until: deadline) {
+                let step = count == 0 ? exchange.end() : exchange.receive(UnsafeRawBufferPointer(rebasing: bytes[..<count]))
+                // A hook that has already left still gets its event through, so a failed send changes nothing.
+                if !step.reply.isEmpty { _ = UnixSocket.sendAll(connection, step.reply, until: deadline) }
+                if step.finished {
+                    event = step.event
+                    break
+                }
+            }
+        }
+        close(connection)
+        guard let event, let payload = try? JSONValue.parse(event.body) else { return }
+        let events = mapper.events(for: payload, app: event.app, term: event.term)
+        if !events.isEmpty { onEvents(events) }
+    }
+}
+#endif
