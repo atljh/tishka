@@ -30,7 +30,7 @@ import TishkaCore
         return window
     }
 
-    /// Gone, not hidden: six moving pictures must cost nothing once nobody looks.
+    /// Gone, not hidden: so many moving pictures must cost nothing once nobody looks.
     func windowWillClose(_ notification: Notification) {
         window?.contentViewController = nil
         window = nil
@@ -46,19 +46,20 @@ struct LookView: View {
     /// A fixed moment of the story (offscreen); nil runs on the clock.
     var at: TimeInterval?
 
-    static let cell = CGSize(width: 224, height: 156)
+    static let width = 696.0
+    /// The balls of light in one row, the eyes under them.
+    private static let rows = [1.0, 2.0].map { aspect in MascotForm.allCases.filter { $0.aspect == aspect } }
 
     var body: some View {
         let look = settings.value.look
         VStack(spacing: 22) {
             VStack(spacing: 18) {
-                Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                    ForEach(0..<2, id: \.self) { row in
-                        GridRow {
-                            ForEach(MascotForm.allCases.dropFirst(row * 3).prefix(3), id: \.self) { form in cell(form, look) }
-                        }
+                VStack(spacing: 12) {
+                    ForEach(Self.rows, id: \.self) { row in
+                        HStack(spacing: 12) { ForEach(row, id: \.self) { form in cell(form, look) } }
                     }
                 }
+                .frame(width: Self.width)
                 TimelineView(.periodic(from: began, by: 0.1)) { MoodLegend(mood: MascotReel.mood(at: at ?? $0.date.timeIntervalSince(began))) }
             }
             HStack(alignment: .top, spacing: 28) {
@@ -85,10 +86,10 @@ struct LookView: View {
                     Mascot.draw(MascotReel.frame(at: date.timeIntervalSince(began), look: shown.look, reducedMotion: shown.reduced), style: .full, size: height)
                 }, key: shown, at: at.map { began.addingTimeInterval($0) })
                 .frame(width: height * form.aspect, height: height)
-                .frame(width: Self.cell.width, height: 112)
+                .frame(height: 112)
                 Text(verbatim: form.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(chosen ? 1 : 0.6))
             }
-            .frame(width: Self.cell.width, height: Self.cell.height)
+            .frame(maxWidth: .infinity).frame(height: 156)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(chosen ? 0.07 : hovered == form ? 0.045 : 0)))
             .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(.white.opacity(chosen ? 0.7 : hovered == form ? 0.25 : 0.1), lineWidth: chosen ? 1.5 : 1))

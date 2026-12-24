@@ -16,7 +16,7 @@ import TishkaCore
         window.appearance = NSAppearance(named: .darkAqua)
         window.layoutIfNeeded()
         let view = try #require(window.contentView)
-        #expect(view.fittingSize.width > 600 && view.fittingSize.width < 760, "three forms abreast, and no wider: \(view.fittingSize)")
+        #expect(view.fittingSize.width > 600 && view.fittingSize.width < 760, "the balls of light in one row, and no wider: \(view.fittingSize)")
         let picture = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: picture)
         if let file = env["TISHKA_LOOK_PNG"] { try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file)) }

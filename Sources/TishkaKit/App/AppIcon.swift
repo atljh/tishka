@@ -2,29 +2,50 @@ import AppKit
 import SwiftUI
 import TishkaCore
 
-/// The app's icon, drawn by the code that draws him: `tishka icon <folder>.iconset`, then `iconutil`.
-enum AppIcon {
-    static func run(_ arguments: [String]) -> Int32 {
-        guard arguments.count == 1 else {
-            FileHandle.standardError.write(Data("usage: tishka icon <folder.iconset>\n".utf8))
-            return 2
-        }
-        let folder = URL(fileURLWithPath: arguments[0], isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            for points in [16, 32, 128, 256, 512] {
-                for scale in [1, 2] {
-                    guard let data = MainActor.assumeIsolated({ png(points * scale) }) else { return 1 }
-                    try data.write(to: folder.appendingPathComponent("icon_\(points)x\(points)\(scale == 2 ? "@2x" : "").png"))
-                }
-            }
-            return 0
-        } catch {
-            FileHandle.standardError.write(Data("\(error.localizedDescription)\n".utf8))
-            return 1
+/// The commands that draw: each fills a folder with pictures.
+enum Pictures {
+    static let commands: [String: ([String]) -> Int32] = [
+        "icon": command("icon <folder.iconset>", icon),
+        "snapshot": command("snapshot <folder>", states),
+    ]
+
+    private static func command(_ usage: String, _ fill: @escaping @MainActor (URL) throws -> Void) -> ([String]) -> Int32 {
+        { arguments in
+            func fail(_ message: String, _ code: Int32) -> Int32 { FileHandle.standardError.write(Data((message + "\n").utf8)); return code }
+            guard arguments.count == 1 else { return fail("usage: tishka \(usage)", 2) }
+            let folder = URL(fileURLWithPath: arguments[0], isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try MainActor.assumeIsolated { try fill(folder) }
+                return 0
+            } catch { return fail(error.localizedDescription, 1) }
         }
     }
 
+    /// The app's icon, for `iconutil`.
+    @MainActor private static func icon(_ folder: URL) throws {
+        for points in [16, 32, 128, 256, 512] {
+            for scale in [1, 2] {
+                try AppIcon.png(points * scale)?.write(to: folder.appendingPathComponent("icon_\(points)x\(points)\(scale == 2 ? "@2x" : "").png"))
+            }
+        }
+    }
+
+    /// The island in every state it can be in, round a notch and as a capsule: what a change of its looks is judged by.
+    @MainActor private static func states(_ folder: URL) throws {
+        for fixture in IslandFixtures.all() {
+            var options = IslandRenderer.Options()
+            options.now = IslandFixtures.now; options.level = fixture.level; options.hoveredTile = fixture.hoveredTile
+            for notch in [true, false] {
+                try IslandRenderer.png(fixture.snapshot, notch: notch, scale: 2, backdrop: true, options: options)?
+                    .write(to: folder.appendingPathComponent("\(fixture.name)\(notch ? "" : "-capsule").png"))
+            }
+        }
+    }
+}
+
+/// The app's icon, drawn by the code that draws him.
+enum AppIcon {
     @MainActor static func png(_ pixels: Int, look: MascotLook = MascotLook()) -> Data? {
         // Apple's grid for a 1024 icon: a plate of 824 with corners of 185, and the shadow in the margin.
         let unit = Double(pixels) / 1024, plate = 824 * unit, art = 700 * unit

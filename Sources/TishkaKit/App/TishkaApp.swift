@@ -6,7 +6,7 @@ public enum TishkaApp {
     @MainActor public static func main() {
         let settings = SettingsStore()
         L10n.language = L10n.resolve(settings.value.language)
-        if let status = CLI.run(Array(CommandLine.arguments.dropFirst()), extra: ["icon": AppIcon.run]) { exit(status) }
+        if let status = CLI.run(Array(CommandLine.arguments.dropFirst()), extra: Pictures.commands) { exit(status) }
         if EventServer.ping() {   // somebody already answers on the socket: two islands would fight over one notch
             print(tr("\(AppInfo.name) is already running.", "\(AppInfo.name) уже запущен."))
             exit(0)
