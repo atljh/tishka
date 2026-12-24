@@ -9,8 +9,8 @@ import Musl
 
 /// Listens on a Unix socket for what Claude Code's hooks post, and hands on island events.
 ///
-/// A payload is parsed, mapped and dropped on the server's own queue; only the events leave it.
-/// At rest the server costs nothing: one dispatch source on the listening descriptor, no timer, no thread.
+/// A payload is parsed, mapped and dropped on the server's own queue; only the events leave it. Nothing on that queue
+/// waits for a client. At rest the server costs nothing: one dispatch source on the listening descriptor, no timer, no thread.
 public final class EventServer: @unchecked Sendable {
     /// Why the server could not start.
     public enum Failure: Error, Equatable, CustomStringConvertible {
@@ -47,10 +47,25 @@ public final class EventServer: @unchecked Sendable {
     fileprivate struct Listening {
         var descriptor: Int32
         var source: DispatchSourceRead
-        var closed: DispatchSemaphore
         var lockFile: Int32?
         /// The socket file we made: only that one is ours to delete.
         var device: UInt64, inode: UInt64
+    }
+
+    /// One connection, from the moment it is let in until its event is handed on. Touched on the server's queue only.
+    fileprivate final class Visit: @unchecked Sendable {
+        let connection: Int32
+        var exchange: HTTPExchange
+        /// Fires when more of the request has come. Most are there whole at once and never need it.
+        var source: DispatchSourceRead?
+        /// We have hung up.
+        var isOver = false
+        var event: HTTPExchange.Event?
+
+        init(_ connection: Int32, _ exchange: HTTPExchange) {
+            self.connection = connection
+            self.exchange = exchange
+        }
     }
 
     private let socket: URL
@@ -62,6 +77,10 @@ public final class EventServer: @unchecked Sendable {
     private let health: String
     private let lock = NSLock()
     private var listening: Listening?
+    /// In the order they connected. Touched on `queue` only.
+    private var visits: [Visit] = []
+    /// Connections open at once; more wait in the system's queue. An app may have 256 files open, and needs some for itself.
+    static let connectionLimit = 64
     private static let owner = DispatchSpecificKey<ObjectIdentifier>()
 
     /// - Parameters:
@@ -86,14 +105,20 @@ public final class EventServer: @unchecked Sendable {
     /// Starts listening. Does nothing when already listening.
     ///
     /// A socket file left by an instance that is gone is replaced, but only after nobody answered on it;
-    /// that check can take up to a second when the other side hangs, so do not call this on a thread that must not wait.
+    /// that check can take a few seconds when the other side hangs, so do not call this on a thread that must not wait.
     /// - Throws: `Failure`.
     public func start() throws {
         lock.lock()
         defer { lock.unlock() }
         guard listening == nil else { return }
         #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
-        listening = try beginListening()
+        do {
+            listening = try beginListening()
+        } catch {
+            // The name of the case, not its text: a path has no place in the log.
+            Log.error("hook server: not started (\(Mirror(reflecting: error).children.first?.label ?? "unknown"))")
+            throw error
+        }
         #else
         throw Failure.unsupported
         #endif
@@ -103,7 +128,7 @@ public final class EventServer: @unchecked Sendable {
     /// (unless it is `onEvents` itself that calls it). Does nothing when not listening.
     public func stop() { shutDown(wait: true) }
 
-    /// Whether an instance answers at `socket`. Returns at once when nobody listens there, and within a second otherwise.
+    /// Whether an instance answers at `socket`. Returns at once when nobody listens there, and within three seconds otherwise.
     public static func ping(socket: URL = Paths.socket) -> Bool {
         guard let reply = SocketClient.request("GET", "/health", socket: socket), reply.status == 200 else { return false }
         return (try? JSONValue.parse(reply.body))?["name"]?.string == AppInfo.name
@@ -122,7 +147,7 @@ public final class EventServer: @unchecked Sendable {
             unlink(socket.path)
         }
         old.source.cancel()
-        if wait, DispatchQueue.getSpecific(key: Self.owner) != ObjectIdentifier(self) { old.closed.wait() }
+        if wait, DispatchQueue.getSpecific(key: Self.owner) != ObjectIdentifier(self) { queue.sync(execute: dropVisits) } else { dropVisits() }
         if let lockFile = old.lockFile { close(lockFile) }
         #endif
     }
@@ -147,15 +172,8 @@ private extension EventServer {
                 unlink(path)
                 throw Failure.system("listen: \(reason)")
             }
-            let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
-            let closed = DispatchSemaphore(value: 0)
-            source.setEventHandler { [weak self] in self?.acceptWaiting(descriptor) }
-            source.setCancelHandler {
-                close(descriptor)
-                closed.signal()
-            }
-            source.resume()
-            return Listening(descriptor: descriptor, source: source, closed: closed, lockFile: lockFile,
+            let source = watch(descriptor) { $0.acceptWaiting(descriptor) }
+            return Listening(descriptor: descriptor, source: source, lockFile: lockFile,
                              device: UInt64(truncatingIfNeeded: info.st_dev), inode: UInt64(truncatingIfNeeded: info.st_ino))
         } catch {
             if let lockFile { close(lockFile) }
@@ -202,51 +220,88 @@ private extension EventServer {
         return listening?.descriptor == descriptor
     }
 
-    /// One connection at a time, in the order they came: that is the order the events are handed on in.
-    // ponytail: a client that stalls holds the others up for `patience` at most (only this user's processes can connect);
-    // give each connection its own read source if hooks ever need to overlap.
+    /// Calls `handler` on the queue whenever `descriptor` has something to read. Cancelling the source closes the descriptor.
+    func watch(_ descriptor: Int32, _ handler: @escaping (EventServer) -> Void) -> DispatchSourceRead {
+        let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: queue)
+        source.setEventHandler { [weak self] in
+            if let self { handler(self) }
+        }
+        source.setCancelHandler { close(descriptor) }
+        source.resume()
+        return source
+    }
+
+    /// Lets in everybody who waits. The hook's curl has one second for all it does, so nobody is made to wait for another.
     func acceptWaiting(_ listener: Int32) {
         while isListening(on: listener) {
+            guard visits.count(where: { !$0.isOver }) < Self.connectionLimit else { return lookAway() }
             let next = UnixSocket.accepted(from: listener)
             guard let connection = next.descriptor else {
                 if next.error == EMFILE || next.error == ENFILE { lookAway() }
                 return
             }
-            serve(connection)
+            let visit = Visit(connection, HTTPExchange(health: health))
+            visits.append(visit)
+            serve(visit)
+            guard !visit.isOver else { continue }
+            visit.source = watch(connection) { [weak visit] server in
+                if let visit { server.serve(visit) }
+            }
+            // The time allowed is for the whole request, in however many pieces it comes.
+            queue.asyncAfter(deadline: .now() + patience) { [weak self, weak visit] in
+                guard let self, let visit else { return }
+                hangUp(visit)
+                handOn()
+            }
         }
     }
 
-    /// The process is out of descriptors and the waiting connection keeps the listener readable:
-    /// stop watching it for a second instead of spinning.
+    /// There is no room, or no descriptor, for a connection that waits, and it keeps the listener readable:
+    /// stop watching for a moment instead of spinning.
     func lookAway() {
         lock.lock()
         let source = listening?.source
         lock.unlock()
         guard let source else { return }
         source.suspend()
-        queue.asyncAfter(deadline: .now() + 1) { source.resume() }
+        queue.asyncAfter(deadline: .now() + 0.1) { source.resume() }
     }
 
-    func serve(_ connection: Int32) {
-        var exchange = HTTPExchange(health: health)
-        var event: HTTPExchange.Event?
-        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
-        let deadline = DispatchTime.now() + patience
-        buffer.withUnsafeMutableBytes { bytes in
-            while let count = UnixSocket.receive(connection, into: bytes, until: deadline) {
-                let step = count == 0 ? exchange.end() : exchange.receive(UnsafeRawBufferPointer(rebasing: bytes[..<count]))
-                // A hook that has already left still gets its event through, so a failed send changes nothing.
-                if !step.reply.isEmpty { _ = UnixSocket.sendAll(connection, step.reply, until: deadline) }
+    /// Takes what has come of a request. Answers and hangs up as soon as it is whole.
+    func serve(_ visit: Visit) {
+        withUnsafeTemporaryAllocation(byteCount: 64 * 1024, alignment: 1) { bytes in
+            while !visit.isOver, let count = UnixSocket.receive(visit.connection, into: bytes, until: .now()) {
+                let step = count == 0 ? visit.exchange.end() : visit.exchange.receive(UnsafeRawBufferPointer(rebasing: bytes[..<count]))
+                // Our answers are so short that the system takes them at once. When it does not, the hook has left; its event still gets through.
+                if !step.reply.isEmpty { _ = UnixSocket.sendAll(visit.connection, step.reply, until: .now()) }
                 if step.finished {
-                    event = step.event
-                    break
+                    visit.event = step.event
+                    hangUp(visit)
                 }
             }
         }
-        close(connection)
-        guard let event, let payload = try? JSONValue.parse(event.body) else { return }
-        let events = mapper.events(for: payload, app: event.app, term: event.term)
-        if !events.isEmpty { onEvents(events) }
+        handOn()
+    }
+
+    func hangUp(_ visit: Visit) {
+        guard !visit.isOver else { return }
+        visit.isOver = true
+        if let source = visit.source { source.cancel() } else { close(visit.connection) }
+    }
+
+    /// Events leave in the order their hooks connected: one still being sent holds back those behind it, for `patience` at most.
+    func handOn() {
+        while let first = visits.first, first.isOver {
+            visits.removeFirst()
+            guard let event = first.event, let payload = try? JSONValue.parse(event.body) else { continue }
+            let events = mapper.events(for: payload, app: event.app, term: event.term)
+            if !events.isEmpty { onEvents(events) }
+        }
+    }
+
+    func dropVisits() {
+        visits.forEach(hangUp)
+        visits = []
     }
 }
 #endif

@@ -3,16 +3,21 @@ import Foundation
 /// Puts Tishka's hooks into a Claude Code settings file, and takes them out again.
 ///
 /// Only handlers whose command ends with `AppInfo.hookMarker` are ours. Everything else in the file,
-/// the reference's `#bob` hooks included, comes out exactly as it went in.
+/// the reference's `#bob` hooks included, comes out exactly as it went in, byte for byte.
 public enum HooksInstaller {
     /// The hook events Tishka listens to, in the order they are written.
     public static let events = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Notification",
                                 "Stop", "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "Interrupt"]
 
-    /// Events an older Claude Code does not know, with the first version that does. An unknown event name in a
-    /// settings file is not harmless: such a version opens every interactive session with a warning dialog
-    /// (hooks reference, "PreSkillShellCommand"). So these are written only for a version known to be new enough.
-    static let since: [String: [Int]] = ["Interrupt": [2, 1, 335]]
+    /// Events younger than hooks themselves, with the first Claude Code that knows them (from its changelog; `PostToolUseFailure`
+    /// is not in there, so from the published packages). A name it does not know is not harmless: before 2.1.101 it made Claude Code
+    /// ignore the whole settings file, permissions included, and since then every session opens with a warning dialog.
+    static let since: [String: [Int]] = [
+        "SubagentStop": [1, 0, 41], "UserPromptSubmit": [1, 0, 54], "SessionEnd": [1, 0, 85], "SubagentStart": [2, 0, 43],
+        "PermissionRequest": [2, 0, 45], "PostToolUseFailure": [2, 0, 56], "StopFailure": [2, 1, 78], "Interrupt": [2, 1, 335],
+    ]
+    /// What a Claude Code that does not say its version is taken for: not brand-new, and not one from before the change above.
+    private static let assumed = [2, 1, 101]
 
     /// Events whose group spells out "every tool". Elsewhere no matcher is written, which means the same.
     /// `PostToolUse` is not narrowed to Bash as in the reference: any finished tool tells us a question was answered.
@@ -89,14 +94,15 @@ public enum HooksInstaller {
     // MARK: The command
 
     /// The hook command: posts the hook's JSON to the socket, gives up after a second, prints nothing and always succeeds.
+    /// `-q` comes first or it does nothing: the user's own `.curlrc` may ask for retries, or for output that Claude would read.
     /// The default socket is spelled with `$HOME`, so a settings file shared between Macs keeps working.
     public static func command(socket: URL = Paths.socket) -> String {
         let usual = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tishka/hook.sock")
         let path = socket.standardizedFileURL.path
         let spelled = path == usual.standardizedFileURL.path ? "\"$HOME/.tishka/hook.sock\"" : "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        return "curl -s -m 1 -o /dev/null --unix-socket \(spelled) -H 'Content-Type: application/json' "
+        return "curl -q -m 1 --unix-socket \(spelled) -H 'Content-Type: application/json' "
             + "-H \"\(AppInfo.appHeader): $__CFBundleIdentifier\" -H \"\(AppInfo.termHeader): $TERM_PROGRAM\" "
-            + "--data-binary @- http://localhost/event || true \(AppInfo.hookMarker)"
+            + "--data-binary @- http://localhost/event >/dev/null 2>&1 || true \(AppInfo.hookMarker)"
     }
 
     /// The events `install` writes for a Claude Code of that version (as `claude --version` prints it; nil: not known).
@@ -114,7 +120,7 @@ public enum HooksInstaller {
         do {
             let target = try ClaudeSettingsFile.resolved(file)
             guard let original = try ClaudeSettingsFile.contents(of: target, named: file) else { return Status(state: .noFile) }
-            let settings = try parsed(original.data, file)
+            let settings = try parsed(text(of: original.data), file)
             let wanted = try adding(to: settings, command: command(socket: socket), claudeVersion: claudeVersion, file: file)
             let ours = ourEvents(settings)
             return Status(state: ours.isEmpty ? .notInstalled : wanted == settings ? .installed : .outdated, events: ours,
@@ -140,31 +146,40 @@ public enum HooksInstaller {
     }
 
     /// "Nothing to change" is decided on values, not on text: a file that only looks different is not rewritten.
-    /// What is written is what Claude Code writes itself: `JSON.stringify(value, null, 2)` and a newline.
     private static func edit(_ file: URL, _ change: (JSONValue) throws -> JSONValue) throws -> Outcome {
         try ClaudeSettingsFile.rewrite(file) { data in
-            let settings = try parsed(data, file)
-            let next = try change(settings)
-            return next == settings ? nil : Data((next.serialized(indent: "  ") + "\n").utf8)
+            let source = text(of: data), settings = try parsed(source, file), next = try change(settings)
+            if next == settings { return nil }
+            let edited = JSONPatch.apply(next, to: source, holding: settings)
+            // Whatever goes wrong in there must not cost the user their settings.
+            guard (try? JSONValue.parse(edited)) == next else {
+                throw Failure.unwritable(file: file.path, detail: tr("the result would not read back as it should", "результат прочитался бы неверно"))
+            }
+            return edited
         }
     }
 
     // MARK: Values
 
-    /// Blank counts as an empty object, as it does for Claude Code.
-    static func parsed(_ data: Data?, _ file: URL) throws -> JSONValue {
-        guard let data, data.contains(where: { !" \t\r\n".utf8.contains($0) }) else { return .object([]) }
+    /// Blank, or no file at all, counts as an empty object, as it does for Claude Code.
+    private static func text(of data: Data?) -> Data {
+        guard let data, data.contains(where: { !" \t\r\n".utf8.contains($0) }) else { return Data("{}\n".utf8) }
+        return data
+    }
+
+    private static func parsed(_ data: Data, _ file: URL) throws -> JSONValue {
         do {
             return try JSONValue.parse(data)
-        } catch {
-            throw Failure.invalidJSON(file: file.path, detail: "\(error)")
+        } catch let error as JSONError {
+            let line = data.prefix(error.offset).count { $0 == UInt8(ascii: "\n") } + 1
+            throw Failure.invalidJSON(file: file.path, detail: tr("line \(line)", "строка \(line)"))
         }
     }
 
     /// nil: only a version can tell, and the version is not known.
     static func knows(_ event: String, _ claudeVersion: String?) -> Bool? {
         guard let first = since[event] else { return true }
-        guard let version = claudeVersion.flatMap(version) else { return nil }
+        guard let version = claudeVersion.flatMap(version) else { return assumed.lexicographicallyPrecedes(first) ? nil : true }
         return !version.lexicographicallyPrecedes(first)
     }
 
@@ -186,14 +201,24 @@ public enum HooksInstaller {
         (settings["hooks"]?.members ?? []).filter { ($0.value.array ?? []).contains(where: holdsOurs) }.map(\.key)
     }
 
-    private static func notAnObject(_ file: URL) -> Failure {
-        .unexpectedShape(file: file.path, detail: tr("the top level is not an object", "на верхнем уровне не объект"))
+    /// The `hooks` of `settings`, nil when there are none. A key written twice means its last value to Claude Code; which one the
+    /// person meant nobody can tell, and taking one out could bring the other to life. So `hooks` or an event written twice is refused.
+    private static func hooks(in settings: JSONValue, _ file: URL) throws -> JSONValue? {
+        guard let members = settings.members else {
+            throw Failure.unexpectedShape(file: file.path, detail: tr("the top level is not an object", "на верхнем уровне не объект"))
+        }
+        let hooks = settings["hooks"]
+        for keys in [members.map(\.key).filter { $0 == "hooks" }, (hooks?.members ?? []).map(\.key)] {
+            if let double = Dictionary(grouping: keys, by: { $0 }).first(where: { $1.count > 1 })?.key {
+                throw Failure.unexpectedShape(file: file.path, detail: tr("\"\(double)\" is in it twice", "\"\(double)\" встречается дважды"))
+            }
+        }
+        return hooks
     }
 
     /// `settings` with our hooks as they should be. Equal to `settings` when there is nothing to do.
     static func adding(to settings: JSONValue, command: String, claudeVersion: String?, file: URL) throws -> JSONValue {
-        guard case .object = settings else { throw notAnObject(file) }
-        let before = settings["hooks"]
+        let before = try hooks(in: settings, file)
         if let before, before.members == nil {
             throw Failure.unexpectedShape(file: file.path, detail: tr("\"hooks\" is not an object", "\"hooks\" не объект"))
         }
@@ -216,9 +241,8 @@ public enum HooksInstaller {
 
     /// `settings` without our hooks.
     static func removing(from settings: JSONValue, file: URL) throws -> JSONValue {
-        guard case .object = settings else { throw notAnObject(file) }
         // A "hooks" that is not an object holds nothing of ours.
-        guard let before = settings["hooks"], before.members != nil else { return settings }
+        guard let before = try hooks(in: settings, file), before.members != nil else { return settings }
         return settling(removingOurs(from: before) { _ in true }, in: settings, had: before)
     }
 
@@ -242,13 +266,17 @@ public enum HooksInstaller {
             guard let matcher = group["matcher"] else { return true }
             return matcher == .string("") || matcher == .string("*")
         }
+        // Claude Code waits for no hook of ours (`Interrupt` ignores `async`, but the user can go on meanwhile), except the one that
+        // says the session is over: a `claude -p` that is leaving kills what still runs in the background, and that event would be
+        // lost. Milliseconds; a second at most, if he hangs.
+        let background: JSONValue? = event == "SessionEnd" ? .none : true
         var groups = groups
         let mine = groups.indices.filter { holdsOurs(groups[$0]) }
         if mine.count == 1, var handlers = groups[mine[0]]["hooks"]?.array, handlers.filter(isOurs).count == 1,
            handlers.count == 1 || everything(groups[mine[0]]), let index = handlers.firstIndex(where: isOurs) {
             handlers[index]["type"] = .some(.string("command"))
             handlers[index]["command"] = .some(.string(command))
-            handlers[index]["async"] = .some(.bool(true))
+            handlers[index]["async"] = background
             groups[mine[0]]["hooks"] = .some(.array(handlers))
             // A group that is ours alone gets its matcher back; one we share already matches everything.
             if !everything(groups[mine[0]]) {
@@ -256,7 +284,8 @@ public enum HooksInstaller {
             }
             return groups
         }
-        let handler: JSONValue = .object([.init("type", .string("command")), .init("command", .string(command)), .init("async", .bool(true))])
+        var handler: JSONValue = ["type": "command", "command": .string(command)]
+        handler["async"] = background
         let group: [JSONValue.Member] = (toolEvents.contains(event) ? [.init("matcher", .string("*"))] : []) + [.init("hooks", .array([handler]))]
         return removingOurs(groups) + [.object(group)]
     }

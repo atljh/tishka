@@ -14,6 +14,8 @@ import Testing
         case sessionRequired = "session-required"
         /// A `PostToolUse` the reference ignores still gives a bare event for its session.
         case postToolUseTouch = "post-tool-use-touch"
+        /// A `Notification` that means "waiting" says so without words.
+        case wordlessNotification = "wordless-notification"
     }
 
     struct Listed { var ours: JSONValue; var used = false }
@@ -51,6 +53,7 @@ import Testing
                     #expect(actual.members?.allSatisfy { $0.key == "session" || $0.key == "project" } == true, "\(input.serialized())")
                 }
             }
+            if fn == "mapHook", rules.contains(.wordlessNotification), input["hook_event_name"]?.string == "Notification", want["bubble"] == "waiting for you" { want["bubble"] = nil }
             let id = Self.id(fn, input)
             if let entry = listed[id] {
                 listed[id]?.used = true

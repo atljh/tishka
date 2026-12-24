@@ -25,7 +25,7 @@ enum BashResult {
     private static let prCreate = words(#"gh\s+pr\s+create"#)
     /// Captures the rest of that command, up to `;`, `&` or `|`.
     private static let prMerge = words(#"gh\s+pr\s+merge"#, then: "([^;&|]*)")
-    private static let prURL = try? NSRegularExpression(pattern: #"https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/pull/([0-9]+)"#)
+    private static let prURL = try? NSRegularExpression(pattern: #"https://github\.com/[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}/pull/([0-9]{1,9})(?![0-9])"#)
 
     private static func first(_ regex: NSRegularExpression?, in text: String) -> NSTextCheckingResult? {
         regex?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))

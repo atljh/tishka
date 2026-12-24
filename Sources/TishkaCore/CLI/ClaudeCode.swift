@@ -3,7 +3,8 @@ import Foundation
 /// Asking the installed Claude Code about itself. The one place in the Core that starts a process.
 public enum ClaudeCode {
     /// What `claude --version` prints ("2.1.358 (Claude Code)"); nil when no `claude` is found or it does not answer.
-    /// Starts a process and waits for it, two seconds at most: not for the main actor.
+    /// Starts a process and waits for it, ten seconds at most for each `claude` it tries (the first start after a boot is slow):
+    /// not for the main actor.
     public static func installedVersion() -> String? {
         let environment = ProcessInfo.processInfo.environment
         return candidates(path: environment["PATH"], home: FileManager.default.homeDirectoryForCurrentUser).lazy.compactMap { version(of: $0) }.first
@@ -32,7 +33,7 @@ public enum ClaudeCode {
     }
 
     /// The first line `executable --version` prints. nil when it fails, says nothing, or takes longer than `timeout`.
-    static func version(of executable: URL, timeout: TimeInterval = 2) -> String? {
+    static func version(of executable: URL, timeout: TimeInterval = 10) -> String? {
         guard let printed = output(of: executable, ["--version"], timeout: timeout) else { return nil }
         let line = String(decoding: printed.prefix(1_000), as: UTF8.self).split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) }
         return line?.isEmpty == false ? line : nil

@@ -1,5 +1,6 @@
 {"rule":"session-required","why":"An event without a session id would be shown as a message from nobody, so a payload without a usable session_id gives nothing. These vectors run with one added; the session is not compared."}
 {"rule":"post-tool-use-touch","why":"A PostToolUse that carries no badge still gives a bare event for its session: the tool ran, so a question about it is answered (spec 12.8)."}
+{"rule":"wordless-notification","why":"A Notification says that somebody waits, not for what. Ours goes out without text, so it never replaces a question the island already knows; the island has its own words for one it does not."}
 {"skip":"updateCard","why":"Update tiles are the reference's own release feed; Tishka v0.1 has none."}
 {"skip":"newsCard@2026-12-24T00:00:00Z","why":"News tiles are the reference's own feed; Tishka v0.1 has none."}
 {"skip":"focusPrUrl","why":"Opening links is the island's and the shell's business (http(s) only, DESIGN 6); the mapper only ever builds a PR address from the strict pattern checked by the mapHook vectors."}
@@ -19,6 +20,9 @@
 {"fn":"redact","in":"basic  auth","ours":"basic  auth","why":"'Basic' and 'Bearer' mask what follows only inside a header (after -H or Authorization:) or when it looks like a credential. Prose stays as written (spec 12.8)."}
 {"fn":"redact","in":"passwords=3","ours":"passwords=***","why":"A name that says key, token, secret, pass or auth anywhere in it holds a secret, not only one that ends that way (spec 12.8)."}
 {"fn":"redact","in":"keys=a","ours":"keys=***","why":"A name that says key, token, secret, pass or auth anywhere in it holds a secret, not only one that ends that way (spec 12.8)."}
+{"fn":"redact","in":"mysql -ppass -u root","ours":"mysql -p*** -u root","why":"mysql, sshpass, redis-cli and `docker login` take the password behind a one-letter option."}
+{"fn":"redact","in":"Basic\tdXNlcjpwYXNz","ours":"Basic\t***","why":"White space is not the redactor's business: every text has been made one line with single spaces before it gets there."}
+{"fn":"redact","in":"ключ=значение token=значение","ours":"ключ=*** token=***","why":"The Russian words for password, token, secret and key name a secret just as well."}
 {"fn":"title","in":"make a basic login page","ours":"make a basic login page","why":"'Basic' and 'Bearer' mask what follows only inside a header (after -H or Authorization:) or when it looks like a credential. Prose stays as written (spec 12.8)."}
 {"fn":"title","in":"emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 ","ours":"emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoji 👩‍👩‍👧‍👦 emoj","why":"Cut by Character, not by UTF-16 unit: sixty whole characters, no emoji split in half, no space left hanging (spec 12.5)."}
 {"fn":"pre","in":{"tool":"Bash","input":{"command":"git clone https://user:ghp_secret123@github.com/o/r"}},"ours":{"state":"working","bubble":"running git clone https://***@github…","session":"s1"},"why":"The user part of a URL is a credential (spec 12.8)."}

@@ -17,7 +17,7 @@ extension CLITests {
         #expect(fixture.events == [
             IslandEvent(session: "fire-session", mood: .done, text: "done", agent: "Claude Code", app: "com.apple.Terminal"),
             IslandEvent(session: "s9", mood: .working, text: "editing Header.tsx", agent: "Claude Code", project: "api", app: "com.apple.Terminal"),
-            IslandEvent(session: "fire-session", mood: .needsYou, text: "waiting for you", agent: "Claude Code", project: "web", app: "com.apple.Terminal"),
+            IslandEvent(session: "fire-session", mood: .needsYou, agent: "Claude Code", project: "web", app: "com.apple.Terminal"),
             IslandEvent(mood: .dance, text: "dance break!"),
         ])
     }
@@ -59,7 +59,7 @@ extension CLITests {
             ("typing", .working, "editing Header.tsx"), ("running", .working, "running npm run test -- --watch=fals…"), ("thinking", .working, "todo write"),
             ("error", .failed, "that didn't work"), ("needs_attention", .needsYou, "needs your OK: running"), ("done", .done, "done"),
             ("failed_turn", .failed, "hit an error"), ("dance", .dance, "dance break!"), ("subagent_start", .working, "calling in help"),
-            ("subagent_stop", nil, nil), ("session_end", nil, nil), ("interrupt", nil, nil), ("notification", .needsYou, "waiting for you"),
+            ("subagent_stop", nil, nil), ("session_end", nil, nil), ("interrupt", nil, nil), ("notification", .needsYou, nil),
         ]
         #expect(expected.map(\.0) == CLI.samples.map(\.name))
         for (name, mood, text) in expected {

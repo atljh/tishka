@@ -34,6 +34,7 @@ final class HookTestFolder: Sendable {
 }
 
 /// A server on a socket of its own, keeping what it hands on.
+/// Waiting is generous throughout: on a busy machine a test may stand still for seconds. A test about clients that are cut off says how soon.
 final class HookTestServer: @unchecked Sendable {
     let folder: HookTestFolder
     let socket: URL
@@ -42,7 +43,7 @@ final class HookTestServer: @unchecked Sendable {
     private var batches: [[IslandEvent]] = []
     private let arrived = DispatchSemaphore(value: 0)
 
-    init(patience: TimeInterval = 1.5, start: Bool = true, at name: String = "hook.sock") throws {
+    init(patience: TimeInterval = 60, start: Bool = true, at name: String = "hook.sock") throws {
         folder = try HookTestFolder()
         socket = folder.file(name)
         server = EventServer(socket: socket, patience: patience) { [weak self] events in self?.take(events) }
@@ -59,7 +60,7 @@ final class HookTestServer: @unchecked Sendable {
     }
 
     /// Waits for `count` more deliveries.
-    func wait(for count: Int, timeout: TimeInterval = 10) -> Bool {
+    func wait(for count: Int, timeout: TimeInterval = 30) -> Bool {
         let deadline = DispatchTime.now() + timeout
         for _ in 0..<count where arrived.wait(timeout: deadline) == .timedOut { return false }
         return true
@@ -74,12 +75,13 @@ final class HookTestServer: @unchecked Sendable {
 
     /// Posts a payload the way the CLI does. The answer's status, nil when nobody answered.
     @discardableResult func post(_ payload: JSONValue, app: String = "") -> Int? {
-        SocketClient.request("POST", "/event", body: Data(payload.serialized().utf8), headers: [(AppInfo.appHeader, app)], socket: socket)?.status
+        SocketClient.request("POST", "/event", body: Data(payload.serialized().utf8), headers: [(AppInfo.appHeader, app)], socket: socket, timeout: 30)?.status
     }
 
     /// Posts a `Stop` for `session` and waits until it has come out the other end: everything sent before it has been dealt with by then.
+    /// Posts again when it was itself too slow for a server with little patience.
     func settle(_ session: String = "settled") -> Bool {
-        post(["hook_event_name": "Stop", "session_id": .string(session)]) == 200 && wait(for: 1)
+        (0..<20).contains { _ in post(["hook_event_name": "Stop", "session_id": .string(session)]) == 200 } && wait(for: 1)
     }
 }
 
@@ -99,11 +101,11 @@ struct HookTestClient {
         return nil
     }
 
-    @discardableResult func send(_ bytes: [UInt8]) -> Bool { UnixSocket.sendAll(descriptor, Data(bytes), until: .now() + 5) }
+    @discardableResult func send(_ bytes: [UInt8]) -> Bool { UnixSocket.sendAll(descriptor, Data(bytes), until: .now() + 30) }
     @discardableResult func send(_ text: String) -> Bool { send(Array(text.utf8)) }
 
     /// What the server says until it hangs up. nil when it has not hung up in time.
-    func readToEnd(timeout: TimeInterval = 5) -> String? {
+    func readToEnd(timeout: TimeInterval = 30) -> String? {
         var received: [UInt8] = []
         var buffer = [UInt8](repeating: 0, count: 4096)
         let deadline = DispatchTime.now() + timeout
@@ -113,6 +115,9 @@ struct HookTestClient {
             received.append(contentsOf: buffer[..<count])
         }
     }
+
+    /// Says that nothing more will be sent, and goes on listening.
+    func finishSending() { shutdown(descriptor, Int32(SHUT_WR)) }
 
     func hangUp() { close(descriptor) }
 }

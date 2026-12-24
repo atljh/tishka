@@ -3,15 +3,13 @@ import Foundation
 /// Turns one Claude Code hook payload into what the island may show. The payload goes no further:
 /// a prompt becomes a short masked title, a tool call one short line, a path its last part.
 ///
-/// Safe to call from any thread. It remembers one thing: which sessions are waiting for an answer, and
-/// who asked, so that other work going on in the same session is not taken for the answer.
+/// Safe to call from any thread. It remembers one thing: which permissions nobody has answered yet and who
+/// asked for them, so that other work going on in the same session is not taken for the answer.
 public final class HookMapper: @unchecked Sendable {
     /// The agent name every event carries.
     public static let agent = "Claude Code"
     /// Our own event, not one of Claude Code's: he dances. It belongs to no session.
     public static let danceEvent = "TishkaDance"
-    /// The line of a question we know nothing more about.
-    public static var waitingText: String { tr("waiting for you", "ждёт ответа") }
 
     /// Notification types that mean somebody has to answer. The rest (`idle_prompt`, `agent_completed`,
     /// `auth_success`…) say nothing `Stop` has not said already.
@@ -19,28 +17,33 @@ public final class HookMapper: @unchecked Sendable {
 
     /// A permission request that nothing has answered yet.
     private struct Question {
+        var session: String
         /// `agent_id` of the subagent that asked; nil for the main conversation.
         var asker: String?
         /// Which tool call it is about (`ToolLine.key`).
         var call: Int
-        var text: String
         /// It asks to start a subagent, so a subagent starting is the answer.
         var spawns: Bool
-        var order: Int
+        /// When, by `uptime`.
+        var asked: TimeInterval
     }
 
-    private enum Activity { case started, finished, spawned, stopped }
+    /// `turned`: the main conversation ended a turn or began one. `elsewhere`: something that answers no permission request.
+    private enum Activity { case started, finished, spawned, stopped, turned, elsewhere }
     private enum Effect { case none, keepsWaiting, answers }
 
-    // ponytail: one pending question per session, the latest. When several subagents ask at once, the
-    // ones behind it come back through Claude Code's own reminder (`Notification`), about 6 s later.
-    private var questions: [String: Question] = [:]
-    private var counter = 0
+    /// Oldest first. Several subagents may ask at once, and the session waits as long as one of them does.
+    private var questions: [Question] = []
+    private let uptime: @Sendable () -> TimeInterval
     private let lock = NSLock()
-    /// Sessions remembered at once; the oldest question is forgotten first.
+    /// Questions remembered at once, of all sessions together; the oldest is forgotten first.
     static let questionLimit = 64
+    /// Nobody reads a question, answers it and has Claude come up with the next call in less than this.
+    private static let breath: TimeInterval = 1
 
-    public init() {}
+    public convenience init() { self.init(uptime: { ProcessInfo.processInfo.systemUptime }) }
+
+    init(uptime: @escaping @Sendable () -> TimeInterval) { self.uptime = uptime }
 
     /// The events for one payload: none when it says nothing the island shows.
     /// - Parameters:
@@ -62,7 +65,8 @@ public final class HookMapper: @unchecked Sendable {
 
         switch name {
         case "UserPromptSubmit":
-            forget(session)
+            // Not only what the user types: a background subagent's report comes in this way too.
+            effect = self.effect(of: .turned, call, by: actor, in: session)
             event.mood = .listening
             event.text = tr("on it", "взялся")
             event.newTurn = true
@@ -79,18 +83,28 @@ public final class HookMapper: @unchecked Sendable {
         case "PostToolUseFailure":
             event.mood = .failed
             event.text = tr("that didn't work", "не получилось")
-            event.badge = BashResult.failed(command: input?["command"]?.string ?? "")
+            // Broken off is not "Tests failed".
+            if payload["is_interrupt"]?.bool != true { event.badge = BashResult.failed(command: input?["command"]?.string ?? "") }
             effect = self.effect(of: .finished, call, by: actor, in: session)
         case "PermissionRequest":
-            let text = ToolLine.question(tool: tool, input: input)
+            // In this mode Claude Code refuses by itself: there is nobody to ask.
+            guard payload["permission_mode"]?.string != "dontAsk" else { return [] }
             event.mood = .needsYou
-            event.text = text
-            ask(Question(asker: actor, call: call(), text: text, spawns: tool == "Agent" || tool == "Task", order: 0), in: session)
+            event.text = ToolLine.question(tool: tool, input: input)
+            ask(Question(session: session, asker: actor, call: call(), spawns: tool == "Agent" || tool == "Task", asked: uptime()))
+        case "Notification" where ["elicitation_response", "elicitation_complete"].contains(payload["notification_type"]?.string):
+            effect = self.effect(of: .elsewhere, call, by: actor, in: session)
         case "Notification":
+            // ponytail: who waits is not said, so a question we know only from here (a sandbox's network request, an MCP server's
+            // form) is not remembered, and anything the session does next counts as the answer, work beside it included.
             guard Self.waits(payload["notification_type"]) else { return [] }
+            // For what, it does not say either: without text it does not replace a question the island already shows.
             event.mood = .needsYou
-            // Claude Code repeats an unanswered permission prompt as a notification: it is the same question.
-            event.text = question(in: session) ?? Self.waitingText
+        case "Stop" where Self.helpersAtWork(payload["background_tasks"]):
+            // The turn is over, the work is not: their reports start the next one.
+            effect = self.effect(of: .turned, call, by: actor, in: session)
+            event.mood = .working
+            event.text = tr("waiting for helpers", "ждёт помощников")
         case "Stop":
             forget(session)
             event.mood = .done
@@ -105,6 +119,8 @@ public final class HookMapper: @unchecked Sendable {
             event.text = tr("calling in help", "зовёт помощников")
             effect = self.effect(of: .spawned, call, by: actor, in: session)
         case "SubagentStop":
+            // Claude Code's own helpers (prompt suggestions, side questions) come with an empty type: nobody's work, no sign of an answer.
+            guard payload["agent_type"]?.string != "" else { return [] }
             effect = self.effect(of: .stopped, call, by: actor, in: session)
         case "SessionEnd":
             forget(session)
@@ -126,50 +142,44 @@ public final class HookMapper: @unchecked Sendable {
             return [event]
         case .answers:
             // A badge or a failed call does not by itself say "the question is answered": say it first.
-            return event == bare || event.mood == .working ? [event] : [bare, event]
+            return event != bare && (event.mood == nil || event.mood == .failed) ? [bare, event] : [event]
         }
     }
 
     // MARK: Waiting sessions
 
-    private func ask(_ question: Question, in session: String) {
+    private func ask(_ question: Question) {
         lock.lock(); defer { lock.unlock() }
-        counter += 1
-        var question = question
-        question.order = counter
-        questions[session] = question
-        if questions.count > Self.questionLimit, let oldest = questions.min(by: { $0.value.order < $1.value.order }) {
-            questions[oldest.key] = nil
-        }
+        questions.append(question)
+        if questions.count > Self.questionLimit { questions.removeFirst() }
     }
 
     private func forget(_ session: String) {
         lock.lock(); defer { lock.unlock() }
-        questions[session] = nil
+        questions.removeAll { $0.session == session }
     }
 
-    private func question(in session: String) -> String? {
-        lock.lock(); defer { lock.unlock() }
-        return questions[session]?.text
-    }
-
-    /// What some activity in a session means for its pending question.
+    /// Takes out the questions some activity in a session answers, and says what that means for the session.
     private func effect(of activity: Activity, _ call: () -> Int, by actor: String?, in session: String) -> Effect {
         lock.lock(); defer { lock.unlock() }
-        guard let question = questions[session] else { return .none }
-        let answered: Bool
-        switch activity {
-        // The asker starting another call has moved on. The same call again is its own `PreToolUse`
-        // arriving late: hooks are separate processes and may overtake each other.
-        case .started: answered = actor == question.asker && call() != question.call
-        // The call asked about has run. Another call finishing is one that ran beside it.
-        case .finished: answered = actor == question.asker && call() == question.call
-        case .spawned: answered = question.spawns
-        case .stopped: answered = actor != nil && actor == question.asker
+        guard questions.contains(where: { $0.session == session }) else { return .none }
+        let key = call(), now = uptime()
+        questions.removeAll { question in
+            guard question.session == session else { return false }
+            switch activity {
+            // The asker starting another call has moved on. Two that say nothing: the same call again, its own `PreToolUse` arriving
+            // late (hooks are separate processes and may overtake each other), and a call made in the same breath, which runs beside it.
+            case .started: return actor == question.asker && key != question.call && now - question.asked >= Self.breath
+            // The call asked about has run. Another call finishing is one that ran beside it.
+            case .finished: return actor == question.asker && key == question.call
+            case .spawned: return question.spawns
+            case .stopped: return actor != nil && actor == question.asker
+            // What a subagent asked outlives the main conversation's turn.
+            case .turned: return question.asker == nil
+            case .elsewhere: return false
+            }
         }
-        guard answered else { return .keepsWaiting }
-        questions[session] = nil
-        return .answers
+        return questions.contains { $0.session == session } ? .keepsWaiting : .answers
     }
 
     // MARK: Fields
@@ -187,13 +197,19 @@ public final class HookMapper: @unchecked Sendable {
     /// The folder name of the working directory, never the path.
     static func project(_ cwd: JSONValue?) -> String? {
         guard let path = cwd?.string else { return nil }
-        return nonEmpty(String(HookText.tidy(HookText.basename(HookText.head(path, 4_096))).prefix(HookText.titleLimit)))
+        return nonEmpty(HookText.short(HookText.basename(HookText.head(path, 4_096))))
     }
 
     /// Claude Code's own title for the session when it has one, else the start of what the user asked.
     static func title(_ payload: JSONValue) -> String? {
         if let named = payload["session_title"]?.string, let title = nonEmpty(HookText.short(named)) { return title }
         return nonEmpty(HookText.title(prompt: payload["prompt"]?.string ?? ""))
+    }
+
+    /// Whether subagents or a workflow are still at it (Claude Code 2.1.145 says so). A shell or a monitor left running is no work
+    /// to wait for: a development server never ends.
+    private static func helpersAtWork(_ tasks: JSONValue?) -> Bool {
+        (tasks?.array ?? []).contains { ["subagent", "workflow"].contains($0["type"]?.string) }
     }
 
     /// No type (older Claude Code) or an empty one still counts as waiting; any other value must be a waiting type.

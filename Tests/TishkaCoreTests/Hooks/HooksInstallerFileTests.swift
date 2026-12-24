@@ -74,6 +74,20 @@ extension HooksInstallerTests {
         #expect(folder.names(in: "claude") == ["settings.json"])
     }
 
+    /// A key written twice means its last value to Claude Code. Which one the person meant nobody can tell, and an
+    /// uninstall that empties one must not bring the other to life: refused, both ways.
+    @Test(arguments: ["{\"hooks\": {\"Stop\": [1]}, \"model\": \"x\", \"hooks\": {\"Stop\": [{\"hooks\": [{\"command\": \"x #tishka\"}]}]}}",
+                      "{\"hooks\": {\"Stop\": [1], \"PreToolUse\": [], \"Stop\": [{\"hooks\": [{\"command\": \"x #tishka\"}]}]}}"])
+    func aKeyWrittenTwiceIsRefused(_ doubled: String) throws {
+        try write(doubled)
+        #expect(throws: HooksInstaller.Failure.self) { try install() }
+        #expect(throws: HooksInstaller.Failure.self) { try HooksInstaller.uninstall(file: file) }
+        guard case .unreadable(let message) = status() else { Issue.record("read as settings"); return }
+        #expect(message.contains("twice"))
+        #expect(try text() == doubled)
+        #expect(folder.names(in: "claude") == ["settings.json"])
+    }
+
     /// Entries we cannot read are not ours: they stay as they are, and ours go in beside them.
     @Test func oddEntriesAreSteppedAround() throws {
         let odd = "{\n  \"hooks\": {\n    \"PreToolUse\": [\n      5,\n      \"x\",\n      null,\n      {\n        \"hooks\": \"nope\"\n      },\n      {\n        \"matcher\": \"Bash\"\n      },\n      {\n        \"hooks\": [\n          7,\n          {\n            \"command\": 9\n          }\n        ]\n      }\n    ],\n    \"Elicitation\": 12\n  }\n}\n"
@@ -98,6 +112,17 @@ extension HooksInstallerTests {
         #expect(throws: HooksInstaller.Failure.self) { try install() }
         #expect(throws: HooksInstaller.Failure.self) { try HooksInstaller.uninstall(file: file) }
         #expect(leftovers.isEmpty)
+    }
+
+    /// "I may not look" is not "there is nothing": what we take for no file we write over without a backup. (The superuser may always look.)
+    @Test(.enabled(if: NSUserName() != "root")) func aFileWeMayNotLookAtIsNotAMissingOne() throws {
+        try write("{\"model\": \"opus\"}")
+        let home = file.deletingLastPathComponent().path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: home)
+        let state = status(), refused = #expect(throws: HooksInstaller.Failure.self) { try install() }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: home)
+        guard case .unreadable = state, case .unreadable? = refused else { Issue.record("\(state), \(String(describing: refused))"); return }
+        #expect(try text() == "{\"model\": \"opus\"}")
     }
 
     @Test(arguments: [0o600, 0o644, 0o640, 0o444])
@@ -184,6 +209,25 @@ extension HooksInstallerTests {
             }
         }
         #expect(try text() == "turn 2\n")
+        #expect(leftovers.isEmpty)
+    }
+
+    /// Copying takes its time. A change made while the backup is being written is seen as well, and that backup, of what the
+    /// file no longer held when we changed it, does not stay behind.
+    @Test func aChangeMadeDuringTheBackupIsNotLost() throws {
+        try write("first\n")
+        var backedUp = 0
+        /// The moment a backup gets its name.
+        func now() -> Date {
+            backedUp += 1
+            if backedUp == 1 { try? Data("second\n".utf8).write(to: file) }
+            return Date(timeIntervalSince1970: 1_798_107_330 + Double(backedUp))
+        }
+        let outcome = try ClaudeSettingsFile.rewrite(file, now: now()) { Data((String(decoding: $0 ?? Data(), as: UTF8.self) + "ours\n").utf8) }
+        #expect(try text() == "second\nours\n")
+        guard case .changed(let backup?) = outcome else { Issue.record("no backup"); return }
+        #expect(try text(backup) == "second\n")
+        #expect(backups == [backup.lastPathComponent])
         #expect(leftovers.isEmpty)
     }
 

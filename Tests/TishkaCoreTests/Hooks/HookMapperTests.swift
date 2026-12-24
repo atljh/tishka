@@ -55,6 +55,8 @@ import Testing
         #expect(Self.map("PermissionRequest", ["tool_name": "ExitPlanMode"]).first?.text == "needs your OK: the plan")
         #expect(Self.map("PermissionRequest", ["tool_name": "AskUserQuestion"]).first?.text == "has a question for you")
         #expect(Self.map("PermissionRequest").first?.text == "needs your OK")
+        // In this mode Claude Code asks nobody: what is not allowed beforehand is refused.
+        #expect(Self.map("PermissionRequest", ["tool_name": "Bash", "permission_mode": "dontAsk"]).isEmpty)
     }
 
     @Test func finishedToolsMoveOn() {
@@ -65,8 +67,11 @@ import Testing
         var created = Self.bash("gh pr create --fill")
         created["tool_response"] = ["stdout": "Creating pull request\nhttps://github.com/acme/api/pull/42\n", "stderr": ""]
         #expect(Self.map("PostToolUse", created).first?.badge == .set(Badge(kind: .pr, text: "PR #42 ready", url: "https://github.com/acme/api/pull/42")))
-        created["tool_response"] = ["stdout": "https://github.com/acme/api/pull/99999999999999999999999"]
-        #expect(Self.map("PostToolUse", created).first?.badge == nil)
+        // Not an address GitHub would give: a number like that, a name like that.
+        for path in ["acme/api/pull/9999999999", "acme/api/pull/99999999999999999999999", "\(String(repeating: "a", count: 40))/api/pull/1", "acme/\(String(repeating: "a", count: 101))/pull/1"] {
+            created["tool_response"] = ["stdout": .string("https://github.com/" + path)]
+            #expect(Self.map("PostToolUse", created).first?.badge == nil, "\(path)")
+        }
 
         #expect(Self.map("PostToolUse", Self.bash("gh pr merge 19 --squash")).first?.merged == .init(number: 19))
         #expect(Self.map("PostToolUse", Self.bash("gh pr merge --squash")).first?.merged == .init(number: nil))
@@ -80,6 +85,10 @@ import Testing
         #expect(failed.first?.badge == .set(Badge(kind: .build, text: "Build failed")))
         #expect(Self.map("PostToolUseFailure", Self.bash("swift test")).first?.badge == .set(Badge(kind: .tests, text: "Tests failed")))
         #expect(Self.map("PostToolUseFailure", Self.bash("ls nope")).first?.badge == nil)
+        // Tests that were broken off have not failed.
+        var aborted = Self.bash("swift test")
+        aborted["is_interrupt"] = true
+        #expect(Self.map("PostToolUseFailure", aborted).first?.badge == nil)
     }
 
     @Test func turnsEnd() {
@@ -89,20 +98,51 @@ import Testing
         #expect(Self.map("SessionEnd", ["reason": "other"]) == [IslandEvent(session: "s1", agent: "Claude Code", project: "api", sessionEnded: true)])
     }
 
+    /// The folder's name goes through the same sieve as everything else.
+    @Test func theProjectIsMaskedAndCut() {
+        #expect(HookMapper.project("/Users/me/token=abc") == "token=***")
+        #expect(HookMapper.project(.string("/w/" + String(repeating: "папка", count: 40)))?.count == 60)
+        #expect(HookMapper.project("/") == nil)
+    }
+
+    /// The turn is over, the work is not: "done" is said once, when it is true.
+    @Test func helpersStillAtWorkMeanNotDone() {
+        #expect(Self.map("Stop", Self.helpers)
+            == [IslandEvent(session: "s1", mood: .working, text: "waiting for helpers", agent: "Claude Code", project: "api")])
+        #expect(Self.map("Stop", ["background_tasks": [["type": "workflow", "name": "review"]]]).first?.mood == .working)
+        // A server left running never ends, a schedule may be for tomorrow, and an older Claude Code says nothing at all.
+        for fields: JSONValue in [["background_tasks": [["type": "shell"], ["type": "monitor"], ["type": "teammate"]], "session_crons": [["id": "c"]]],
+                                  ["background_tasks": []], ["background_tasks": "x"], [:]] {
+            #expect(Self.map("Stop", fields).first?.mood == .done, "\(fields)")
+        }
+    }
+
     @Test func subagents() {
         #expect(Self.map("SubagentStart", ["agent_id": "a1"]).first?.text == "calling in help")
         #expect(Self.map("SubagentStart", ["agent_id": "a1"]).first?.mood == .working)
         #expect(Self.map("SubagentStop", ["agent_id": "a1"]) == [IslandEvent(session: "s1", agent: "Claude Code", project: "api")])
+        #expect(Self.map("SubagentStop", ["agent_id": "a1", "agent_type": "Explore"]).count == 1)
+        // Claude Code's own helpers (prompt suggestions, side questions) have no type: nobody's work moved on.
+        #expect(Self.map("SubagentStop", ["agent_id": "a1", "agent_type": ""]).isEmpty)
     }
 
     @Test(arguments: ["permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input", "quota_auto_resume_stale", ""])
     func notificationsThatWait(_ type: String) {
         #expect(Self.map("Notification", ["notification_type": .string(type), "message": "Claude needs your permission"])
-            == [IslandEvent(session: "s1", mood: .needsYou, text: "waiting for you", agent: "Claude Code", project: "api")])
+            == [IslandEvent(session: "s1", mood: .needsYou, agent: "Claude Code", project: "api")])       // for what, it does not say
+    }
+
+    /// An MCP server's form was filled in: nobody waits any more, long before the tool is through.
+    @Test(arguments: ["elicitation_response", "elicitation_complete"]) func anAnsweredFormMovesOn(_ type: String) {
+        let mapper = HookMapper()
+        #expect(Self.map(mapper, "Notification", ["notification_type": .string(type)]) == [IslandEvent(session: "s1", agent: "Claude Code", project: "api")])
+        // It says nothing about a permission somebody else is waiting for.
+        _ = Self.map(mapper, "PermissionRequest", Self.bash("swift test"))
+        #expect(Self.map(mapper, "Notification", ["notification_type": .string(type)]).isEmpty)
     }
 
     @Test func otherNotificationsSayNothing() {
-        for type in ["idle_prompt", "agent_completed", "auth_success", "elicitation_complete", "quota_auto_resume_fired", "plugin_notification", "Permission_Prompt"] {
+        for type in ["idle_prompt", "agent_completed", "auth_success", "quota_auto_resume_fired", "plugin_notification", "Permission_Prompt"] {
             #expect(Self.map("Notification", ["notification_type": .string(type)]).isEmpty, "\(type)")
         }
         #expect(Self.map("Notification", ["notification_type": 7]).isEmpty)

@@ -96,9 +96,7 @@ struct HTTPExchange {
         case ("POST", "/event"):
             // Nothing to read (or more than we take, or a framing we do not speak): the answer is the same, at once.
             guard !request.chunked, let length = request.length, length > 0, length <= Self.bodyLimit else { return refuse(200, "OK") }
-            var event = Event(app: request.app, term: request.term)
-            event.body.reserveCapacity(length)
-            state = .body(event, remaining: length)
+            state = .body(Event(app: request.app, term: request.term), remaining: length)
             // curl waits up to a second for this before sending a large body, which is all the time its hook has.
             let interim = request.expectsContinue ? Data("HTTP/1.1 100 Continue\r\n\r\n".utf8) : Data()
             var step = receive(rest)

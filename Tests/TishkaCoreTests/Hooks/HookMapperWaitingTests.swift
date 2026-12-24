@@ -2,6 +2,14 @@ import Foundation
 import Testing
 @testable import TishkaCore
 
+/// A clock a test moves by hand.
+final class HookTestClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var time: TimeInterval = 1_000
+    var now: TimeInterval { lock.lock(); defer { lock.unlock() }; return time }
+    func pass(_ seconds: TimeInterval) { lock.lock(); time += seconds; lock.unlock() }
+}
+
 /// A session that asked a question: what counts as the answer, and what is only work going on beside it.
 extension HookMapperTests {
     @Test func aSubagentWorkingBesideAQuestionKeepsItWaiting() {
@@ -32,11 +40,16 @@ extension HookMapperTests {
     }
 
     @Test func theAskerMovingOnAnswersTheQuestion() {
-        let mapper = HookMapper()
+        let clock = HookTestClock(), mapper = HookMapper(uptime: { clock.now })
         _ = Self.map(mapper, "PermissionRequest", Self.bash("rm -rf build"))
-        // A call that ran beside it finishing changes nothing.
+        // Calls made in the same breath run beside it: the hook of one may come in after the question of another.
+        #expect(Self.map(mapper, "PreToolUse", Self.edit("/a/b.swift")).map(\.keepsWaiting) == [true])
+        clock.pass(0.9)
+        #expect(Self.map(mapper, "PreToolUse", Self.edit("/a/d.swift")).map(\.keepsWaiting) == [true])
+        // One of them finishing changes nothing either.
         #expect(Self.map(mapper, "PostToolUse", Self.edit("/a/b.swift")).isEmpty)
         // Denied, and on to something else.
+        clock.pass(2)
         #expect(Self.map(mapper, "PreToolUse", Self.edit("/a/c.swift")).map(\.keepsWaiting) == [false])
         #expect(Self.map(mapper, "PostToolUse", Self.from("a1", Self.edit("/a/b.swift"))).map(\.keepsWaiting) == [false])
     }
@@ -64,20 +77,61 @@ extension HookMapperTests {
         #expect(Self.map(mapper, "PreToolUse", Self.from("a1", Self.edit("/a/b.swift"))).map(\.keepsWaiting) == [false])
     }
 
-    @Test func theReminderRepeatsTheQuestion() {
+    /// Claude Code repeats an unanswered prompt as a notification that does not say what is asked. Neither do we: the island knows already.
+    @Test func theReminderDoesNotReplaceTheQuestion() {
         let mapper = HookMapper()
         _ = Self.map(mapper, "PermissionRequest", Self.bash("swift test"))
-        #expect(Self.map(mapper, "Notification", ["notification_type": "permission_prompt"]).first?.text == "needs your OK: running swift test")
-        #expect(Self.map(mapper, "Notification", ["notification_type": "permission_prompt"], session: "other").first?.text == "waiting for you")
-        _ = Self.map(mapper, "PostToolUse", Self.bash("swift test"))
-        #expect(Self.map(mapper, "Notification", ["notification_type": "agent_needs_input"]).first?.text == "waiting for you")
+        #expect(Self.map(mapper, "Notification", ["notification_type": "permission_prompt"])
+            == [IslandEvent(session: "s1", mood: .needsYou, agent: "Claude Code", project: "api")])
+        // It is a reminder, not an answer.
+        #expect(Self.map(mapper, "PreToolUse", Self.from("a1", Self.edit("/a/b.swift"))).map(\.keepsWaiting) == [true])
+    }
+
+    /// Several subagents ask at once: as long as one of them waits, the session does.
+    @Test func everyQuestionHasToBeAnswered() {
+        let clock = HookTestClock(), mapper = HookMapper(uptime: { clock.now })
+        _ = Self.map(mapper, "PermissionRequest", Self.from("a1", Self.bash("npm install")))
+        _ = Self.map(mapper, "PermissionRequest", Self.from("a2", Self.bash("npm test")))
+        _ = Self.map(mapper, "PermissionRequest", Self.from("a3", Self.bash("npm run lint")))
+        clock.pass(5)
+        // The later one is answered first; the earlier one is not forgotten over it.
+        #expect(Self.map(mapper, "PostToolUse", Self.from("a2", Self.bash("npm test"))).map(\.keepsWaiting) == [true])       // its badge
+        #expect(Self.map(mapper, "PreToolUse", Self.from("a3", Self.edit("/a/b.swift"))).map(\.keepsWaiting) == [true])
+        #expect(Self.map(mapper, "PostToolUse", Self.from("a1", Self.bash("npm install"))) == [IslandEvent(session: "s1", agent: "Claude Code", project: "api")])
+        #expect(Self.map(mapper, "PreToolUse", Self.edit("/a/c.swift")).map(\.keepsWaiting) == [false])
+    }
+
+    static let helpers: JSONValue = ["background_tasks": [["id": "b1", "type": "shell", "status": "running", "command": "npm run dev"],
+                                                          ["id": "a1", "type": "subagent", "status": "running", "agent_type": "Explore"]]]
+
+    /// Subagents run in the background by default: the main conversation ends its turn while they work, and their reports start
+    /// the next one. Neither answers what a subagent asked.
+    @Test func theMainTurnEndingDoesNotAnswerASubagent() {
+        let mapper = HookMapper()
+        _ = Self.map(mapper, "PermissionRequest", Self.bash("swift test"))
+        _ = Self.map(mapper, "PermissionRequest", Self.from("a1", Self.bash("npm install")))
+        #expect(Self.map(mapper, "Stop", Self.helpers)
+            == [IslandEvent(session: "s1", mood: .working, text: "waiting for helpers", agent: "Claude Code", project: "api", keepsWaiting: true)])
+        let report = Self.map(mapper, "UserPromptSubmit", ["prompt": "<task-notification>a2 is done</task-notification>"])
+        #expect(report == [IslandEvent(session: "s1", mood: .listening, text: "on it", agent: "Claude Code", project: "api", newTurn: true, keepsWaiting: true)])
+        // The main conversation's own question went with its turn: the subagent's was the last one.
+        #expect(Self.map(mapper, "SubagentStop", ["agent_id": "a1", "agent_type": "Explore"]).map(\.keepsWaiting) == [false])
+        #expect(Self.map(mapper, "PreToolUse", Self.edit("/a/b.swift")).map(\.keepsWaiting) == [false])
+    }
+
+    /// With nobody left at work, nobody is left to ask: a question that got no sign of an answer goes too.
+    @Test func whenAllIsDoneNothingIsAsked() {
+        let mapper = HookMapper()
+        _ = Self.map(mapper, "PermissionRequest", Self.from("a1", Self.bash("npm install")))
+        #expect(Self.map(mapper, "Stop", ["background_tasks": []]) == [IslandEvent(session: "s1", mood: .done, text: "done", agent: "Claude Code", project: "api")])
+        #expect(Self.map(mapper, "PreToolUse", Self.edit("/a/b.swift")).map(\.keepsWaiting) == [false])
     }
 
     @Test(arguments: ["UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SessionEnd"])
     func theEndOfATurnForgetsTheQuestion(_ boundary: String) {
         let mapper = HookMapper()
         _ = Self.map(mapper, "PermissionRequest", Self.bash("swift test"))
-        _ = Self.map(mapper, boundary)
+        #expect(Self.map(mapper, boundary).map(\.keepsWaiting) == [false])
         #expect(Self.map(mapper, "PreToolUse", Self.from("a1", Self.edit("/a/b.swift"))).map(\.keepsWaiting) == [false])
     }
 

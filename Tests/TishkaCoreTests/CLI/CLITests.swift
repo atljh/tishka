@@ -127,21 +127,22 @@ final class HookTestOutput: @unchecked Sendable {
     }
 
     @Test func aBrokenSettingsFileIsReportedAndLeftAlone() throws {
-        try write("{ not json", to: user)
+        try write("{\n  \"model\": \"opus\",\n  not json", to: user)
         #expect(run("install") == 1)
         #expect(run("uninstall") == 1)
         #expect(output.printed.isEmpty)
-        #expect(output.complained.contains(user.path) && output.complained.contains("not valid JSON"))
-        #expect(try String(contentsOf: user, encoding: .utf8) == "{ not json")
+        #expect(output.complained.contains("\(user.path) is not valid JSON, so it was left alone (line 3)."))
+        #expect(try String(contentsOf: user, encoding: .utf8) == "{\n  \"model\": \"opus\",\n  not json")
     }
 
     @Test func installSaysWhatItLeftOut() throws {
-        let unknown = "Left out for now: Interrupt. It needs Claude Code 2.1.335 or newer, and `claude --version` gave no answer (is `claude` on your PATH?). Once it does, run `tishka install` again."
+        let unknown = "Left out for now: Interrupt. That takes Claude Code 2.1.335 or newer, and `claude --version` gave no answer (is `claude` on your PATH?). Once it does, run `tishka install` again."
         #expect(run("install", version: nil) == 0)
         #expect(output.printed.contains(unknown))
         #expect(run("install", version: "2.1.300 (Claude Code)") == 0)
-        #expect(output.printed.contains("Left out for now: Interrupt. It needs Claude Code 2.1.335 or newer, and yours is 2.1.300. After an update, run `tishka install` again."))
+        #expect(output.printed.contains("Left out for now: Interrupt. That takes Claude Code 2.1.335 or newer, and yours is 2.1.300. After an update, run `tishka install` again."))
         #expect(CLI.heldBack("2.1.335 (Claude Code)", installed: []) == nil)
+        #expect(CLI.heldBack("2.1.50", installed: [])?.hasPrefix("Left out for now: StopFailure, Interrupt. That takes Claude Code 2.1.335 or newer, and yours is 2.1.50.") == true)
         #expect(CLI.heldBack("claude: command not found", installed: []) == unknown)
 
         // A hook that is already there is not "left out", whatever can be found out today.
@@ -167,6 +168,14 @@ final class HookTestOutput: @unchecked Sendable {
         #expect(output.complained.isEmpty)
     }
 
+    /// In the home folder the project's settings are the user's: one file, said once.
+    @Test func statusInTheHomeFolder() {
+        var context = context()
+        context.projectSettings = user
+        #expect(CLI.run(["status"], extra: [:], in: context) == 0)
+        #expect(output.printed.components(separatedBy: CLI.shown(user)).count == 2, "\(output.printed)")
+    }
+
     @Test func statusOfEverything() throws {
         let fixture = try HookTestServer()
         #expect(run("install", socket: fixture.socket, version: nil) == 0)                     // without Interrupt
@@ -182,7 +191,7 @@ final class HookTestOutput: @unchecked Sendable {
             \(CLI.shown(project)) switches all hooks off ("disableAllHooks": true), Tishka's included.
             \(CLI.shown(managed)) allows only your organization's hooks ("allowManagedHooksOnly": true): Tishka's will not run.
             Tishka is running: he answers at \(CLI.shown(fixture.socket))
-            Left out for now: Interrupt. It needs Claude Code 2.1.335 or newer, and `claude --version` gave no answer (is `claude` on your PATH?). Once it does, run `tishka install` again.
+            Left out for now: Interrupt. That takes Claude Code 2.1.335 or newer, and `claude --version` gave no answer (is `claude` on your PATH?). Once it does, run `tishka install` again.
             Hooks stay silent in a folder Claude Code does not trust yet.
             """)
 

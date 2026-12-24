@@ -87,7 +87,7 @@ public enum CLI {
     static func help(_ extra: [String: ([String]) -> Int32]) -> String {
         let events = wrapped(samples.map(\.name), indent: 26)
         var text = tr("""
-            \(AppInfo.name) \(AppInfo.version): a quiet little creature in your Mac's notch that keeps an eye on your AI coding agents.
+            \(AppInfo.name) \(AppInfo.version): a quiet light in your Mac's notch that keeps an eye on your AI coding agents.
 
             Usage: \(program) <command>
 
@@ -105,7 +105,7 @@ public enum CLI {
 
             Without a command, \(program) starts the app.
             """, """
-            \(AppInfo.name) \(AppInfo.version): тихий домовой в чёлке вашего Mac, присматривает за ИИ-агентами, пока те пишут код.
+            \(AppInfo.name) \(AppInfo.version): тихий огонёк в чёлке вашего Mac, который присматривает за ИИ-агентами.
 
             Использование: \(program) <команда>
 
@@ -166,10 +166,10 @@ public enum CLI {
         guard let newest = missing.compactMap({ HooksInstaller.since[$0] }).max(by: { $0.lexicographicallyPrecedes($1) }) else { return nil }
         let names = missing.joined(separator: ", "), needed = newest.map(String.init).joined(separator: ".")
         if let yours = version.flatMap(HooksInstaller.version)?.map(String.init).joined(separator: ".") {
-            return tr("Left out for now: \(names). It needs Claude Code \(needed) or newer, and yours is \(yours). After an update, run `\(program) install` again.",
+            return tr("Left out for now: \(names). That takes Claude Code \(needed) or newer, and yours is \(yours). After an update, run `\(program) install` again.",
                       "Пока без \(names): нужен Claude Code \(needed) или новее, а у вас \(yours). После обновления запустите `\(program) install` ещё раз.")
         }
-        return tr("Left out for now: \(names). It needs Claude Code \(needed) or newer, and `claude --version` gave no answer (is `claude` on your PATH?). Once it does, run `\(program) install` again.",
+        return tr("Left out for now: \(names). That takes Claude Code \(needed) or newer, and `claude --version` gave no answer (is `claude` on your PATH?). Once it does, run `\(program) install` again.",
                   "Пока без \(names): нужен Claude Code \(needed) или новее, а `claude --version` не ответил (есть ли `claude` в PATH?). Когда ответит, запустите `\(program) install` ещё раз.")
     }
 
@@ -185,7 +185,8 @@ public enum CLI {
     static func status(_ context: Context) -> Int32 {
         let version = context.claudeVersion()
         var installed: [String] = []
-        for (file, flag) in [(context.userSettings, ""), (context.projectSettings, " --project")] {
+        let project = context.projectSettings == context.userSettings ? [] : [(context.projectSettings, " --project")]      // in the home folder they are one
+        for (file, flag) in [(context.userSettings, "")] + project {
             let status = HooksInstaller.status(file: file, socket: context.socket, claudeVersion: version)
             switch status.state {
             case .noFile: context.out(tr("\(shown(file)): no settings file", "\(shown(file)): файла настроек нет"))

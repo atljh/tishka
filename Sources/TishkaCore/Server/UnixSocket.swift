@@ -102,13 +102,15 @@ enum UnixSocket {
     }
 
     /// Reads what has arrived, waiting for it until `deadline`.
-    /// - Returns: the number of bytes; 0 when the other side closed; nil when nothing came in time or the connection broke.
+    /// - Returns: the number of bytes; 0 when no more will come, whether the other side closed or the connection broke (on Linux
+    ///   one that was closed with something unread ends that way); nil when nothing came in time.
     static func receive(_ descriptor: Int32, into buffer: UnsafeMutableRawBufferPointer, until deadline: DispatchTime) -> Int? {
         while true {
             let count = recv(descriptor, buffer.baseAddress, buffer.count, 0)
             if count >= 0 { return count }
             if errno == EINTR { continue }
-            guard errno == EAGAIN || errno == EWOULDBLOCK, isReady(descriptor, toWrite: false, until: deadline) else { return nil }
+            guard errno == EAGAIN || errno == EWOULDBLOCK else { return 0 }
+            guard isReady(descriptor, toWrite: false, until: deadline) else { return nil }
         }
     }
 

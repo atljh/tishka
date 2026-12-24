@@ -11,7 +11,7 @@ enum ToolLine {
     /// What the call does ("reading Header.tsx"). With `asking`, how it reads after "needs your OK: ".
     static func line(tool: String, input: JSONValue?, asking: Bool = false) -> String {
         func text(_ key: String) -> String { input?[key]?.string ?? "" }
-        func name(_ raw: String) -> String { HookText.clip(HookText.short(raw, limit: .max), to: nameLimit) }
+        func name(_ raw: String) -> String { HookText.clip(HookText.line(raw), to: nameLimit) }
         let line: String
         switch tool {
         case "Read":
@@ -61,7 +61,7 @@ enum ToolLine {
 
     /// A command as shown: one line, masked, directories stripped, cut.
     static func command(_ raw: String) -> String {
-        HookText.clip(stripDirectories(HookText.redact(HookText.tidy(raw, limit: HookText.window))), to: commandLimit)
+        HookText.clip(stripDirectories(HookText.line(raw)), to: commandLimit)
     }
 
     /// `mcp__github__create_pull_request` -> "create pull request", `TodoWrite` -> "todo write".

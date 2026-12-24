@@ -39,6 +39,11 @@ import Testing
         return String(decoding: try Data(contentsOf: url), as: UTF8.self)
     }
 
+    /// Our handler for an event. Claude Code waits for the one that says the session is over: `claude -p` kills those in the background as it leaves.
+    static func mine(_ event: String, command: String = HooksInstallerTests.command) -> JSONValue {
+        event == "SessionEnd" ? ["type": "command", "command": .string(command)] : ["type": "command", "command": .string(command), "async": true]
+    }
+
     /// What `JSON.stringify(settings, null, 2)` gives for our hooks alone, spelled out by hand.
     static func fresh(_ events: [String], command: String = HooksInstallerTests.command) -> String {
         let quoted = "\"" + command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
@@ -46,7 +51,7 @@ import Testing
         for (index, event) in events.enumerated() {
             text += "    \"\(event)\": [\n      {\n"
             if event == "PreToolUse" || event == "PostToolUse" { text += "        \"matcher\": \"*\",\n" }
-            text += "        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \(quoted),\n            \"async\": true\n          }\n        ]\n      }\n    ]"
+            text += "        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \(quoted)\(event == "SessionEnd" ? "" : ",\n            \"async\": true")\n          }\n        ]\n      }\n    ]"
             text += index == events.count - 1 ? "\n" : ",\n"
         }
         return text + "  }\n}\n"
@@ -63,9 +68,9 @@ import Testing
 
     // MARK: The command
 
-    @Test func theCommandIsTheOneInTheDesign() {
+    @Test func theCommandSpelledOut() {
         let usual = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tishka/hook.sock")
-        #expect(HooksInstaller.command(socket: usual) == #"curl -s -m 1 -o /dev/null --unix-socket "$HOME/.tishka/hook.sock" -H 'Content-Type: application/json' -H "X-Tishka-App: $__CFBundleIdentifier" -H "X-Tishka-Term: $TERM_PROGRAM" --data-binary @- http://localhost/event || true #tishka"#)
+        #expect(HooksInstaller.command(socket: usual) == #"curl -q -m 1 --unix-socket "$HOME/.tishka/hook.sock" -H 'Content-Type: application/json' -H "X-Tishka-App: $__CFBundleIdentifier" -H "X-Tishka-Term: $TERM_PROGRAM" --data-binary @- http://localhost/event >/dev/null 2>&1 || true #tishka"#)
         #expect(HooksInstaller.command(socket: URL(fileURLWithPath: "/tmp/second home/it's here/hook.sock"))
             .contains(#"--unix-socket '/tmp/second home/it'\''s here/hook.sock' -H"#))
         #expect(HooksInstaller.command(socket: URL(fileURLWithPath: "/tmp/a/../b/hook.sock")).contains("--unix-socket '/tmp/b/hook.sock' "))
@@ -158,8 +163,7 @@ import Testing
         for event in HooksInstaller.events {
             let groups = try #require(after["hooks"]?[event]?.array)
             let expected: JSONValue = event == "PreToolUse" || event == "PostToolUse"
-                ? ["matcher": "*", "hooks": [["type": "command", "command": .string(Self.command), "async": true]]]
-                : ["hooks": [["type": "command", "command": .string(Self.command), "async": true]]]
+                ? ["matcher": "*", "hooks": [Self.mine(event)]] : ["hooks": [Self.mine(event)]]
             #expect(groups.last == expected, "\(event)")
             #expect(Self.ours(after, event).count == 1)
         }
@@ -286,16 +290,26 @@ import Testing
 
     // MARK: Which Claude Code
 
+    /// Which of our events each Claude Code is spared, because it does not know them yet.
+    @Test(arguments: [
+        ("2.1.335", []), ("2.1.358 (Claude Code)", []), ("2.2.0", []), ("3.0.0 (Claude Code)", []), ("v2.10.1", []), ("claude 2.1.1000-beta.2", []),
+        ("2.1.334 (Claude Code)", ["Interrupt"]), ("2.1.78", ["Interrupt"]),
+        ("2.1.77", ["StopFailure", "Interrupt"]), ("2.0.56", ["StopFailure", "Interrupt"]),
+        ("2.0.55", ["PostToolUseFailure", "StopFailure", "Interrupt"]), ("2.0.45", ["PostToolUseFailure", "StopFailure", "Interrupt"]),
+        ("2.0.44", ["PostToolUseFailure", "PermissionRequest", "StopFailure", "Interrupt"]),
+        ("2.0.42", ["PostToolUseFailure", "PermissionRequest", "StopFailure", "SubagentStart", "Interrupt"]),
+        ("1.0.84", ["PostToolUseFailure", "PermissionRequest", "StopFailure", "SubagentStart", "SessionEnd", "Interrupt"]),
+        ("1.0.40", ["UserPromptSubmit", "PostToolUseFailure", "PermissionRequest", "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "Interrupt"]),
+        // It did not say, or not in words we know: taken for one that is not brand-new.
+        (nil, ["Interrupt"]), ("", ["Interrupt"]), ("unknown", ["Interrupt"]), ("2.1", ["Interrupt"]), ("99999999999999999999.1.1", ["Interrupt"]),
+    ] as [(String?, [String])])
+    func eachClaudeCodeGetsTheEventsItKnows(_ version: String?, _ spared: [String]) {
+        #expect(HooksInstaller.events(for: version) == HooksInstaller.events.filter { !spared.contains($0) })
+    }
+
     @Test func interruptOnlyForAClaudeCodeThatKnowsIt() throws {
         let eleven = Array(HooksInstaller.events.dropLast())
         #expect(HooksInstaller.events.last == "Interrupt" && HooksInstaller.events.count == 12)
-        for version in ["2.1.335", "2.1.335 (Claude Code)", "2.1.358 (Claude Code)", "2.2.0", "3.0.0 (Claude Code)", "v2.10.1", "claude 2.1.1000-beta.2"] {
-            #expect(HooksInstaller.events(for: version) == HooksInstaller.events, "\(version)")
-        }
-        for version in ["2.1.334 (Claude Code)", "2.0.999", "1.9.999", "0.2.1", "", "unknown", "2.1", "command not found", "99999999999999999999.1.1"] {
-            #expect(HooksInstaller.events(for: version) == eleven, "\(version)")
-        }
-        #expect(HooksInstaller.events(for: nil) == eleven)
 
         // Not known: Interrupt is not added.
         try install(nil)

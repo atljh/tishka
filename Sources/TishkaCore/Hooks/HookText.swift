@@ -48,16 +48,26 @@ enum HookText {
         return String(kept[..<space])
     }
 
-    /// "abcdef…" when longer than `limit`.
-    static func clip(_ text: String, to limit: Int) -> String {
-        guard let cut = text.index(text.startIndex, offsetBy: limit, limitedBy: text.endIndex), cut < text.endIndex else { return text }
-        return String(text[..<cut]) + "…"
+    /// The first `limit` characters, fewer when they weigh more than four bytes each: one "character" may be a letter under a thousand accents.
+    private static func cut(_ text: String, to limit: Int) -> Substring {
+        var bytes = 0
+        return text.prefix(limit).prefix {
+            bytes += $0.utf8.count
+            return bytes <= 4 * limit
+        }
     }
 
-    /// A name or a title: one line, masked, at most `limit` characters, no ellipsis.
-    static func short(_ raw: String, limit: Int = titleLimit) -> String {
-        String(redact(tidy(raw, limit: window)).prefix(limit)).trimmingCharacters(in: .whitespaces)
+    /// "abcdef…" when longer than `limit`.
+    static func clip(_ text: String, to limit: Int) -> String {
+        let kept = cut(text, to: limit)
+        return kept.endIndex == text.endIndex ? text : kept + "…"
     }
+
+    /// One line, masked.
+    static func line(_ raw: String) -> String { redact(tidy(raw, limit: window)) }
+
+    /// A name or a title: one line, masked, at most `titleLimit` characters, no ellipsis.
+    static func short(_ raw: String) -> String { cut(line(raw), to: titleLimit).trimmingCharacters(in: .whitespaces) }
 
     /// What the user asked, for the session's tile: the prompt without its tagged blocks.
     static func title(prompt: String) -> String { short(stripTags(prompt)) }

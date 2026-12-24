@@ -32,9 +32,16 @@ enum ClaudeSettingsFile {
         throw HooksInstaller.Failure.unreadable(file: file.path, detail: tr("too many symbolic links", "слишком много символических ссылок"))
     }
 
-    /// What `target` holds. nil: there is no such file.
+    /// What `target` holds. nil: there is no such file, and nothing else but that: a new one would be written over what we could not see.
     static func contents(of target: URL, named file: URL) throws -> Original? {
-        guard let attributes = try? FileManager.default.attributesOfItem(atPath: target.path) else { return nil }
+        let attributes: [FileAttributeKey: Any]
+        do {
+            attributes = try FileManager.default.attributesOfItem(atPath: target.path)
+        } catch let error as CocoaError where [.fileReadNoSuchFile, .fileNoSuchFile].contains(error.code) {
+            return nil
+        } catch {
+            throw HooksInstaller.Failure.unreadable(file: file.path, detail: error.localizedDescription)
+        }
         guard attributes[.type] as? FileAttributeType == .typeRegular else {
             throw HooksInstaller.Failure.unreadable(file: file.path, detail: tr("not a regular file", "это не обычный файл"))
         }
@@ -50,7 +57,7 @@ enum ClaudeSettingsFile {
 
     /// Replaces what `file` holds with what `replacement` makes of it (nil in: no file; nil out: leave it).
     /// - Parameter now: the time the backup is named after.
-    static func rewrite(_ file: URL, now: Date = Date(), _ replacement: (Data?) throws -> Data?) throws -> HooksInstaller.Outcome {
+    static func rewrite(_ file: URL, now: @autoclosure () -> Date = Date(), _ replacement: (Data?) throws -> Data?) throws -> HooksInstaller.Outcome {
         let target = try resolved(file)
         // Claude Code writes this file too. If it did while we were deciding, decide again rather than undo its change.
         for _ in 0..<2 {
@@ -62,16 +69,17 @@ enum ClaudeSettingsFile {
                     .appendingPathComponent(".\(target.lastPathComponent).tishka-\(String(UInt32.random(in: 0...UInt32.max), radix: 16))")
                 try create(temporary, data, mode: original?.mode ?? 0o600)
                 defer { try? FileManager.default.removeItem(at: temporary) }
-                guard try contents(of: target, named: file) == original else { continue }
                 // An empty file has nothing worth keeping.
-                let backup = try original.flatMap { $0.data.isEmpty ? nil : try backUp($0, of: file, now: now) }
-                do {
-                    try move(temporary, over: target)
-                } catch {
-                    // Nothing changed, so this copy is a backup of nothing. Older ones are pruned only after a change that happened.
-                    if let backup { try? FileManager.default.removeItem(at: backup) }
-                    throw error
-                }
+                let backup = try original.flatMap { $0.data.isEmpty ? nil : try backUp($0, of: file, now: now()) }
+                var changed = false
+                // A copy of what we did not change is a backup of nothing. Older ones are pruned only after a change that happened.
+                defer { if !changed, let backup { try? FileManager.default.removeItem(at: backup) } }
+                // The last look, with everything slow behind us.
+                // ponytail: a save in the instant before the move is still lost; swapping the two files (RENAME_SWAP) and looking at
+                // what came out would close that too.
+                guard try contents(of: target, named: file) == original else { continue }
+                try move(temporary, over: target)
+                changed = true
                 prune(backupsOf: file)
                 return .changed(backup: backup)
             } catch let failure as HooksInstaller.Failure {

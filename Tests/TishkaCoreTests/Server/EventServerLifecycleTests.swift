@@ -112,7 +112,7 @@ extension EventServerTests {
         try Data().write(to: folder.file("file.sock"))
         #expect(!EventServer.ping(socket: folder.file("file.sock")))
 
-        // Somebody listens and never answers: the answer is "no", within about a second.
+        // Somebody listens and never answers: the answer is "no", after a while.
         let mute = folder.file("mute.sock")
         let listener = try #require(UnixSocket.bound(to: mute.path).descriptor)
         defer { close(listener) }
@@ -120,7 +120,7 @@ extension EventServerTests {
         let started = Date()
         #expect(!EventServer.ping(socket: mute))
         let waited = Date().timeIntervalSince(started)
-        #expect(waited > 0.8 && waited < 3, "\(waited)")
+        #expect(waited > 2 && waited < 30, "\(waited)")
     }
 
     @Test func stoppingFromInsideTheCallback() throws {
@@ -135,7 +135,7 @@ extension EventServerTests {
         box.server = server
         try server.start()
         _ = SocketClient.request("POST", "/event", body: Data(HookTest.stop("s").utf8), socket: socket)
-        #expect(stopped.wait(timeout: .now() + 5) == .success)
+        #expect(stopped.wait(timeout: .now() + 30) == .success)
         #expect(!FileManager.default.fileExists(atPath: socket.path))
         server.stop()
         #expect(!EventServer.ping(socket: socket))
@@ -145,12 +145,16 @@ extension EventServerTests {
     @Test func aForgottenServerCleansUp() throws {
         let folder = try HookTestFolder()
         let socket = folder.file("hook.sock")
+        let silent: HookTestClient
         do {
-            let server = EventServer(socket: socket) { _ in }
+            let server = EventServer(socket: socket, patience: 60) { _ in }
             try server.start()
+            silent = try #require(HookTestClient(socket))
             withExtendedLifetime(server) { #expect(EventServer.ping(socket: socket)) }
         }
         #expect(!FileManager.default.fileExists(atPath: socket.path))
+        #expect(silent.readToEnd() == "")
+        silent.hangUp()
         let next = EventServer(socket: socket) { _ in }
         try next.start()
         #expect(EventServer.ping(socket: socket))

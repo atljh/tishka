@@ -18,7 +18,7 @@ enum SocketClient {
     /// - Parameter headers: extra headers; one whose value is empty or could not be a header value is left out.
     /// - Returns: nil when nobody listens at `socket`, when the answer is not HTTP, or when it did not come within `timeout`.
     static func request(_ method: String, _ path: String, body: Data? = nil, headers: [(name: String, value: String)] = [],
-                        socket: URL = Paths.socket, timeout: TimeInterval = 1) -> Reply? {
+                        socket: URL = Paths.socket, timeout: TimeInterval = 3) -> Reply? {
         #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
         guard let descriptor = UnixSocket.connected(to: socket.path) else { return nil }
         defer { close(descriptor) }
