@@ -72,7 +72,7 @@ import Testing
                                                   .calls("Nearly there.", lookAtScreen()), .says(""), noClaim]))
         #expect(await chat.say("do both") == 1)
         // The plan before the first tool is shown unchecked; with no final answer, the newest aside is the answer.
-        #expect(chat.screen.events == [.heard("do both"), .began, .text("On it."), .text(" Nearly there."), .ended])
+        #expect(chat.screen.events == [.heard("do both"), .began, .text("On it."), .text("\nLooking at the screen…\n"), .text("Nearly there."), .ended])
         #expect(chat.checks.count == 1)
         #expect(chat.checks.first?.messages.first?.text.hasSuffix("The assistant replied:\nNearly there.") == true)
         #expect(chat.brain.memory.history.last == .assistant("On it. Nearly there."))
@@ -109,7 +109,7 @@ import Testing
         await chat.say("keep looking")
         #expect(chat.asked.map(\.toolChoice) == [.auto, .auto, .auto, .auto, .auto, .none])
         #expect(chat.hands?.looks == 5)
-        #expect(chat.screen.reply == "A terminal.")
+        #expect(chat.screen.reply == "Looking at the screen…\nA terminal.")
     }
 
     @Test func whatALocalServerTurnsDownIsAskedAgainWithoutTheConversation() async throws {

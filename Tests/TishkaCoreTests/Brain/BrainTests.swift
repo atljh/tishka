@@ -126,7 +126,8 @@ import Testing
         let chat = try Chat(ScriptedLLM(.claude, [.calls("", lookAtScreen()), .says("A terminal.")]))
         await chat.say("what's on my screen?")
         #expect(chat.llm.requests.last?.messages.last == .toolResults([LLMToolResult(id: "call-look", parts: [.jpeg(Data([0xFF, 0xD8, 0xFF, 0xE0]))])]))
-        #expect(chat.screen.reply == "A terminal.")
+        // The model wanted the picture: that it was taken is said, in the app's words and not in his.
+        #expect(chat.screen.reply == "Looking at the screen…\nA terminal.")
         // The picture stays in its turn: memory is text.
         #expect(chat.brain.memory.history == [.user(chat.turn("what's on my screen?") + "\n\n<what_ran>\nlooked at the screen\n</what_ran>"), .assistant("A terminal.")])
     }
@@ -134,8 +135,20 @@ import Testing
     @Test func aRoundWithoutWordsAddsNoStraySpace() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("Looking.", lookAtScreen()), .calls("", lookAtScreen()), .says("Done looking.")]))
         await chat.say("look twice")
-        #expect(chat.screen.reply == "Looking. Done looking.")
+        #expect(chat.screen.reply == "Looking.\nLooking at the screen…\nDone looking.")
         #expect(chat.hands?.looks == 2)
+    }
+
+    /// A server may ask for anything, as often as it likes.
+    @Test func ofManyCallsInOneReplyOnlyAFewAreCarriedOut() async throws {
+        let looks = LLMReply(turn: LLMAssistantTurn(text: "", toolCalls: (0..<20).map { lookAtScreen(id: "c\($0)") }), stop: .toolUse)
+        let chat = try Chat(ScriptedLLM(.claude, [.reply(looks, pieces: []), .says("Hi!")]))
+        await chat.say("hi")
+        #expect(chat.hands?.looks == 5)
+        #expect(chat.screen.reply == "Looking at the screen…\nHi!")
+        // Every call has its answer all the same, or the next request would be turned down.
+        guard case .toolResults(let results)? = chat.llm.requests.last?.messages.last else { Issue.record("no results"); return }
+        #expect(results.map(\.id) == looks.turn.toolCalls.map(\.id) && results.filter(\.isError).count == 15)
     }
 
     @Test func aReplyOfWhiteSpaceIsNoReply() async throws {

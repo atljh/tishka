@@ -53,8 +53,8 @@ In the picture, from the left: the five balls of light above, the two pairs of e
 | **Gaze** | Two coals in the dark: at work each pupil draws into a blade, and the light runs out through the iris. Or the eyes wear [a pattern of your own](docs/DESIGN.md#a-pattern-of-your-own). |
 | **Horizon** | Two eclipses: light that bends round a black sun. |
 
-Any colour, and three ways to move: calm (at rest, a slow breath now and then), lively, or cross-fades only. What the colours
-mean never changes: yellow needs you, green is done, red went wrong. Menu bar icon → **Appearance…**
+Any colour, and three ways to move: calm (at rest, a slow breath now and then), lively, or cross-fades only. What the
+colours mean never changes: yellow needs you, green is done, red went wrong. Menu bar icon → **Appearance…**
 
 ## Light, in the other sense too
 
@@ -80,8 +80,8 @@ open dist/Tishka.app
 ```
 
 Your sessions are there at once, from Claude Code 2.1.169 on. To let him see what each is doing as it happens, choose
-**Connect Claude Code** in his menu. That adds one entry per event to `~/.claude/settings.json`, leaves every other byte of it alone and keeps a backup
-beside it; **Settings → Claude Code** takes exactly those entries out again.
+**Connect Claude Code** in his menu. That adds one entry per event to `~/.claude/settings.json`, leaves every other byte
+of it alone and keeps a backup beside it; **Settings → Claude Code** takes exactly those entries out again.
 
 The same from a terminal:
 
@@ -113,7 +113,8 @@ allow it.
   a local one with vision.
 - **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery,
   the memory or the disk runs low, or it is time for bed. What you do not want can be switched off.
-- **Awake while they work.** The Mac does not fall asleep by itself in the middle of a session, as long as its lid is open.
+- **Awake while they work.** The Mac does not fall asleep by itself in the middle of a session, as long as its lid is
+  open.
 - **Microphone off with one shortcut:** <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd>. An app set to another microphone still
   hears you.
 
@@ -141,7 +142,8 @@ listens. The looks are code as well: vector light computed from the time and the
   - dictated text to tidy up, with the name of the app it goes into; this can be switched off;
   - while he does something on the Mac for you, at every step what the windows of that app say, those behind included:
     titles, buttons and the beginnings of texts, never a password field;
-  - when he has to look at the screen, a picture of it, without the windows of password managers.
+  - when he has to look at the screen, a picture of it, without the windows of password managers. He says so when he
+    does.
 
   With a model on your own machine nothing leaves it.
 - The island shows names of folders and sessions, the redacted beginning of a prompt, and short lines such as
