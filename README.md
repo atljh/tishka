@@ -26,12 +26,12 @@ You start three agents, turn to something else, and come back to find that one o
 "yes" since the first minute. Тишка (*TEESH-ka*, "the quiet one") watches them for you.
 
 - **He sees every Claude Code session**, the ones in the background too, by the names they have. Nothing to set up.
-- **While they work, he stays out of the way:** a small light, and a dot for each session. He moves when
+- **While they work, he stays out of the way:** a small light, and a dot for each session, up to five. He moves when
   something happens; the rest of the time he only breathes.
 - **When one finishes, he says which.** One line for four seconds, then quiet again.
-- **When one needs you, he grows into a card** you will not miss, and one click opens exactly that session.
-- **Point at him to see them all:** what each is doing, for how long, whether its tests failed or its pull request
-  is ready.
+- **When one needs you, he grows into a card** you will not miss. One click brings its window forward; a session in the
+  background opens in a tab of its own.
+- **Point at him to see what each is doing**, for how long, whether its tests failed or its pull request is ready.
 
 No notch? He lives in a small capsule in the menu bar.
 
@@ -70,8 +70,8 @@ does it on yours.</sub>
 
 ## Install
 
-You need macOS 14 or later and Swift 6.2 or later, which comes with Apple's Command Line Tools
-(`xcode-select --install`). Xcode is not needed.
+He runs on macOS 14 and later. To build him you need Swift 6.2 or later, which comes with Apple's Command Line Tools
+(`xcode-select --install`) on macOS 15.6 and later. Xcode is not needed.
 
 ```sh
 git clone https://github.com/atljh/tishka && cd tishka
@@ -92,23 +92,26 @@ tishka status      # what is connected, and whether he is running
 tishka demo        # a short made-up story of two sessions
 ```
 
+If your shell sets `CLAUDE_CONFIG_DIR`, connect from the terminal: only there does he learn where those settings are.
+
 Codex, Cursor, OpenCode, Copilot, Gemini and Antigravity have no list of their own to read: he notices them by their
 processes and shows whether they work or rest.
 
 ## What else he can do
 
-Everything here is optional, and he asks for a permission only when you first use what needs it.
+Everything here is optional. He asks for a permission only when you first use what needs it, or tells you where to
+allow it.
 
 - **Chat.** Click him and type, or talk. He answers with Claude or Gemini if you give him a key, with a model on your
-  own machine (Ollama, LM Studio), or with Apple's on-device model (macOS 26 and later), which needs neither a key
-  nor the network.
+  own machine (Ollama, or [LM Studio and others](docs/DESIGN.md#a-model-on-your-own-machine)), or with Apple's on-device
+  model (macOS 26 and later), which needs neither a key nor the network.
 - **Voice.** Hold <kbd>fn</kbd> to dictate into any app; press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> to talk without
   touching anything.
 - **Hands.** Ask him to do something on the Mac. He looks at the screen, clicks and types, shows every step, and asks
   before anything that matters; <kbd>Esc</kbd> twice stops him. It takes a model that sees pictures: Claude, Gemini, or
   a local one with vision.
-- **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery
-  runs low, the Mac runs hot or it is time for bed. Each has its own switch.
+- **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery,
+  the memory or the disk runs low, or it is time for bed. Each has its own switch.
 - **Awake while they work.** The Mac does not fall asleep in the middle of a session.
 - **Microphone off, everywhere:** <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd>.
 
@@ -130,9 +133,14 @@ listens. The looks are code as well: vector light computed from the time and the
 ## Privacy
 
 - No analytics, no update checks, no account. All that ever leaves the Mac is what he asks a model in the cloud, and
-  only if you give him a key for one: your message with the time and the state of your sessions; dictated text to tidy
-  up, which can be switched off; and a picture of the screen when you ask for something that needs a look at it, without
-  the windows of password managers. With a model on your own machine nothing leaves it.
+  only if you give him a key for one:
+  - your message, with the time and the state of your sessions;
+  - dictated text to tidy up, which can be switched off;
+  - when you ask him to do something on the Mac, what the windows of that app say, those behind included: titles,
+    buttons, the text in fields, never a password;
+  - when he has to look at the screen, a picture of it, without the windows of password managers.
+
+  With a model on your own machine nothing leaves it.
 - The island shows names of folders and sessions, the redacted beginning of a prompt, and short lines such as
   "editing Island.swift". Never what is in a file, what a command printed, or a transcript.
 - The socket takes events and nothing else. It cannot be used to steer the app, and a web page cannot reach it.

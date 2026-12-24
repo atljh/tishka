@@ -28,13 +28,13 @@ public final class EventServer: @unchecked Sendable {
         public var description: String {
             switch self {
             case .pathTooLong(let path, let limit):
-                return tr("The path to the hook socket is too long for the system (\(limit) bytes at most): \(path). Point TISHKA_HOME at a folder with a shorter path.",
-                          "Путь к сокету для хуков слишком длинный для системы (не больше \(limit) байт): \(path). Укажите в TISHKA_HOME папку с путём покороче.")
+                return tr("The path to the hook socket is too long for the system (\(limit) bytes at most): \(Paths.shown(path)). Point TISHKA_HOME at a folder with a shorter path.",
+                          "Путь к сокету для хуков слишком длинный для системы (не больше \(limit) байт): \(Paths.shown(path)). Укажите в TISHKA_HOME папку с путём покороче.")
             case .alreadyRunning(let path):
-                return tr("\(AppInfo.name) is already running (he holds \(path)).", "Тишка уже запущен (он держит \(path)).")
+                return tr("\(AppInfo.name) is already running (he holds \(Paths.shown(path))).", "Тишка уже запущен (он держит \(Paths.shown(path))).")
             case .notASocket(let path):
-                return tr("\(path) exists and is not a socket. Move it away and start \(AppInfo.name) again.",
-                          "\(path) уже есть, и это не сокет. Уберите его и запустите Тишку снова.")
+                return tr("\(Paths.shown(path)) exists and is not a socket. Move it away and start \(AppInfo.name) again.",
+                          "\(Paths.shown(path)) уже есть, и это не сокет. Уберите его и запустите Тишку снова.")
             case .system(let reason):
                 return tr("Could not open the hook socket (\(reason)).", "Не удалось открыть сокет для хуков (\(reason)).")
             case .unsupported:

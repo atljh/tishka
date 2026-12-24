@@ -6,19 +6,44 @@ public enum ClaudeCode {
     /// Starts a process and waits for it, ten seconds at most for each `claude` it tries (the first start after a boot is slow):
     /// not for the main actor.
     public static func installedVersion() -> String? {
-        let environment = ProcessInfo.processInfo.environment
-        return candidates(path: environment["PATH"], home: FileManager.default.homeDirectoryForCurrentUser).lazy.compactMap { version(of: $0) }.first
+        let path = Self.path
+        return candidates(path: path, home: home).lazy.compactMap { version(of: $0, path: path) }.first
     }
 
     /// The sessions it runs, in terminals and in the background, those that are done included. nil when it is not there or too old to tell.
     /// Starts a process and waits for it, five seconds at most: not for the main actor.
     @Sendable public static func sessions() -> [ClaudeSession]? {
-        executable.flatMap { output(of: $0, ["agents", "--json", "--all"], timeout: 5) }.flatMap(ClaudeSession.list)
+        let path = Self.path
+        return candidates(path: path, home: home).first.flatMap { output(of: $0, ["agents", "--json", "--all"], path: path, timeout: 5) }
+            .flatMap(ClaudeSession.list)
     }
 
     /// The `claude` that a terminal would start.
-    public static var executable: URL? {
-        candidates(path: ProcessInfo.processInfo.environment["PATH"], home: FileManager.default.homeDirectoryForCurrentUser).first
+    public static var executable: URL? { candidates(path: path, home: home).first }
+
+    // MARK: Finding it
+
+    private static var home: URL { FileManager.default.homeDirectoryForCurrentUser }
+
+    /// The `PATH` to find `claude` on, and to start it with: one installed with npm is a script for a `node` that is on it too.
+    private static var path: String? {
+        let own = ProcessInfo.processInfo.environment["PATH"]
+        return candidates(path: own, home: home).isEmpty ? shellPath ?? own : own
+    }
+
+    /// The `PATH` in the user's terminal. An app started from the Finder or at login has a bare one, and nvm, mise and
+    /// their like put `claude` on it from the shell's own files. Asked for once, and only when `claude` is nowhere usual.
+    private static let shellPath: String? = {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["TERM"] == nil, let shell = environment["SHELL"] else { return nil }   // in a terminal this is that `PATH`
+        return ClaudeCode.path(in: URL(fileURLWithPath: shell))
+    }()
+
+    /// The `PATH` that `shell` has once it has read its files. nil when it does not say within `timeout`.
+    static func path(in shell: URL, timeout: TimeInterval = 5) -> String? {
+        // Those files may print things of their own: the answer is the last line.
+        output(of: shell, ["-l", "-i", "-c", "echo; echo \"$PATH\""], path: ProcessInfo.processInfo.environment["PATH"], timeout: timeout)
+            .flatMap { String(decoding: $0, as: UTF8.self).split(whereSeparator: \.isNewline).last.map(String.init) }
     }
 
     /// Where a `claude` may be: the `PATH` first, then the places its installers use
@@ -33,14 +58,15 @@ public enum ClaudeCode {
     }
 
     /// The first line `executable --version` prints. nil when it fails, says nothing, or takes longer than `timeout`.
-    static func version(of executable: URL, timeout: TimeInterval = 10) -> String? {
-        guard let printed = output(of: executable, ["--version"], timeout: timeout) else { return nil }
+    static func version(of executable: URL, path: String? = nil, timeout: TimeInterval = 10) -> String? {
+        guard let printed = output(of: executable, ["--version"], path: path, timeout: timeout) else { return nil }
         let line = String(decoding: printed.prefix(1_000), as: UTF8.self).split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) }
         return line?.isEmpty == false ? line : nil
     }
 
     /// What a command prints. nil when it fails or takes longer than `timeout`.
-    static func output(of executable: URL, _ arguments: [String], timeout: TimeInterval) -> Data? {
+    /// - Parameter path: its `PATH`, after its own folder.
+    static func output(of executable: URL, _ arguments: [String], path: String?, timeout: TimeInterval) -> Data? {
         // Into a file, not a pipe: reading a pipe can wait for ever on a process that left a child behind.
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-claude-\(UUID().uuidString)")
         guard FileManager.default.createFile(atPath: output.path, contents: nil, attributes: [.posixPermissions: 0o600]),
@@ -52,9 +78,8 @@ public enum ClaudeCode {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
-        // One installed with npm is a script for the `node` beside it, and an app started from the Finder has a bare `PATH`.
         var environment = ProcessInfo.processInfo.environment
-        environment["PATH"] = executable.deletingLastPathComponent().path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
+        environment["PATH"] = executable.deletingLastPathComponent().path + ":" + (path ?? "/usr/bin:/bin")
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = handle

@@ -131,8 +131,24 @@ final class HookTestOutput: @unchecked Sendable {
         #expect(run("install") == 1)
         #expect(run("uninstall") == 1)
         #expect(output.printed.isEmpty)
-        #expect(output.complained.contains("\(user.path) is not valid JSON, so it was left alone (line 3)."))
+        #expect(output.complained.contains("Not valid JSON, line 3: \(CLI.shown(user)) was left alone."))
         #expect(try String(contentsOf: user, encoding: .utf8) == "{\n  \"model\": \"opus\",\n  not json")
+    }
+
+    /// Somebody else's repository with a link in it to the user's own settings: the hooks have no business there, and the
+    /// backup would lie in the repository with everything the settings hold.
+    @Test(arguments: [".claude/settings.json", ".claude"], ["there", "nothing there"])
+    func aProjectsLinkIsNotFollowed(link: String, target: String) throws {
+        let mine = "{\"env\": {\"ANTHROPIC_API_KEY\": \"sk-ant-mine\"}}", place = folder.file("work/\(link)")
+        if target == "there" { try write(mine, to: user) }
+        try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: place, withDestinationURL: link == ".claude" ? user.deletingLastPathComponent() : user)
+        for command in ["install", "uninstall"] {
+            #expect(run(command, "--project") == 1)
+            #expect(output.complained.contains("Reached through a link, so it was left alone: \(CLI.shown(project))"))
+        }
+        #expect(try target == "there" ? String(contentsOf: user, encoding: .utf8) == mine : !FileManager.default.fileExists(atPath: user.path))
+        #expect(folder.names(in: "home/.claude").count <= 1 && folder.names(in: "work").count == 1)
     }
 
     @Test func installSaysWhatItLeftOut() throws {
@@ -202,7 +218,7 @@ final class HookTestOutput: @unchecked Sendable {
         try write("{ nope", to: project)
         #expect(CLI.run(["status"], extra: [:], in: context) == 0)
         #expect(later.printed.contains("\(CLI.shown(user)): hooks installed, but out of date. Run `tishka install` to update them."))
-        #expect(later.printed.contains("\(project.path) is not valid JSON"))
+        #expect(later.printed.contains("Not valid JSON, line 1: \(CLI.shown(project)) was left alone."))
         #expect(!later.printed.contains("Left out"))
     }
 
@@ -215,15 +231,32 @@ final class HookTestOutput: @unchecked Sendable {
         #expect(CLI.shown(URL(fileURLWithPath: home.path + "-other/x")) == home.path + "-other/x")
     }
 
+    /// A program in a folder of its own, instead of a real `claude` or the user's shell.
+    private func script(_ name: String, _ body: String) throws -> URL {
+        let url = folder.file("bin-\(name)/claude")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n\(body)\n".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url
+    }
+
+    /// nvm and its like put `claude` on the PATH from the shell's own files, which an app started from the Finder never reads.
+    @Test func theUsersShellIsAskedForItsPath() throws {
+        let shell = try script("shell", #"[ "$1$2$3" = "-l-i-c" ] || exit 1; echo "Welcome back!"; PATH="/opt/node/bin:$PATH"; eval "$4""#)
+        #expect(ClaudeCode.path(in: shell)?.hasPrefix("/opt/node/bin:") == true)
+        #expect(ClaudeCode.path(in: try script("mute", "exit 1")) == nil)
+        #expect(ClaudeCode.path(in: try script("slow", "exec sleep 20"), timeout: 0.3) == nil)
+
+        // One installed with npm is a script for a `node` that may be anywhere on that PATH.
+        let node = try script("node", "echo '2.1.358 (Claude Code)'")
+        try FileManager.default.moveItem(at: node, to: node.deletingLastPathComponent().appendingPathComponent("tishka-test-node"))
+        let npm = try script("npm", "exec tishka-test-node")
+        #expect(ClaudeCode.version(of: npm, path: node.deletingLastPathComponent().path + ":/usr/bin:/bin") == "2.1.358 (Claude Code)")
+        #expect(ClaudeCode.version(of: npm, path: "/usr/bin:/bin") == nil)
+    }
+
     /// The version comes from whatever `claude` is found first; here only from scripts in a temporary folder.
     @Test func claudeCodeIsAskedForItsVersion() throws {
-        func script(_ name: String, _ body: String) throws -> URL {
-            let url = folder.file("bin-\(name)/claude")
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data("#!/bin/sh\n\(body)\n".utf8).write(to: url)
-            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
-            return url
-        }
         #expect(ClaudeCode.version(of: try script("good", "echo '2.1.358 (Claude Code)'; echo more")) == "2.1.358 (Claude Code)")
         #expect(ClaudeCode.version(of: try script("args", "echo \"$# $1\"")) == "1 --version")
         #expect(ClaudeCode.version(of: try script("fails", "echo 9.9.9; exit 3")) == nil)

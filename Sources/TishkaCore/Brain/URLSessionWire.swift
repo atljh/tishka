@@ -83,6 +83,9 @@ final class URLSessionWire: NSObject, WireTransport, URLSessionDataDelegate, @un
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
+        // The idle timer starts over with every byte, so a server that never comes to an end would hold a turn for ever.
+        // Ten minutes for a whole reply leave room for a slow local model.
+        configuration.timeoutIntervalForResource = 600
         if let protocols { configuration.protocolClasses = protocols }
         let made = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
         session = made

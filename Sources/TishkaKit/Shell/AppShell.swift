@@ -52,7 +52,12 @@ public enum AppShell {
     /// - Returns: whether the new start is arranged.
     @discardableResult
     public static func reopenAfterQuit() -> Bool {
-        let start = startCommand(bundle: Bundle.main.bundleURL, executable: Bundle.main.executablePath ?? CommandLine.arguments[0])
+        var bundle = Bundle.main.bundleURL
+        if !FileManager.default.fileExists(atPath: bundle.path) {   // moved while it ran: to Applications, most likely
+            guard let moved = Bundle.main.bundleIdentifier.flatMap(NSWorkspace.shared.urlForApplication(withBundleIdentifier:)) else { return false }
+            bundle = moved
+        }
+        let start = startCommand(bundle: bundle, executable: Bundle.main.executablePath ?? CommandLine.arguments[0])
         do {
             try successor(to: ProcessInfo.processInfo.processIdentifier, start: start).run()
             return true

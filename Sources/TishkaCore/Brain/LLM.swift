@@ -168,8 +168,11 @@ public struct HandsOutcome: Sendable, Equatable {
     public var app: String?
     /// With `.failed`: one sentence for the user.
     public var error: String?
-    public init(state: State, actions: [String] = [], notes: [String] = [], app: String? = nil, error: String? = nil) {
-        self.state = state; self.actions = actions; self.notes = notes; self.app = app; self.error = error
+    /// The user called a halt: Stop, Esc twice, a screen that was locked or went dark. It ends more than this task:
+    /// nothing else they had asked for may run after it.
+    public var halted: Bool
+    public init(state: State, actions: [String] = [], notes: [String] = [], app: String? = nil, error: String? = nil, halted: Bool = false) {
+        self.state = state; self.actions = actions; self.notes = notes; self.app = app; self.error = error; self.halted = halted
     }
 }
 

@@ -148,7 +148,8 @@ next, and one the user has opened goes last. `waitingCount` counts them all.
   approved)` once and marks it answered; hands owns the timeout. When hands end (`done`, `failed`, or stopped) a
   confirm or checklist still pending goes with them. Two confirms in a row re-arm: `holdConfirmKeys(false)` between.
   `effects.holdConfirmKeys(true)` while a confirm is unanswered, `false` after. **[ours]** The global keys are
-  ⌘↩ and ⌘⎋ and are armed 0.6 s after the card appears, so a key already on its way down cannot approve anything.
+  ⌘↩ and ⌘⎋ and are armed 0.6 s after the card appears, so a key already on its way down cannot approve anything. They
+  are held only while the island is on screen: nobody says yes to what they are not shown.
 - `openQuestion`: `effects.focusSession(session, app)` (or `openPermissions` for setup); the session counts as
   seen and its card folds.
 - The tile of a waiting session has no ×; a question goes away when it is answered, when its session ends, or
@@ -219,7 +220,8 @@ does anything need me" without the pointer.
 - `stateFile`: sessions with project, title, state, badge and times, written atomically (mode 0600) at most every
   2 s, and once more on quitting (`flush`). A waiting session is saved as done. Cards, questions and the chat are not saved.
 - Every deadline is a `Date`. After each change the island computes the earliest pending one and hands it to
-  `effects.schedule`. `tick()` is idempotent and safe to call at any time (the shell calls it on wake).
+  `effects.schedule`. `tick()` is idempotent and safe to call at any time (the shell calls it on wake). A clock that is
+  set back ends what was to last for seconds; it never holds it up (`Date.within`).
 - `snapshot` is assigned only when it differs from the current one.
 
 ## 3. The island's look
@@ -256,9 +258,11 @@ unit` over the project name. System fonts only.
 has room for it; rows arrive 30 ms apart. With Reduce Motion: cross-fades only. Nothing loops at rest.
 
 **Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps,
-never in the window cycle, excluded from screenshots of other windows only if the user asks. Its frame is the
-island's bounding box: clicks beside the island reach whatever is under it, with no global mouse monitor. It
-becomes key only while the chat's text field is in use.
+never in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it,
+with no global mouse monitor. It becomes key only while the chat's text field is in use. Hidden from the menu, he stays
+off the screen until he is spoken to (the chat, hands-free) or opened once more, except that a question of his hands
+shows him for as long as it is up. Hiding him ends hands-free listening: a light that is not there cannot say that the
+microphone is on.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (52 in a card) and `MascotForm.aspect` times as wide:
@@ -323,7 +327,7 @@ light round it.
 ```
 
 **Accessibility.** Every control has a label; a new question is announced; tiles are reachable by keyboard while
-the panel is key; Increase Contrast is honoured.
+the panel is key, and the same sessions open from the menu, with no pointer and no panel; Increase Contrast is honoured.
 
 ## 4. Claude Code
 
@@ -365,7 +369,8 @@ them, those in the background included, by their names.
   is through, those that were refused included; from 2.1.118). Each is written only where the installed Claude Code knows
   it (`HooksInstaller.since`): before 2.1.101 one unknown name makes Claude Code ignore the whole settings file. When the
   version cannot be read, 2.1.101 is assumed. Hooks written by an older build show as outdated in the menu, and are
-  renewed when the user says so.
+  renewed when the user says so. "Connected" stands there only when what Claude Code does will arrive: hooks switched
+  off (`disableAllHooks`), hooks an organization does not allow and a socket that would not open are named instead.
 - `Notification` is filtered by `notification_type`: only the ones that mean "waiting for you" become questions, and
   they carry no text of their own, so they never replace a question that says more. A `Stop` with helpers still
   running is not the end: the session goes on working, "waiting for helpers".
@@ -377,6 +382,7 @@ them, those in the background included, by their names.
 - The installer keeps every byte that is not ours (`JSONPatch` writes into the original text), refuses a file it
   cannot read with certainty (broken, with comments, or with `hooks` or an event written twice), keeps a backup, and
   coexists with the reference's `#bob` hooks. It is run by the user (`tishka install`, or the menu), never silently.
+  With `--project` it follows no link: somebody else's repository could point one at the user's own settings.
 - Raw payloads are parsed and mapped off the main actor and dropped at once. Only the mapped `IslandEvent`
   travels. Nothing from a payload is logged.
 
@@ -384,8 +390,8 @@ them, those in the background included, by their names.
 
 - **Providers.** Claude, Gemini, a local OpenAI-compatible server, and **[ours]** Apple's on-device model (macOS
   26+, no key, private, text only). `provider = "auto"` picks the first that can answer, in that order. Keys live
-  in `~/.tishka/.env` (mode 0600); the process environment wins; a key is read at each request, never logged.
-  Provider, model and endpoint are fixed for the length of a turn.
+  in `~/.tishka/.env` (mode 0600) and are read at each request, never logged. **[ours]** One in the environment does
+  not count: it was given to another program. Provider, model and endpoint are fixed for the length of a turn.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one
   tool at a time. History: 20 turns, in memory only. The claims check runs for providers that do not stream.
   Of what a model declined only what his hands did is kept, or it would get the next messages declined too. What is
@@ -413,12 +419,28 @@ them, those in the background included, by their names.
 - **Not in v0.1.** Update check and news (nothing phones home), neural voices, Whisper, tab-precise terminal
   focus, approving a Claude Code permission from the notch, Windows and Linux shells.
 
+### A model on your own machine
+
+Ollama needs no settings: `ollama pull qwen3-vl:8b-instruct`, and he finds it. For another model, or another server that
+speaks OpenAI's chat completions, quit him, write its address and the model's name into `~/.tishka/settings.json`, and
+open him again. For LM Studio:
+
+```json
+{ "localURL": "http://localhost:1234/v1/", "localFast": "the model's name there" }
+```
+
+`localStrong` can name a larger one for his hands. Whichever does that work has to see pictures and call tools.
+
 ## 6. Privacy and security
 
 - Nothing leaves the Mac except what goes to the model the user chose: their message with a note of the moment, dictated
-  text to tidy up, and pictures of the screen for the hands, without the windows of password managers.
+  text to tidy up, and what a look at the screen takes. For his hands that is what Accessibility reads in the windows of
+  the app they work in, those behind included (never a password field), with a picture where that is not enough. A picture
+  leaves out the windows of password managers.
 - The island shows a folder name, a redacted first line of the prompt and short tool lines. No file contents, no
   command output, no transcripts.
-- On disk: settings, keys (0600), the log (no payloads, prompts or keys), and session tiles with their titles.
+- On disk: settings, keys (0600), the log (no payloads, prompts or keys), and session tiles with their titles. Of the
+  settings he writes only what was changed, over what the file holds, and keeps what he does not know; a file that is not
+  JSON is put aside as `settings.json.broken`. What is edited there by hand counts from the next start.
 - The hook socket accepts JSON events only; it cannot be used to drive the app.
 - Links are opened only if they are http(s); apps are activated by bundle id.

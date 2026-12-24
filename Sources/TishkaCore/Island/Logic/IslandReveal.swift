@@ -9,6 +9,8 @@ extension Island {
         private(set) var pointerOn = false
         /// Shown without the pointer until then.
         private(set) var until: Date?
+        /// The longest that can be from now.
+        private var length: TimeInterval = 0
 
         mutating func hover(_ on: Bool, now: Date) {
             guard on != pointerOn else { return }
@@ -19,6 +21,7 @@ extension Island {
         mutating func show(for seconds: TimeInterval, now: Date) {
             guard seconds.isFinite, seconds > 0 else { return }
             let end = now.addingTimeInterval(seconds)
+            length = until == nil ? seconds : max(length, seconds)
             until = max(until ?? end, end)
         }
 
@@ -26,6 +29,7 @@ extension Island {
 
         /// Returns when the tiles fold by themselves (nil: not while the pointer is there).
         mutating func advance(now: Date) -> Date? {
+            until = until?.within(length, of: now)
             if let end = until, now >= end { until = nil }
             return pointerOn ? nil : until
         }

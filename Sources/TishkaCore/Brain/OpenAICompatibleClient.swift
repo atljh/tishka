@@ -89,8 +89,7 @@ struct OpenAICompatibleClient: LLMClient {
         do {
             let response = try await Wire.send(wire, over: transport, sleep: sleep)
             guard (200..<300).contains(response.status) else {
-                let error = await LLMError.failing(response, provider: provider, model: model, variable: keyName,
-                                                   secret: key == OpenAICompatibleClient.standIn ? nil : key)
+                let error = await LLMError.failing(response, provider: provider, model: model, variable: keyName)
                 try Task.checkCancellation()
                 throw error
             }
@@ -125,7 +124,7 @@ struct OpenAICompatibleClient: LLMClient {
 
     private var badAddress: LLMError {
         LLMError(kind: .unreachable, provider: provider, message: tr(
-            "The address of your local model doesn't look right: \(base). It should be like http://localhost:11434/v1/",
-            "Адрес локальной модели выглядит неверно: \(base). Он должен быть таким: http://localhost:11434/v1/"))
+            "localURL in \(Paths.shown(Paths.settings.path)) doesn't look right: \(base). It should be like http://localhost:11434/v1/",
+            "localURL в \(Paths.shown(Paths.settings.path)) выглядит неверно: \(base). Нужно что-то вроде http://localhost:11434/v1/"))
     }
 }

@@ -200,6 +200,13 @@ public final class Island {
         }
     }
 
+    /// The sessions as rows, whether or not the tiles are out: for the menu. And what they come to in one line.
+    public var sessions: (tiles: [Tile], summary: String) {
+        let time = now(), shown = core.shown
+        return (Tiles.rows(sessions: shown, cards: [], now: time).tiles,
+                Tiles.summary(shown, waiting: Sessions.waiting(shown, now: time).count, now: time))
+    }
+
     /// A coding session is working right now (the Mac should stay awake).
     public var anySessionWorking: Bool { working }
 
@@ -246,7 +253,7 @@ public final class Island {
         let wanted = StateFile.saved(core.sessions.all)
         guard wanted.count != saved.count || !wanted.allSatisfy(saved.contains) else { return nil }
         let earliest = savedAt.addingTimeInterval(StateFile.atMostEvery)
-        guard time >= earliest else { return earliest }
+        guard time >= earliest || time < savedAt else { return earliest }   // before it: the clock was set back
         saved = wanted
         savedAt = time
         StateFile.save(wanted, to: stateFile)

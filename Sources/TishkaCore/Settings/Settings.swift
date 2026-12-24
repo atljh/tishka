@@ -13,10 +13,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var language = "system"
     /// Which display the island lives on: "primary" (the one with the menu bar) or "builtin" (the Mac's own, with the notch).
     public var display = "primary"
-    /// The island is hidden; the menu bar icon brings it back.
+    /// The island is hidden; the menu bar icon brings it back, and so does opening the app again.
     public var hidden = false
-    /// Leave the island out of screenshots, recordings and shared screens.
-    public var hideFromCapture = false
 
     // MARK: Look
     /// The form he takes: one of `MascotForm` ("whirl", "aurora", ...).
@@ -110,13 +108,17 @@ public struct Settings: Codable, Equatable, Sendable {
 @MainActor @Observable
 public final class SettingsStore {
     public private(set) var value: Settings
+    /// The file was there, but not to be read as settings: he goes by the defaults, and the user should hear of it.
+    @ObservationIgnored public let isBroken: Bool
     @ObservationIgnored private let file: URL?
     @ObservationIgnored private var observers: [@MainActor (_ old: Settings, _ new: Settings) -> Void] = []
 
     /// - Parameter file: nil keeps the settings in memory only (tests).
     public init(file: URL? = Paths.settings) {
         self.file = file
-        value = file.flatMap { try? Data(contentsOf: $0) }.map(Settings.decode) ?? Settings()
+        let there = file.flatMap { try? Data(contentsOf: $0) } ?? Data()
+        isBroken = !there.isEmpty && (try? JSONValue.parse(there))?.members == nil
+        value = Settings.decode(there)
     }
 
     /// Change settings, save them and tell the observers. Does nothing if nothing changed.
@@ -126,7 +128,7 @@ public final class SettingsStore {
         change(&new)
         guard new != old else { return }
         value = new
-        save()
+        save(after: old)
         for observer in observers { observer(old, new) }
     }
 
@@ -135,13 +137,25 @@ public final class SettingsStore {
         observers.append(observer)
     }
 
-    private func save() {
+    /// Only what has changed goes into the file, over what it holds by now: the user's own edits and a newer version's keys
+    /// stay as they are, and a default nobody has touched stays out of it, so that a later version's counts.
+    private func save(after old: Settings) {
         guard let file else { return }
         do {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+            let target = try ClaudeSettingsFile.resolved(file)   // a link stays a link
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
-            try value.encoded().write(to: file, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            var there = try ClaudeSettingsFile.contents(of: target, named: file)?.data ?? Data()
+            if (try? JSONValue.parse(there))?.members == nil {
+                // One comma short of right, perhaps: kept beside the new one.
+                if !there.isEmpty { try there.write(to: target.appendingPathExtension("broken"), options: .atomic) }
+                there = Data("{}\n".utf8)
+            }
+            let held = try JSONValue.parse(there), before = try JSONValue.parse(old.encoded())
+            var wanted = held
+            for new in try JSONValue.parse(value.encoded()).members ?? [] where before[new.key] != new.value { wanted[new.key] = new.value }
+            try JSONPatch.apply(wanted, to: there, holding: held).write(to: target, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
         } catch {
             Log.error("settings: could not save: \(error.localizedDescription)")
         }

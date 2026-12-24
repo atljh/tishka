@@ -22,6 +22,7 @@ struct MenuBuilder {
                  examplesMenu,
                  .separator]
 
+        if let sessions = sessionsMenu { rows.append(sessions) }
         if let song = songMenu { rows.append(song) }
         rows += [micRow, focusRow, .separator]
 
@@ -47,15 +48,20 @@ struct MenuBuilder {
         case .connected:
             return nil
         case .notConnected:
-            return MenuItem(connect, sublabel: tr("To see what each session is doing, as it happens", "Чтобы сразу видеть, чем занята каждая сессия"),
+            return MenuItem(connect, sublabel: state.claudeFound
+                                ? tr("To see what each session is doing, as it happens", "Чтобы сразу видеть, чем занята каждая сессия")
+                                : tr("He can't find `claude` on this Mac: without this he sees no sessions",
+                                     "Он не нашёл `claude` на этом Mac: без этого сессий не видно"),
                             action: .connectHooks)
         case .outdated:
             return MenuItem(tr("Update the Claude Code connection", "Обновить подключение Claude Code"),
                             sublabel: tr("It was set up by an older version", "Оно настроено прошлой версией"), action: .connectHooks)
-        case .unreadable:
-            // Still a button: trying is how the user gets to see what is wrong with the file.
-            return MenuItem(connect, sublabel: tr("Its settings file could not be read", "Не удалось прочитать его файл настроек"),
+        // Still buttons, both: once the user has seen to it, a click says how things stand now.
+        case .silent(let why):
+            return MenuItem(tr("Nothing arrives from Claude Code", "От Claude Code ничего не приходит"), sublabel: Self.oneLine(why, max: 80),
                             action: .connectHooks)
+        case .unreadable(let why):
+            return MenuItem(connect, sublabel: Self.oneLine(why, max: 80), action: .connectHooks)
         }
     }
 
@@ -63,7 +69,7 @@ struct MenuBuilder {
 
     private var listeningRow: MenuItem {
         let refused = state.refusedHotKeys.contains(.handsFree)
-        return MenuItem(tr("Tishka is listening", "Тишка слушает"), sublabel: refused ? taken(.handsFree) : nil,
+        return MenuItem(tr("Hands-free listening", "Слушать без рук"), sublabel: refused ? taken(.handsFree) : nil,
                         checked: state.handsFree, hotKey: refused ? nil : .handsFree, action: .toggleHandsFree)
     }
 
@@ -81,6 +87,15 @@ struct MenuBuilder {
     }
 
     // MARK: Right now
+
+    /// The tiles again, for whoever has no pointer to bring them out with: a keyboard and VoiceOver reach the menu.
+    private var sessionsMenu: MenuItem? {
+        guard !state.sessions.isEmpty else { return nil }
+        return MenuItem(tr("Sessions", "Сессии"), sublabel: state.summary, children: state.sessions.map { tile in
+            MenuItem(Self.oneLine(tile.title, max: 60),
+                     sublabel: Self.oneLine([tile.status, tile.activity].compactMap { $0 }.joined(separator: " · "), max: 80), action: .openTile(tile.id))
+        })
+    }
 
     private var songMenu: MenuItem? {
         guard settings.music, let track = state.track else { return nil }
@@ -105,13 +120,16 @@ struct MenuBuilder {
     }
 
     private var focusRow: MenuItem {
-        if let end = state.focusEndsAt, end > state.now {
-            let minutes = max(1, Int((end.timeIntervalSince(state.now) / 60).rounded()))
-            return MenuItem(tr("Stop focus session", "Остановить фокус-сессию"),
-                            sublabel: tr("\(minutes) min left", "Осталось \(minutes) мин"), action: .focus(false))
+        func left(_ end: Date) -> Int { max(1, Int((end.timeIntervalSince(state.now) / 60).rounded())) }
+        let hint: String
+        switch state.focus {
+        case .off:
+            return MenuItem(tr("Start a focus session", "Начать фокус-сессию"),
+                            sublabel: tr("25 min of work, 5 of rest, until you stop it", "25 минут работы, 5 отдыха, пока не остановите"), action: .focus(true))
+        case .work(let end): hint = tr("\(left(end)) min left", "Осталось \(left(end)) мин")
+        case .rest(let end): hint = tr("Break, \(left(end)) min left", "Перерыв, осталось \(left(end)) мин")
         }
-        return MenuItem(tr("Start a focus session", "Начать фокус-сессию"),
-                        sublabel: tr("25 min, then a 5 min break", "25 минут, потом перерыв на 5"), action: .focus(true))
+        return MenuItem(tr("Stop focus session", "Остановить фокус-сессию"), sublabel: hint, action: .focus(false))
     }
 
     // MARK: Leaving

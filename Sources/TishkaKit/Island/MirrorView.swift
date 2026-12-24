@@ -43,7 +43,8 @@ struct MirrorView: View {
                     if let availability {
                         Text(verbatim: availability == .needsBundle
                              ? tr("The camera works only from the Tishka app", "Камера работает только из приложения Tishka")
-                             : tr("Tishka has no access to the camera", "У Тишки нет доступа к камере"))
+                             : tr("To see yourself here, allow the camera in his menu, under Permissions",
+                                  "Чтобы видеть здесь себя, разрешите камеру в его меню, в разделе «Разрешения»"))
                             .font(.island(11)).multilineTextAlignment(.center)
                             .foregroundStyle(ink.secondary)
                     }

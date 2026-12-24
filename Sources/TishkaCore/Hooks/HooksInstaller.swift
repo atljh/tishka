@@ -75,19 +75,22 @@ public enum HooksInstaller {
         /// Something else kept rewriting the file while we tried to.
         case changing(file: String)
 
+        /// What is wrong comes first: a row of the menu has no room for it after a path.
         public var description: String {
             switch self {
-            case .invalidJSON(let file, let detail):
-                return tr("\(file) is not valid JSON, so it was left alone (\(detail)).", "\(file): некорректный JSON, файл не тронут (\(detail)).")
-            case .unexpectedShape(let file, let detail):
-                return tr("\(file) does not look like Claude Code settings, so it was left alone (\(detail)).",
-                          "\(file) не похож на настройки Claude Code, файл не тронут (\(detail)).")
-            case .unreadable(let file, let detail):
-                return tr("Could not read \(file) (\(detail)).", "Не удалось прочитать \(file) (\(detail)).")
-            case .unwritable(let file, let detail):
-                return tr("Could not write \(file) (\(detail)).", "Не удалось записать \(file) (\(detail)).")
-            case .changing(let file):
-                return tr("\(file) kept changing while it was being updated. Try again.", "\(file) менялся, пока его обновляли. Попробуйте ещё раз.")
+            case .invalidJSON(let path, let detail):
+                return tr("Not valid JSON, \(detail): \(Paths.shown(path)) was left alone.",
+                          "Некорректный JSON, \(detail): файл \(Paths.shown(path)) не тронут.")
+            case .unexpectedShape(let path, let detail):
+                return tr("Not Claude Code settings (\(detail)): \(Paths.shown(path)) was left alone.",
+                          "Не похоже на настройки Claude Code (\(detail)): файл \(Paths.shown(path)) не тронут.")
+            case .unreadable(let path, let detail):
+                return tr("Could not read \(Paths.shown(path)) (\(detail)).", "Не удалось прочитать \(Paths.shown(path)) (\(detail)).")
+            case .unwritable(let path, let detail):
+                return tr("Could not write \(Paths.shown(path)) (\(detail)).", "Не удалось записать \(Paths.shown(path)) (\(detail)).")
+            case .changing(let path):
+                return tr("\(Paths.shown(path)) kept changing while it was being updated. Try again.",
+                          "\(Paths.shown(path)) менялся, пока его обновляли. Попробуйте ещё раз.")
             }
         }
     }

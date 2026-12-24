@@ -39,7 +39,8 @@ struct QuestionCard: View {
         }
         .padding(.horizontal, Dim.pad)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: tr("Question from \(question.title)", "Вопрос от \(question.title)")))
+        .accessibilityLabel(Text(verbatim: question.session == SessionID.hands
+            ? tr("Tishka asks", "Тишка спрашивает") : tr("Question from \(question.title)", "Вопрос от \(question.title)")))
     }
 
     private var opens: Bool {

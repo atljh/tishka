@@ -33,7 +33,9 @@ enum MenuFixture {
             $0.handsFree = true
             $0.mic = .muted
             $0.track = .init(name: "Midnight City", artist: "M83", playing: true)
-            $0.focusEndsAt = now.addingTimeInterval(720)
+            $0.focus = .work(until: now.addingTimeInterval(720))
+            $0.sessions = [Tile(id: "s1", kind: .working, mark: .dot(hue: 200), tint: .working, title: "api", status: "Working")]
+            $0.summary = "1 working"
             $0.settings.cameraCheck = true
             $0.settings.provider = "gemini"
             $0.settings.language = "ru"
@@ -52,10 +54,12 @@ enum MenuFixture {
             $0.settings = Settings.decode(Data(#"{"sessions":false,"meetings":false,"music":false,"dictation":false}"#.utf8))
             $0.mic = .cannotMute
             $0.islandVisible = false
+            $0.focus = .rest(until: now.addingTimeInterval(60))
             $0.loginItem = .needsApproval
             $0.brains = [LLMCapabilities(provider: .local, images: true, tools: true, problem: "\u{200B}")]   // a complaint with nothing to see in it
         }
         return [MenuState(), state { $0.permissions = [.automation: .notDetermined] }, busy, quiet,
-                state { $0.hooks = .outdated }, state { $0.hooks = .unreadable; $0.loginItem = .off }]
+                state { $0.hooks = .outdated }, state { $0.hooks = .unreadable("why"); $0.loginItem = .off },
+                state { $0.hooks = .silent("why") }, state { $0.hooks = .notConnected; $0.claudeFound = false }]
     }
 }

@@ -31,12 +31,26 @@ import Testing
         #expect(menu.row(.disconnectHooks) != nil)
     }
 
-    @Test func unreadableSettingsStillLeaveSomethingToClick() {
-        let menu = F.menu { $0.hooks = .unreadable }
+    @Test func unreadableSettingsStillLeaveSomethingToClickAndSayWhatIsWrong() {
+        let menu = F.menu { $0.hooks = .unreadable("Not valid JSON, line 3: ~/.claude/settings.json was left alone.") }
         #expect(menu.first?.action == .connectHooks)
         #expect(menu.first?.enabled == true)
-        #expect(menu.first?.sublabel != nil)
+        #expect(menu.first?.sublabel == "Not valid JSON, line 3: ~/.claude/settings.json was left alone.")
         #expect(menu.row(.disconnectHooks) == nil)
+    }
+
+    @Test func hooksThatNothingComesOfLeadTheMenuWithTheReason() {
+        let menu = F.menu { $0.hooks = .silent("Your organization allows only its own hooks.") }
+        #expect(menu.first?.action == .connectHooks)
+        #expect(menu.first?.sublabel == "Your organization allows only its own hooks.")
+        #expect(menu.first?.label != buildMenu(MenuState()).first?.label)
+        #expect(menu.row(.disconnectHooks) != nil)   // they are in the file: they can be taken out
+    }
+
+    @Test func withoutClaudeOnThisMacTheOfferSaysWhyNoSessionShows() {
+        let menu = buildMenu(MenuFixture.state { $0.hooks = .notConnected; $0.claudeFound = false })
+        #expect(menu.first?.action == .connectHooks)
+        #expect(menu.first?.sublabel?.contains("`claude`") == true)
     }
 
     // MARK: Talking to him
@@ -73,6 +87,18 @@ import Testing
     }
 
     // MARK: Right now
+
+    @Test func theSessionsAreInTheMenuForWhoeverHasNoPointer() {
+        let tile = Tile(id: "web", kind: .waiting, mark: .icon(.question), tint: .attention, title: "Fix the login\nform", status: "Needs you",
+                        activity: "ready to deploy?")
+        let menu = F.menu { $0.sessions = [tile]; $0.summary = "1 needs you" }
+        let sessions = menu.parent(of: .openTile("web"))
+        #expect(sessions?.label == "Sessions")
+        #expect(sessions?.sublabel == "1 needs you")
+        #expect(sessions?.children.map(\.label) == ["Fix the login form"])
+        #expect(sessions?.children.first?.sublabel == "Needs you · ready to deploy?")
+        #expect(!F.menu().contains { $0.label == "Sessions" })   // none: no empty submenu
+    }
 
     @Test func aSongGetsItsOwnControls() {
         let menu = F.menu { $0.track = .init(name: "Midnight City", artist: "M83", playing: true) }
@@ -155,16 +181,19 @@ import Testing
 
     @Test(arguments: [(720.0, "12"), (20.0, "1"), (90.0, "2"), (29.0, "1"), (5400.0, "90")])
     func aRunningFocusSessionCanBeStoppedAndSaysHowLongIsLeft(seconds: Double, minutes: String) {
-        let menu = F.menu { $0.focusEndsAt = F.now.addingTimeInterval(seconds) }
+        let end = F.now.addingTimeInterval(seconds)
+        let menu = F.menu { $0.focus = .work(until: end) }
         #expect(menu.row(.focus(true)) == nil)
         #expect(menu.row(.focus(false))?.sublabel == "\(minutes) min left")
+        // The break too: what runs then would begin the next block by itself.
+        let rest = F.menu { $0.focus = .rest(until: end) }
+        #expect(rest.row(.focus(true)) == nil)
+        #expect(rest.row(.focus(false))?.sublabel == "Break, \(minutes) min left")
     }
 
-    @Test func withNoFocusSessionOrOneThatIsOverTheRowStartsOne() {
-        #expect(F.menu { $0.focusEndsAt = nil }.row(.focus(true)) != nil)
-        let over = F.menu { $0.focusEndsAt = F.now.addingTimeInterval(-1) }
-        #expect(over.row(.focus(true)) != nil)
-        #expect(over.row(.focus(false)) == nil)
+    @Test func withNoFocusSessionTheRowStartsOne() {
+        #expect(F.menu { $0.focus = .off }.row(.focus(true)) != nil)
+        #expect(F.menu { $0.focus = .off }.row(.focus(false)) == nil)
     }
 
     // MARK: Leaving

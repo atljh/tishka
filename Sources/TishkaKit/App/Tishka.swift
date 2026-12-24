@@ -27,6 +27,12 @@ import TishkaCore
     private var alarm: Timer?
     /// What each brain said when it was last asked: asking takes time, and a menu cannot wait.
     private var brains: [LLMCapabilities] = []
+    /// The same for Claude Code itself: whether there is a `claude`, and its version.
+    private var claudeCode: (found: Bool, version: String?) = (true, nil)
+    /// Why no hook can reach him; nil when they can.
+    private var deaf: String?
+    /// His hands' question can be answered from the keyboard now.
+    private var confirming = false
 
     init(settings: SettingsStore) {
         self.settings = settings
@@ -63,7 +69,7 @@ import TishkaCore
             return await ambient.music(command)?.name
         }
         status = StatusItem(state: { [unowned self] in menu() }, perform: { [unowned self] in perform($0) })
-        hotKeys.register(.handsFree) { [voice] in voice.toggleHandsFree() }
+        hotKeys.register(.handsFree) { [unowned self] in toggleHandsFree() }
         hotKeys.register(.micMute) { [unowned self] in toggleMic() }
         mic.onChange = { [unowned self] in island.post(mic.state.event) }
         privacy = Permissions.watch { [unowned self] in permissionsChanged() }
@@ -71,19 +77,40 @@ import TishkaCore
             MainActor.assumeIsolated { _ = island.tick() }   // timers do not count the time asleep
         }
 
+        window.onVisible = { [unowned self] in holdConfirmKeys() }
         settings.observe { [unowned self] in follow($1, after: $0) }
         follow(settings.value, after: nil)
         permissionsChanged()
-        Task.detached { [server] in
-            do { try server.start() } catch { Log.error("hooks: not listening: \(error)") }
-        }
+        Task { await listen() }
+        askClaudeCode()
         ambient.start()
         scanner.start()
         claude.start()
         voice.start()
         askBrains()
         followWork()
-        if isNew { island.post(IslandEvent(mood: .dance, text: tr("Hi! I live up here", "Привет! Я живу здесь"))) }
+        if isNew { greet() }
+        if settings.isBroken {
+            let file = Paths.shown(Paths.settings.path)
+            island.chatNotice(tr("\(file) is not valid JSON, so I go by the defaults. If you change something in the menu, your file is kept beside it as settings.json.broken.",
+                                 "\(file): некорректный JSON, поэтому всё по умолчанию. Если что-то поменять в меню, ваш файл останется рядом как settings.json.broken."))
+        }
+    }
+
+    /// Opened again while he runs: whoever does that is looking for him.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        settings.update { $0.hidden = false }
+        greet()
+        return false
+    }
+
+    private func greet() { island.post(IslandEvent(mood: .dance, text: tr("Hi! I live up here", "Привет! Я живу здесь"))) }
+
+    /// Opens his ear for the hooks. Away from the main thread: another copy may have to be waited for.
+    private func listen() async {
+        deaf = await Task.detached { [server] () -> String? in
+            do { try server.start(); return nil } catch { return "\(error)" }   // the log has it from the server
+        }.value
     }
 
     /// A key his hands hold down is let go first: the Mac would go on taking it for pressed.
@@ -127,11 +154,19 @@ import TishkaCore
         effects.stopHandsFree = { [voice] in if voice.handsFree { voice.toggleHandsFree() } }
         effects.toggleMusic = { [ambient] in Task { await ambient.music(ambient.track?.playing == true ? .pause : .play) } }
         effects.chime = { [chimes] in chimes.play($0) }
-        effects.holdConfirmKeys = { [hotKeys, island] on in hotKeys.holdConfirmKeys(on) { island.handle(.answer($0)) } }
+        effects.holdConfirmKeys = { [unowned self] in
+            confirming = $0
+            holdConfirmKeys()
+        }
         // Not from inside the island's own pass: a menu runs the main loop until it closes.
         effects.showMenu = { [unowned self] in DispatchQueue.main.async { self.status?.popUp() } }
         effects.schedule = { [unowned self] in wake(at: $0) }
         island.effects = effects
+    }
+
+    /// ⌘↩ allows only what is on the screen.
+    private func holdConfirmKeys() {
+        hotKeys.holdConfirmKeys(confirming && window.isVisible) { [island] in island.handle(.answer($0)) }
     }
 
     private func wake(at date: Date?) {
@@ -160,9 +195,11 @@ import TishkaCore
         island.showSessions = new.sessions
         island.sounds = new.sounds
         if old?.hidden != new.hidden { new.hidden ? window.hide() : window.show() }
+        if new.hidden, voice.handsFree { voice.toggleHandsFree() }   // he does not listen out of sight
         if let old, old.language != new.language { island.tick() }   // what is on show, in the new language
         if let old, (old.provider, old.localURL, old.localFast) != (new.provider, new.localURL, new.localFast) { askBrains() }
         if let old, new.meetings, !old.meetings { Task { await Permissions.allow(.calendar) } }
+        if let old, new.meetings, new.cameraCheck, !old.cameraCheck { Task { await Permissions.allow(.camera) } }
     }
 
     private func permissionsChanged() {
@@ -171,14 +208,11 @@ import TishkaCore
         ambient.refreshMeetings()
     }
 
-    /// Whether Claude Code's settings carry his hooks. One small file, read when it matters: the command line changes it too.
-    private var connection: MenuState.Hooks {
-        switch HooksInstaller.status().state {
-        case .installed: .connected
-        case .outdated: .outdated
-        case .notInstalled, .noFile: .notConnected
-        case .unreadable: .unreadable
-        }
+    /// Read when it matters: the command line changes it too.
+    private var connection: MenuState.Hooks { MenuState.Hooks(claudeVersion: claudeCode.version, deaf: deaf) }
+
+    private func askClaudeCode() {
+        Task { claudeCode = await Task.detached { (ClaudeCode.executable != nil, ClaudeCode.installedVersion()) }.value }
     }
 
     // MARK: The menu
@@ -186,15 +220,18 @@ import TishkaCore
     private func menu() -> MenuState {
         var state = MenuState(reading: settings.value)
         state.hooks = connection
+        state.claudeFound = claudeCode.found
+        (state.sessions, state.summary) = island.sessions
         state.handsFree = voice.handsFree
         state.mic = switch mic.state { case .on: .live; case .muted: .muted; case .unavailable: .cannotMute }
         state.track = ambient.track.map { MenuState.Track(name: $0.name, artist: $0.artist, playing: $0.playing) }
-        state.focusEndsAt = ambient.focusEndsAt
+        state.focus = ambient.focusPhase
         state.brains = brains
         state.brain = brains.first { $0.problem == nil }?.provider
-        state.islandVisible = window.isVisible
+        state.islandVisible = !settings.value.hidden
         state.refusedHotKeys = hotKeys.refused
         askBrains()   // for the next time it opens: a key may have been added since
+        if claudeCode.version == nil { askClaudeCode() }
         return state
     }
 
@@ -207,7 +244,8 @@ import TishkaCore
             try HooksInstaller.install(claudeVersion: ClaudeCode.installedVersion())
         }
         case .disconnectHooks: changeHooks(tr("Disconnected from Claude Code", "Claude Code отключён")) { try HooksInstaller.uninstall() }
-        case .toggleHandsFree: voice.toggleHandsFree()
+        case .openTile(let id): island.handle(.openTile(id))
+        case .toggleHandsFree: toggleHandsFree()
         case .openChat:
             settings.update { $0.hidden = false }
             island.openChat(typing: true)
@@ -224,7 +262,11 @@ import TishkaCore
         case .chooseLook: looks.show()
         case .dance: island.post(IslandEvent(mood: .dance))
         case .showIsland(let on): settings.update { $0.hidden = !on }
-        case .reopen: if AppShell.reopenAfterQuit() { NSApp.terminate(nil) }
+        case .reopen:
+            if AppShell.reopenAfterQuit() { NSApp.terminate(nil) } else {
+                island.chatNotice(tr("I can't open myself again. Quit me from the menu, then open me from Applications.",
+                                     "Не могу открыть себя заново. Выйдите через меню и откройте меня из «Программ»."))
+            }
         case .quit: NSApp.terminate(nil)
         case .setting, .launchAtLogin, .openKeys, .allow, .open, .reportProblem, .showLog: break   // the shell's own, done above
         }
@@ -232,14 +274,24 @@ import TishkaCore
 
     private func toggleMic() { island.post(mic.toggle().event) }
 
+    private func toggleHandsFree() {
+        if !voice.handsFree { settings.update { $0.hidden = false } }   // he does not listen out of sight
+        voice.toggleHandsFree()
+    }
+
     /// Writes Claude Code's settings away from the main thread, then says how it went.
     private func changeHooks(_ done: String, _ change: @escaping @Sendable () throws -> HooksInstaller.Outcome) {
         Task {
             let failure = await Task.detached { () -> String? in
-                do { _ = try change(); return nil } catch { return "\(error)" }
+                do { _ = try change(); return nil } catch {
+                    Log.error("hooks: settings not changed (\(Mirror(reflecting: error).children.first?.label ?? "unknown"))")
+                    return "\(error)"
+                }
             }.value
-            if let failure { Log.error("hooks: \(failure)") }
-            island.post(IslandEvent(text: failure ?? done, icon: failure == nil ? .check : .exclamation))
+            await listen()   // what was in the way may be gone by now
+            if let failure { return island.chatNotice(failure) }
+            if case .silent(let why) = connection { return island.chatNotice(why) }
+            island.post(IslandEvent(text: done, icon: .check))
         }
     }
 }

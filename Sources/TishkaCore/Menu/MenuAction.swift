@@ -13,6 +13,8 @@ public enum MenuAction: Sendable, Equatable {
     case openChat
     /// The same, then send this text.
     case ask(String)
+    /// Open a session, as a click on its tile does.
+    case openTile(String)
     /// A command for the player that has the song.
     case music(Music)
     /// Mute or unmute the microphone for every app.
@@ -51,7 +53,7 @@ public enum MenuAction: Sendable, Equatable {
     public enum Flag: String, Sendable, CaseIterable {
         case sessions, agentScan, meetings, cameraCheck, music
         case health, water, bed, sounds
-        case speak, dictation, dictationTidy, awake, hideFromCapture
+        case speak, dictation, dictationTidy, awake
 
         var keyPath: WritableKeyPath<Settings, Bool> {
             switch self {
@@ -68,7 +70,6 @@ public enum MenuAction: Sendable, Equatable {
             case .dictation: return \.dictation
             case .dictationTidy: return \.dictationTidy
             case .awake: return \.awake
-            case .hideFromCapture: return \.hideFromCapture
             }
         }
     }

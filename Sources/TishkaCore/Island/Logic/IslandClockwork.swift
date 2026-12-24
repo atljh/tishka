@@ -1,5 +1,11 @@
 import Foundation
 
+extension Date {
+    /// This moment, or `length` from `now` if it is further off than that by now: the clock was set back, and what was to
+    /// end in a few seconds would stay for as long as it was set back.
+    func within(_ length: TimeInterval, of now: Date) -> Date { min(self, now.addingTimeInterval(length)) }
+}
+
 extension Island {
     /// The earliest moment something is still due.
     struct Soonest {

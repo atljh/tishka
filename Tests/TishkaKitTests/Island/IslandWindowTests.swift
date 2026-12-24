@@ -169,14 +169,62 @@ final class StandInPanel: IslandPanel {
         #expect(!panel.isKeyWindow && panel.isVisible && panel.log == ["front", "key", "out", "front"])
     }
 
+    private func ask(_ id: String) {
+        island.post(IslandEvent(session: SessionID.hands, mood: .needsYou, text: "Send the message to Anna?",
+                                confirm: ConfirmRequest(id: id, deadline: time.addingTimeInterval(120))))
+    }
+
+    /// He is hidden, and his hands ask. That has to be seen: nobody can say yes to what they were not shown.
+    @Test func aHiddenIslandComesUpForAsLongAsHisHandsWait() async throws {
+        settings.update { $0.hidden = true }
+        controller.hide()
+        var seen: [Bool] = []
+        controller.onVisible = { [panel] in seen.append(panel.isVisible) }
+        ask("c1")
+        #expect(await eventually { panel.isVisible })
+        time += 2
+        island.tick()
+        island.handle(.answer(true))
+        #expect(await eventually { !panel.isVisible })
+        #expect(seen == [true, false])
+
+        // Hidden by the user while he waits: gone at once, and nothing that happens to the same question brings him back.
+        ask("c2")
+        #expect(await eventually { panel.isVisible })
+        controller.hide()
+        island.post(IslandEvent(session: "api", mood: .working, text: "editing a.swift", project: "api"))
+        #expect(await eventually { !controller.model.snapshot.dots.isEmpty })
+        #expect(!panel.isVisible)
+        // The next question is a new one.
+        time += 5
+        ask("c3")
+        #expect(await eventually { panel.isVisible })
+        island.post(IslandEvent(session: SessionID.hands, mood: .failed, text: "Stopped", turnEnded: true))
+        #expect(await eventually { !panel.isVisible })
+    }
+
+    /// Another agent's question is answered in its own window: it does not bring a hidden island up, and an island that is
+    /// not hidden stays when his hands are done asking.
+    @Test func onlyHisHandsBringHimUpAndOnlyAHiddenIslandGoesAgain() async throws {
+        controller.show()
+        ask("c1")
+        #expect(await eventually { controller.model.snapshot.question != nil })
+        island.post(IslandEvent(session: SessionID.hands, mood: .done, text: "Sent", turnEnded: true))
+        #expect(await eventually { controller.model.snapshot.question == nil })
+        #expect(panel.isVisible)
+
+        settings.update { $0.hidden = true }
+        controller.hide()
+        island.post(IslandEvent(session: "api", mood: .needsYou, text: "needs your OK: git push"))
+        #expect(await eventually { controller.model.snapshot.question != nil })
+        #expect(!panel.isVisible)
+    }
+
     @Test func aChangeInTheSettingsShowsAtOnce() async throws {
         controller.show()
         let ball = panel.frame
-        #expect(panel.sharingType == .readOnly)   // in screenshots unless asked not to be
-        settings.update { $0.hideFromCapture = true }
-        #expect(await eventually { panel.sharingType == .none })
-        settings.update { $0.hideFromCapture = false; $0.form = "gaze"; $0.accent = "pink"; $0.motion = "lively" }
-        #expect(await eventually { panel.sharingType == .readOnly && controller.model.ctx.settings == settings.value })
+        settings.update { $0.form = "gaze"; $0.accent = "pink"; $0.motion = "lively" }
+        #expect(await eventually { controller.model.ctx.settings == settings.value })
         // A pair of eyes is as wide again, and the capsule makes room.
         #expect(panel.frame == (try landed(island.snapshot)) && panel.frame.width > ball.width)
     }
@@ -378,18 +426,6 @@ private let onScreenDirectory = ProcessInfo.processInfo.environment["TISHKA_ONSC
         try await show("tiles-8")
         try await show("mirror")
         try await show("rest", midway: true)
-
-        // Asked to stay out of screenshots: is he in the next one?
-        settings.update { $0.hideFromCapture = true }
-        try await wait(0.3)
-        await shoot("rest-out-of-capture", around: rest.rect)
-        for name in ["rest", "rest-out-of-capture"] {
-            let picture = (try? Data(contentsOf: directory.appendingPathComponent(name + ".png"))).flatMap { NSBitmapImageRep(data: $0) }
-            let scale = picture.map { CGFloat($0.pixelsWide) / (rest.rect.width + 56) } ?? 1
-            let middle = picture?.colorAt(x: Int((28 + rest.rect.width / 2) * scale), y: Int(rest.rect.midY * scale))?.usingColorSpace(.deviceRGB)
-            note("\(name).png: brightness in the middle of the island \(middle.map { String(format: "%.2f", $0.brightnessComponent) } ?? "unknown")")
-        }
-        settings.update { $0.hideFromCapture = false }
 
         controller.hide()
         try await wait(0.2)

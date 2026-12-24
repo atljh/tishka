@@ -50,6 +50,7 @@ extension Island {
         mutating func advance(base: Mood, now: Date) -> Date? {
             // While a question waits nothing else gets a turn.
             queue.removeAll { Self.priority($0) < Self.priority(base) }
+            since = min(since, now)   // the clock may have been set back
             while true {
                 let settled = since.addingTimeInterval(Self.minShow)
                 let mayLeave = Self.priority(current) == 0 || now >= settled

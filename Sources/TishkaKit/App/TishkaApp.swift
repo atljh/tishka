@@ -9,6 +9,9 @@ public enum TishkaApp {
         if let status = CLI.run(Array(CommandLine.arguments.dropFirst()), extra: Pictures.commands) { exit(status) }
         if EventServer.ping() {   // somebody already answers on the socket: two islands would fight over one notch
             print(tr("\(AppInfo.name) is already running.", "\(AppInfo.name) уже запущен."))
+            // Opened from the Finder, nobody reads that: he shows himself instead (`applicationShouldHandleReopen`).
+            let others = Bundle.main.bundleIdentifier.map(NSRunningApplication.runningApplications(withBundleIdentifier:)) ?? []
+            if let running = others.first(where: { $0 != .current })?.bundleURL { NSWorkspace.shared.open(running) }
             exit(0)
         }
         let app = NSApplication.shared
