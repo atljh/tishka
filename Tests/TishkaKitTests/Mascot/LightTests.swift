@@ -73,7 +73,7 @@ import TishkaCore
 }
 
 /// The layer that shows a moving picture: busy while it moves, and otherwise not at all.
-@MainActor @Suite(.serialized, .enabled(if: !NSScreen.screens.isEmpty)) struct LightNSViewTests {
+@MainActor @Suite(.serialized, .enabled(if: screenIsUp)) struct LightNSViewTests {
     /// In a window that is on screen and fully transparent: the display's beat reaches only those.
     /// Other tests may hold the main thread for as long as they like, so nothing here counts on when things happen, only on what does.
     private func view(_ stillFor: @escaping (TimeInterval) -> TimeInterval, running: Bool = true, _ check: (LightNSView) async throws -> Void) async throws {
