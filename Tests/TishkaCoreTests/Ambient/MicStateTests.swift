@@ -15,24 +15,24 @@ import Testing
 
     @Test func aRealMuteKeepsTheLevel() {
         let mute = MicReading(muted: false, level: 0.5).toggled(savedLevel: nil)
-        #expect(mute == MicReading.Change(muted: true, level: nil, remember: nil))
+        #expect(mute == MicReading.Change(muted: true, level: nil))
         let unmute = MicReading(muted: true, level: 0.5).toggled(savedLevel: 0.9)
-        #expect(unmute == MicReading.Change(muted: false, level: nil, remember: nil))
+        #expect(unmute == MicReading.Change(muted: false, level: nil))
     }
 
-    @Test func aDeviceWithoutTheSwitchIsTurnedDownAndItsLevelRemembered() {
+    @Test func aDeviceWithoutTheSwitchIsTurnedDownAndComesBack() {
         let mute = MicReading(muted: nil, level: 0.6).toggled(savedLevel: nil)
-        #expect(mute == MicReading.Change(muted: nil, level: 0, remember: 0.6))
-        #expect(MicReading(muted: nil, level: 0).toggled(savedLevel: 0.6) == MicReading.Change(muted: nil, level: 0.6, remember: nil))
+        #expect(mute == MicReading.Change(muted: nil, level: 0))
+        #expect(MicReading(muted: nil, level: 0).toggled(savedLevel: 0.6) == MicReading.Change(muted: nil, level: 0.6))
         #expect(MicReading(muted: nil, level: 0).toggled(savedLevel: nil)?.level == 0.75, "nothing remembered: three quarters")
         #expect(MicReading(muted: nil, level: 0).toggled(savedLevel: 0)?.level == 0.75, "a remembered zero would not unmute")
     }
 
     @Test func unmutingUndoesBothWaysOfMuting() {
         // Muted by its switch and turned down to zero by another app.
-        #expect(MicReading(muted: true, level: 0).toggled(savedLevel: 0.4) == MicReading.Change(muted: false, level: 0.4, remember: nil))
+        #expect(MicReading(muted: true, level: 0).toggled(savedLevel: 0.4) == MicReading.Change(muted: false, level: 0.4))
         // The switch is off but the level is zero: only the level needs to come back.
-        #expect(MicReading(muted: false, level: 0).toggled(savedLevel: nil) == MicReading.Change(muted: nil, level: 0.75, remember: nil))
+        #expect(MicReading(muted: false, level: 0).toggled(savedLevel: nil) == MicReading.Change(muted: nil, level: 0.75))
     }
 
     @Test func aDeviceThatCannotBeMutedSaysSo() {

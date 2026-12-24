@@ -51,6 +51,27 @@ import TishkaCore
         try await stage.wait { rings > before }
     }
 
+    /// Whoever cleans up `~/.claude` by hand takes the folder with it, and Claude Code makes a new one.
+    @Test func theBellOutlivesItsFolderButNotItsOwner() async throws {
+        let stage = try Stage()
+        var rings = 0
+        var bell = FolderBell(stage.folder, latency: 0.05) { rings += 1 }
+        try await Task.sleep(for: .milliseconds(300))
+        try FileManager.default.removeItem(at: stage.folder)
+        try FileManager.default.createDirectory(at: stage.folder, withIntermediateDirectories: false)
+        try await Task.sleep(for: .milliseconds(300))
+        let before = rings
+        try Data("two".utf8).write(to: stage.folder.appendingPathComponent("2.json"))
+        try await stage.wait { rings > before }
+
+        try Data("three".utf8).write(to: stage.folder.appendingPathComponent("3.json"))
+        #expect(bell != nil)
+        bell = nil   // with a ring on its way
+        let last = rings
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(rings == last)
+    }
+
     @Test func itFollowsTheListAndTheSwitch() async throws {
         let stage = try Stage()
         stage.answers.set([session(.working)])
@@ -67,6 +88,20 @@ import TishkaCore
         try Data("three".utf8).write(to: stage.folder.appendingPathComponent("1.json"))
         try await Task.sleep(for: .seconds(1.5))
         #expect(stage.answers.asked == asked, "switched off, nobody asks")
+    }
+
+    /// The island lets hooks go by while coding sessions are switched off. So what they said then is not known there.
+    @Test func whatHooksSayWhileSwitchedOffIsNotTakenForTold() async throws {
+        let stage = try Stage()
+        stage.settings.update { $0.sessions = false }
+        stage.watch.start()
+        let working = IslandEvent(session: "s", mood: .working, project: "sub")
+        #expect(stage.watch.heard(working) == working)
+        stage.answers.set([session(.working)])
+        stage.settings.update { $0.sessions = true }
+        try await stage.wait { !stage.told.isEmpty }
+        #expect(stage.told.map(\.mood) == [.working])
+        #expect(stage.watch.heard(working).project == "api", "and from here on he listens")
     }
 
     @Test func aStormOfBellsIsAnsweredOnce() async throws {
@@ -86,7 +121,7 @@ import TishkaCore
     }
 }
 
-@MainActor @Suite struct TerminalTabTests {
+@Suite struct TerminalTabTests {
     @Test func theScriptRunsExactlyThatCommand() throws {
         let script = TerminalTab.script(["/usr/bin/printf", "%s|", "it's", "$(id)", "a b", "; ls"])
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-script-\(UUID().uuidString).command")

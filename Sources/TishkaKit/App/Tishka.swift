@@ -56,6 +56,7 @@ import TishkaCore
         status = StatusItem(state: { [unowned self] in menu() }, perform: { [unowned self] in perform($0) })
         hotKeys.register(.handsFree) { [voice] in voice.toggleHandsFree() }
         hotKeys.register(.micMute) { [unowned self] in toggleMic() }
+        mic.onChange = { [unowned self] in island.post(mic.state.event) }
         privacy = Permissions.watch { [unowned self] in permissionsChanged() }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [island] _ in
             MainActor.assumeIsolated { _ = island.tick() }   // timers do not count the time asleep

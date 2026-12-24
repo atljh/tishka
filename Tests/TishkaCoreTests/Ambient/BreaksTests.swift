@@ -22,7 +22,7 @@ import Testing
         #expect(rig.said.isEmpty)
         rig.minutes(1)
         #expect(waterNudges(rig) == 1)
-        #expect(AmbientRig.isLine(rig.said.first?.text, "Water break", "Попей воды"))
+        #expect(AmbientRig.isLine(rig.said.first?.text, "Water break", "Пора попить воды"))
         rig.minutes(44)
         #expect(waterNudges(rig) == 1)
         rig.minutes(1)
@@ -35,30 +35,26 @@ import Testing
     }
 
     @Test func timeAwayDoesNotCountTowardsWater() {
-        withKnownIssue("being fixed", isIntermittent: true) {
-            let rig = water()
-            rig.minutes(40)
-            rig.idle = 600                       // walked away; the screen stays on
-            rig.minutes(15.5)                    // 12:55:30, and back at the desk
-            rig.idle = 0
-            #expect(rig.said.isEmpty, "nobody to nudge at 12:45")
-            rig.minutes(44)                      // 13:39:30
-            #expect(rig.said.isEmpty)
-            rig.minutes(1)                       // 45 minutes after the last time he found nobody there (12:55)
-            #expect(waterNudges(rig) == 1)
-        }
+        let rig = water()
+        rig.minutes(40)
+        rig.idle = 600                       // walked away; the screen stays on
+        rig.minutes(15.5)                    // 12:55:30, and back at the desk
+        rig.idle = 0
+        #expect(rig.said.isEmpty, "nobody to nudge at 12:45")
+        rig.minutes(34)                      // 13:29:30
+        #expect(rig.said.isEmpty)
+        rig.minutes(1)                       // 13:30, the end of the window that began then
+        #expect(waterNudges(rig) == 1)
     }
 
-    @Test func awayIsCheckedOnceAMinuteOnlyWhileANudgeWaits() {
-        withKnownIssue("being fixed", isIntermittent: true) {
-            let rig = water()
-            rig.idle = 600
-            rig.minutes(45)
-            #expect(rig.wakeAt == AmbientRig.at(12, 46), "away at the deadline: look again in a minute")
-            rig.idle = 0
-            rig.minutes(1)
-            #expect(rig.wakeAt == AmbientRig.at(13, 30), "back: one deadline 45 minutes after the last away check")
-        }
+    /// A film, a presentation, a screen that never sleeps: nobody touches the Mac for two days.
+    @Test func whoIsAwayIsNotLookedForEveryMinute() {
+        let rig = water()
+        rig.idle = 600
+        rig.minutes(45)
+        #expect(rig.wakeAt == AmbientRig.at(13, 30), "away at the deadline: the next one is the next to look at")
+        rig.advance(48 * 3600)
+        #expect(rig.said.isEmpty && rig.wakes == 65)
     }
 
     @Test func wakingFromSleepRestartsTheWaterWindow() {
@@ -143,15 +139,22 @@ import Testing
     }
 
     @Test func bedtimeWaitsWhileNobodyIsThere() {
-        withKnownIssue("being fixed", isIntermittent: true) {
-            let rig = bed(at: AmbientRig.at(23, 50))
-            rig.idle = 900
-            rig.minutes(30)                                   // 00:20, nobody at the desk
-            #expect(rig.said.isEmpty)
-            rig.idle = 0
-            rig.minutes(1)
-            #expect(bedNudges(rig) == 1, "within a minute of coming back")
-        }
+        let rig = bed(at: AmbientRig.at(23, 50))
+        rig.idle = 900
+        rig.minutes(30)                                   // 00:20, nobody at the desk
+        #expect(rig.said.isEmpty)
+        rig.idle = 0
+        rig.minutes(19)
+        #expect(rig.said.isEmpty)
+        rig.minutes(1)
+        #expect(bedNudges(rig) == 1, "at the next of his twenty minutes")
+    }
+
+    @Test func aNightWithNobodyThereIsAWakeUpEveryTwentyMinutes() {
+        let rig = bed(at: AmbientRig.at(23, 30))
+        rig.idle = 900
+        rig.advance(24 * 3600)
+        #expect(rig.said.isEmpty && rig.wakes == 16, "00:00 to 05:00, then none until midnight")
     }
 
     @Test func unlockingAtNightDoesNotRepeatARecentNudge() {

@@ -14,10 +14,13 @@ enum ProcessTable {
         defer { buffer.deallocate() }
         let all = pids()
         var found: [AgentProcess] = []
+        var places: [pid_t: Int?] = [:]   // in `found`; nil is a server that several agents share
         for pid in all {
-            guard let argv = arguments(of: pid, into: buffer), let agent = match(argv),
-                  let path = executable(of: pid), !AgentMatcher.insideApp(path),
+            guard let argv = arguments(of: pid, into: buffer) else { continue }
+            if AgentMatcher.isServer(argv) { places[pid] = .some(nil) }
+            guard let agent = match(argv), let path = executable(of: pid), !AgentMatcher.insideApp(path),
                   let cwd = workingDirectory(of: pid), let cpu = cpuTime(of: pid) else { continue }
+            places[pid] = found.count
             found.append(AgentProcess(pid: pid, agent: agent, cwd: cwd, cpuTime: cpu))
         }
         guard !found.isEmpty else { return [] }
@@ -31,7 +34,6 @@ enum ProcessTable {
         // ponytail: every descendant counts. A server the agent left running that keeps using
         // more than 2 % holds the session at work; tell such ones apart if that ever shows.
         let parents = Dictionary(all.compactMap { pid in parent(of: pid).map { (pid, $0) } }, uniquingKeysWith: { first, _ in first })
-        let places = Dictionary(found.enumerated().map { ($1.pid, $0) }, uniquingKeysWith: { first, _ in first })
         for pid in all where places[pid] == nil {
             guard let place = employer(of: pid, parents: parents, agents: places) else { continue }
             found[place].cpuTime += cpuTime(of: pid) ?? 0
@@ -41,8 +43,8 @@ enum ProcessTable {
 
     /// The agent a process works for: its nearest ancestor that is one (as `agents` knows it).
     /// Each process counts for one agent only, so a launcher and the agent it starts never count
-    /// the same work twice.
-    static func employer<Agent>(of pid: pid_t, parents: [pid_t: pid_t], agents: [pid_t: Agent]) -> Agent? {
+    /// the same work twice. What works for a server (a nil in `agents`) works for nobody in particular.
+    static func employer<Agent>(of pid: pid_t, parents: [pid_t: pid_t], agents: [pid_t: Agent?]) -> Agent? {
         var current = pid
         for _ in 0..<32 {
             guard let up = parents[current], up > 1 else { return nil }

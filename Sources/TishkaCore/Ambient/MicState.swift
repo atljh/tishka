@@ -35,15 +35,13 @@ public struct MicReading: Sendable, Equatable {
         return muted == true || level == 0 ? .muted : .on
     }
 
-    /// What to set to flip `state`. A real mute keeps the level; a device without the switch is
-    /// turned down to zero and `remember` holds the level to come back to.
+    /// What to set to flip `state`. A real mute keeps the level; a device without the switch is turned down to zero.
     public struct Change: Sendable, Equatable {
         public var muted: Bool?
         public var level: Double?
-        public var remember: Double?
     }
 
-    /// - Parameter savedLevel: the level remembered at the last mute by turning down.
+    /// - Parameter savedLevel: the level it had before the last mute.
     /// - Returns: nil when the device cannot be muted at all.
     public func toggled(savedLevel: Double?) -> Change? {
         switch state {
@@ -53,8 +51,7 @@ public struct MicReading: Sendable, Equatable {
             // Undo whichever way it was muted; a level of zero comes back to what it was, or to three quarters.
             return Change(muted: muted == true ? false : nil, level: level == 0 ? (savedLevel.flatMap { $0 > 0 ? $0 : nil } ?? 0.75) : nil)
         case .on:
-            if muted != nil { return Change(muted: true) }
-            return Change(level: 0, remember: level)
+            return muted == nil ? Change(level: 0) : Change(muted: true)
         }
     }
 }

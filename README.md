@@ -92,8 +92,8 @@ tishka status      # what is connected, and whether he is running
 tishka demo        # a short made-up story of two sessions
 ```
 
-Codex, Cursor, OpenCode and Copilot have no list of their own to read: he notices them by their processes and shows
-whether they work or rest.
+Codex, Cursor, OpenCode, Copilot, Gemini and Antigravity have no list of their own to read: he notices them by their
+processes and shows whether they work or rest.
 
 ## What else he can do
 

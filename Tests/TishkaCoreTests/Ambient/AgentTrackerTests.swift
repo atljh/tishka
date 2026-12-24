@@ -38,10 +38,10 @@ private struct Scans {
         #expect(scans.scan([(101, "Codex", api, 40)]).isEmpty, "only changes are reported")
     }
 
-    @Test func aQuietAgentIsShownAtRestAtOnce() {
+    @Test func aQuietAgentIsReportedAtRestAtOnce() {
         var scans = Scans()
         _ = scans.scan([(101, "Codex", api, 0)])
-        #expect(scans.scan([(101, "Codex", api, 0.5)]) == [resting(apiSession)], "already running, doing nothing: a tile, no chime")
+        #expect(scans.scan([(101, "Codex", api, 0.5)]) == [resting(apiSession)], "already running, doing nothing: the island shows it once it works")
         #expect(scans.scan([(101, "Codex", api, 0.5)]).isEmpty)
     }
 

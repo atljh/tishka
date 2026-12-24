@@ -315,11 +315,15 @@ them, those in the background included, by their names.
 - `status` (what it does now) goes before `state` (where its work stands): a session that is answering may still be
   marked `blocked` from before.
 - The command costs some 70 ms of CPU, so it runs when Claude Code writes in its `sessions` folder (FSEvents; what is
-  in the files is its own business and is not read), at most every 3 s; besides, every 15 s while a session works or
-  waits, every minute otherwise.
+  in the files is its own business and is not read), at most every 3 s, less often while that brings nothing new, and
+  once more 5 s later; besides, every 15 s while a session works or waits, every minute otherwise.
 - What was over before he came is old news: no tile, no chime.
 - Hooks are quicker and know more, so they go first. For a session whose hooks speak, the list adds only what they
   cannot tell or missed, and nothing in the 3 s after a hook spoke: a list is a look at a moment that has passed.
+  Against a hook's "working" it is believed only when no hook has spoken for three minutes: helpers may still be at it
+  while the session itself looks idle.
+- What only `state` says, and a question no hook has told of, has to stand for 5 s. A session is gone when two lists
+  in a row have not had it, and leaves without a chime: nobody knows how it ended.
 - "Open": a background session opens in a new tab of the terminal Claude Code is open in (`claude attach`, by way of
   a small `.command` file: no permission needed), any other by bringing its window forward.
 

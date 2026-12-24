@@ -6,13 +6,13 @@ import TishkaCore
 
 /// A calendar that is not the user's: it counts what it is asked.
 private actor FakeCalendar {
-    var events: [MeetingEvent] = []
+    var events: [MeetingEvent]? = []
     var takes = Duration.zero
     private(set) var windows: [(from: Date, to: Date)] = []
     private(set) var mostAtOnce = 0
     private var running = 0
 
-    func set(events: [MeetingEvent] = [], takes: Duration = .zero) {
+    func set(events: [MeetingEvent]? = [], takes: Duration = .zero) {
         self.events = events
         self.takes = takes
     }
@@ -116,6 +116,21 @@ private actor FakeCalendar {
         NotificationCenter.default.post(name: .EKEventStoreChanged, object: nil)
         try? await Task.sleep(for: .milliseconds(100))
         #expect(await calendar.windows.count == 1, "and the calendar is not asked again")
+    }
+
+    /// Access was taken away in System Settings: a meeting from memory may have been moved or called off since.
+    @Test func aCalendarThatCanNoLongerBeReadHasNoMeetings() async {
+        let start = Date().addingTimeInterval(3 * 3600)
+        await calendar.set(events: [MeetingEvent(id: "E1", title: "Standup", start: start)])
+        settings.update { $0.meetings = true }
+        let ambient = ambient()
+        ambient.start()
+        defer { ambient.stop() }
+        await until { ambient.nextWake == start - 5 * 60 }
+        await calendar.set(events: nil)
+        ambient.refreshMeetings()
+        await until { ambient.nextWake != start - 5 * 60 }
+        #expect(ambient.nextWake != start - 5 * 60, "nobody will be reminded of it")
     }
 
     @Test func theOneTimerFiresAtTheMomentAndIsSetForTheNext() async {

@@ -1,8 +1,8 @@
 import Foundation
 import TishkaCore
 
-/// Notices coding agents that have no hooks into Tishka (Codex, Cursor's agent, OpenCode, Copilot
-/// CLI) by their processes, and reports each as a session.
+/// Notices coding agents that have no hooks into Tishka (Codex, Cursor's agent, OpenCode, Copilot's,
+/// Gemini's and Antigravity's CLI) by their processes, and reports each as a session.
 ///
 /// This is the one thing in the app that runs on a period, because nothing announces a process
 /// starting to work. It runs only while "AI coding sessions" and the agent scan are both switched
@@ -12,15 +12,22 @@ import TishkaCore
 @MainActor
 public final class AgentScanner {
     private let settings: SettingsStore
+    private let periods: (busy: Duration, rest: Duration)
+    private let table: @Sendable () -> [AgentProcess]
     private let onEvent: @MainActor (IslandEvent) -> Void
     private var scan: Scan?
     private var loop: Task<Void, Never>?
     private var started = false
 
     /// - Parameter onEvent: what a session did, ready for `Island.post`. Called on the main actor.
-    public init(settings: SettingsStore, onEvent: @escaping @MainActor (IslandEvent) -> Void) {
-        self.settings = settings
-        self.onEvent = onEvent
+    public convenience init(settings: SettingsStore, onEvent: @escaping @MainActor (IslandEvent) -> Void) {
+        self.init(settings: settings, periods: Self.periods, table: { ProcessTable.agents() }, onEvent: onEvent)
+    }
+
+    /// Tests bring a process table of their own, and less patience.
+    init(settings: SettingsStore, periods: (busy: Duration, rest: Duration), table: @escaping @Sendable () -> [AgentProcess],
+         onEvent: @escaping @MainActor (IslandEvent) -> Void) {
+        self.settings = settings; self.periods = periods; self.table = table; self.onEvent = onEvent
     }
 
     /// Scan while both switches are on, and follow them from here on. Switching either off ends
@@ -38,13 +45,14 @@ public final class AgentScanner {
     private func apply() {
         let wanted = settings.value.sessions && settings.value.agentScan
         if wanted, loop == nil {
-            let scan = Scan()   // a fresh one each time: a scan that was switched off never mixes with the next
+            let scan = Scan(table: table)   // a fresh one each time: a scan that was switched off never mixes with the next
             self.scan = scan
-            loop = Task.detached(priority: .utility) { [weak self] in
+            loop = Task.detached(priority: .utility) { [weak self, periods] in
                 while !Task.isCancelled {
                     let pass = await scan.pass()
                     if !pass.events.isEmpty { await self?.deliver(pass.events, from: scan) }
-                    try? await Task.sleep(for: pass.agentsAlive ? Self.busyPeriod : Self.restPeriod, tolerance: .seconds(1))
+                    let period = pass.agentsAlive ? periods.busy : periods.rest
+                    try? await Task.sleep(for: period, tolerance: period / 5)
                 }
             }
         } else if !wanted, let running = loop, let scan {
@@ -64,20 +72,22 @@ public final class AgentScanner {
 
     deinit { loop?.cancel() }
 
-    nonisolated static let busyPeriod = Duration.seconds(5)
-    nonisolated static let restPeriod = Duration.seconds(10)
+    nonisolated static let periods = (busy: Duration.seconds(5), rest: Duration.seconds(10))
 
     /// The scanning itself, off the main actor: reading the process table and following the sessions.
     actor Scan {
+        private let table: @Sendable () -> [AgentProcess]
         private var tracker = AgentTracker(home: NSHomeDirectory())
         private var slowest = Duration.milliseconds(50)
         /// How long the last pass took.
         private(set) var lastPass = Duration.zero
 
+        init(table: @escaping @Sendable () -> [AgentProcess]) { self.table = table }
+
         func pass() -> (events: [IslandEvent], agentsAlive: Bool) {
             let clock = ContinuousClock()
             let began = clock.now
-            let found = ProcessTable.agents()
+            let found = table()
             let events = tracker.ingest(found, at: Date()) { ProcessTable.app(hosting: $0) }
             lastPass = clock.now - began
             if lastPass > slowest {   // the budget is well under 50 ms; say so when a pass is the slowest yet

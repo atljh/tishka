@@ -67,7 +67,7 @@ public struct Settings: Codable, Equatable, Sendable {
     public var health = true
     /// Keep the Mac awake while a coding session works.
     public var awake = true
-    /// Notice other coding agents (Codex, Cursor, OpenCode, Copilot) by their processes.
+    /// Notice other coding agents (Codex, Cursor, OpenCode, Copilot, Gemini, Antigravity) by their processes.
     public var agentScan = true
 
     // MARK: Shell

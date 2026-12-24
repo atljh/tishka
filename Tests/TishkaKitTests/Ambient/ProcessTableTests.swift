@@ -201,12 +201,16 @@ import TishkaCore
         #expect(ProcessTable.employer(of: 70, parents: parents, agents: agents) == nil)
         #expect(ProcessTable.employer(of: 99, parents: parents, agents: agents) == nil, "a process that is already gone")
         #expect(ProcessTable.employer(of: 7, parents: [7: 8, 8: 7], agents: agents) == nil, "a loop ends")
+        // 10 started the server (80) that 20 uses too, and the server runs the tests (90).
+        let served = [80: 10, 90: 80].merging(parents) { $1 }
+        #expect(ProcessTable.employer(of: 90, parents: served, agents: [10: 10, 20: 20, 80: nil]) == nil, "whose work it is, nobody can tell")
+        #expect(ProcessTable.employer(of: 90, parents: served, agents: agents) == 10)
     }
 
     @Test func aScanOfTheRealTableWithTheRealRulesReturns() {
         // Whatever agents run on this Mac right now: every one found has a name, a folder and a CPU time.
         for process in ProcessTable.agents() {
-            #expect(["Codex", "Cursor", "OpenCode", "Copilot"].contains(process.agent))
+            #expect(["Codex", "Cursor", "OpenCode", "Copilot", "Gemini", "Antigravity"].contains(process.agent))
             #expect(process.cwd.hasPrefix("/"))
             #expect(process.cpuTime >= 0)
         }

@@ -122,13 +122,16 @@ import Testing
 
     // MARK: Disk
 
-    @Test func diskIsReadAtLaunchAndThenOnceADay() {
+    /// A build can fill it within a morning.
+    @Test func diskIsReadAtLaunchAndThenOnceAnHour() {
         let rig = rig()
         #expect(rig.diskReads == 1)
-        rig.advance(23 * 3600)
+        rig.minutes(59)
         #expect(rig.diskReads == 1)
-        rig.advance(3600)
+        rig.minutes(1)
         #expect(rig.diskReads == 2)
+        rig.advance(23 * 3600)
+        #expect(rig.diskReads == 25 && rig.wakes == 24, "and nothing else wakes the app")
     }
 
     @Test func diskIsNotReadWithWarningsOff() {
