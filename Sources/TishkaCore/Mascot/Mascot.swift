@@ -78,28 +78,21 @@ public struct MascotFrame: Sendable, Equatable {
     }
 }
 
-public enum MascotStyle: Sendable {
-    /// Made to read in the island's 24 pt circle.
-    case face
-    /// Large and detailed, for a card, the icon and the About window.
-    case full
-}
-
 /// Tishka himself: light, drawn as vector shapes computed from a `MascotFrame`. No images, no engine, no state.
 /// A platform shell replays the canvas with whatever it draws with.
 ///
 /// Each form lives in its own directory behind the same four members; `frame.look.form` says which one draws.
 public enum Mascot {
     /// The mascot in a box `size` high and `size × form.aspect` wide, origin top left, y down, on black.
-    public static func draw(_ frame: MascotFrame, style: MascotStyle = .face, size: Double) -> VectorCanvas {
+    public static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
         switch frame.look.form {
-        case .whirl: WhirlForm.draw(frame, style: style, size: size)
-        case .aurora: AuroraForm.draw(frame, style: style, size: size)
-        case .pulse: PulseForm.draw(frame, style: style, size: size)
-        case .ember: EmberForm.draw(frame, style: style, size: size)
-        case .wave: WaveForm.draw(frame, style: style, size: size)
-        case .gaze: GazeForm.draw(frame, style: style, size: size)
-        case .horizon: HorizonForm.draw(frame, style: style, size: size)
+        case .whirl: WhirlForm.draw(frame, size: size)
+        case .aurora: AuroraForm.draw(frame, size: size)
+        case .pulse: PulseForm.draw(frame, size: size)
+        case .ember: EmberForm.draw(frame, size: size)
+        case .wave: WaveForm.draw(frame, size: size)
+        case .gaze: GazeForm.draw(frame, size: size)
+        case .horizon: HorizonForm.draw(frame, size: size)
         }
     }
 

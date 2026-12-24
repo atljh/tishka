@@ -110,7 +110,7 @@ import Testing
                 ForEach(LookView.rows, id: \.self) { row in
                     HStack(spacing: 0) {
                         ForEach(row, id: \.self) { form in
-                            LightView(picture: MovingPicture { _, height in Mascot.draw(MascotReel.frame(at: time, look: MascotLook(form: form)), style: .full, size: height) },
+                            LightView(picture: MovingPicture { _, height in Mascot.draw(MascotReel.frame(at: time, look: MascotLook(form: form)), size: height) },
                                       key: time, at: .now)
                                 .frame(width: 128 * form.aspect, height: 128)
                                 .frame(maxWidth: .infinity)

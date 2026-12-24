@@ -257,6 +257,6 @@ enum WhirlForm {
     }
 
     static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .whirl, accent: accent)), style: .full, size: size)
+        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .whirl, accent: accent)), size: size)
     }
 }

@@ -230,11 +230,11 @@ enum AuroraForm {
         return (home - time * turn * 0.6 + 0.7 * sin(u * [0.71, 0.93][j] + home), 0.56 + 0.16 * sin(u * [0.67, 0.49][j] + home * 2), 0.6 + 0.08 * sin(u * 0.53 + home))
     }
 
-    static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
+    static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
         let pose = Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) })
-        let rich = style == .full && size >= 48
+        let rich = size >= 48
         // Every light is drawn inside one round bound, and the blur melts the bound's edge: that is all the outline he has.
         let soft = size * ((rich ? 0.016 : 0.022) + 0.03 * Motion.clamp(pose.haze)), unit = size * 0.33
         let r = min(unit * pose.radius, size / 2 - 2 * soft)
@@ -321,6 +321,6 @@ enum AuroraForm {
     }
 
     static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .aurora, accent: accent)), style: .full, size: size)
+        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .aurora, accent: accent)), size: size)
     }
 }

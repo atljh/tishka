@@ -174,11 +174,11 @@ enum EmberForm {
 
     // MARK: Drawing
 
-    static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
+    static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
         let pose = Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) })
-        let rich = style == .full && size >= 48
+        let rich = size >= 48
         let s = size, t = frame.time, cx = s / 2, floor = s * 0.86
         let tint = pose.tint, light = pose.light, glow = min(light, 1.3), bloom = min(light, 1.6)
         // One colour gives three: a paler heart and a deeper tip. Yellows and oranges go hotter towards yellow
@@ -408,6 +408,6 @@ enum EmberForm {
     }
 
     static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .ember, accent: accent)), style: .full, size: size)
+        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .ember, accent: accent)), size: size)
     }
 }

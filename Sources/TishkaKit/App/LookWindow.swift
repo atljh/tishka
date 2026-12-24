@@ -84,7 +84,7 @@ struct LookView: View {
         return Button { settings.update { $0.form = form.rawValue } } label: {
             VStack(spacing: 10) {
                 LightView(picture: MovingPicture { [began] date, height in
-                    Mascot.draw(MascotReel.frame(at: date.timeIntervalSince(began), look: shown.look, reducedMotion: shown.reduced), style: .full, size: height)
+                    Mascot.draw(MascotReel.frame(at: date.timeIntervalSince(began), look: shown.look, reducedMotion: shown.reduced), size: height)
                 }, key: shown, at: at.map { began.addingTimeInterval($0) })
                 .frame(width: height * form.aspect, height: height)
                 .frame(height: 112)

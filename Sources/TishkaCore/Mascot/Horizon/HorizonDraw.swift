@@ -4,8 +4,8 @@ import CoreGraphics
 #endif
 
 extension HorizonForm {
-    /// Whatever the style, it is the size that says how much there is room for: the face on the card is 52 pt.
-    static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
+    /// It is the size that says how much there is room for: the face on the card is 52 pt.
+    static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
         draw(Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) }, blinks: !frame.reducedMotion), time: frame.time, size: size)
     }
 

@@ -164,7 +164,7 @@ import TishkaCore
             let trail = MascotMemory().trail(of: snapshot(mood, after: .idle, since: 0), stirredAt: start)
             let input = MascotInput(trail: trail, look: MascotLook(form: form)), moment = start.addingTimeInterval(0.87)
             let whole = try light(Image(decorative: #require(VectorPainter().image(
-                Mascot.draw(input.frame(at: moment), style: .full, size: height), size: CGSize(width: width + 2 * room, height: height + 2 * room),
+                Mascot.draw(input.frame(at: moment), size: height), size: CGSize(width: width + 2 * room, height: height + 2 * room),
                 origin: CGPoint(x: room, y: room), scale: 1)), scale: 1))
             let shown = try light(MascotView(input: input, at: moment).frame(width: width, height: height).padding(room))
             #expect(whole > 0 && abs(shown - whole) < 0.001 * whole, "\(mood): \(shown) of \(whole)")

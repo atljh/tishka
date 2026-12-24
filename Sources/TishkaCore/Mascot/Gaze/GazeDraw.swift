@@ -4,7 +4,7 @@ import CoreGraphics
 #endif
 
 extension GazeForm {
-    static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
+    static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
         if let pattern = frame.look.iris { return PatternedGaze.draw(frame, pattern, size: size) }
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }

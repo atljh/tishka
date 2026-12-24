@@ -16,12 +16,12 @@ extension WhirlForm {
         Orbit(tilt: 0.87, lean: 3.6, speed: -0.93, phase: 3.3, radius: 0.9),
     ]
 
-    static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
+    static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
         let pose = Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) })
         // How much room there is for fine structure: none in the island, all of it from 120 pt up.
-        let fine = style == .full ? Motion.smooth((size - 30) / 90) : 0
+        let fine = Motion.smooth((size - 30) / 90)
         let rich = fine > 0.5
         let rest = size * 0.32, r = rest * pose.radius
         let c = CGPoint(x: size / 2, y: size / 2 + pose.drop * rest)
