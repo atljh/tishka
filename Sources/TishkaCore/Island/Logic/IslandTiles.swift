@@ -110,7 +110,7 @@ extension Island {
                 tile.kind = .done; tile.tint = .done
                 tile.status = unlessSeen(tr("Done", "Готово"))
             case .idle:
-                tile.kind = .done; tile.tint = .neutral
+                tile.kind = .idle; tile.tint = .neutral
                 tile.status = unlessSeen(tr("Idle", "Простаивает"))
             case .failed:
                 tile.kind = .stopped; tile.tint = .failed; tile.emphasized = session.unseen

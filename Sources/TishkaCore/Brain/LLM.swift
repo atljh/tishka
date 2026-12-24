@@ -201,8 +201,9 @@ public struct HandsReply: Sendable, Equatable {
 @MainActor public protocol ChatPort: AnyObject {
     /// A turn is in progress; `send` would be refused.
     var isBusy: Bool { get }
-    /// Say something to Tishka. The reply streams to the island. `onText` gets the same pieces
-    /// (to speak them); `onEnd` runs exactly once when the turn is over, however it ended.
+    /// Say something to Tishka. Accepted, it is echoed on the island (nobody else repeats it there), and the reply
+    /// streams after it. `onText` gets the same pieces (to speak them); `onEnd` runs exactly once when the turn is
+    /// over, however it ended.
     func send(_ text: String, onText: (@MainActor (String) -> Void)?, onEnd: (@MainActor () -> Void)?)
     /// Stop the turn in progress, if any.
     func cancel()

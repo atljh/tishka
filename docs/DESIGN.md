@@ -142,7 +142,7 @@ public final class LLMRouter: LLMClient { public init(settings: SettingsStore, k
 }
 
 // voice (Kit)
-@MainActor @Observable public final class Voice {   // echoes what it heard itself (`island.chatHeard`); the brain does not
+@MainActor @Observable public final class Voice {
     public init(island: Island, settings: SettingsStore, chat: any ChatPort, llm: any LLMClient); public func start()
     public var speaking: Bool { get }                // also told to the island: `setSpeaking`
     public func talk(); public func cancel(); public var handsFree: Bool { get }; public func toggleHandsFree()
@@ -259,7 +259,9 @@ does anything need me" without the pointer.
 - `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, or Esc,
   closes it. `talk` is the microphone button. A reply folds 30 s after it ends unless the pointer is on the
   island, the user is typing, or he is still reading it aloud (`setSpeaking`: the 30 s count from the last word).
-  Typing cancels a voice question being recorded (`cancelVoice`). A notice ("I didn't catch that.") folds after 4 s.
+  Typing cancels a voice question being recorded (`cancelVoice`). What the user said or typed is echoed by the brain
+  alone (`chatHeard`), and only once it has accepted the message: a message refused because a turn is running must not
+  touch the reply on screen. The voice uses `chatHeard` for partial transcripts while it listens. A notice ("I didn't catch that.") folds after 4 s.
 - `summary`: "2 working · 1 needs you", "All quiet".
 
 ### Sounds, persistence, time

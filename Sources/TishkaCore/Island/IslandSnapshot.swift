@@ -138,6 +138,7 @@ public struct Tile: Sendable, Equatable, Identifiable {
         case working
         case done
         case stopped       // the turn ended in an error
+        case idle          // at rest, with nothing to report
         case meeting
         case focus         // the timer runs
         case heldBack      // focus is over: what was kept quiet
