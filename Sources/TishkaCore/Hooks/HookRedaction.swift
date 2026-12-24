@@ -28,9 +28,10 @@ extension HookText {
     private static let secretNames = ["key", "token", "secret", "pass", "pwd", "credential", "cookie", "jwt", "signature",
                                       "парол", "токен", "секрет", "ключ"]
 
-    /// Names that hold a secret. "author" is a name, "Authorization" is not.
+    /// Names that hold a secret. "author" is a name, "Authorization" is not, and `KeyError: 'user_id'` says what went wrong.
     static func isSecretName(_ name: Substring) -> Bool {
         let name = name.lowercased()
+        if name.hasSuffix("error") { return false }
         if name == "sig" || secretNames.contains(where: name.contains) { return true }
         var rest = name[...]
         while let hit = rest.range(of: "auth") {
@@ -52,8 +53,8 @@ extension HookText {
             case value
             /// After `Authorization:`: an optional scheme word, then the credential, up to `closing` when the header is quoted.
             case header(scheme: Bool, closing: Character?)
-            /// After "Bearer", "password" or "key:" in a sentence: the next word is masked if it looks the part.
-            case maybe((Substring) -> Bool)
+            /// After "Bearer", "password" or "key:" in a sentence: the next word is masked if it looks the part, given the `link` between them.
+            case maybe((Substring, _ link: String?) -> Bool, link: String?)
             /// After `-u`: masked if it is `user:password`.
             case userPass
             /// Inside a quoted secret that runs over several words.
@@ -98,11 +99,11 @@ extension HookText {
                 // An unknown scheme word reads like a plain word: mask what follows it as well.
                 if scheme, case .nothing = pending, word.allSatisfy({ $0.isASCII && $0.isLetter }) { pending = .header(scheme: false, closing: nil) }
                 return rest
-            case .maybe where HookText.links.contains(word.lowercased()):
+            case .maybe(let looksThePart, _) where HookText.links.contains(word.lowercased()):
                 out += word
-                pending = was
+                pending = .maybe(looksThePart, link: word.lowercased())
                 return ""
-            case .maybe(let looksThePart) where looksThePart(word) && !word.contains("://"):
+            case .maybe(let looksThePart, let link) where looksThePart(word, link) && !HookText.isPlace(word):
                 return mask(word)
             case .userPass where word.contains(":"):
                 return mask(word)
@@ -134,9 +135,9 @@ extension HookText {
             out += HookText.maskUserInfo(word)
             let bare = word.drop(while: HookText.isQuote), name = bare.prefix(while: HookText.isNameCharacter)
             if ["bearer", "basic"].contains(bare.lowercased()) {
-                pending = inHeaders ? .header(scheme: false, closing: nil) : .maybe(HookText.looksLikeCredential)
+                pending = inHeaders ? .header(scheme: false, closing: nil) : .maybe({ word, _ in HookText.looksLikeCredential(word) }, link: nil)
             } else if HookText.isSecretName(name) {
-                pending = name.hasPrefix("-") ? .value : HookText.isPassword(name) ? .maybe(HookText.looksLikePassword) : .maybe(HookText.looksLikeKey)
+                pending = name.hasPrefix("-") ? .value : .maybe(HookText.value(of: name), link: nil)
             }
             return ""
         }
@@ -153,8 +154,13 @@ extension HookText {
                 let name = word[word[..<end].reversed().prefix(while: HookText.isNameCharacter).endIndex.base..<end]
                 guard !name.isEmpty, HookText.isSecretName(name) else { continue }
                 let before = word[..<name.startIndex].last
-                // `grep "token="`: a quote that closes, not a value.
-                if quoted == 0, let quote = value.first, HookText.isQuote(quote), quote == before { continue }
+                // `grep "token="`: a quote that closes, not a value. But a shell takes `"TOKEN="abc` for one word.
+                if quoted == 0, let quote = value.first, HookText.isQuote(quote), quote == before {
+                    let glued = value.dropFirst()
+                    guard HookText.begins(glued) else { continue }
+                    out += HookText.maskUserInfo(word[..<glued.startIndex])
+                    return mask(glued)
+                }
 
                 if word[separator] == "=" {
                     if value.isEmpty { continue }
@@ -165,12 +171,12 @@ extension HookText {
                     } else if inHeaders || name.lowercased().contains("authorization") {
                         pending = .header(scheme: true, closing: before.flatMap { HookText.isQuote($0) ? $0 : nil })
                     } else {
-                        pending = .maybe(HookText.isPassword(name) ? HookText.looksLikePassword : HookText.looksMadeUp)
+                        pending = .maybe(HookText.value(of: name), link: ":")
                     }
                     return value
                 } else if value.hasPrefix(":") || before == "/" || before == "@" {
                     continue            // `Auth::login`, or a host and its port
-                } else if quoted == 0, !HookText.isQuote(value.first!), !HookText.looksMadeUp(value) {
+                } else if quoted == 0, !HookText.isQuote(value.first!), !HookText.looksMadeUp(value, as: name) {
                     continue            // `npm run auth:dev`
                 }
                 out += HookText.maskUserInfo(word[..<value.startIndex])
@@ -196,7 +202,7 @@ extension HookText {
     /// Words that may stand between `Authorization:` and the credential, and stay readable.
     private static let schemes: Set<String> = ["bearer", "basic", "token", "digest", "negotiate"]
     /// Words that may stand between "password" and the password.
-    private static let links: Set<String> = ["is", "=", ":", "-", "–", "—", "это"]
+    private static let links: Set<String> = ["is", "=", ":", ":=", "=>", "-", "–", "—", "это"]
     /// Programs that take a password behind a one-letter option. "login" is docker's and its like.
     private static let passwordOptions = ["login": "-p", "sshpass": "-p", "mysql": "-p", "mysqldump": "-p", "mysqladmin": "-p", "mariadb": "-p", "redis-cli": "-a"]
 
@@ -221,14 +227,37 @@ extension HookText {
         return ["password", "passwd", "passphrase", "passcode", "pwd", "парол"].contains(where: name.contains)
     }
 
-    /// What people make up as a password has a digit or a sign in it: "hunter2" and "12345", not "reset" or "sign-in?".
-    private static func looksLikePassword(_ word: Substring) -> Bool {
-        let core = word.reversed().drop { ".,;:!?)»\"'".contains($0) }.reversed()
-        return core.count >= 4 && !core.contains("/") && core.contains { $0.isNumber || "@#$%^&*!".contains($0) }
+    /// What will do as the value of `name`, going by what links the two. "The key is …" goes on in many ways, "the password is …" and
+    /// `key = …` in one: there anything in quotes will do, and a "/" does not make it a path.
+    private static func value(of name: Substring) -> (_ word: Substring, _ link: String?) -> Bool {
+        let password = isPassword(name)
+        return { word, link in
+            guard password && link != nil || ["=", ":", ":=", "=>"].contains(link) else { return password ? looksLikePassword(word) : looksLikeKey(word) }
+            return word.first.map(isQuote) == true && begins(word) || isMixed(word) && (password || word.contains(where: \.isLetter))
+        }
     }
 
-    /// The same for a name that is not a password's: there a bare number is a count or a port.
-    private static func looksMadeUp(_ word: Substring) -> Bool { looksLikePassword(word) && word.contains(where: \.isLetter) }
+    /// Whether a value starts here, maybe with a quote of its own, and not what follows one: `,`, a bracket, a quote that closes, nothing.
+    private static func begins(_ rest: Substring) -> Bool { rest.first { !isQuote($0) }.map { !",;:.)]}|&>`»".contains($0) } ?? false }
+
+    /// A URL, or a path from here or from home: where a secret is, not the secret.
+    // ponytail: not `/etc/key2`, for one key in 64 starts with a "/" too.
+    private static func isPlace(_ word: Substring) -> Bool { word.contains("://") || ["~/", "./", "../"].contains(where: word.drop(while: isQuote).hasPrefix) }
+
+    /// What people make up as a password has a digit or a sign in it: "hunter2" and "12345", not "reset" or "sign-in?".
+    private static func isMixed(_ word: Substring) -> Bool {
+        let core = word.reversed().drop { ".,;:!?)»\"'".contains($0) }.reversed()
+        return core.count >= 4 && core.contains { $0.isNumber || "@#$%^&*!".contains($0) }
+    }
+
+    /// The same where nothing says that this is the password: right after the name alone. There a "/" makes it a path.
+    private static func looksLikePassword(_ word: Substring) -> Bool { isMixed(word) && !word.contains("/") }
+
+    /// `name:value` in one word: a bare number is a port there, or a line of a file. With a "/" it is a path (`git show auth:src/v2/a.swift`),
+    /// unless the name is a password's or it is too mixed for one.
+    private static func looksMadeUp(_ word: Substring, as name: Substring) -> Bool {
+        isMixed(word) && word.contains(where: \.isLetter) && (!word.contains("/") || !isPlace(word) && (isPassword(name) || looksRandom(word)))
+    }
 
     /// After "token" or "key" without so much as a colon, where the next word is mostly just a word: letters and digits in turns.
     private static func looksLikeKey(_ word: Substring) -> Bool { word.count >= 12 && Mix(word).aroundDigits >= 3 }
@@ -252,15 +281,20 @@ extension HookText {
         return tokenPattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1$2$3$4$5$6***")
     }
 
-    /// Long runs of small letters, capitals and digits that change places far more often than in any name. That spares commit
-    /// hashes and UUIDs (no capitals) and finds 19 in 20 random tokens of 32 characters and more.
+    /// Small letters, capitals and digits that change places far more often than in any name or path.
+    private static func looksRandom(_ word: Substring) -> Bool {
+        let mix = Mix(word)
+        return mix.hasAll && mix.aroundDigits >= 3 && mix.changes * 5 >= word.count * 2
+    }
+
+    /// Long runs that look random. That spares commit hashes and UUIDs (no capitals) and finds 19 in 20 random tokens of 32 characters and more.
     private static func maskRandom(_ text: String) -> String {
         func isPart(_ c: Character) -> Bool { c.isASCII && (c.isLetter || c.isNumber || c == "_" || c == "-" || c == "+") }
         var out = "", rest = text[...]
         while let start = rest.firstIndex(where: isPart) {
-            let run = rest[start...].prefix(while: isPart), mix = Mix(run)
+            let run = rest[start...].prefix(while: isPart)
             out += rest[..<start]
-            out += run.count >= 24 && mix.hasAll && mix.aroundDigits >= 3 && mix.changes * 5 >= run.count * 2 ? "***" : run
+            out += run.count >= 24 && looksRandom(run) ? "***" : run
             rest = rest[run.endIndex...]
         }
         return out + rest

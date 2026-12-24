@@ -101,9 +101,9 @@ struct JSONPatch {
         var trail = 0..<0                           // blanks between the element just written and its comma
         for (index, element) in now.enumerated() {
             if index > 0 { out += bytes[trail]; out.append(UInt8(ascii: ",")) }
-            // The same member, or an equal element. In an array, one that stands where the next old one stood
+            // The same member, or what an element has become. In an array, one that stands where the next old one stood
             // and is needed nowhere else is that one, changed.
-            var match = was[next...].firstIndex { isObject ? $0.key == element.key : $0.value == element.value }
+            var match = was[next...].firstIndex { isObject ? $0.key == element.key : Self.isStill($0.value, element.value) }
             if match == nil, !isObject, next < was.count, !now[(index + 1)...].contains(where: { $0.value == was[next].value }) { match = next }
             if let match {
                 let part = node.parts[match], first = node.parts[index == 0 ? 0 : match]
@@ -122,6 +122,11 @@ struct JSONPatch {
         if !now.isEmpty { out += tail }
         out.append(bytes[node.range.upperBound - 1])
         return out
+    }
+
+    /// Whether an element of an array is still the same one: equal, or a group of hooks that lost one and still holds the others.
+    private static func isStill(_ old: JSONValue, _ new: JSONValue) -> Bool {
+        old == new || (old.members ?? []).contains { member in (member.value.array ?? []).contains { new[member.key]?.array?.contains($0) == true } }
     }
 
     /// The members of an object, or the elements of an array under no key.

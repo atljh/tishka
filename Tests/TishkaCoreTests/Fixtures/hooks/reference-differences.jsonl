@@ -9,6 +9,7 @@
 {"skip":"focusAppName","why":"Apps are activated by bundle id (AppFocus, the shell); no app names travel through the hooks."}
 {"skip":"sessionUuid","why":"Resume links are the shell's business; the mapper accepts any short printable session id."}
 {"skip":"threadId","why":"Reads Claude desktop's own records; not part of the hooks."}
+{"fn":"mapHook","in":{"hook_event_name":"Notification","notification_type":"agent_needs_input"},"ours":null,"why":"It tells of another session than the one it comes from, and only while Claude Code's list of agents is on the screen. The session that needs an answer says so itself."}
 {"fn":"redact","in":"SECRET_KEY_BASE=abc","ours":"SECRET_KEY_BASE=***","why":"A name that says key, token, secret, pass or auth anywhere in it holds a secret, not only one that ends that way (spec 12.8)."}
 {"fn":"redact","in":"--password-file /x","ours":"--password-file ***","why":"A name that says key, token, secret, pass or auth anywhere in it holds a secret, not only one that ends that way (spec 12.8). Here that hides a path, which costs nothing."}
 {"fn":"redact","in":"make a basic login page","ours":"make a basic login page","why":"'Basic' and 'Bearer' mask what follows only inside a header (after -H or Authorization:) or when it looks like a credential. Prose stays as written (spec 12.8)."}

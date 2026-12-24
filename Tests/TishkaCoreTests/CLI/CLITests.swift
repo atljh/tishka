@@ -136,13 +136,13 @@ final class HookTestOutput: @unchecked Sendable {
     }
 
     @Test func installSaysWhatItLeftOut() throws {
-        let unknown = "Left out for now: Interrupt. That takes Claude Code 2.1.335 or newer, and `claude --version` gave no answer (is `claude` on your PATH?). Once it does, run `tishka install` again."
+        let unknown = "Left out for now: PostToolBatch, Interrupt. That takes Claude Code 2.1.335 or newer, and `claude --version` gave no answer (is `claude` on your PATH?). Once it does, run `tishka install` again."
         #expect(run("install", version: nil) == 0)
         #expect(output.printed.contains(unknown))
         #expect(run("install", version: "2.1.300 (Claude Code)") == 0)
         #expect(output.printed.contains("Left out for now: Interrupt. That takes Claude Code 2.1.335 or newer, and yours is 2.1.300. After an update, run `tishka install` again."))
         #expect(CLI.heldBack("2.1.335 (Claude Code)", installed: []) == nil)
-        #expect(CLI.heldBack("2.1.50", installed: [])?.hasPrefix("Left out for now: StopFailure, Interrupt. That takes Claude Code 2.1.335 or newer, and yours is 2.1.50.") == true)
+        #expect(CLI.heldBack("2.1.50", installed: [])?.hasPrefix("Left out for now: PostToolBatch, StopFailure, Interrupt. That takes Claude Code 2.1.335 or newer, and yours is 2.1.50.") == true)
         #expect(CLI.heldBack("claude: command not found", installed: []) == unknown)
 
         // A hook that is already there is not "left out", whatever can be found out today.
@@ -178,7 +178,7 @@ final class HookTestOutput: @unchecked Sendable {
 
     @Test func statusOfEverything() throws {
         let fixture = try HookTestServer()
-        #expect(run("install", socket: fixture.socket, version: nil) == 0)                     // without Interrupt
+        #expect(run("install", socket: fixture.socket, version: nil) == 0)                     // without the newest events
         try write("{\"disableAllHooks\": true, \"model\": \"opus\"}", to: project)
         try write("{\"allowManagedHooksOnly\": true}", to: managed)
         let status = HookTestOutput()
@@ -191,11 +191,11 @@ final class HookTestOutput: @unchecked Sendable {
             \(CLI.shown(project)) switches all hooks off ("disableAllHooks": true), Tishka's included.
             \(CLI.shown(managed)) allows only your organization's hooks ("allowManagedHooksOnly": true): Tishka's will not run.
             Tishka is running: he answers at \(CLI.shown(fixture.socket))
-            Left out for now: Interrupt. That takes Claude Code 2.1.335 or newer, and `claude --version` gave no answer (is `claude` on your PATH?). Once it does, run `tishka install` again.
+            Left out for now: PostToolBatch, Interrupt. That takes Claude Code 2.1.335 or newer, and `claude --version` gave no answer (is `claude` on your PATH?). Once it does, run `tishka install` again.
             Hooks stay silent in a folder Claude Code does not trust yet.
             """)
 
-        // For a Claude Code that knows Interrupt the same file is one hook short: "install again".
+        // For a Claude Code that knows those the same file is two hooks short: "install again".
         let later = HookTestOutput()
         context = self.context(socket: fixture.socket)
         context.out = later.out
@@ -233,6 +233,12 @@ final class HookTestOutput: @unchecked Sendable {
         let started = Date()
         #expect(ClaudeCode.version(of: try script("hangs", "exec sleep 20"), timeout: 0.3) == nil)
         #expect(Date().timeIntervalSince(started) < 5)
+        // One that will not stop when it is told to is not left behind.
+        let stubborn = try script("stubborn", "trap '' TERM; echo $$ > \"$0.pid\"; while :; do sleep 0.05; done")
+        #expect(ClaudeCode.version(of: stubborn, timeout: 3) == nil)
+        let pid = try #require(Int32(String(contentsOfFile: stubborn.path + ".pid", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        for _ in 0..<500 where kill(pid, 0) == 0 { usleep(10_000) }
+        #expect(kill(pid, 0) != 0)
 
         // The PATH first and in its order, then the usual places under the home folder; what cannot run is skipped.
         let home = folder.file("home")

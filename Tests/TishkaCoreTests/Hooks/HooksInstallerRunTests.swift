@@ -53,7 +53,7 @@ extension HooksInstallerTests {
             #expect(HooksInstaller.ourEvents(try HooksInstaller.removing(from: installed, file: file)).isEmpty)
             for name in names {
                 #expect(Self.foreign(installed, name) == Self.foreign(settings, name), "round \(round): \(name) lost or gained a handler of theirs")
-                let wanted = HooksInstaller.events(for: version).contains(name) || (version == nil && name == "Interrupt" && !Self.ours(settings, name).isEmpty)
+                let wanted = HooksInstaller.events(for: version).contains(name) || (version == nil && Self.newest.contains(name) && !Self.ours(settings, name).isEmpty)
                 #expect(Self.ours(installed, name) == (wanted ? [Self.mine(name)] : []), "round \(round): \(name)")
             }
             #expect(installed.members?.filter { $0.key != "hooks" } == settings.members?.filter { $0.key != "hooks" })

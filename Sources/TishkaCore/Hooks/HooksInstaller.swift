@@ -6,15 +6,16 @@ import Foundation
 /// the reference's `#bob` hooks included, comes out exactly as it went in, byte for byte.
 public enum HooksInstaller {
     /// The hook events Tishka listens to, in the order they are written.
-    public static let events = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Notification",
-                                "Stop", "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "Interrupt"]
+    public static let events = ["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PostToolBatch", "PermissionRequest",
+                                "Notification", "Stop", "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "Interrupt"]
 
-    /// Events younger than hooks themselves, with the first Claude Code that knows them (from its changelog; `PostToolUseFailure`
-    /// is not in there, so from the published packages). A name it does not know is not harmless: before 2.1.101 it made Claude Code
-    /// ignore the whole settings file, permissions included, and since then every session opens with a warning dialog.
+    /// Events younger than hooks themselves, with the first Claude Code that knows them (from its changelog; `PostToolUseFailure` and
+    /// `PostToolBatch` are not in there, so from the published packages). A name it does not know is not harmless: before 2.1.101 it made
+    /// Claude Code ignore the whole settings file, permissions included, and since then every session opens with a warning dialog.
     static let since: [String: [Int]] = [
         "SubagentStop": [1, 0, 41], "UserPromptSubmit": [1, 0, 54], "SessionEnd": [1, 0, 85], "SubagentStart": [2, 0, 43],
-        "PermissionRequest": [2, 0, 45], "PostToolUseFailure": [2, 0, 56], "StopFailure": [2, 1, 78], "Interrupt": [2, 1, 335],
+        "PermissionRequest": [2, 0, 45], "PostToolUseFailure": [2, 0, 56], "StopFailure": [2, 1, 78], "PostToolBatch": [2, 1, 118],
+        "Interrupt": [2, 1, 335],
     ]
     /// What a Claude Code that does not say its version is taken for: not brand-new, and not one from before the change above.
     private static let assumed = [2, 1, 101]

@@ -64,6 +64,7 @@ public enum ClaudeCode {
         guard (try? process.run()) != nil else { return nil }
         guard exited.wait(timeout: .now() + timeout) == .success else {
             process.terminate()
+            if exited.wait(timeout: .now() + 1) != .success { kill(process.processIdentifier, SIGKILL) }
             return nil
         }
         return process.terminationStatus == 0 ? try? Data(contentsOf: output) : nil
