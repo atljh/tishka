@@ -113,10 +113,10 @@ type, and ask before anything that matters.
 
 ## How it works
 
-```
+```text
 Claude Code's session list ─┐
 Claude Code's hooks ────────┤
-other agents' processes ────┼──▶ events ──▶ the island's rules ──▶ one value ──▶ what you see
+other agents' processes ────┼─▶ events ─▶ rules ─▶ one value ─▶ the island
 calendar, music, battery ───┤
 chat, voice ────────────────┘
 ```
