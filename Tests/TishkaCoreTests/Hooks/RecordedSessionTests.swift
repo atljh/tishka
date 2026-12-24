@@ -35,4 +35,15 @@ import Testing
         #expect(busy == [true, true, false, false, false, true, false, false])
         #expect(island.snapshot.waitingCount == 0)
     }
+
+    /// It asks about two files at once. The first is granted: the card goes on to the second. That one is refused, and only
+    /// PostToolBatch tells of it.
+    @MainActor @Test func twoQuestionsAtOnceAreShownOneAfterTheOther() throws {
+        let island = Island(stateFile: nil), first = "needs your OK: reading a.txt", second = "needs your OK: reading b.txt"
+        let cards = try Self.replay("recorded-two-questions").map { events in
+            events.forEach(island.post)
+            return island.snapshot.question?.text
+        }
+        #expect(cards == [nil, nil, first, first, first, second, second, nil, nil, nil])
+    }
 }
