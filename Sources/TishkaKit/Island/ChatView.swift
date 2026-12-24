@@ -107,8 +107,6 @@ struct ChatField: View {
     var ctx: IslandContext
     @Environment(\.ink) private var ink
 
-    nonisolated static let limit = 4000
-
     var body: some View {
         let prompt = tr("Ask Tishka…", "Спросите Тишку…")
         Group {
@@ -136,23 +134,16 @@ struct ChatField: View {
     /// While he answers only "stop" is meant for him.
     private func send() {
         guard let island = ctx.island else { return }
-        let message = Self.message(ctx.draft.text)
         if island.snapshot.chat?.replying == true {
-            guard let message, Brain.isStop(message) else { return }
+            guard Brain.isStop(ctx.draft.text) else { return }
             ctx.send(.stopReply)
             ctx.draft.text = ""
         } else {
-            if let message { ctx.send(.sendChat(message)) }
-            if message == nil || island.snapshot.chat?.replying == true { ctx.draft.text = "" }
+            ctx.send(.sendChat(ctx.draft.text))   // the island trims it, cuts it to size and passes over blanks
+            if island.snapshot.chat?.replying == true || ctx.draft.text.allSatisfy(\.isWhitespace) { ctx.draft.text = "" }
         }
         // To the island a message sent is the end of the typing: it would fold the chat over words that are still there.
         ctx.send(.typing(!ctx.draft.text.isEmpty))
-    }
-
-    /// What is sent for what was typed: trimmed, capped by character; nil for nothing but blanks.
-    nonisolated static func message(_ typed: String) -> String? {
-        let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : String(trimmed.prefix(limit))
     }
 }
 

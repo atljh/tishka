@@ -218,17 +218,6 @@ import TishkaCore
         }
     }
 
-    @Test func aChatMessageIsTrimmedAndCapped() {
-        #expect(ChatField.message("  hello \n") == "hello")
-        #expect(ChatField.message(" \n\t ") == nil)
-        #expect(ChatField.message("") == nil)
-        // Capped by character, so a flag or an accented letter is never cut in half.
-        let long = String(repeating: "🇺🇦é", count: 3000)
-        let sent = ChatField.message(long)
-        #expect(sent?.count == ChatField.limit)
-        #expect(sent.map { long.hasPrefix($0) } == true)
-    }
-
     /// A key is known by what it says with Command held: on most layouts that are not Latin, the Latin letter.
     /// The event is only asked, never posted.
     @Test func editingShortcutsMapToTheirActions() throws {
