@@ -1,0 +1,57 @@
+import Foundation
+
+/// Why Tishka cannot listen or type right now. Each one is a sentence for the island that says
+/// what to allow and where; none is a crash.
+public enum VoiceProblem: Error, Sendable, Equatable {
+    /// An unbundled binary has no usage strings: touching the microphone would get it killed.
+    case needsAppBundle
+    case microphone
+    /// Allowed, but there is none to open: no input device, or one that will not start or stay.
+    case noMicrophone
+    case speechRecognition
+    /// Needed to press ⌘V, and to see the other keys that make a hold a shortcut.
+    case accessibility
+    /// A password field has the keyboard: nothing may be typed into it.
+    case secureInput
+    /// On-device recognition does not exist for this language (a locale id).
+    case languageUnavailable(String)
+    /// The system is still fetching its speech model for this language.
+    case languagePreparing(String)
+    case failed
+
+    /// The sentence for the island, in the user's language.
+    public var notice: String {
+        switch self {
+        case .needsAppBundle:
+            return tr("I can only listen as the \(AppInfo.name) app, not as a bare binary.",
+                      "Слушать я могу только как приложение \(AppInfo.name), а не отдельный бинарник.")
+        case .microphone:
+            return tr("I can't hear you yet. Allow the microphone in my menu: Permissions › Microphone.",
+                      "Пока не слышу вас. Разрешите микрофон в моём меню: Разрешения › Микрофон.")
+        case .noMicrophone:
+            return tr("I can't get to a microphone right now.", "Сейчас не могу подключиться к микрофону.")
+        case .speechRecognition:
+            return tr("I can't turn speech into text yet. Allow speech recognition in my menu: Permissions.",
+                      "Пока не могу превращать речь в текст. Разрешите распознавание речи в моём меню: Разрешения.")
+        case .accessibility:
+            return tr("To type for you I need Accessibility. Allow it in my menu: Permissions.",
+                      "Чтобы печатать за вас, мне нужен Универсальный доступ. Разрешите его в моём меню: Разрешения.")
+        case .secureInput:
+            return tr("I can't type while a password field is active.", "Не могу печатать, пока активно поле пароля.")
+        case .languageUnavailable(let id):
+            return tr("This Mac has no on-device speech recognition for \(Self.name(id)).",
+                      "На этом Mac нет распознавания речи на устройстве для языка: \(Self.name(id)).")
+        case .languagePreparing(let id):
+            return tr("Getting \(Self.name(id)) speech ready. Try again in a minute.",
+                      "Готовлю распознавание: \(Self.name(id)). Попробуйте через минуту.")
+        case .failed:
+            return tr("I couldn't make that out.", "Не получилось разобрать.")
+        }
+    }
+
+    /// "Russian (Russia)" / «русский (Россия)» for "ru-RU"; the id itself where the system has no
+    /// name for it. The id comes from the settings file, so it is kept short.
+    private static func name(_ id: String) -> String {
+        String((Locale(identifier: L10n.language.rawValue).localizedString(forIdentifier: id) ?? id).prefix(60))
+    }
+}

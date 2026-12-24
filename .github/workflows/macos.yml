@@ -1,0 +1,50 @@
+# The Mac app itself: built, tested and packaged without Xcode's project files, exactly as the README says to.
+# Every run leaves a disk image to try. A tag "v1.2.3" also publishes it as a release.
+name: macOS
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Mac runners can take long to come: a run that waits for one keeps its place when more is pushed.
+concurrency:
+  group: macos-${{ github.ref }}
+
+jobs:
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the build number counts commits
+      - run: swift --version && sw_vers
+      - run: swift build --build-tests
+      - run: swift test --skip-build
+      - run: scripts/build-app.sh --universal --dmg
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: Tishka
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Tishka
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes ./*.dmg
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,46 @@
+name: Something is wrong
+description: Tishka did something it should not, or did not do something it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead. A screenshot of the island helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it again
+      placeholder: |
+        1. Start a Claude Code session
+        2. ...
+  - type: input
+    id: version
+    attributes:
+      label: Tishka version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "macOS 26.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: display
+    attributes:
+      label: Display
+      options:
+        - With a notch
+        - Without a notch
+        - Several displays
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "The last lines of `~/.tishka/tishka.log` (menu bar icon → Help → Show the log). It holds no prompts and no keys, but have a look before you paste it."
+      render: text

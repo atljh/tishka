@@ -1,0 +1,157 @@
+import AppKit
+import CoreImage
+import Foundation
+import ImageIO
+import Testing
+@testable import TishkaCore
+@testable import TishkaKit
+
+@Suite struct ScreenCaptureTests {
+    @Test func aPictureIsScaledSoItsLongEdgeIsTheOneAskedFor() {
+        #expect(ScreenCapture.pixels(for: CGSize(width: 1512, height: 982), longEdge: 1024) == (1024, 665))
+        #expect(ScreenCapture.pixels(for: CGSize(width: 2560, height: 1440), longEdge: 1024) == (1024, 576))
+        #expect(ScreenCapture.pixels(for: CGSize(width: 982, height: 1512), longEdge: 1024) == (665, 1024), "a display on its side")
+        #expect(ScreenCapture.pixels(for: CGSize(width: 400, height: 200), longEdge: 1024) == (1024, 512), "a zoomed part is enlarged")
+        #expect(ScreenCapture.pixels(for: .zero, longEdge: 1024) == (1, 1))
+    }
+
+    @Test func aZoomedRegionStaysOnTheDisplay() {
+        let display = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        #expect(ScreenCapture.clamped(CGRect(x: 100.4, y: 50.6, width: 400, height: 300), to: display) == CGRect(x: 100, y: 50, width: 401, height: 301))
+        #expect(ScreenCapture.clamped(CGRect(x: 1400, y: 900, width: 400, height: 300), to: display) == CGRect(x: 1400, y: 900, width: 112, height: 82))
+        #expect(ScreenCapture.clamped(CGRect(x: 500, y: 400, width: -100, height: -100), to: display) == CGRect(x: 400, y: 300, width: 100, height: 100))
+        #expect(ScreenCapture.clamped(CGRect(x: 5000, y: 5000, width: 10, height: 10), to: display) == display, "nothing of it is on the display: the whole display")
+        #expect(ScreenCapture.clamped(CGRect(x: 10, y: 10, width: 0.2, height: 0.2), to: display) == display)
+    }
+
+    /// One real capture: it stays in memory and is checked only for its size and encoding. Nothing
+    /// is written, shown or sent anywhere. It shows whatever is on the screen of whoever runs the
+    /// tests, so it runs only when asked: `TISHKA_TEST_SCREEN=1 swift test --filter ScreenCaptureTests`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TISHKA_TEST_SCREEN"] != nil && CGPreflightScreenCaptureAccess()))
+    func aScreenshotIsAJPEGWithALongEdgeOf1024() async throws {
+        let shot = try await ScreenCapture.jpeg(region: nil, longEdge: 1024)
+        #expect(Array(shot.jpeg.prefix(3)) == [0xFF, 0xD8, 0xFF])
+        #expect(max(shot.size.width, shot.size.height) == 1024)
+        let display = CGDisplayBounds(CGMainDisplayID()).size
+        let expected = ScreenCapture.pixels(for: display, longEdge: 1024)
+        #expect(shot.size == CGSize(width: expected.width, height: expected.height))
+        let source = try #require(CGImageSourceCreateWithData(shot.jpeg as CFData, nil))
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        #expect(properties?[kCGImagePropertyPixelWidth] as? Int == expected.width && properties?[kCGImagePropertyPixelHeight] as? Int == expected.height)
+        #expect(shot.jpeg.count < 1_000_000, "small enough to send with every step")
+    }
+}
+
+@Suite struct ScreenReaderTests {
+    /// Text drawn into a bitmap in memory: no window, nothing on screen.
+    private func picture(of lines: [String], size: CGSize = CGSize(width: 900, height: 260)) throws -> CGImage {
+        let context = try #require(CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(origin: .zero, size: size))
+        let font = CTFontCreateWithName("Helvetica" as CFString, 44, nil)
+        for (index, line) in lines.enumerated() {
+            let text = NSAttributedString(string: line, attributes: [.font: font, .foregroundColor: CGColor(gray: 0, alpha: 1)])
+            context.textPosition = CGPoint(x: 30, y: size.height - 70 - CGFloat(index) * 80)
+            CTLineDraw(CTLineCreateWithAttributedString(text), context)
+        }
+        return try #require(context.makeImage())
+    }
+
+    @Test func textIsReadLineByLineOnThisMac() throws {
+        let lines = try ScreenReader.text(in: picture(of: ["Invoice 4521 is ready", "Total due: 310 EUR"]), preferred: ["en-US"])
+        // Loosely: what Vision makes of punctuation is its own business and changes between systems.
+        #expect(lines.count == 2 && lines.first?.contains("Invoice 4521") == true && lines.last?.contains("310 EUR") == true)
+        #expect(try ScreenReader.text(in: picture(of: [])).isEmpty)
+    }
+
+    @Test func textInTheUsersLanguageIsRead() throws {
+        let lines = try ScreenReader.text(in: picture(of: ["Привет, Тишка"]), preferred: ["ru-RU", "en-US"])
+        #expect(lines.joined().lowercased().contains("привет"), "the reference read everything as English")
+    }
+
+    @Test func aCodeIsReadOnceHoweverManyTimesItShows() throws {
+        let generator = try #require(CIFilter(name: "CIQRCodeGenerator"))
+        generator.setValue(Data("https://example.com/t?x=1".utf8), forKey: "inputMessage")
+        let code = try #require(generator.outputImage).transformed(by: CGAffineTransform(scaleX: 8, y: 8))
+        let twice = code.composited(over: code.transformed(by: CGAffineTransform(translationX: code.extent.width + 40, y: 0)))
+            .composited(over: CIImage(color: .white).cropped(to: CGRect(x: -20, y: -20, width: code.extent.width * 2 + 80, height: code.extent.height + 40)))
+        let image = try #require(CIContext().createCGImage(twice, from: twice.extent))
+        #expect(try ScreenReader.codes(in: image) == ["https://example.com/t?x=1"])
+        #expect(try ScreenReader.codes(in: picture(of: ["no code here"])).isEmpty)
+    }
+
+    @Test func readingLanguagesAreTheUsersOwnThenEnglish() {
+        let supported = ["en-US", "fr-FR", "ru-RU", "en-GB", "zh-Hans", "uk-UA"]
+        #expect(ScreenReader.languages(preferred: ["ru-KZ", "en-GB"], supported: supported) == ["ru-RU", "en-GB", "en-US"])
+        #expect(ScreenReader.languages(preferred: ["zh-Hans-CN", "xx-YY"], supported: supported) == ["zh-Hans", "en-US"])
+        #expect(ScreenReader.languages(preferred: ["en-US", "en"], supported: supported) == ["en-US"])
+        #expect(ScreenReader.languages(preferred: ["ru-RU"], supported: []).isEmpty, "then Vision uses its own default")
+    }
+}
+
+@MainActor @Suite struct DropCursorTests {
+    @Test func theDropsTipIsWhereHeActs() {
+        let origin = DropGeometry.origin(tipAt: CGPoint(x: 100, y: 50), screenHeight: 900)
+        #expect(origin == CGPoint(x: 95, y: 827))
+        // The tip inside the window, counted from the bottom left, lands on the point (y counted from the top).
+        #expect(origin.x + DropGeometry.tip.x == 100 && 900 - (origin.y + DropGeometry.tip.y) == 50)
+    }
+
+    @Test func theBubbleKeepsToTheScreenByFlipping() {
+        let visible = CGRect(x: 0, y: 0, width: 1440, height: 875)
+        let size = CGSize(width: 200, height: 28)
+        let drop = CGRect(x: 500, y: 400, width: 30, height: 30)
+        #expect(DropGeometry.bubbleOrigin(drop: drop, size: size, visible: visible) == CGPoint(x: 528, y: 398))
+        #expect(DropGeometry.bubbleOrigin(drop: drop.offsetBy(dx: 800, dy: 0), size: size, visible: visible).x == 1102, "to the left at the right edge")
+        #expect(DropGeometry.bubbleOrigin(drop: CGRect(x: 500, y: 0, width: 30, height: 30), size: CGSize(width: 200, height: 80), visible: visible).y == 30, "above at the bottom")
+        #expect(DropGeometry.bubbleSize(text: CGSize(width: 99.2, height: 15.5)) == CGSize(width: 124, height: 28))
+        #expect(DropGeometry.bubbleSize(text: CGSize(width: 800, height: 4)) == CGSize(width: 324, height: 26))
+    }
+
+    /// The panels are made but never put on screen here.
+    @Test func hisPanelsTakeNeitherTheKeyboardNorThePointerNorAPlaceInScreenshots() {
+        let cursor = DropCursor()
+        for panel in [cursor.drop, cursor.bubble] {
+            #expect(!panel.canBecomeKey && !panel.canBecomeMain, "keys he types must never land in his own window")
+            #expect(panel.styleMask.contains(.nonactivatingPanel) && panel.styleMask.contains(.borderless))
+            #expect(panel.ignoresMouseEvents && panel.sharingType == .none && !panel.hidesOnDeactivate)
+            #expect(panel.level == .screenSaver && panel.collectionBehavior.isSuperset(of: [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]))
+            #expect(!panel.isOpaque && !panel.isVisible)
+        }
+        #expect(cursor.drop.frame.size == DropGeometry.size && !cursor.drop.hasShadow && cursor.bubble.hasShadow)
+    }
+
+    @Test func whileTheDropIsHiddenNothingShowsAndNothingWaits() async {
+        let cursor = DropCursor()
+        cursor.say("Opening Safari")
+        let started = Date()
+        await cursor.glide(to: CGPoint(x: 300, y: 300))
+        #expect(!cursor.isShown && !cursor.drop.isVisible && !cursor.bubble.isVisible)
+        #expect(Date().timeIntervalSince(started) < 0.1)
+        cursor.hide()
+    }
+
+    @Test func theBubbleFitsItsText() {
+        let cursor = DropCursor()
+        let short = cursor.layOut("Opening Safari")
+        #expect(short.height == 28 && short.width > 60 && short.width < 200)
+        let long = cursor.layOut(String(repeating: "word ", count: 400))
+        #expect(long.width > 250 && long.width <= 324 && long.height > 60 && long.height <= 292, "wrapped at 300 pt, fourteen lines at most")
+    }
+}
+
+@Suite struct EscMonitorTests {
+    @Test func onlyAPlainEscByTheUserCounts() {
+        func counts(_ keyCode: UInt16 = 53, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false, tag: Int64 = 0) -> Bool {
+            EscMonitor.counts(keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat, tag: tag)
+        }
+        #expect(counts())
+        #expect(counts(53, [.capsLock, .function, .numericPad]), "Caps Lock being on changes nothing")
+        #expect(!counts(53, .command), "⌘⎋ answers a question; it does not stop the task")
+        #expect(!counts(53, .shift) && !counts(53, .option) && !counts(53, .control))
+        #expect(!counts(isRepeat: true), "a held key is one press")
+        #expect(!counts(tag: NativeInput.tag), "an Esc he pressed himself never stops him")
+        #expect(!counts(36) && !counts(49))
+    }
+}

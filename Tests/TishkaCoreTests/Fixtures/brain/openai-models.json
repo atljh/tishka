@@ -1,0 +1,7 @@
+{
+  "object": "list",
+  "data": [
+    { "id": "qwen3-vl:8b-instruct", "object": "model", "created": 1798000000, "owned_by": "library" },
+    { "id": "llama3.2:latest", "object": "model", "created": 1797000000, "owned_by": "library" }
+  ]
+}

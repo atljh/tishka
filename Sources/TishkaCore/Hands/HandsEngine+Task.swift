@@ -1,0 +1,207 @@
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+// A task the model carries out: permissions, then one fresh request per step.
+extension HandsEngine {
+    func model(_ run: HandsRun) async throws -> HandsOutcome {
+        let can = await llm.capabilities()
+        if let problem = can.problem { throw HandsError(problem) }
+        guard can.images, can.tools else {
+            throw HandsError(tr("My hands need a model that sees the screen and can use tools: Claude, Gemini, or a local model with vision. Pick one in Settings.",
+                                "Моим рукам нужна модель, которая видит экран и умеет пользоваться инструментами: Claude, Gemini или локальная модель со зрением. Выберите её в настройках."))
+        }
+        try await setup(run, needScreen: true)
+        await prepare(run)
+        desktop.begin { [weak self] in self?.stop() }
+        status(tr("On it", "Приступаю"))
+        return try await loop(run)
+    }
+
+    // MARK: - Permissions
+
+    /// Waits, for two minutes at most, until the Mac lets him act (and look, when the task needs it).
+    func setup(_ run: HandsRun, needScreen: Bool) async throws {
+        var state = desktop.permissions()
+        func ready() -> Bool { state.accessibility && (state.screen || !needScreen) }
+        if ready() { return }
+        // An instant scroll or key needs no screenshot, so it never asks for Screen Recording.
+        desktop.requestPermissions(needScreen ? state : SetupState(accessibility: state.accessibility, screen: true))
+        func show() {
+            let both = !state.accessibility && !state.screen && needScreen
+            post(IslandEvent(session: SessionID.hands, mood: .needsYou,
+                             text: both ? tr("I need two permissions to use your Mac", "Мне нужны два разрешения, чтобы работать на вашем Mac")
+                                 : tr("I need one more permission to use your Mac", "Мне нужно ещё одно разрешение, чтобы работать на вашем Mac"),
+                             setup: state))
+        }
+        show()
+        let deadline = clock.now.addingTimeInterval(HandsLimits.answerSeconds)
+        while !ready() {
+            try checkpoint(run)
+            guard clock.now < deadline else {
+                // A running app does not see a fresh Screen Recording grant: he has to be reopened.
+                throw HandsError(state.accessibility
+                    ? tr("Screen Recording is still off. If you just allowed it, quit and reopen \(AppInfo.name), then ask again.",
+                         "Запись экрана всё ещё выключена. Если вы только что её разрешили, закройте и снова откройте \(AppInfo.name), а потом попросите ещё раз.")
+                    : tr("I still need Accessibility permission (System Settings → Privacy & Security → Accessibility).",
+                         "Мне всё ещё нужно разрешение «Универсальный доступ» (Системные настройки → Конфиденциальность и безопасность → Универсальный доступ)."))
+            }
+            // ponytail: polled, only while this checklist is up; macOS has no public notification for a grant.
+            try await pause(HandsLimits.permissionPoll)
+            let now = desktop.permissions()
+            if now != state {
+                state = now
+                if !ready() { show() }
+            }
+        }
+        post(IslandEvent(session: SessionID.hands, mood: .working, text: tr("All set, on it", "Всё готово, приступаю"), setup: state))
+    }
+
+    /// The screen's size as the model will see it, and the app the task starts in.
+    func prepare(_ run: HandsRun) async {
+        let size = desktop.screenSize
+        run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotLongEdge), 0.01)
+        run.screen = CGSize(width: (Double(size.width) / run.scale).rounded(), height: (Double(size.height) / run.scale).rounded())
+        await retarget(run)
+    }
+
+    /// Which app this step works in. The task's app stays the task's app: if the user wanders off
+    /// it is brought back, and another one is followed only when his own last step brought it forward.
+    func retarget(_ run: HandsRun) async {
+        let front = desktop.frontApp()
+        if let front, let pinned = run.app, !front.isSame(as: pinned), run.mayHaveSwitched { run.app = front }
+        if run.app == nil { run.app = front }
+        run.mayHaveSwitched = false
+        guard let app = run.app else { return }
+        if await desktop.activate(app) { return }
+        run.app = front   // it quit, or would not come forward: carry on with what is in front
+        if let front { _ = await desktop.activate(front) }
+    }
+
+    // MARK: - The loop
+
+    private func loop(_ run: HandsRun) async throws -> HandsOutcome {
+        var needShot = true
+        var zoom: HandsShot?
+        var circles = CircleDetector()
+        for step in 1...HandsLimits.steps {
+            try checkpoint(run)
+            run.step = step
+            await retarget(run)
+            if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app) } else { run.list = HandsScreen() }
+            if run.list.elements.count < HandsLimits.fewElements { needShot = true }
+            let app = run.app?.name ?? "none"
+            work(WorkStatus(doing: tr("Looking at \(app)", "Смотрю на \(app)"), task: run.task, step: step))
+
+            // Every step is a new conversation of one message. No old screenshot and no tool result
+            // is ever sent again: the plan and the history lines carry the task forward.
+            var shot: HandsShot?
+            if needShot {
+                let taken = try await capture(nil)
+                if taken.size.width > 0, taken.size.height > 0 {
+                    run.screen = taken.size
+                    run.scale = Double(max(desktop.screenSize.width, desktop.screenSize.height)) / Double(max(taken.size.width, taken.size.height))
+                }
+                shot = taken
+            }
+            let text = HandsStepText.block(task: run.task, plan: run.plan, history: run.history, app: app, screen: run.screen,
+                                           table: HandsStepText.table(run.list, scale: run.scale), screenshot: shot != nil)
+            var parts: [LLMPart] = [.text(text)]
+            if let shot { parts.append(.jpeg(shot.jpeg)) }
+            if let zoom { parts += [.text("The zoomed view you asked for:"), .jpeg(zoom.jpeg)] }
+            var request = LLMRequest(tier: .strong, system: HandsTools.system, messages: [.user(parts)], tools: HandsTools.all,
+                                     maxTokens: HandsLimits.replyTokens)
+            request.effort = run.plan.isEmpty ? .medium : .low
+            request.cacheSystem = true
+            let reply = try await llm.complete(request)
+            try checkpoint(run)
+
+            let did: [Did]
+            switch reply.stop {
+            case .refusal:
+                return ended(run, .refused, tr("I declined that one.", "От этого я отказался."))
+            case .maxTokens, .other:
+                // Cut off, or ended some odd way: a call may be half written, so none of them runs.
+                did = [Did(line: "(your reply was cut off before it ended, so nothing ran: write less)", risk: "a reply was cut off: nothing ran", failed: true)]
+                run.history.did(step: step, did[0].line, risk: did[0].risk)
+            case .end, .toolUse:
+                keep(reply.text.trimmingCharacters(in: .whitespacesAndNewlines), run)
+                if reply.turn.toolCalls.isEmpty { return finish(run) }
+                did = try await perform(reply.turn.toolCalls, run)
+            }
+
+            zoom = did.compactMap(\.zoom).first
+            needShot = did.contains { $0.failed || $0.pixels || $0.wantShot }
+            run.mayHaveSwitched = did.contains { $0.changed && !$0.failed }
+            if circles.add(did.map(\.line).joined(separator: "|")) {
+                return ended(run, .stopped, tr("I was going in circles, so I stopped.", "Я ходил по кругу, поэтому остановился."))
+            }
+            try await pause(pauses.settle)
+        }
+        return ended(run, .stopped, tr("I stopped after \(HandsLimits.steps) steps.", "Я остановился после \(HandsLimits.steps) шагов."))
+    }
+
+    /// The model stopped calling tools: what it said last is the result.
+    private func finish(_ run: HandsRun) -> HandsOutcome {
+        if run.notes.isEmpty, run.acted.isEmpty {
+            return ended(run, .stopped, tr("I didn't do anything on your Mac for that one.", "В этот раз я ничего не сделал на вашем Mac."))
+        }
+        return HandsOutcome(state: .done, actions: run.acted.suffix(10), notes: run.notes.suffix(6), app: run.app?.name)
+    }
+
+    /// Text beside the tool calls: a plan, or a sentence for the status line.
+    private func keep(_ text: String, _ run: HandsRun) {
+        guard !text.isEmpty else { return }
+        if let (plan, said) = HandsStepText.plan(in: text) {
+            run.plan = plan.clipped(2000)
+            if !said.isEmpty { note(said, run) }
+        } else {
+            run.history.note(step: run.step, text)
+            note(text, run)
+        }
+    }
+
+    /// Something the model said for the user: kept as a note, shown as the status.
+    func note(_ text: String, _ run: HandsRun) {
+        let text = text.clipped(2000)
+        if run.notes.last != text { run.notes.append(text) }
+        status(text)
+    }
+
+    /// A screenshot, or the sentence that says why there is none.
+    func capture(_ region: CGRect?) async throws -> HandsShot {
+        do {
+            return try await desktop.screenshot(region: region, longEdge: HandsLimits.screenshotLongEdge)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            guard !desktop.permissions().screen else {
+                throw HandsError(tr("I couldn't take a picture of your screen.", "Мне не удалось сделать снимок экрана."))
+            }
+            desktop.requestPermissions(SetupState(accessibility: true, screen: false))
+            throw HandsError(tr("I can't see your screen: allow Screen Recording for \(AppInfo.name) (System Settings → Privacy & Security → Screen Recording).",
+                                "Я не вижу экран: разрешите \(AppInfo.name) запись экрана (Системные настройки → Конфиденциальность и безопасность → Запись экрана)."))
+        }
+    }
+}
+
+/// What became of one action of a step.
+struct Did {
+    /// For the model's history.
+    var line: String
+    /// For the quick check: fixed words only.
+    var risk: String
+    var failed = false
+    /// It used a point on the screenshot, so the next step needs a fresh one.
+    var pixels = false
+    var wantShot = false
+    var zoom: HandsShot?
+    /// It did something to the Mac (a look, a question or an app that was not open did not).
+    var changed = false
+    /// The user said no to the model's own question: nothing else of this reply runs.
+    var endsStep = false
+    /// Why it did not run, when the user (declined) or the rules (refused) said so.
+    var declined = false
+    var refused: String?
+}

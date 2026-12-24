@@ -1,0 +1,144 @@
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+/// What one node of an app's accessibility tree says about itself. The Mac side reads it in one
+/// round trip; the rules below never touch the system, so they are tested on made-up trees.
+public struct AccessibilityInfo<Node> {
+    public var role: String?
+    public var subrole: String?
+    public var title: String?
+    public var description: String?
+    public var placeholder: String?
+    /// A text value as it is; a checkbox's, switch's, radio button's or slider's number as text.
+    public var value: String?
+    /// In pt.
+    public var frame: CGRect?
+    public var children: [Node]
+    public init(role: String? = nil, subrole: String? = nil, title: String? = nil, description: String? = nil,
+                placeholder: String? = nil, value: String? = nil, frame: CGRect? = nil, children: [Node] = []) {
+        self.role = role; self.subrole = subrole; self.title = title; self.description = description
+        self.placeholder = placeholder; self.value = value; self.frame = frame; self.children = children
+    }
+}
+
+public enum AccessibilityWalk {
+    public struct Window<Node> {
+        public var root: Node
+        public var title: String
+        public var frame: CGRect?
+        public var minimized: Bool
+        public init(root: Node, title: String, frame: CGRect?, minimized: Bool = false) {
+            self.root = root; self.title = title; self.frame = frame; self.minimized = minimized
+        }
+    }
+
+    public static let windowLimit = 4
+    static let nodeLimit = 4000
+    /// Elements and, of those, text labels: the front window gets more room than the others.
+    static func caps(front: Bool) -> (elements: Int, labels: Int) { front ? (150, 150) : (60, 40) }
+    static let textLimit = 60
+    public static let actionable: Set<String> = [
+        "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXComboBox", "AXTextField", "AXTextArea",
+        "AXLink", "AXMenuItem", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXTab", "AXSwitch",
+    ]
+    static let secureField = "AXSecureTextField"
+
+    /// The list the model works from: the controls and labels of an app's windows that are visible
+    /// on the main display. `nodes[n - 1]` is element #n.
+    /// - Parameters:
+    ///   - windows: the app's windows in its own order, the focused one first.
+    ///   - display: the main display, in pt.
+    public static func list<Node>(windows: [Window<Node>], app: String, display: CGRect,
+                                  read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node]) {
+        var screen = HandsScreen()
+        var nodes: [Node] = []
+        let shown = windows.filter { !$0.minimized && ($0.frame.map { $0.intersects(display) && $0.width > 40 } ?? false) }
+        for (index, window) in shown.prefix(windowLimit).enumerated() {
+            let cap = caps(front: index == 0)
+            screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == 0))
+            var count = 0, labels = 0, visited = 0
+            var stack = [window.root]
+            while let node = stack.popLast(), count < cap.elements, visited < nodeLimit {
+                visited += 1
+                let info = read(node)
+                // A password field is not listed, and neither is anything inside it.
+                if info.subrole == secureField { continue }
+                if let role = tidy(info.role), let frame = info.frame, frame.width >= 4, frame.height >= 4, frame.intersects(display) {
+                    let name = ownName(info)
+                    // What a field named like a password or a code holds stays out too, a revealed password included.
+                    let value = RiskRules.isSecret(HandsTarget(name: name)) ? nil : tidy(info.value)
+                    // A link's own text, said again by the label inside it.
+                    let echo = value != nil && value == screen.elements.last?.name
+                    let label = role == "AXStaticText" && value != nil && !echo && labels < cap.labels
+                    if actionable.contains(role) || label {
+                        if role == "AXStaticText" { labels += 1 }
+                        count += 1
+                        nodes.append(node)
+                        screen.elements.append(HandsElement(id: nodes.count, window: index, role: role, subrole: tidy(info.subrole),
+                                                            name: name, value: value == name ? nil : value, frame: frame))
+                    }
+                }
+                stack.append(contentsOf: info.children.reversed())   // popped in document order
+            }
+        }
+        return (screen, nodes)
+    }
+
+    /// What an action lands on, from the element under the pointer or the one with the keyboard. A
+    /// click usually hits the label inside a button, so the control that owns it is looked for one
+    /// and two levels up.
+    /// - Parameter secretive: the app is one whose contents are never read: only the kind of control is.
+    public static func target<Node>(hit: Node, secretive: Bool, parent: (Node) -> Node?,
+                                    read: (Node) -> AccessibilityInfo<Node>) -> HandsTarget {
+        var target = HandsTarget()
+        var node: Node? = hit
+        for _ in 0..<3 {
+            guard let current = node else { break }
+            let info = read(current)
+            let role = tidy(info.role)
+            let control = role.map(actionable.contains) ?? false
+            if target.role == nil || control {
+                target.role = role ?? target.role
+                target.subrole = tidy(info.subrole) ?? target.subrole
+                // The name is the control's own, or failing that the label that was hit. Never what a
+                // field holds: it goes into questions, and into the quick check's prompt.
+                if !secretive { target.name = ownName(info) ?? (role == "AXStaticText" ? tidy(info.value) : nil) ?? target.name }
+                if control { break }
+            }
+            node = parent(current)
+        }
+        return target
+    }
+
+    static func ownName<Node>(_ info: AccessibilityInfo<Node>) -> String? {
+        tidy(info.title) ?? tidy(info.description) ?? tidy(info.placeholder)
+    }
+
+    /// Text read from an app: one line, at most 60 characters, nil when empty.
+    static func tidy(_ text: String?) -> String? {
+        guard let line = text?.oneLine, !line.isEmpty else { return nil }
+        return String(line.prefix(textLimit))
+    }
+}
+
+/// Apps whose windows are never read and never described: password managers and the keychain.
+public enum NeverRead {
+    public static func matches(_ app: HandsApp) -> Bool { matches(name: app.name, bundleID: app.bundleID) }
+
+    /// By bundle id where there is one (names get translated), and by whole words of the name.
+    public static func matches(name: String?, bundleID: String?) -> Bool {
+        let id = (bundleID ?? "").lowercased()
+        if ids.contains(where: id.contains) { return true }
+        return names.matches(RiskWords.fold(name ?? ""))
+    }
+
+    private static let ids = [
+        "password", "keychain", "1password", "agilebits", "bitwarden", "lastpass", "dashlane", "enpass", "keepass", "keepersecurity",
+        "callpod", "nordpass", "roboform", "macpass", "strongbox", "protonpass", "proton.pass", "secrets",
+    ]
+    private static let names = HandsPattern(
+        #"\b(passwords?|keychain|1password|bitwarden|lastpass|dashlane|keeper|enpass|keepass\w*|nordpass|roboform|macpass|strongbox"#
+            + #"|proton pass|пароли|связка ключей)\b"#)
+}

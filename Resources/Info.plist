@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ru</string>
+	</array>
+	<key>CFBundleExecutable</key>
+	<string>tishka</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>app.tishka.Tishka</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Tishka</string>
+	<key>CFBundleDisplayName</key>
+	<string>Tishka</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>__VERSION__</string>
+	<key>CFBundleVersion</key>
+	<string>__BUILD__</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.developer-tools</string>
+	<!-- No Dock icon, no app menu: Tishka lives in the notch and the menu bar. -->
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>MIT License</string>
+	<!-- A local model server speaks plain HTTP on localhost. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Tishka listens only while you talk to him or hold the dictation key.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Tishka turns what you say into text on this Mac.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Tishka shows you a quick camera preview before a call, if you ask him to. Nothing is recorded.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Tishka reminds you of meetings that are about to start.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Tishka reminds you of meetings that are about to start.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Tishka shows the song that is playing, can pause it, and can switch dark mode or empty the Trash when you ask him to.</string>
+</dict>
+</plist>

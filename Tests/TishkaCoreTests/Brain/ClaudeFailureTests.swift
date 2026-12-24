@@ -1,0 +1,146 @@
+import Foundation
+import Testing
+@testable import TishkaCore
+
+@Suite struct ClaudeFailureTests {
+    private let hi = LLMRequest(messages: [.user("hi")])
+
+    private func client(_ wire: any WireTransport, keys lines: String = "ANTHROPIC_API_KEY=sk-ant-test") throws -> ClaudeClient {
+        ClaudeClient(keys: try keys(lines), fast: "claude-haiku-5-5", strong: "claude-sonnet-5-6", transport: wire, sleep: { _ in })
+    }
+
+    private func failure(_ steps: [ScriptedWire.Step]) async throws -> LLMError {
+        let claude = try client(ScriptedWire(steps))
+        return await TishkaCoreTests.failure { try await claude.complete(hi) }
+    }
+
+    @Test func aStreamCutInTheMiddleOfAnEventIsAFailure() async throws {
+        let cut = try await failure([.respond(chunks: try fixture("claude-cut.sse").chunks(of: 9))])
+        #expect(cut == LLMError(kind: .other, provider: .claude, message: "The reply was cut off. Try me again."))
+        let dropped = try await failure([.respond(chunks: [try fixture("claude-cut.sse")], then: WireFailure.connectionLost)])
+        #expect(dropped.message == "The reply was cut off. Try me again.")
+        let stalled = try await failure([.respond(chunks: [try fixture("claude-cut.sse")], then: WireFailure.timedOut)])
+        #expect(stalled.kind == .timedOut)
+    }
+
+    @Test func aGarbledEventIsAFailure() async throws {
+        let error = try await failure([.respond("data: {\"type\":\"message_start\"\n\ndata: {\"type\":\"message_stop\"}\n\n")])
+        #expect(error.message == "The reply was cut off. Try me again.")
+    }
+
+    @Test func anErrorInTheMiddleOfTheStreamIsNamedByItsType() async throws {
+        let error = try await failure([.respond(try fixture("claude-overloaded.sse"))])
+        #expect(error == LLMError(kind: .overloaded, provider: .claude, message: "Claude is overloaded right now. Try me again in a moment."))
+        var reply = ClaudeWire.Reply()
+        #expect(throws: LLMError(kind: .other, provider: .claude, message: "Something broke on Claude's side (api_error).")) {
+            _ = try reply.take(try json(#"{"type":"error","error":{"type":"api_error","message":"Internal server error"}}"#))
+        }
+    }
+
+    @Test func aReplyThatMissedItsSchemaIsAFailure() throws {
+        var reply = ClaudeWire.Reply()
+        _ = try reply.take(try json(#"{"type":"message_delta","delta":{"stop_reason":"schema_enforcement_failed"}}"#))
+        _ = try reply.take(try json(#"{"type":"message_stop"}"#))
+        #expect(throws: LLMError.self) { _ = try reply.finished() }
+    }
+
+    @Test func aMissingKeyIsSaidBeforeAnythingIsSent() async throws {
+        let wire = ScriptedWire([])
+        let claude = try client(wire, keys: "ANTHROPIC_API_KEY=\n")
+        let error = await TishkaCoreTests.failure { try await claude.complete(hi) }
+        #expect(error.kind == .noKey)
+        #expect(error.message == "I need a key to think. Add ANTHROPIC_API_KEY to \(claude.keys.file.path).")
+        #expect(wire.requests.isEmpty)
+        #expect(await claude.capabilities() == LLMCapabilities(provider: .claude, images: true, tools: true, streams: true, problem: error.message))
+        #expect(await (try client(wire)).capabilities().problem == nil)
+    }
+
+    @Test func statusesBecomeSentences() async throws {
+        let expected: [(Int, String, LLMError.Kind, String)] = [
+            (401, "authentication_error", .keyRejected, "My Claude key was rejected. Check ANTHROPIC_API_KEY."),
+            (403, "permission_error", .keyRejected, "My Claude key was rejected. Check ANTHROPIC_API_KEY."),
+            (402, "billing_error", .other, "Claude says the account is out of credit."),
+            (404, "not_found_error", .modelMissing, "Claude doesn't know the model claude-haiku-5-5. Check its name in the settings."),
+            (413, "request_too_large", .tooLong, "That is too much for me to take in at once."),
+            (400, "invalid_request_error", .other, "Something broke on Claude's side (400)."),
+        ]
+        for (status, type, kind, sentence) in expected {
+            let wire = ScriptedWire([.respond(status, #"{"type":"error","error":{"type":"\#(type)","message":"m"},"request_id":"req_1"}"#)])
+            let claude = try client(wire)
+            let error = await TishkaCoreTests.failure { try await claude.complete(hi) }
+            #expect(error == LLMError(kind: kind, provider: .claude, status: status, message: sentence))
+            #expect(wire.requests.count == 1, "\(status) is not worth another try")
+        }
+        let recorded = try await failure([.respond(401, try fixture("claude-error-401.json"))])
+        #expect(recorded.kind == .keyRejected)
+    }
+
+    @Test func aBusyServerIsRetriedThenReported() async throws {
+        let expected: [(Int, LLMError.Kind, String)] = [
+            (429, .rateLimited, "I've hit the rate limit. Try me again in a minute."),
+            (529, .overloaded, "Claude is overloaded right now. Try me again in a moment."),
+            (500, .other, "Something broke on Claude's side (500)."),
+            (504, .timedOut, "I waited too long for Claude to answer."),
+        ]
+        for (status, kind, sentence) in expected {
+            let wire = ScriptedWire([.respond(status, "{}"), .respond(status, "{}"), .respond(status, "not json at all")])
+            let claude = try client(wire)
+            let error = await TishkaCoreTests.failure { try await claude.complete(hi) }
+            #expect(error == LLMError(kind: kind, provider: .claude, status: status, message: sentence))
+            #expect(wire.requests.count == 3)
+        }
+        let recovered = ScriptedWire([.respond(529, "{}"), .respond(try fixture("claude-text.sse"))])
+        #expect(try await client(recovered).complete(hi).stop == .end)
+    }
+
+    @Test func aSpentMonthIsNotARateLimit() async throws {
+        let body = #"{"type":"error","error":{"type":"rate_limit_error","message":"m","details":{"error_code":"enforced_spend_limit_reached"}}}"#
+        let error = try await failure(Array(repeating: .respond(429, body), count: 3))
+        #expect(error == LLMError(kind: .other, provider: .claude, status: 429, message: "Claude says the account is out of credit."))
+    }
+
+    @Test func noAnswerAtAllBecomesASentence() async throws {
+        #expect(try await failure([.fail(WireFailure.unreachable)])
+            == LLMError(kind: .unreachable, provider: .claude, message: "I can't reach Claude right now."))
+        #expect(try await failure([.fail(WireFailure.timedOut)])
+            == LLMError(kind: .timedOut, provider: .claude, message: "I waited too long for Claude to answer."))
+    }
+
+    @Test func aCancelledRequestThrowsCancellation() async throws {
+        let waiting = try client(ScriptedWire([.hang]))
+        let asking = Task { [hi] in try await waiting.complete(hi) }
+        asking.cancel()
+        await #expect(throws: CancellationError.self) { _ = try await asking.value }
+
+        // Cancelled while the reply is arriving: the stream just ends, and that is not "cut off".
+        let (body, feed) = AsyncThrowingStream<Data, Error>.makeStream()
+        feed.yield(try fixture("claude-cut.sse"))
+        let streaming = try client(OneBody(body: body))
+        let reading = Task { [hi] in
+            try await streaming.complete(hi) { _ in
+                withUnsafeCurrentTask { $0?.cancel() }
+                feed.finish()
+            }
+        }
+        await #expect(throws: CancellationError.self) { _ = try await reading.value }
+    }
+
+    private struct OneBody: WireTransport {
+        let body: AsyncThrowingStream<Data, Error>
+        func send(_ request: WireRequest) async throws -> WireResponse { WireResponse(status: 200, body: body) }
+    }
+
+    @Test func theLogKeepsTheStartOfTheMessageAndNeverTheKey() async throws {
+        let secret = "sk-ant-secret-0123456789"
+        let long = String(repeating: "x", count: 400)
+        let body = Data(#"{"type":"error","error":{"type":"authentication_error","message":"bad key \#(secret)\n given \#(long)"}}"#.utf8)
+        let line = LLMError.detail(of: body, secret: secret)
+        #expect(line.hasPrefix("bad key [key] given xxx"))
+        #expect(line.count == 300)
+        #expect(LLMError.detail(of: Data("<html>\n  Bad gateway \(secret)</html>".utf8), secret: secret) == "<html> Bad gateway [key]</html>")
+        #expect(LLMError.detail(of: try fixture("gemini-error-key.json"), secret: nil) == "API key not valid. Please pass a valid API key.")
+
+        let claude = try client(ScriptedWire([.respond(401, body)]), keys: "ANTHROPIC_API_KEY=\(secret)")
+        #expect(!(await TishkaCoreTests.failure { try await claude.complete(hi) }).message.contains(secret))
+    }
+}

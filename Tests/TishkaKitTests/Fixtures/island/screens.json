@@ -1,0 +1,57 @@
+[
+  {
+    "name": "this Mac: external 2560x1440 at 1x, lid closed, macOS 27.3 (measured)",
+    "width": 2560, "height": 1440, "menuBar": 30, "safeTop": 0,
+    "layout": "capsule", "bar": 24, "top": 3, "notch": 0, "openWidth": 420
+  },
+  {
+    "name": "external 1920x1080 on macOS 14 or 15: a 24 pt menu bar",
+    "width": 1920, "height": 1080, "menuBar": 24, "safeTop": 0,
+    "layout": "capsule", "bar": 22, "top": 1, "notch": 0, "openWidth": 420
+  },
+  {
+    "name": "external display whose menu bar hides itself, macOS 26 or later",
+    "width": 2560, "height": 1440, "menuBar": 0, "safeTop": 0, "fallbackBar": 30,
+    "layout": "capsule", "bar": 24, "top": 3, "notch": 0, "openWidth": 420
+  },
+  {
+    "name": "external display in a full-screen Space, macOS 14",
+    "width": 1920, "height": 1080, "menuBar": 0, "safeTop": 0, "fallbackBar": 24,
+    "layout": "capsule", "bar": 22, "top": 1, "notch": 0, "openWidth": 420
+  },
+  {
+    "name": "MacBook Pro 14, default scaling: a 185 x 32 pt notch",
+    "width": 1512, "height": 982, "menuBar": 32, "safeTop": 32, "auxLeft": 663.5, "auxRight": 663.5,
+    "layout": "notch", "bar": 32, "top": 0, "notch": 186, "openWidth": 420
+  },
+  {
+    "name": "MacBook Pro 16, default scaling",
+    "width": 1728, "height": 1117, "menuBar": 32, "safeTop": 32, "auxLeft": 771.5, "auxRight": 771.5,
+    "layout": "notch", "bar": 32, "top": 0, "notch": 186, "openWidth": 420
+  },
+  {
+    "name": "MacBook Air 13, default scaling",
+    "width": 1470, "height": 956, "menuBar": 32, "safeTop": 32, "auxLeft": 642.5, "auxRight": 642.5,
+    "layout": "notch", "bar": 32, "top": 0, "notch": 186, "openWidth": 420
+  },
+  {
+    "name": "MacBook Pro 14 at More Space: the same housing in smaller points (derived)",
+    "width": 1800, "height": 1169, "menuBar": 38, "safeTop": 38, "auxLeft": 790, "auxRight": 790,
+    "layout": "notch", "bar": 38, "top": 0, "notch": 220, "openWidth": 420
+  },
+  {
+    "name": "notched MacBook in a full-screen Space: no menu bar is measured, the housing still is",
+    "width": 1512, "height": 982, "menuBar": 0, "safeTop": 32, "auxLeft": 663.5, "auxRight": 663.5,
+    "layout": "notch", "bar": 32, "top": 0, "notch": 186, "openWidth": 420
+  },
+  {
+    "name": "Mac17,13 camera island as reported: a 59 pt gap, safe area 40",
+    "width": 1512, "height": 982, "menuBar": 40, "safeTop": 40, "auxLeft": 726.5, "auxRight": 726.5,
+    "layout": "notch", "bar": 40, "top": 0, "notch": 60, "openWidth": 420
+  },
+  {
+    "name": "a housing so wide that the usual panel would leave no room beside it",
+    "width": 1512, "height": 982, "menuBar": 32, "safeTop": 32, "auxLeft": 556, "auxRight": 556,
+    "layout": "notch", "bar": 32, "top": 0, "notch": 400, "openWidth": 492
+  }
+]

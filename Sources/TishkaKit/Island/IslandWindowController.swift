@@ -1,0 +1,260 @@
+import AppKit
+import SwiftUI
+import TishkaCore
+
+/// Puts the island on screen and keeps it in step with `Island.snapshot`.
+///
+/// The panel is always exactly the shape's bounding box, carried up to the display's edge and one
+/// point past it (`IslandMetrics.reach`), so a click beside the island lands on whatever is under
+/// it and nothing has to watch the mouse. It is enlarged before the shape grows into new room and
+/// cut back once the shape has shrunk. Inside, SwiftUI draws on a stage that keeps its place on
+/// the display while the panel resizes around it.
+///
+/// `Settings.hidden` is the wiring's business: it calls `show()` and `hide()`.
+@MainActor
+public final class IslandWindowController {
+    private let island: Island
+    private let settings: SettingsStore
+    private let panel: IslandPanel
+    let model: IslandModel
+    private let host: StageHostingView<IslandStage>
+    private let observations = Observations()
+
+    private var screen: NSScreen?
+    /// What the panel covers now, in stage coordinates.
+    private var covered = CGRect.zero
+    /// Counts the moves of the shape: only the last one to land cuts the panel back.
+    private var moves = 0
+    private var shown = false
+    private var hovering = false
+    private var pendingLayout: DispatchWorkItem?
+
+    /// Which ways to talk the hint row may advertise. The wiring narrows this to what the Mac
+    /// allows (the microphone, key monitoring); dictation also needs `Settings.dictation`.
+    public var hints = IslandHints() {
+        didSet { if hints != oldValue { refresh() } }
+    }
+
+    public convenience init(island: Island, settings: SettingsStore) {
+        self.init(island: island, settings: settings, panel: IslandPanel())
+    }
+
+    /// - Parameter panel: tests bring one that never reaches the screen.
+    init(island: Island, settings: SettingsStore, panel: IslandPanel) {
+        self.island = island
+        self.settings = settings
+        self.panel = panel
+        var ctx = IslandContext(metrics: Self.metrics(NSScreen.island(settings.value.display), settings.value.look.form))
+        ctx.island = island
+        ctx.send = { [weak island] in island?.handle($0) }
+        ctx.live = true
+        ctx.visible = false
+        model = IslandModel(snapshot: island.snapshot, ctx: ctx)
+        host = StageHostingView(rootView: IslandStage(model: model))
+        host.sizingOptions = []   // the stage has one size; SwiftUI's wishes must not resize the panel
+
+        let content = HoverView(frame: .zero)
+        content.onHover = { [weak self] in self?.setHover($0) }
+        panel.contentView = content
+        panel.title = AppInfo.name
+        panel.onSecondaryClick = { [weak island] in island?.handle(.menu) }
+        panel.onCancel = { [weak island] in island?.handle(.closeChat) }
+
+        refresh()
+        track()
+        settings.observe { [weak self] _, _ in
+            // After the other observers: one of them is who sets `L10n.language`.
+            DispatchQueue.main.async { self?.refresh() }
+        }
+        // Displays report a change in bursts (a lid, a cable, a resolution): lay out once it is quiet.
+        observations.on(NSApplication.didChangeScreenParametersNotification) { [weak self] in self?.layoutSoon() }
+        observations.on(NSWorkspace.activeSpaceDidChangeNotification, in: NSWorkspace.shared.notificationCenter) { [weak self] in self?.refront() }
+        observations.on(NSWorkspace.didWakeNotification, in: NSWorkspace.shared.notificationCenter) { [weak self] in self?.refront() }
+        observations.on(NSWindow.didChangeOcclusionStateNotification, object: panel) { [weak self] in self?.seen() }
+    }
+
+    /// Puts the island on screen, above everything, without taking focus.
+    public func show() {
+        shown = true
+        panel.contentView?.addSubview(host)
+        refresh()
+        panel.orderFrontRegardless()
+        if panel.wantsKeyboard { panel.makeKey() }   // shown with the chat's text field already open
+        seen()
+        checkPointer()
+    }
+
+    public func hide() {
+        shown = false
+        // The views stay out of the window for as long as it is off the screen. In it, a countdown, the microphone's
+        // dot or a step of his hands would keep SwiftUI asking for frames with nothing to pace it: a whole core
+        // (measured on macOS 27 in a window that was never shown).
+        host.removeFromSuperview()
+        panel.orderOut(nil)
+        seen()
+        setHover(false)
+    }
+
+    public var isVisible: Bool { panel.isVisible }
+
+    /// The panel itself, for tests.
+    var window: IslandPanel { panel }
+
+    // MARK: - Following the island
+
+    /// One observation, re-armed after every change. Views never observe the island's snapshot
+    /// themselves: the panel has to be resized before they draw it.
+    private func track() {
+        withObservationTracking { _ = island.snapshot } onChange: { [weak self] in
+            // The change has not happened yet; read it on the next turn.
+            Task { @MainActor in
+                guard let self else { return }
+                // Armed again before anything is drawn: drawing asks where the pointer is, and the answer can
+                // change the snapshot. Nobody would hear of a change made in between.
+                self.track()
+                self.apply(self.island.snapshot, animated: true)
+            }
+        }
+    }
+
+    /// Draws `snapshot`: makes room, lets the shape move, then fits the panel to it.
+    func apply(_ snapshot: IslandSnapshot, animated: Bool) {
+        let old = model.snapshot
+        // Not animated: another display or another form may be why, and the old shape means nothing there.
+        let place = IslandLayout.place(snapshot, ctx: model.ctx, current: animated ? model.place.rect : .null)
+        let moved = place.rect != model.place.rect
+        if moved { moves += 1 }
+        let mine = moves
+        keyboard(for: snapshot)
+        if animated, panel.isVisible {
+            cover(covered.union(place.rect))
+            withAnimation(.island, completionCriteria: .logicallyComplete) {
+                model.snapshot = snapshot
+                model.place = place
+            } completion: { [weak self] in
+                // A change that moves nothing completes at once, maybe in the middle of an earlier shrink: it cuts nothing.
+                guard let self, moved, mine == self.moves else { return }
+                self.cover(self.model.place.rect)
+                self.checkPointer()
+            }
+        } else {
+            model.snapshot = snapshot
+            model.place = place
+            cover(place.rect)
+        }
+        checkPointer()
+        announce(snapshot.question, after: old.question)
+    }
+
+    /// Everything that depends on the display, the settings or the language, read afresh.
+    ///
+    /// ponytail: the panel is fitted at once, so a shape caught mid-shrink by a display or settings
+    /// change is cut for the rest of that half second. Keep the union until it lands if anyone sees it.
+    private func refresh() {
+        screen = NSScreen.island(settings.value.display)
+        var ctx = model.ctx
+        ctx.metrics = Self.metrics(screen, settings.value.look.form)
+        ctx.hints = hints
+        ctx.settings = settings.value
+        ctx.language = L10n.language
+        model.ctx = ctx
+        panel.sharingType = settings.value.hideFromCapture ? .none : .readOnly
+        host.setFrameSize(CGSize(width: ctx.metrics.stage.width, height: ctx.metrics.stage.height + IslandMetrics.overhang))
+        apply(model.snapshot, animated: false)
+    }
+
+    private static func metrics(_ screen: NSScreen?, _ form: MascotForm) -> IslandMetrics {
+        // No display at all (a headless session): any sane numbers, nothing is drawn anyway.
+        screen?.islandMetrics(aspect: form.aspect)
+            ?? NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1440, height: 900), menuBar: 24), aspect: form.aspect)
+    }
+
+    private func layoutSoon() {
+        pendingLayout?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.refresh() }
+        pendingLayout = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
+    // MARK: - The panel
+
+    /// Moves the panel over `rect` (stage coordinates) and keeps the stage where it was on the display.
+    private func cover(_ rect: CGRect) {
+        covered = rect
+        guard let screen else { return }
+        let frame = screen.global(model.ctx.metrics.reach(rect))
+        panel.setFrame(screen.backingAlignedRect(frame, options: .alignAllEdgesOutward), display: false)
+        let size = host.frame.size
+        host.setFrameOrigin(CGPoint(x: screen.centreX - size.width / 2 - panel.frame.minX,
+                                    y: screen.frame.maxY + IslandMetrics.overhang - size.height - panel.frame.minY))
+    }
+
+    private func refront() {
+        if shown { panel.orderFrontRegardless() }
+    }
+
+    /// The mascot moves only while someone can see him.
+    private func seen() {
+        let visible = shown && panel.occlusionState.contains(.visible)
+        if model.ctx.visible != visible { model.ctx.visible = visible }
+    }
+
+    // MARK: - Pointer and keyboard
+
+    private func setHover(_ on: Bool) {
+        guard on != hovering else { return }
+        hovering = on
+        island.handle(.hover(on))
+    }
+
+    /// A panel that resizes under a still pointer gets no enter or exit event: ask where the pointer is.
+    private func checkPointer() {
+        setHover(panel.isVisible && Self.pointer(panel.pointer, isOver: panel.frame))
+    }
+
+    /// A mouse location's y is the top of the pixel row the pointer is in (pushed against the
+    /// display's top edge it equals the display's height), so a plain `contains` is a row off.
+    /// `NSMouseInRect` is not.
+    nonisolated static func pointer(_ location: CGPoint, isOver frame: CGRect) -> Bool {
+        NSMouseInRect(location, frame, false)
+    }
+
+    /// The panel takes the keyboard when the chat's text field comes and gives it up when the field goes.
+    private func keyboard(for snapshot: IslandSnapshot) {
+        let typing = snapshot.chat?.typing == true
+        guard typing != panel.wantsKeyboard else { return }
+        panel.wantsKeyboard = typing
+        if !typing { releaseKeyboard() } else if panel.isVisible { panel.makeKey() }
+    }
+
+    /// Hands the keyboard back to the app in front, at once. The chat stays as it is, and a click on the island takes
+    /// the keyboard again. For Tishka's hands: they press no key while a window of his own would get it.
+    public func releaseKeyboard() {
+        guard panel.isKeyWindow else { return }
+        // A key window hands the keyboard back only by leaving the screen.
+        panel.orderOut(nil)
+        refront()
+        checkPointer()
+    }
+
+    private func announce(_ question: Question?, after old: Question?) {
+        guard let question, question.session != old?.session || question.text != old?.text else { return }
+        let words: String = question.title + ". " + question.text
+        AccessibilityNotification.Announcement(words).post()
+    }
+}
+
+/// Notification observers that are removed when their owner goes away. Used from the main actor only.
+private final class Observations {
+    private var tokens: [(NotificationCenter, NSObjectProtocol)] = []
+
+    func on(_ name: Notification.Name, in center: NotificationCenter = .default, object: AnyObject? = nil, _ handler: @escaping @MainActor @Sendable () -> Void) {
+        tokens.append((center, center.addObserver(forName: name, object: object, queue: .main) { _ in
+            MainActor.assumeIsolated { handler() }
+        }))
+    }
+
+    deinit {
+        for (center, token) in tokens { center.removeObserver(token) }
+    }
+}

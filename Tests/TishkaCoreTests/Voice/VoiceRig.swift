@@ -1,0 +1,244 @@
+import Foundation
+import Testing
+@testable import TishkaCore
+
+/// Keeps the log of anything these tests stir up out of the real `~/.tishka`.
+let voiceTestHome: Void = {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-voice-tests-\(ProcessInfo.processInfo.processIdentifier)")
+    setenv("TISHKA_HOME", home.path, 0)
+}()
+
+/// A model that answers from a script and remembers what it was asked.
+final class VoiceTestLLM: LLMClient, @unchecked Sendable {
+    private let lock = NSLock()
+    private var asked: [LLMRequest] = []
+    private let answer: @Sendable (LLMRequest) async throws -> LLMReply
+
+    init(_ answer: @escaping @Sendable (LLMRequest) async throws -> LLMReply) { self.answer = answer }
+
+    /// Replies with `text`, finished normally.
+    convenience init(saying text: String, stop: LLMReply.Stop = .end) {
+        self.init { _ in LLMReply(turn: LLMAssistantTurn(text: text), stop: stop) }
+    }
+
+    /// Never answers, like a network that has stalled; gives up only when cancelled.
+    static var stalled: VoiceTestLLM {
+        VoiceTestLLM { _ in
+            while !Task.isCancelled { try? await Task.sleep(nanoseconds: 1_000_000) }
+            throw CancellationError()
+        }
+    }
+
+    var requests: [LLMRequest] { lock.withLock { asked } }
+
+    func capabilities() async -> LLMCapabilities { LLMCapabilities(provider: .claude, images: false, tools: false) }
+
+    func complete(_ request: LLMRequest, onText: (@Sendable (String) -> Void)?) async throws -> LLMReply {
+        lock.withLock { asked.append(request) }
+        return try await answer(request)
+    }
+}
+
+/// A recording on its way to text: says what the test tells it to.
+@MainActor final class FakeTranscript: TranscriptSession {
+    var frames = 0
+    var cancelled = false
+    var finished = false
+    var result: Result<String, VoiceProblem>
+    /// The recogniser is slow: `finish()` waits for `deliver()`.
+    var slow = false
+    private var waiting: CheckedContinuation<Void, Never>?
+
+    init(_ result: Result<String, VoiceProblem>) { self.result = result }
+
+    func feed(_ frame: [Float]) { frames += 1 }
+    func cancel() { cancelled = true }
+    func finish() async -> Result<String, VoiceProblem> {
+        finished = true
+        if slow { await withCheckedContinuation { waiting = $0 } }
+        return result
+    }
+    func deliver() {
+        slow = false
+        waiting?.resume()
+        waiting = nil
+    }
+}
+
+/// `VoiceFlow` with the world replaced by notes of what it was asked to do.
+@MainActor final class VoiceRig {
+    let flow: VoiceFlow
+    let store = SettingsStore(file: nil)
+    var now = Date(timeIntervalSince1970: 1_000_000)
+    let llm: VoiceTestLLM
+
+    // What the island was told.
+    var handsFree: [Bool] = []
+    var dictating: [Bool] = []
+    var listening: [Bool] = []
+    var levels: [Double] = []
+    var heard: [String] = []
+    var notices: [String] = []
+    var statuses: [String] = []
+    var reveals = 0
+    var answers: [Bool] = []
+    // The island and the chat, as the flow sees them.
+    var chatOpen = true
+    var confirmPending = false
+    var chatBusy = false
+    var sent: [String] = []
+    private var replies: [(onText: @MainActor (String) -> Void, onEnd: @MainActor () -> Void)] = []
+    // The Mac.
+    var problems: [VoiceProblem?] = []          // popped by each preflight; empty: no problem
+    var micProblem: VoiceProblem?
+    var slowMic = false
+    private var micWaiting: CheckedContinuation<Void, Never>?
+    var opens = 0, closes = 0
+    var micIsOpen = false
+    var sessions: [FakeTranscript] = []
+    /// What the next recordings will turn out to say, in order; then "".
+    var transcripts: [Result<String, VoiceProblem>] = []
+    var slowTranscripts = false
+    /// Call it to play a recogniser reporting the words so far.
+    var partial: (@MainActor @Sendable (String) -> Void)?
+    var said: [String] = []
+    var stops = 0
+    var pasted: [String] = []
+    var pasteProblem: VoiceProblem?
+    var watching = false
+    var scheduled: Date?
+
+    /// - Parameter modelTimesOut: the tidy-up's time limit is over the moment it starts.
+    init(llm: VoiceTestLLM = VoiceTestLLM(saying: ""), modelTimesOut: Bool = false) {
+        _ = voiceTestHome
+        self.llm = llm
+        flow = VoiceFlow(settings: { [store] in store.value }, llm: llm)
+        // The closures keep the rig alive on purpose: what the flow started may still be
+        // running when a test's body is over.
+        var fx = VoiceEffects()
+        fx.setHandsFree = { [self] in handsFree.append($0) }
+        fx.setDictating = { [self] in dictating.append($0) }
+        fx.setLevel = { [self] in levels.append($0) }
+        fx.chatListening = { [self] in listening.append($0) }
+        fx.chatHeard = { [self] in heard.append($0) }
+        fx.chatNotice = { [self] in notices.append($0) }
+        fx.status = { [self] in statuses.append($0) }
+        fx.reveal = { [self] in reveals += 1 }
+        fx.chatOpen = { [self] in chatOpen }
+        fx.confirmPending = { [self] in confirmPending }
+        fx.answerConfirm = { [self] in answers.append($0) }
+        fx.chatBusy = { [self] in chatBusy }
+        fx.send = { [self] text, onText, onEnd in
+            sent.append(text)
+            replies.append((onText, onEnd))
+        }
+        fx.problem = { [self] _ in problems.isEmpty ? nil : problems.removeFirst() }
+        fx.openMic = { [self] in
+            opens += 1
+            if slowMic { await withCheckedContinuation { micWaiting = $0 } }
+            micIsOpen = micProblem == nil
+            return micProblem
+        }
+        fx.closeMic = { [self] in
+            closes += 1
+            micIsOpen = false
+        }
+        fx.transcribe = { [self] onPartial in
+            let session = FakeTranscript(transcripts.isEmpty ? .success("") : transcripts.removeFirst())
+            session.slow = slowTranscripts
+            sessions.append(session)
+            partial = onPartial
+            return session
+        }
+        fx.say = { [self] in said.append($0) }
+        fx.stopSpeaking = { [self] in stops += 1 }
+        fx.paste = { [self] text in
+            if pasteProblem == nil { pasted.append(text) }
+            return pasteProblem
+        }
+        fx.watchKeys = { [self] in watching = $0 }
+        fx.now = { [self] in now }
+        fx.schedule = { [self] in scheduled = $0 }
+        fx.sleep = { _ in
+            if !modelTimesOut { try? await Task.sleep(nanoseconds: 3_600_000_000_000) }   // only cancelling ends the wait
+        }
+        flow.effects = fx
+    }
+
+    /// A rig that types what was heard, untouched by any model.
+    static func raw() -> VoiceRig {
+        let rig = VoiceRig()
+        rig.store.update { $0.dictationTidy = false }
+        return rig
+    }
+
+    // MARK: Driving it
+
+    /// Let everything the flow started run its course.
+    func settle() async { await flow.idle() }
+
+    /// The microphone finishes opening (after `slowMic`).
+    func finishOpening() async {
+        slowMic = false
+        micWaiting?.resume()
+        micWaiting = nil
+        await settle()
+    }
+
+    /// Frames of 64 ms at one loudness.
+    func frames(_ count: Int, rms: Double) {
+        for _ in 0..<count { flow.frame([Float](repeating: Float(rms), count: Endpointer.frameSize), rms: rms) }
+    }
+    /// Somebody talks for about this long.
+    func speech(_ seconds: Double) { frames(Int(seconds * 1000 / Endpointer.frameMs), rms: 0.2) }
+    /// The room, for about this long.
+    func quiet(_ seconds: Double) { frames(Int((seconds * 1000 / Endpointer.frameMs).rounded(.up)), rms: 0.002) }
+
+    /// Move the clock, firing the flow's timer whenever it falls due on the way.
+    func advance(_ seconds: TimeInterval) {
+        let end = now.addingTimeInterval(seconds)
+        while let due = scheduled, due <= end {
+            now = max(now, due)
+            scheduled = nil
+            flow.tick()
+        }
+        now = end
+    }
+
+    /// The chat's reply to the latest turn (or to an earlier one, counted from 0): these pieces, then the end.
+    func reply(_ pieces: String..., turn: Int? = nil, end: Bool = true) {
+        guard let reply = turn.map({ replies[$0] }) ?? replies.last else { return }
+        for piece in pieces { reply.onText(piece) }
+        if end { reply.onEnd() }
+    }
+
+    /// Somebody says something and stops: the room, speech, then more than a second of pause.
+    func utter(_ seconds: Double = 1) async {
+        quiet(0.3)
+        speech(seconds)
+        quiet(1.1)
+        await settle()
+    }
+
+    /// Let the microphone finish opening without waiting for anything else in flight.
+    func untilMicOpens() async {
+        for _ in 0..<1000 where flow.mic == .opening { await Task.yield() }
+    }
+
+    /// Press the dictation key, hold it for `seconds` while saying something, let go.
+    func hold(_ seconds: TimeInterval = 1, into app: FrontApp? = FrontApp(bundleID: "com.apple.TextEdit", name: "TextEdit")) async {
+        flow.keyDown(app: app, at: 100)
+        advance(Dictation.holdThreshold)
+        await untilMicOpens()
+        quiet(0.3)
+        speech(seconds)
+        advance(seconds)
+        flow.keyUp(at: 100 + Dictation.holdThreshold + seconds)
+    }
+
+    /// `hold`, and then everything it set off: the text is typed, or not.
+    func dictate(_ seconds: TimeInterval = 1, into app: FrontApp? = FrontApp(bundleID: "com.apple.TextEdit", name: "TextEdit")) async {
+        await hold(seconds, into: app)
+        await settle()
+    }
+}

@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npm run lint)",
+      "Read(~/.zshrc)"
+    ],
+    "deny": [],
+    "defaultMode": "acceptEdits"
+  },
+  "env": {
+    "FOO": "bar/baz",
+    "EMPTY": ""
+  },
+  "model": "opus",
+  "cleanupPeriodDays": 30,
+  "ratio": 1.50,
+  "big": 1e3,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/bin/check-command.sh \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' -H \"X-Bob-App: $__CFBundleIdentifier\" --data-binary @- http://127.0.0.1:4848/event || true #bob",
+            "async": true
+          }
+        ],
+        "matcher": "*"
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'привет' >> ~/.claude/sessions.log"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/bin/notify-done.sh"
+          },
+          {
+            "type": "http",
+            "url": "http://localhost:8080/hooks/stop"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' -H \"X-Bob-App: $__CFBundleIdentifier\" --data-binary @- http://127.0.0.1:4848/event || true #bob",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreCompact": [],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' -H \"X-Bob-App: $__CFBundleIdentifier\" --data-binary @- http://127.0.0.1:4848/event || true #bob",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' -H \"X-Bob-App: $__CFBundleIdentifier\" --data-binary @- http://127.0.0.1:4848/event || true #bob",
+            "async": true
+          }
+        ],
+        "matcher": "Bash"
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' -H \"X-Bob-App: $__CFBundleIdentifier\" --data-binary @- http://127.0.0.1:4848/event || true #bob",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' -H \"X-Bob-App: $__CFBundleIdentifier\" --data-binary @- http://127.0.0.1:4848/event || true #bob",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' -H \"X-Bob-App: $__CFBundleIdentifier\" --data-binary @- http://127.0.0.1:4848/event || true #bob",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' -H \"X-Bob-App: $__CFBundleIdentifier\" --data-binary @- http://127.0.0.1:4848/event || true #bob",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' -H \"X-Bob-App: $__CFBundleIdentifier\" --data-binary @- http://127.0.0.1:4848/event || true #bob",
+            "async": true
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl -s -m 1 -o /dev/null -H 'Content-Type: application/json' -H \"X-Bob-App: $__CFBundleIdentifier\" --data-binary @- http://127.0.0.1:4848/event || true #bob",
+            "async": true
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/statusline.sh",
+    "padding": 0
+  },
+  "заметка": "юникод ✓ и эмодзи 🎉 \t с табуляцией",
+  "enabledPlugins": {}
+}
