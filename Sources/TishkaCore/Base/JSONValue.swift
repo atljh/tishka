@@ -139,7 +139,8 @@ private struct Parser {
 
     mutating func literal(_ word: StaticString) throws {
         let n = word.utf8CodeUnitCount
-        guard i + n <= bytes.count, memcmp(bytes.baseAddress! + i, word.utf8Start, n) == 0 else { throw fail("unexpected character") }
+        guard i + n <= bytes.count else { throw fail("unexpected character") }
+        for k in 0..<n where bytes[i + k] != word.utf8Start[k] { throw fail("unexpected character") }
         i += n
     }
 
