@@ -169,6 +169,22 @@ final class StandInPanel: IslandPanel {
         #expect(!panel.isKeyWindow && panel.isVisible && panel.log == ["front", "key", "out", "front"])
     }
 
+    /// For those who hear the island instead of seeing it: a question at once, a reply when it is all there, and each only once.
+    @Test func whatVoiceOverIsTold() {
+        func with(_ change: (inout IslandSnapshot) -> Void) -> IslandSnapshot { var snapshot = IslandSnapshot(); change(&snapshot); return snapshot }
+        func chat(_ reply: String, replying: Bool, notice: String? = nil) -> IslandSnapshot {
+            with { $0.chat = ChatSnapshot(); $0.chat?.reply = reply; $0.chat?.replying = replying; $0.chat?.notice = notice }
+        }
+        let quiet = IslandSnapshot(), asked = with { $0.question = Question(session: "api", title: "api", text: "Needs your OK: git push", kind: .open) }
+        #expect(IslandWindowController.news(in: asked, after: quiet) == "api. Needs your OK: git push")
+        #expect(IslandWindowController.news(in: asked, after: asked) == nil)
+        #expect(IslandWindowController.news(in: chat("At th", replying: true), after: chat("", replying: true)) == nil)
+        #expect(IslandWindowController.news(in: chat("At three.", replying: false), after: chat("At three.", replying: true)) == "At three.")
+        #expect(IslandWindowController.news(in: chat("At three.", replying: false), after: quiet) == nil)   // opened again
+        #expect(IslandWindowController.news(in: chat("", replying: false, notice: "I didn't catch that."), after: quiet) == "I didn't catch that.")
+        #expect(IslandWindowController.news(in: quiet, after: chat("At three.", replying: false)) == nil)
+    }
+
     private func ask(_ id: String) {
         island.post(IslandEvent(session: SessionID.hands, mood: .needsYou, text: "Send the message to Anna?",
                                 confirm: ConfirmRequest(id: id, deadline: time.addingTimeInterval(120))))

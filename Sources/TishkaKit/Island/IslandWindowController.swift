@@ -150,7 +150,7 @@ public final class IslandWindowController {
             cover(place.rect)
         }
         checkPointer()
-        announce(snapshot.question, after: old.question)
+        if let words = Self.news(in: snapshot, after: old) { AccessibilityNotification.Announcement(words).post() }
         // Only when one comes or goes: hidden once more while it waits, he stays hidden.
         let waits = snapshot.question?.awaited
         if settings.value.hidden, waits != old.question?.awaited { waits == nil ? hide() : show() }
@@ -261,10 +261,15 @@ public final class IslandWindowController {
         if panel.wantsKeyboard, panel.isVisible { panel.makeKey() }
     }
 
-    private func announce(_ question: Question?, after old: Question?) {
-        guard let question, question.session != old?.session || question.text != old?.text else { return }
-        let words: String = question.title + ". " + question.text
-        AccessibilityNotification.Announcement(words).post()
+    /// What VoiceOver is told: a new question, a notice, a reply.
+    static func news(in snapshot: IslandSnapshot, after old: IslandSnapshot) -> String? {
+        if let question = snapshot.question, question.session != old.question?.session || question.text != old.question?.text {
+            return question.title + ". " + question.text
+        }
+        guard let chat = snapshot.chat, !chat.replying else { return nil }
+        if let notice = chat.notice, notice != old.chat?.notice { return notice }
+        // In one piece, once it is all there.
+        return old.chat?.replying == true && !chat.reply.isEmpty ? chat.reply : nil
     }
 }
 

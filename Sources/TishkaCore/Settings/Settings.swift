@@ -118,7 +118,7 @@ public final class SettingsStore {
         self.file = file
         let there = file.flatMap { try? Data(contentsOf: $0) } ?? Data()
         isBroken = !there.isEmpty && (try? JSONValue.parse(there))?.members == nil
-        value = Settings.decode(there)
+        value = isBroken ? Settings() : Settings.decode(there)   // what Foundation lets pass (a comma too many) could not be written back
     }
 
     /// Change settings, save them and tell the observers. Does nothing if nothing changed.

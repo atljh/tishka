@@ -77,7 +77,10 @@ import TishkaCore
             MainActor.assumeIsolated { _ = island.tick() }   // timers do not count the time asleep
         }
 
-        window.onVisible = { [unowned self] in holdConfirmKeys() }
+        window.onVisible = { [unowned self] in
+            holdConfirmKeys()
+            if !window.isVisible { voice.away(true) }   // he does not listen out of sight
+        }
         settings.observe { [unowned self] in follow($1, after: $0) }
         follow(settings.value, after: nil)
         permissionsChanged()
@@ -195,7 +198,6 @@ import TishkaCore
         island.showSessions = new.sessions
         island.sounds = new.sounds
         if old?.hidden != new.hidden { new.hidden ? window.hide() : window.show() }
-        if new.hidden, voice.handsFree { voice.toggleHandsFree() }   // he does not listen out of sight
         if let old, old.language != new.language { island.tick() }   // what is on show, in the new language
         if let old, (old.provider, old.localURL, old.localFast) != (new.provider, new.localURL, new.localFast) { askBrains() }
         if let old, new.meetings, !old.meetings { Task { await Permissions.allow(.calendar) } }
@@ -232,6 +234,7 @@ import TishkaCore
         state.refusedHotKeys = hotKeys.refused
         askBrains()   // for the next time it opens: a key may have been added since
         if claudeCode.version == nil { askClaudeCode() }
+        Task { await listen() }   // nothing to do, unless his folder has been thrown away since
         return state
     }
 

@@ -40,6 +40,22 @@ extension EventServerTests {
         #expect(fixture.events.map(\.session) == ["first", "second"])
     }
 
+    /// To start afresh somebody throws his folder away while he runs. He listens on a file nobody can find then, until he
+    /// is asked to start once more.
+    @Test func aFolderThrownAwayIsMadeAgain() throws {
+        let folder = try HookTestFolder(), socket = folder.file("home/hook.sock")
+        let server = EventServer(socket: socket) { _ in }
+        try server.start()
+        try FileManager.default.removeItem(at: folder.file("home"))
+        #expect(!EventServer.ping(socket: socket))
+        try server.start()
+        #expect(EventServer.ping(socket: socket) && HookTestFolder.mode(socket) == 0o600)
+        // The guard against a second copy is there again as well.
+        #expect(throws: EventServer.Failure.alreadyRunning(path: socket.path)) { try EventServer(socket: socket) { _ in }.start() }
+        server.stop()
+        #expect(folder.names(in: "home").allSatisfy { $0 != "hook.sock" })
+    }
+
     @Test func aSocketLeftBehindIsReplaced() throws {
         let fixture = try HookTestServer(start: false)
         // What a crashed instance leaves: the file, and nobody behind it.

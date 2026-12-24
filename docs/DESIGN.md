@@ -326,8 +326,8 @@ light round it.
 { "form": "gaze", "iris": "M 150 40 L 175 80 C 165 90 135 90 125 80 Z", "irisAwake": "M 150 20 L 190 120 C 180 140 120 140 110 120 Z" }
 ```
 
-**Accessibility.** Every control has a label; a new question is announced; tiles are reachable by keyboard while
-the panel is key, and the same sessions open from the menu, with no pointer and no panel; Increase Contrast is honoured.
+**Accessibility.** Every control has a label; a new question, a finished reply and a notice are announced; the sessions
+open from the menu too, which needs no pointer; Increase Contrast is honoured.
 
 ## 4. Claude Code
 

@@ -45,6 +45,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: Tishka
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes ./*.dmg
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "$NOTES" ./*.dmg
         env:
           GH_TOKEN: ${{ github.token }}
+          NOTES: |
+            For macOS 14 and later. The disk image is not notarized by Apple, so macOS refuses to open him the first
+            time: try once, then choose **System Settings → Privacy & Security → Open Anyway**. He asks for his
+            permissions again after every update. Built on your own Mac, as the README says, he opens at once.

@@ -46,8 +46,9 @@ import Testing
         #expect(try text(real) == "{\"form\": \"gaze\"}")
     }
 
-    @Test func aFileThatIsNotJSONIsSaidAndKept() throws {
-        let mine = "{\n  \"form\": \"wave\"\n  \"accent\": \"pink\"\n}\n"   // a comma short
+    /// One comma short, or one too many: Foundation reads the second, but nothing could be written into it.
+    @Test(arguments: ["{\n  \"form\": \"wave\"\n  \"accent\": \"pink\"\n}\n", "{\n  \"form\": \"wave\",\n}\n"])
+    func aFileThatIsNotJSONIsSaidAndKept(mine: String) throws {
         try write(mine)
         let store = SettingsStore(file: file)
         #expect(store.isBroken && store.value == Settings())

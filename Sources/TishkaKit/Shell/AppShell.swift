@@ -53,9 +53,11 @@ public enum AppShell {
     @discardableResult
     public static func reopenAfterQuit() -> Bool {
         var bundle = Bundle.main.bundleURL
-        if !FileManager.default.fileExists(atPath: bundle.path) {   // moved while it ran: to Applications, most likely
-            guard let moved = Bundle.main.bundleIdentifier.flatMap(NSWorkspace.shared.urlForApplication(withBundleIdentifier:)) else { return false }
-            bundle = moved
+        if !FileManager.default.fileExists(atPath: bundle.path) {
+            // Moved while he ran, to Applications most likely. `Bundle` does not follow; the kernel does, on the same disk.
+            var place = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+            guard proc_pidpath(getpid(), &place, UInt32(place.count)) > 0 else { return false }
+            bundle = URL(fileURLWithPath: String(cString: place)).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         }
         let start = startCommand(bundle: bundle, executable: Bundle.main.executablePath ?? CommandLine.arguments[0])
         do {
