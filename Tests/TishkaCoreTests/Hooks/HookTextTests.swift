@@ -85,10 +85,7 @@ import Testing
         ("/usr/local/bin/redis-cli -a pw ping", "/usr/local/bin/redis-cli -a *** ping"),
         // a login without a scheme before it, as proxies are written
         ("через прокси me:pw@10.0.0.1:8080 быстрее", "через прокси ***@10.0.0.1:8080 быстрее"),
-        // tokens by their looks (made up, and in two pieces: GitHub refuses a push that has them whole)
-        ("use sk_" + "live_51HabcdefghijklmnopqrstuvWX now", "use sk_live_*** now"),
-        ("hf_" + "abcdefghijklmnopqrstuvwxyzABCDEFGH", "hf_***"),
-        ("glpat-" + "abcDEF123456xyz78900", "glpat-***"),
+        // tokens by their looks
         ("ASIAIOSFODNN7EXAMPLE", "ASIA***"),
         ("бот 8123456789:AAF-abcdefghijklmnopqrstuvwxyz01234 молчит", "бот 8123456789:*** молчит"),
         ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl", "eyJ***"),
@@ -103,6 +100,13 @@ import Testing
     ])
     func redactsWhatPeopleReallyType(_ input: String, _ expected: String) {
         #expect(HookText.redact(input) == expected)
+    }
+
+    /// Tokens known by how they begin. Made up, and in two pieces: GitHub refuses a push that has them whole.
+    @Test(arguments: [("sk_", "live_51HabcdefghijklmnopqrstuvWX", "sk_live_***"), ("hf_", "abcdefghijklmnopqrstuvwxyzABCDEFGH", "hf_***"),
+                      ("glpat-", "abcDEF123456xyz78900", "glpat-***")])
+    func redactsTokensByTheirBeginning(_ beginning: String, _ rest: String, _ expected: String) {
+        #expect(HookText.redact("use \(beginning)\(rest) now") == "use \(expected) now")
     }
 
     /// A line that says nothing any more is no use either.
