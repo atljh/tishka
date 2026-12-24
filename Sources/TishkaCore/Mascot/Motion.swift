@@ -55,9 +55,9 @@ public enum Motion {
     /// Something that happens for `length` seconds once every `period` seconds of the clock `time`.
     /// - Returns: how far through it is (0…1) while it happens, otherwise nil; and how long until the next change
     ///   (0 while it happens).
-    public static func window(_ time: Double, period: Double, length: Double, offset: Double = 0) -> (progress: Double?, next: Double) {
+    public static func window(_ time: Double, period: Double, length: Double) -> (progress: Double?, next: Double) {
         guard period > 0, length > 0 else { return (nil, .infinity) }
-        var phase = (time - offset).truncatingRemainder(dividingBy: period)
+        var phase = time.truncatingRemainder(dividingBy: period)
         if phase < 0 { phase += period }
         return phase < length ? (phase / length, 0) : (nil, period - phase)
     }

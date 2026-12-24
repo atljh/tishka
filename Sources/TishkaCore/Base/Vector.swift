@@ -248,8 +248,8 @@ public struct VectorCanvas: Sendable {
     public mutating func stroke(_ path: VectorPath, _ paint: Paint, width: Double, cap: LineCap = .round) {
         add(path, paint, StrokeStyle(width: width * transform.meanScale, cap: cap))
     }
-    public mutating func stroke(_ path: VectorPath, _ color: RGBA, width: Double, cap: LineCap = .round) {
-        stroke(path, .color(color), width: width, cap: cap)
+    public mutating func stroke(_ path: VectorPath, _ color: RGBA, width: Double) {
+        stroke(path, .color(color), width: width)
     }
 
     /// Runs `body` with an extra transform (applied before the current one), opacity (multiplied), clip

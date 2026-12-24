@@ -58,19 +58,19 @@ struct IslandTextTests {
             let between = now.addingTimeInterval(next.timeIntervalSince(now) / 2)
             if between < next { #expect(Island.Clockwork.steps(from: first, every: period, now: between).count == count) }
 
-            let (left, drop) = Island.Clockwork.countdown(to: first, unit: period, now: now)
+            let (left, drop) = Island.Clockwork.minutes(until: first, now: now)
             guard let drop else {
                 #expect(left == 0)
                 continue
             }
             #expect(left > 0 && drop > now)
-            #expect(Island.Clockwork.countdown(to: first, unit: period, now: drop).left == left - 1)
+            #expect(Island.Clockwork.minutes(until: first, now: drop).left == left - 1)
         }
     }
 
     @Test func minutesAreRoundedToTheNearest() {
         let end = IslandRig.start.addingTimeInterval(300)
-        func left(at seconds: TimeInterval) -> Int { Island.Clockwork.countdown(to: end, unit: 60, now: IslandRig.start.addingTimeInterval(seconds)).left }
+        func left(at seconds: TimeInterval) -> Int { Island.Clockwork.minutes(until: end, now: IslandRig.start.addingTimeInterval(seconds)).left }
         #expect([0, 29, 30, 31, 269, 270, 300, 400].map(left) == [5, 5, 4, 4, 1, 0, 0, 0])
         func passed(at seconds: TimeInterval) -> Int {
             Island.Clockwork.steps(from: IslandRig.start.addingTimeInterval(30), every: 60, now: IslandRig.start.addingTimeInterval(seconds)).count
@@ -81,8 +81,8 @@ struct IslandTextTests {
     @Test func aDateFromNowhereDoesNotHangTheCounters() {
         let now = IslandRig.start
         #expect(Island.Clockwork.steps(from: Date(timeIntervalSinceReferenceDate: -1e300), every: 60, now: now).next == .distantFuture)
-        #expect(Island.Clockwork.countdown(to: Date(timeIntervalSinceReferenceDate: 1e300), unit: 60, now: now).next == nil)
+        #expect(Island.Clockwork.minutes(until: Date(timeIntervalSinceReferenceDate: 1e300), now: now).next == nil)
         #expect(Island.Clockwork.steps(from: .distantFuture, every: 60, now: now).count == 0)
-        #expect(Island.Clockwork.countdown(to: .distantPast, unit: 60, now: now).left == 0)
+        #expect(Island.Clockwork.minutes(until: .distantPast, now: now).left == 0)
     }
 }

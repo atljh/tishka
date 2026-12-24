@@ -40,11 +40,11 @@ extension Island {
             return (count, moment(count))
         }
 
-        /// Whole `unit`s left until `end`, rounded to the nearest, and the moment that number drops.
-        static func countdown(to end: Date, unit: TimeInterval, now: Date) -> (left: Int, next: Date?) {
+        /// Whole minutes left until `end`, rounded to the nearest, and the moment that number drops.
+        static func minutes(until end: Date, now: Date) -> (left: Int, next: Date?) {
             /// From this moment on fewer than `count` are left.
-            func drop(_ count: Int) -> Date { end.addingTimeInterval(-(Double(count) - 0.5) * unit) }
-            let estimate = (end.timeIntervalSince(now) / unit).rounded()
+            func drop(_ count: Int) -> Date { end.addingTimeInterval(-(Double(count) - 0.5) * 60) }
+            let estimate = (end.timeIntervalSince(now) / 60).rounded()
             guard estimate.isFinite, estimate < limit else { return (estimate > 0 ? Int(limit) : 0, nil) }
             var left = Int(max(estimate, 0))
             while left > 0, drop(left) <= now { left -= 1 }
