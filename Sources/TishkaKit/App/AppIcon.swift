@@ -33,11 +33,10 @@ enum AppIcon {
         let renderer = ImageRenderer(content: ZStack {
             shape.fill(LinearGradient(colors: [gradient.top.color, gradient.bottom.color], startPoint: .top, endPoint: .bottom))
                 .shadow(color: .black.opacity(0.35), radius: 14 * unit, y: 10 * unit)
-            Canvas { context, size in
-                context.translateBy(x: (size.width - art * look.form.aspect) / 2, y: (size.height - art) / 2)
-                context.draw(Mascot.icon(size: art, look: look))
-            }
-            .clipShape(shape)
+            LightView(picture: MovingPicture { Mascot.icon(size: $1, look: look) }, key: look, bleed: 0.2, at: .now)
+                .frame(width: art * look.form.aspect, height: art)
+                .frame(width: plate, height: plate)
+                .clipShape(shape)
             shape.strokeBorder(.white.opacity(0.09), lineWidth: max(2 * unit, 0.5))
         }
         .frame(width: plate, height: plate)

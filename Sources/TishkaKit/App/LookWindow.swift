@@ -51,18 +51,15 @@ struct LookView: View {
     var body: some View {
         let look = settings.value.look
         VStack(spacing: 22) {
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: at != nil)) { timeline in
-                let time = at ?? max(0, timeline.date.timeIntervalSince(began))
-                VStack(spacing: 18) {
-                    Grid(horizontalSpacing: 12, verticalSpacing: 12) {
-                        ForEach(0..<2, id: \.self) { row in
-                            GridRow {
-                                ForEach(MascotForm.allCases.dropFirst(row * 3).prefix(3), id: \.self) { form in cell(form, look, time) }
-                            }
+            VStack(spacing: 18) {
+                Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+                    ForEach(0..<2, id: \.self) { row in
+                        GridRow {
+                            ForEach(MascotForm.allCases.dropFirst(row * 3).prefix(3), id: \.self) { form in cell(form, look) }
                         }
                     }
-                    MoodLegend(mood: MascotReel.mood(at: time))
                 }
+                TimelineView(.periodic(from: began, by: 0.1)) { MoodLegend(mood: MascotReel.mood(at: at ?? $0.date.timeIntervalSince(began))) }
             }
             HStack(alignment: .top, spacing: 28) {
                 AccentPicker(settings: settings)
@@ -76,17 +73,18 @@ struct LookView: View {
         .fixedSize()
     }
 
-    private func cell(_ form: MascotForm, _ look: MascotLook, _ time: TimeInterval) -> some View {
+    /// What a cell's picture depends on besides the clock.
+    private struct Shown: Equatable { var look: MascotLook, reduced: Bool }
+
+    private func cell(_ form: MascotForm, _ look: MascotLook) -> some View {
         let chosen = form == look.form, height = 92.0
-        let frame = MascotReel.frame(at: time, look: MascotLook(form: form, accent: look.accent),
-                                     reducedMotion: settings.value.reducesMotion(system: reduceMotion))
+        let shown = Shown(look: MascotLook(form: form, accent: look.accent), reduced: settings.value.reducesMotion(system: reduceMotion))
         return Button { settings.update { $0.form = form.rawValue } } label: {
             VStack(spacing: 10) {
-                // The forms glow past their box: the picture gets the whole cell to do it in.
-                Canvas { context, size in
-                    context.translateBy(x: (size.width - height * form.aspect) / 2, y: (size.height - height) / 2)
-                    context.draw(Mascot.draw(frame, style: .full, size: height))
-                }
+                LightView(picture: MovingPicture { [began] date, height in
+                    Mascot.draw(MascotReel.frame(at: date.timeIntervalSince(began), look: shown.look, reducedMotion: shown.reduced), style: .full, size: height)
+                }, key: shown, at: at.map { began.addingTimeInterval($0) })
+                .frame(width: height * form.aspect, height: height)
                 .frame(width: Self.cell.width, height: 112)
                 Text(verbatim: form.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(chosen ? 1 : 0.6))
             }

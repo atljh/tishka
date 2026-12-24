@@ -125,29 +125,28 @@ import Testing
         #expect(await Dictation.tidy("um hello there", app: mail, llm: noKey) == "um hello there")
     }
 
-    @Test func aModelThatTakesTooLongIsNotWaitedFor() async {
+    // No clocks in these three: on a busy machine any bound is too short. What must not be waited for never comes
+    // here, so waiting for it would never end, and the time limit would say so.
+
+    @Test(.timeLimit(.minutes(1))) func aModelThatTakesTooLongIsNotWaitedFor() async {
         // The limit is over at once here; the model would never answer.
-        let started = Date()
         let text = await Dictation.tidy("um hello there", app: mail, llm: VoiceTestLLM.stalled, sleep: { _ in })
         #expect(text == "um hello there")
-        #expect(Date().timeIntervalSince(started) < 5)
     }
 
-    @Test func theLimitDoesNotWaitForWorkThatIgnoresCancellation() async {
+    @Test(.timeLimit(.minutes(1))) func theLimitDoesNotWaitForWorkThatIgnoresCancellation() async {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
         let stubborn = VoiceTestLLM { _ in
-            // Cancelling it changes nothing.
-            await withCheckedContinuation { done in DispatchQueue.global().asyncAfter(deadline: .now() + 8) { done.resume() } }
+            // Cancelling it changes nothing: only the end of this test lets it go.
+            await withCheckedContinuation { done in Task.detached { for await _ in gate {}; done.resume() } }
             return LLMReply(turn: LLMAssistantTurn(text: "late"), stop: .end)
         }
-        let started = Date()
         #expect(await Dictation.tidy("as heard", app: nil, llm: stubborn, limit: 0.05) == "as heard")
-        #expect(Date().timeIntervalSince(started) < 4)
+        open.finish()
     }
 
-    @Test func aFastAnswerDoesNotWaitForTheLimit() async {
-        let started = Date()
-        #expect(await withLimit(30) { 7 } == 7)
-        #expect(Date().timeIntervalSince(started) < 5)
+    @Test(.timeLimit(.minutes(1))) func aFastAnswerDoesNotWaitForTheLimit() async {
+        #expect(await withLimit(86_400) { 7 } == 7)
     }
 
     @Test func consecutiveDictationsGetASpaceBetweenThem() {

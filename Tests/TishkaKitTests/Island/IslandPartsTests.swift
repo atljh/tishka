@@ -96,51 +96,7 @@ import TishkaCore
     }
 }
 
-@Suite struct MascotScheduleTests {
-    private let start = Date(timeIntervalSinceReferenceDate: 1000)
-
-    private func entries(_ stillFor: @escaping (Date) -> TimeInterval) -> [TimeInterval] {
-        Array(MascotSchedule.Entries(due: start, stillFor: stillFor, now: { self.start }).prefix(100)).map { $0.timeIntervalSince(start) }
-    }
-
-    @Test func aSettledMascotIsDrawnOnce() {
-        #expect(entries { _ in .infinity } == [0])
-    }
-
-    @Test func itDrawsWhileHeMovesThenSleepsUntilTheNextChange() {
-        // Moving for the first three frames, then still until 5.1 s, then settled for good.
-        let times = entries { date in
-            let time = date.timeIntervalSince(self.start)
-            return time < 0.09 ? 0 : time < 5 ? 5.1 - time : .infinity
-        }
-        #expect(times.count == 5)
-        for (got, want) in zip(times, [0, 1.0 / 30, 2.0 / 30, 3.0 / 30, 5.1]) { #expect(abs(got - want) < 1e-9) }
-    }
-
-    @Test func afterAGapItCarriesOnFromNowInsteadOfReplayingIt() {
-        nonisolated(unsafe) var clock = start
-        var entries = MascotSchedule.Entries(due: start, stillFor: { _ in 0 }, now: { clock })
-        #expect(entries.next() == start)
-        clock = start.addingTimeInterval(3600)   // the Mac slept
-        #expect(entries.next() == clock)
-        #expect(entries.next() == clock.addingTimeInterval(MascotSchedule.frame))
-    }
-
-    @Test func aHiddenMascotIsDrawnOnceWhateverHeIsDoing() {
-        let input = MascotInput(mood: .working, previous: .idle, moodSince: start, stirredAt: start)
-        #expect(Array(MascotSchedule(input: input, running: false).entries(from: start, mode: .normal).prefix(5)).count == 1)
-    }
-
-    @Test func theScheduleStartsOverOnlyWhenWhatHeDoesChanges() {
-        // The timeline compares schedules to decide whether to start over.
-        let input = MascotInput(mood: .working, previous: .idle, moodSince: start, stirredAt: start)
-        var stirred = input
-        stirred.stirredAt = start.addingTimeInterval(1)
-        #expect(MascotSchedule(input: input) == MascotSchedule(input: input))
-        #expect(MascotSchedule(input: input) != MascotSchedule(input: stirred))
-        #expect(MascotSchedule(input: input) != MascotSchedule(input: input, running: false))
-    }
-
+@Suite struct MascotInputTests {
     @Test func theInputBecomesTheMascotsFrame() {
         let since = Date(timeIntervalSinceReferenceDate: 500), stirred = Date(timeIntervalSinceReferenceDate: 600)
         let input = MascotInput(mood: .working, previous: .idle, moodSince: since, stirredAt: stirred, reducedMotion: true)
