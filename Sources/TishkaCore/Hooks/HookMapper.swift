@@ -3,8 +3,8 @@ import Foundation
 /// Turns one Claude Code hook payload into what the island may show. The payload goes no further:
 /// a prompt becomes a short masked title, a tool call one short line, a path its last part.
 ///
-/// Safe to call from any thread. It remembers one thing: which permissions nobody has answered yet and who
-/// asked for them, so that other work going on in the same session is not taken for the answer.
+/// Safe to call from any thread. It remembers which permissions nobody has answered yet and who asked for them, so that
+/// other work going on in the same session is not taken for the answer.
 public final class HookMapper: @unchecked Sendable {
     /// The agent name every event carries.
     public static let agent = "Claude Code"
@@ -12,38 +12,37 @@ public final class HookMapper: @unchecked Sendable {
     public static let danceEvent = "TishkaDance"
 
     /// Notification types that mean somebody has to answer. The rest (`idle_prompt`, `agent_completed`,
-    /// `auth_success`…) say nothing `Stop` has not said already.
-    static let waitingTypes: Set<String> = ["permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input", "quota_auto_resume_stale"]
+    /// `auth_success`…) say nothing `Stop` has not said already, and `agent_needs_input` nothing that the session it is about does not say itself.
+    static let waitingTypes: Set<String> = ["permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "quota_auto_resume_stale"]
 
     /// A permission request that nothing has answered yet.
     private struct Question {
         var session: String
         /// `agent_id` of the subagent that asked; nil for the main conversation.
         var asker: String?
-        /// Which tool call it is about (`ToolLine.key`).
-        var call: Int
-        /// It asks to start a subagent, so a subagent starting is the answer.
-        var spawns: Bool
-        /// When, by `uptime`.
-        var asked: TimeInterval
+        /// Which tool call it is about (`ToolLine.key`); nil for `Agent`, whose call being over is not the answer: it came when the subagent started.
+        var call: Int?
+        /// A subagent may run for that call, and one starting is the answer.
+        var delegates: Bool
+        /// No other call of its asker's runs while this one is open.
+        var alone: Bool
+        /// The question as the island shows it.
+        var text: String
     }
 
-    /// `turned`: the main conversation ended a turn or began one. `elsewhere`: something that answers no permission request.
-    private enum Activity { case started, finished, spawned, stopped, turned, elsewhere }
-    private enum Effect { case none, keepsWaiting, answers }
+    /// What an event means for the question the island shows: there is none, it stands, or it is settled.
+    private enum Effect { case none, keepsWaiting, answered }
 
-    /// Oldest first. Several subagents may ask at once, and the session waits as long as one of them does.
+    /// Oldest first. Several may be open in one session: the island shows the oldest, as Claude Code does, and the next one when that is settled.
     private var questions: [Question] = []
-    private let uptime: @Sendable () -> TimeInterval
+    /// Calls of the main conversation that are still open and may have a subagent run for them, by the hash of their `tool_use_id`.
+    /// It waits for that subagent, and whatever ends the turn ends the subagent too.
+    private var delegated: [(session: String, call: Int)] = []
     private let lock = NSLock()
     /// Questions remembered at once, of all sessions together; the oldest is forgotten first.
     static let questionLimit = 64
-    /// Nobody reads a question, answers it and has Claude come up with the next call in less than this.
-    private static let breath: TimeInterval = 1
 
-    public convenience init() { self.init(uptime: { ProcessInfo.processInfo.systemUptime }) }
-
-    init(uptime: @escaping @Sendable () -> TimeInterval) { self.uptime = uptime }
+    public init() {}
 
     /// The events for one payload: none when it says nothing the island shows.
     /// - Parameters:
@@ -59,14 +58,26 @@ public final class HookMapper: @unchecked Sendable {
         let tool = payload["tool_name"]?.string ?? ""
         let input = payload["tool_input"]
         let actor = payload["agent_id"]?.string.flatMap { $0.isEmpty ? nil : String($0.prefix(128)) }
-        /// Which call this is, worked out only when a question is pending.
-        let call = { ToolLine.key(tool: tool, input: input) }
+        let call = ToolLine.key(tool: tool, input: input)
+        /// Whether a question is about the call this payload is about.
+        let isAboutThis = { (question: Question) in question.asker == actor && question.call == call }
+        /// Whether a subagent may run for that call: some skills have one.
+        let delegates = ["Agent", "Task", "Skill"].contains(tool)
         var effect = Effect.none
+
+        if actor == nil {
+            if ["PostToolBatch", "Stop"].contains(name) {
+                follow(nil, in: session)            // those that were refused included: of a refusal no other event tells
+            } else if let id = payload["tool_use_id"]?.string, payload["is_interrupt"]?.bool != true {
+                // A call that was broken off stays open here: what broke it off is about to end the turn.
+                follow(id.hashValue, opens: name == "PreToolUse" && delegates, in: session)
+            }
+        }
 
         switch name {
         case "UserPromptSubmit":
             // Not only what the user types: a background subagent's report comes in this way too.
-            effect = self.effect(of: .turned, call, by: actor, in: session)
+            effect = turned(session)
             event.mood = .listening
             event.text = tr("on it", "взялся")
             event.newTurn = true
@@ -75,60 +86,83 @@ public final class HookMapper: @unchecked Sendable {
         case "PreToolUse":
             event.mood = .working
             event.text = Self.nonEmpty(ToolLine.line(tool: tool, input: input))
-            effect = self.effect(of: .started, call, by: actor, in: session)
+            // Of the calls in one reply, Claude Code runs side by side only those that change nothing. So a call beginning means that an
+            // earlier question of the same asker is settled if one of the two runs alone; else it may be running beside it, however much
+            // later it begins. The very call asked about says nothing: that is its own `PreToolUse`, overtaken by the question.
+            // ponytail: a command begun beside such a question may run alone too, which cannot be told from here: `PostToolBatch` ends the doubt.
+            let alone = tool != "Bash" && Self.runsAlone(tool, offered: nil)
+            effect = settle(in: session) { $0.asker == actor && ($0.alone || alone) && !isAboutThis($0) }
         case "PostToolUse":
             if tool == "Bash" {
                 (event.badge, event.merged) = BashResult.finished(command: input?["command"]?.string ?? "", response: payload["tool_response"])
             }
-            effect = self.effect(of: .finished, call, by: actor, in: session)
+            effect = settle(in: session, one: true, isAboutThis)
         case "PostToolUseFailure":
             event.mood = .failed
             event.text = tr("that didn't work", "не получилось")
             // Broken off is not "Tests failed".
             if payload["is_interrupt"]?.bool != true { event.badge = BashResult.failed(command: input?["command"]?.string ?? "") }
-            effect = self.effect(of: .finished, call, by: actor, in: session)
+            effect = settle(in: session, one: true, isAboutThis)
+        case "PostToolBatch":
+            // Every call of a reply is through, those that were refused included.
+            effect = settle(in: session) { $0.asker == actor }
+            if effect == .none { return [] }
         case "PermissionRequest":
             // In this mode Claude Code refuses by itself: there is nobody to ask.
             guard payload["permission_mode"]?.string != "dontAsk" else { return [] }
-            event.mood = .needsYou
-            event.text = ToolLine.question(tool: tool, input: input)
-            ask(Question(session: session, asker: actor, call: call(), spawns: tool == "Agent" || tool == "Task", asked: uptime()))
+            let alone = Self.runsAlone(tool, offered: payload["permission_suggestions"])
+            let question = Question(session: session, asker: actor, call: ["Agent", "Task"].contains(tool) ? nil : call,
+                                    delegates: delegates, alone: alone, text: ToolLine.question(tool: tool, input: input))
+            // A call that asks has begun: the same as above, and here an earlier question about a call just like it is settled too.
+            // An edit refused with a comment comes back as another edit of the same file.
+            effect = settle(in: session, adding: question) { $0.asker == actor && ($0.alone || alone) }
+            return (effect == .answered ? [bare] : []) + oldestQuestion(bare)
         case "Notification" where ["elicitation_response", "elicitation_complete"].contains(payload["notification_type"]?.string):
-            effect = self.effect(of: .elsewhere, call, by: actor, in: session)
+            effect = settle(in: session) { _ in false }
         case "Notification":
             // ponytail: who waits is not said, so a question we know only from here (a sandbox's network request, an MCP server's
             // form) is not remembered, and anything the session does next counts as the answer, work beside it included.
             guard Self.waits(payload["notification_type"]) else { return [] }
             // For what, it does not say either: without text it does not replace a question the island already shows.
             event.mood = .needsYou
-        case "Stop" where Self.helpersAtWork(payload["background_tasks"]):
+        case "Stop" where Self.atWork(["subagent", "workflow"], payload["background_tasks"]):
             // The turn is over, the work is not: their reports start the next one.
-            effect = self.effect(of: .turned, call, by: actor, in: session)
+            effect = turned(session)
             event.mood = .working
             event.text = tr("waiting for helpers", "ждёт помощников")
         case "Stop":
-            forget(session)
+            // Subagents are gone by now, and what they asked with them. A teammate stays, and may be asking. So may a subagent in the
+            // background, when an older Claude Code does not say who is at work.
+            // ponytail: there, one that is killed while it asks leaves its question open till the session ends.
+            let tasks = payload["background_tasks"]
+            turned(session, helpersGone: tasks?.array != nil && !Self.atWork(["teammate"], tasks))
             event.mood = .done
             event.text = tr("done", "готово")
-        case "StopFailure":
-            forget(session)
-            event.mood = .failed
-            event.text = tr("hit an error", "остановился из-за ошибки")
-            event.turnEnded = true
+            return [event] + oldestQuestion(bare)
         case "SubagentStart":
             event.mood = .working
             event.text = tr("calling in help", "зовёт помощников")
-            effect = self.effect(of: .spawned, call, by: actor, in: session)
-        case "SubagentStop":
+            effect = settle(in: session, one: true) { $0.delegates }
+        case "SubagentStop",
+             "StopFailure" where actor != nil:       // the error ended that subagent; the session goes on
             // Claude Code's own helpers (prompt suggestions, side questions) come with an empty type: nobody's work, no sign of an answer.
             guard payload["agent_type"]?.string != "" else { return [] }
-            effect = self.effect(of: .stopped, call, by: actor, in: session)
+            effect = settle(in: session) { actor != nil && $0.asker == actor }
+        case "StopFailure":
+            turned(session)
+            event.mood = .failed
+            event.text = tr("hit an error", "остановился из-за ошибки")
+            event.turnEnded = true
+            return [event] + oldestQuestion(bare)
         case "SessionEnd":
-            forget(session)
+            turned(session, helpersGone: true)
             event.sessionEnded = true
+            // Left by the user's own hand: they were there and know how it stands.
+            event.interrupted = ["prompt_input_exit", "clear", "resume", "logout"].contains(payload["reason"]?.string)
         case "Interrupt":
-            forget(session)
+            turned(session)
             event.interrupted = true
+            return [event] + oldestQuestion(bare)
         default:
             return []
         }
@@ -141,46 +175,67 @@ public final class HookMapper: @unchecked Sendable {
             if event == bare { return [] }
             event.keepsWaiting = true
             return [event]
-        case .answers:
+        case .answered:
             // A badge or a failed call does not by itself say "the question is answered": say it first.
-            return event != bare && (event.mood == nil || event.mood == .failed) ? [bare, event] : [event]
+            return (event != bare && (event.mood == nil || event.mood == .failed) ? [bare, event] : [event]) + oldestQuestion(bare)
         }
     }
 
     // MARK: Waiting sessions
 
-    private func ask(_ question: Question) {
+    /// Takes out the questions of a session that are settled, only the oldest of those with `one`, and remembers a new one.
+    @discardableResult
+    private func settle(in session: String, one: Bool = false, adding question: Question? = nil, _ isSettled: (Question) -> Bool) -> Effect {
         lock.lock(); defer { lock.unlock() }
-        questions.append(question)
-        if questions.count > Self.questionLimit { questions.removeFirst() }
-    }
-
-    private func forget(_ session: String) {
-        lock.lock(); defer { lock.unlock() }
-        questions.removeAll { $0.session == session }
-    }
-
-    /// Takes out the questions some activity in a session answers, and says what that means for the session.
-    private func effect(of activity: Activity, _ call: () -> Int, by actor: String?, in session: String) -> Effect {
-        lock.lock(); defer { lock.unlock() }
-        guard questions.contains(where: { $0.session == session }) else { return .none }
-        let key = call(), now = uptime()
-        questions.removeAll { question in
-            guard question.session == session else { return false }
-            switch activity {
-            // The asker starting another call has moved on. Two that say nothing: the same call again, its own `PreToolUse` arriving
-            // late (hooks are separate processes and may overtake each other), and a call made in the same breath, which runs beside it.
-            case .started: return actor == question.asker && key != question.call && now - question.asked >= Self.breath
-            // The call asked about has run. Another call finishing is one that ran beside it.
-            case .finished: return actor == question.asker && key == question.call
-            case .spawned: return question.spawns
-            case .stopped: return actor != nil && actor == question.asker
-            // What a subagent asked outlives the main conversation's turn.
-            case .turned: return question.asker == nil
-            case .elsewhere: return false
-            }
+        let shown = questions.firstIndex { $0.session == session }
+        let settled = questions.indices.filter { questions[$0].session == session && isSettled(questions[$0]) }.prefix(one ? 1 : .max)
+        for index in settled.reversed() { questions.remove(at: index) }
+        if let question {
+            questions.append(question)
+            if questions.count > Self.questionLimit { questions.removeFirst() }
         }
-        return questions.contains { $0.session == session } ? .keepsWaiting : .answers
+        guard let shown else { return .none }
+        return settled.first == shown ? .answered : .keepsWaiting
+    }
+
+    /// The main conversation ends a turn, or begins one. What it asked is settled then, and so is what the subagent asked that it was
+    /// waiting for: that one ends with the turn, and no event says so. One in the background goes on, and its question stands.
+    // ponytail: no event says which subagent runs for which call, so with one that is waited for the questions of all go.
+    @discardableResult
+    private func turned(_ session: String, helpersGone: Bool = false) -> Effect {
+        lock.lock()
+        // A call that is still asked about has nobody running for it.
+        let waited = delegated.contains { $0.session == session } && !questions.contains { $0.session == session && $0.asker == nil && $0.delegates }
+        delegated.removeAll { $0.session == session }
+        lock.unlock()
+        return settle(in: session) { $0.asker == nil || waited || helpersGone }
+    }
+
+    /// A call of the main conversation is over, or with `opens` begins and may have a subagent run for it. nil: all are over.
+    private func follow(_ call: Int?, opens: Bool = false, in session: String) {
+        lock.lock(); defer { lock.unlock() }
+        delegated.removeAll { $0.session == session && (call == nil || $0.call == call) }
+        if opens, let call { delegated = delegated.suffix(Self.questionLimit - 1) + [(session, call)] }
+    }
+
+    /// The question the island is to show from now on, asked again because it has let go of the last one. Nothing when none is open.
+    private func oldestQuestion(_ bare: IslandEvent) -> [IslandEvent] {
+        lock.lock(); defer { lock.unlock() }
+        guard let question = questions.first(where: { $0.session == bare.session }) else { return [] }
+        var event = bare
+        event.mood = .needsYou
+        event.text = question.text
+        return [event]
+    }
+
+    /// Whether Claude Code runs a call with none of the same asker's beside it: an edit, a skill, a command that does more than read. For one
+    /// that only reads it offers a rule for `Read`, not one for the command. The two dialogs could have company, but Claude waits for their answer.
+    // ponytail: goes by what the payload has. A command that only reads and asks because a rule of the user's says so is taken for one that
+    // runs alone, and an MCP tool that changes things for one that does not. `PostToolBatch` settles what that leaves open.
+    private static func runsAlone(_ tool: String, offered suggestions: JSONValue?) -> Bool {
+        guard tool == "Bash" else { return ToolLine.edits.contains(tool) || ["Skill", "ExitPlanMode", "AskUserQuestion"].contains(tool) }
+        let rules = (suggestions?.array ?? []).flatMap { $0["rules"]?.array ?? [] }
+        return rules.isEmpty || rules.contains { $0["toolName"]?.string != "Read" }
     }
 
     // MARK: Fields
@@ -201,10 +256,10 @@ public final class HookMapper: @unchecked Sendable {
         return nonEmpty(HookText.short(AgentTracker.project(path, home: home)))
     }
 
-    /// Whether subagents or a workflow are still at it (Claude Code 2.1.145 says so). A shell or a monitor left running is no work
-    /// to wait for: a development server never ends.
-    private static func helpersAtWork(_ tasks: JSONValue?) -> Bool {
-        (tasks?.array ?? []).contains { ["subagent", "workflow"].contains($0["type"]?.string) }
+    /// Whether a background task of one of these types is running (Claude Code 2.1.145 says so). A shell or a monitor left running
+    /// is no work to wait for: a development server never ends.
+    private static func atWork(_ types: [String], _ tasks: JSONValue?) -> Bool {
+        (tasks?.array ?? []).contains { types.contains($0["type"]?.string ?? "") }
     }
 
     /// No type (older Claude Code) or an empty one still counts as waiting; any other value must be a waiting type.

@@ -97,6 +97,26 @@ import Testing
         ("password = 'hunter2 two' ok", "password = *** ok"),
         ("the api key is 3f2a9c77b1d04e5f8a6b now", "the api key is *** now"),
         ("token: abc123", "token: ***"),
+        // said to be the value: a "/" does not make it a path, and in quotes a plain word will do
+        ("Secret access key: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "Secret access key: ***"),
+        ("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "aws_secret_access_key = ***"),
+        ("username/password: admin/hunter2, fix the login page", "username/password: *** fix the login page"),
+        ("password: P@ss/w0rd1 does not work", "password: *** does not work"),
+        ("пароль это P@ss/w0rd1 и он не подходит", "пароль это *** и он не подходит"),
+        ("DB_PASSWORD = \"supersecret\" does not work", "DB_PASSWORD = *** does not work"),
+        ("api_key = \"abcdef123456\" gives 401", "api_key = *** gives 401"),
+        ("SECRET_KEY = 'django-insecure-abcdef'", "SECRET_KEY = ***"),
+        ("password: \"my dog ate it\" is refused", "password: *** is refused"),
+        ("my password is 'sunshine' and it fails", "my password is *** and it fails"),
+        ("token := \"supersecret\" in main.go", "token := *** in main.go"),
+        ("log in with password:Qw/12345 please", "log in with password:*** please"),
+        ("AWS_SECRET_ACCESS_KEY:wJa7rX4/K7MD3NG/bPxRf1 is refused", "AWS_SECRET_ACCESS_KEY:*** is refused"),
+        ("'secret' => 'supersecret', 'port' => 3306", "'secret' => ***, 'port' => 3306"),
+        // a shell takes what is glued to a quoted name for one word with it
+        ("echo 'TOKEN='abc123 >> .env", "echo 'TOKEN='*** >> .env"),
+        ("echo \"API_KEY=\"abc123 > .env", "echo \"API_KEY=\"*** > .env"),
+        ("echo 'TOKEN='\"a b\" > .env", "echo 'TOKEN='*** > .env"),
+        ("curl -H 'X-Api-Key:'abc123 x", "curl -H 'X-Api-Key:'*** x"),
     ])
     func redactsWhatPeopleReallyType(_ input: String, _ expected: String) {
         #expect(HookText.redact(input) == expected)
@@ -112,10 +132,14 @@ import Testing
     /// A line that says nothing any more is no use either.
     @Test(arguments: [
         "grep \"token=\" app.log", "docker run -p 8080:80 app", "npm run auth:dev", "git clone git@github.com:o/r.git", "open https://auth.example.com:8443/x",
-        "curl keycloak:8080/health", "git cherry-pick 3f786850e387550fdab836ed7e6dc881de23001b", "resume 550e8400-e29b-41d4-a716-446655440000",
+        "curl keycloak:8080/health", "git cherry-pick 4f1c9e2a7b3d8056e1fa2c94b7d03e6a5c8f1b20", "resume 550e8400-e29b-41d4-a716-446655440000",
         "MyComponentV2TestHelperFactory.swift", "test_handles_2_very_long_names_and_3_more.py", "claude-opus-5-6-20261224", "index-DxK3b2Qa.js",
         "fix Auth::Login2 crash", "make tests pass 100%", "max tokens: 4096", "reset password flow for 2 admins", "fix the password-reset page",
         "rename key UserDefaultsStoreV2", "password https://example.com/reset1", "ключевой момент: 12 файлов", "add 2 keys: F13 and F14",
+        "fix KeyError: 'user_id' in parse.py", "ssh key: ~/.ssh/id_ed25519 is refused", "private_key = \"~/.ssh/id_ed25519\" is refused",
+        "git show auth:src/auth/v2/login.ts", "git show key:Sources/MD5/SHA256/RC4.swift", "curl token-service:8080/v1/health", "echo PWD:~/work/app2",
+        "the key is \"title\" now", "grep -rn 'password' 'src/auth2'", "password: \"\" is let in",
+        "rg '\"token=\"' src --glob '*.py *.js'", "why does `grep \"token=\"` find nothing", "print(\"password: \", x); print(\"done\")",
     ])
     func whatIsNoSecretStays(_ text: String) {
         #expect(HookText.redact(text) == text)
@@ -126,7 +150,8 @@ import Testing
         let secret = "hunter2hunter2"
         let forms = ["token=\(secret)", "TOKEN='\(secret)'", "--token \(secret)", "--password=\(secret)", "\"password\":\"\(secret)\"", "\"password\": \"\(secret)\"",
                      "-H \"Authorization: Bearer \(secret)\"", "-H 'X-Api-Key: \(secret)'", "https://me:\(secret)@example.com/x", "https://example.com/x?a=1&key=\(secret)",
-                     "-u me:\(secret)", "sshpass -p \(secret)", "mysql -p\(secret)", "password is \(secret)", "пароль: \(secret)", "X-Api-Key:\(secret)"]
+                     "-u me:\(secret)", "sshpass -p \(secret)", "mysql -p\(secret)", "password is \(secret)", "пароль: \(secret)", "X-Api-Key:\(secret)",
+                     "password: ab/\(secret)", "password:ab/\(secret)", "api_key = '\(secret)'", "'TOKEN='\(secret)"]
         let around = ["echo", "&&", "|", "\"", "'", "\"a", "b'", "don't", "a=b", "x=\"y", "{", "},", "***", "\\", "--flag", "привет", "https://example.com/z?a=1", "n:1", "1.2.3.4:80", "…"]
         var random = HookTestRandom(seed: 11)
         func some() -> [String] { (0..<Int.random(in: 0...4, using: &random)).map { _ in around.randomElement(using: &random)! } }
@@ -146,7 +171,8 @@ import Testing
         }
         let started = Date()
         for part in parts { _ = HookText.redact(String(repeating: part, count: 20_000)) }
-        for pair in ["key=\"", "\"key\":\"x\",", "key:x ", "-H\"key:", "key: ", ",a:b", "a:b@c "] { _ = HookText.redact(String(repeating: pair, count: 20_000)) }
+        for pair in ["key=\"", "\"key\":\"x\",", "key:x ", "-H\"key:", "key: ", ",a:b", "a:b@c ", "\"key=\",", "\"key=\"\"\"", "key = \""] { _ = HookText.redact(String(repeating: pair, count: 20_000)) }
+        _ = HookText.redact("key " + String(repeating: "= ", count: 100_000) + "x")
         #expect(Date().timeIntervalSince(started) < 60, "something here is no longer linear")
     }
 

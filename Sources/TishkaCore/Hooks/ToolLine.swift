@@ -7,6 +7,8 @@ enum ToolLine {
     static let commandLimit = 28
     /// Characters of a file, host or tool name that are shown.
     static let nameLimit = 40
+    /// The tools that change a file.
+    static let edits: Set<String> = ["Edit", "Write", "MultiEdit", "NotebookEdit"]
 
     /// What the call does ("reading Header.tsx"). With `asking`, how it reads after "needs your OK: ".
     static func line(tool: String, input: JSONValue?, asking: Bool = false) -> String {
@@ -25,7 +27,7 @@ enum ToolLine {
             }
         case "Grep", "Glob", "WebSearch":
             line = tr("searching", asking ? "поиск" : "ищет")
-        case "Edit", "Write", "MultiEdit", "NotebookEdit":
+        case _ where edits.contains(tool):
             let path = text("file_path")
             let file = name(HookText.basename(path.isEmpty ? text("notebook_path") : path))
             line = tr("editing \(file)", asking ? "изменить \(file)" : "правит \(file)")
@@ -51,11 +53,14 @@ enum ToolLine {
         return what.isEmpty ? tr("needs your OK", "нужно разрешение") : tr("needs your OK: \(what)", "нужно разрешение: \(what)")
     }
 
-    /// Tells one call from another without keeping its input: the tool and what it works on.
+    /// Tells one call from another without keeping its input: the tool and what it works on. Not the rest: the user may change an edit
+    /// before saying yes to it.
+    // ponytail: two calls of one MCP tool look the same. Its permission goes by the tool, so Claude Code asks about both or about neither,
+    // unless a hook of the user's decides by the arguments; if that turns up, hash those of such a tool as well.
     static func key(tool: String, input: JSONValue?) -> Int {
         var hasher = Hasher()
         hasher.combine(tool)
-        for field in ["command", "file_path", "notebook_path", "url"] { hasher.combine(input?[field]?.string) }
+        for field in ["command", "file_path", "notebook_path", "url", "pattern", "path", "filePath"] { hasher.combine(input?[field]?.string) }
         return hasher.finalize()
     }
 

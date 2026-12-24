@@ -101,6 +101,7 @@ public struct IslandEvent: Sendable, Equatable {
     /// With `.failed`: the turn is over ("Stopped"), rather than one tool call that failed mid-turn.
     public var turnEnded = false
     /// The turn stopped short with nothing to report: the user interrupted it (Esc), or a scanned agent fell quiet.
+    /// With `sessionEnded`: the user has closed the session themselves, and seen all there was to see.
     public var interrupted = false
     /// The session is gone: its tile goes too, unless it holds something you have not seen.
     public var sessionEnded = false

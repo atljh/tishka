@@ -141,8 +141,8 @@ next, and one the user has opened goes last. `waitingCount` counts them all.
   and sets the mood. Then **[ours]** the card folds: the bar keeps a yellow line "Needs you · api" and the mascot
   keeps asking. The reference holds the big card open for as long as it takes.
 - Reminders: every 30 s, three times: the chime again and the card open for 6 s.
-- Allow is only for text that is shown whole. A confirm longer than 240 characters is shown as a notice, without
-  buttons or keys, and no answer is a no.
+- Allow is only for text that is shown whole. A confirm longer than 500 code points is shown as a notice, without
+  buttons or keys, and no answer is a no. A long one is written smaller, and its buttons stay in sight.
 - A hands confirm stays open until answered or its `deadline` passes; the snapshot carries when it was asked too, so
   the countdown bar is right however late the card shows. `answer(true/false)` calls `effects.answerConfirm(id,
   approved)` once and marks it answered; hands owns the timeout. When hands end (`done`, `failed`, or stopped) a
@@ -360,13 +360,20 @@ them, those in the background included, by their names.
   ```
   `async: true` for every event but `SessionEnd`, which Claude Code waits for (milliseconds; a second at most if he
   hangs): a `claude -p` run kills its background hooks when it exits.
-- Events: the reference's ten, plus `SessionEnd` (the tile leaves with the session) and `Interrupt` (Esc ends the
-  turn without `Stop`). Each is written only where the installed Claude Code knows it (`HooksInstaller.since`): before
-  2.1.101 one unknown name makes Claude Code ignore the whole settings file. When the version cannot be read, 2.1.101
-  is assumed.
+- Events: the reference's ten, plus `SessionEnd` (the tile leaves with the session; closed by the user's own hand, it
+  leaves nothing to be seen), `Interrupt` (Esc ends the turn without `Stop`) and `PostToolBatch` (every call of a reply
+  is through, those that were refused included; from 2.1.118). Each is written only where the installed Claude Code knows
+  it (`HooksInstaller.since`): before 2.1.101 one unknown name makes Claude Code ignore the whole settings file. When the
+  version cannot be read, 2.1.101 is assumed. Hooks written by an older build show as outdated in the menu, and are
+  renewed when the user says so.
 - `Notification` is filtered by `notification_type`: only the ones that mean "waiting for you" become questions, and
   they carry no text of their own, so they never replace a question that says more. A `Stop` with helpers still
   running is not the end: the session goes on working, "waiting for helpers".
+- **Whose answer.** Claude Code says when it asks, not when it was answered, so `HookMapper` keeps the open questions of
+  every session, by who asked and about which call. A question is over with its own call, with the turn, or when its asker
+  begins another call and one of the two is of the kind that Claude Code never runs beside others. No clock takes part: the
+  calls of one reply may begin many seconds apart. The island shows a session's oldest open question, and the next one
+  when that is settled; what a helper in the background asked outlives the turn.
 - The installer keeps every byte that is not ours (`JSONPatch` writes into the original text), refuses a file it
   cannot read with certainty (broken, with comments, or with `hooks` or an event written twice), keeps a backup, and
   coexists with the reference's `#bob` hooks. It is run by the user (`tishka install`, or the menu), never silently.

@@ -155,7 +155,7 @@ import Testing
 
         // Their events keep their order; ours come after. Their groups keep their order; ours come after.
         let events = try #require(after["hooks"]?.members?.map(\.key))
-        #expect(events == (before["hooks"]?.members?.map(\.key) ?? []) + ["SessionEnd", "Interrupt"])
+        #expect(events == (before["hooks"]?.members?.map(\.key) ?? []) + ["PostToolBatch", "SessionEnd", "Interrupt"])
         for event in before["hooks"]?.members ?? [] {
             let groups = try #require(after["hooks"]?[event.key]?.array)
             #expect(Array(groups.prefix(event.value.array?.count ?? 0)) == event.value.array, "\(event.key)")
@@ -290,43 +290,45 @@ import Testing
 
     // MARK: Which Claude Code
 
+    /// The events only a Claude Code gets that says it is new enough.
+    static let newest = ["PostToolBatch", "Interrupt"]
+
     /// Which of our events each Claude Code is spared, because it does not know them yet.
     @Test(arguments: [
         ("2.1.335", []), ("2.1.358 (Claude Code)", []), ("2.2.0", []), ("3.0.0 (Claude Code)", []), ("v2.10.1", []), ("claude 2.1.1000-beta.2", []),
-        ("2.1.334 (Claude Code)", ["Interrupt"]), ("2.1.78", ["Interrupt"]),
-        ("2.1.77", ["StopFailure", "Interrupt"]), ("2.0.56", ["StopFailure", "Interrupt"]),
-        ("2.0.55", ["PostToolUseFailure", "StopFailure", "Interrupt"]), ("2.0.45", ["PostToolUseFailure", "StopFailure", "Interrupt"]),
-        ("2.0.44", ["PostToolUseFailure", "PermissionRequest", "StopFailure", "Interrupt"]),
-        ("2.0.42", ["PostToolUseFailure", "PermissionRequest", "StopFailure", "SubagentStart", "Interrupt"]),
-        ("1.0.84", ["PostToolUseFailure", "PermissionRequest", "StopFailure", "SubagentStart", "SessionEnd", "Interrupt"]),
-        ("1.0.40", ["UserPromptSubmit", "PostToolUseFailure", "PermissionRequest", "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "Interrupt"]),
+        ("2.1.334 (Claude Code)", ["Interrupt"]), ("2.1.118", ["Interrupt"]),
+        ("2.1.117", ["PostToolBatch", "Interrupt"]), ("2.1.78", ["PostToolBatch", "Interrupt"]),
+        ("2.1.77", ["PostToolBatch", "StopFailure", "Interrupt"]), ("2.0.56", ["PostToolBatch", "StopFailure", "Interrupt"]),
+        ("2.0.55", ["PostToolUseFailure", "PostToolBatch", "StopFailure", "Interrupt"]), ("2.0.45", ["PostToolUseFailure", "PostToolBatch", "StopFailure", "Interrupt"]),
+        ("2.0.44", ["PostToolUseFailure", "PostToolBatch", "PermissionRequest", "StopFailure", "Interrupt"]),
+        ("2.0.42", ["PostToolUseFailure", "PostToolBatch", "PermissionRequest", "StopFailure", "SubagentStart", "Interrupt"]),
+        ("1.0.84", ["PostToolUseFailure", "PostToolBatch", "PermissionRequest", "StopFailure", "SubagentStart", "SessionEnd", "Interrupt"]),
+        ("1.0.40", ["UserPromptSubmit", "PostToolUseFailure", "PostToolBatch", "PermissionRequest", "StopFailure", "SubagentStart", "SubagentStop", "SessionEnd", "Interrupt"]),
         // It did not say, or not in words we know: taken for one that is not brand-new.
-        (nil, ["Interrupt"]), ("", ["Interrupt"]), ("unknown", ["Interrupt"]), ("2.1", ["Interrupt"]), ("99999999999999999999.1.1", ["Interrupt"]),
+        (nil, newest), ("", newest), ("unknown", newest), ("2.1", newest), ("99999999999999999999.1.1", newest),
     ] as [(String?, [String])])
     func eachClaudeCodeGetsTheEventsItKnows(_ version: String?, _ spared: [String]) {
         #expect(HooksInstaller.events(for: version) == HooksInstaller.events.filter { !spared.contains($0) })
     }
 
-    @Test func interruptOnlyForAClaudeCodeThatKnowsIt() throws {
-        let eleven = Array(HooksInstaller.events.dropLast())
-        #expect(HooksInstaller.events.last == "Interrupt" && HooksInstaller.events.count == 12)
-
-        // Not known: Interrupt is not added.
+    @Test func theNewestEventsOnlyForAClaudeCodeThatKnowsThem() throws {
+        // Not known: they are not added.
+        let older = HooksInstaller.events.filter { !Self.newest.contains($0) }
         try install(nil)
-        #expect(try text() == Self.fresh(eleven))
+        #expect(try text() == Self.fresh(older))
         #expect(status(nil) == .installed)
-        #expect(status() == .outdated)                              // a newer Claude Code would get one more
-        // Known and new enough: added.
+        #expect(status() == .outdated)                              // a newer Claude Code would get two more
+        // Known and new enough: added, after those that are there.
         try install()
-        #expect(try text() == Self.fresh(HooksInstaller.events))
-        // Not known again: the one that is there stays, and is kept current.
+        #expect(try text() == Self.fresh(older + Self.newest))
+        // Not known again: those that are there stay, and are kept current.
         #expect(status(nil) == .installed)
         #expect(try install(nil) == .unchanged)
         try install(nil, socket: URL(fileURLWithPath: "/elsewhere/hook.sock"))
-        #expect(try text() == Self.fresh(HooksInstaller.events, command: HooksInstaller.command(socket: URL(fileURLWithPath: "/elsewhere/hook.sock"))))
-        // Known and too old: it goes, since that Claude Code would complain about it at every start.
+        #expect(try text() == Self.fresh(older + Self.newest, command: HooksInstaller.command(socket: URL(fileURLWithPath: "/elsewhere/hook.sock"))))
+        // Known and too old for one: it goes, since that Claude Code would complain about it at every start.
         #expect(status("2.1.334 (Claude Code)") == .outdated)
         try install("2.1.334 (Claude Code)")
-        #expect(try text() == Self.fresh(eleven))
+        #expect(try text() == Self.fresh(older + ["PostToolBatch"]))
     }
 }

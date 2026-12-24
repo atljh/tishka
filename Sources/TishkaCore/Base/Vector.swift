@@ -143,24 +143,6 @@ public struct VectorPath: Sendable, Equatable {
         addEllipse(in: CGRect(x: Double(center.x) - radius, y: Double(center.y) - radius, width: radius * 2, height: radius * 2))
     }
 
-    /// Corner radii are clamped to half the shorter side.
-    public mutating func addRoundedRect(in r: CGRect, cornerRadius: Double) {
-        let rad = max(0, min(cornerRadius, Double(min(r.width, r.height)) / 2))
-        guard rad > 0 else { addRect(r); return }
-        let k = 0.5522847498307936 * rad
-        let (x0, y0, x1, y1) = (Double(r.minX), Double(r.minY), Double(r.maxX), Double(r.maxY))
-        move(to: CGPoint(x: x0 + rad, y: y0))
-        addLine(to: CGPoint(x: x1 - rad, y: y0))
-        addCurve(to: CGPoint(x: x1, y: y0 + rad), control1: CGPoint(x: x1 - rad + k, y: y0), control2: CGPoint(x: x1, y: y0 + rad - k))
-        addLine(to: CGPoint(x: x1, y: y1 - rad))
-        addCurve(to: CGPoint(x: x1 - rad, y: y1), control1: CGPoint(x: x1, y: y1 - rad + k), control2: CGPoint(x: x1 - rad + k, y: y1))
-        addLine(to: CGPoint(x: x0 + rad, y: y1))
-        addCurve(to: CGPoint(x: x0, y: y1 - rad), control1: CGPoint(x: x0 + rad - k, y: y1), control2: CGPoint(x: x0, y: y1 - rad + k))
-        addLine(to: CGPoint(x: x0, y: y0 + rad))
-        addCurve(to: CGPoint(x: x0 + rad, y: y0), control1: CGPoint(x: x0, y: y0 + rad - k), control2: CGPoint(x: x0 + rad - k, y: y0))
-        closeSubpath()
-    }
-
     /// An arc from `startAngle` to `endAngle` (radians; y grows downwards, so increasing angles run
     /// clockwise on screen). Starts a new subpath if the path is empty, otherwise draws a line to the arc's start.
     public mutating func addArc(center: CGPoint, radius: Double, startAngle: Double, endAngle: Double) {

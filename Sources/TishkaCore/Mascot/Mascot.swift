@@ -147,14 +147,3 @@ public enum Mascot {
         }
     }
 }
-
-/// What a form's directory holds before its real drawing lands: a plain disc of its colour, dim when asleep.
-enum MascotPlaceholder {
-    static func draw(_ frame: MascotFrame, size: Double, tint: RGBA) -> VectorCanvas {
-        var canvas = VectorCanvas()
-        let asleep = frame.blend(over: 0.45).reduce(0) { $0 + ($1.span.mood == .sleep ? $1.weight : 0) }
-        let color = (frame.look.accent ?? tint).opacity(1 - 0.65 * asleep)
-        canvas.fill(VectorPath { $0.addCircle(center: CGPoint(x: size / 2, y: size / 2), radius: size * 0.3) }, color)
-        return canvas
-    }
-}

@@ -98,6 +98,10 @@ import Testing
         #expect(Self.map("StopFailure") == [IslandEvent(session: "s1", mood: .failed, text: "hit an error", agent: "Claude Code", project: "api", turnEnded: true)])
         #expect(Self.map("Interrupt", ["source": "user", "reason": "stop"]) == [IslandEvent(session: "s1", agent: "Claude Code", project: "api", interrupted: true)])
         #expect(Self.map("SessionEnd", ["reason": "other"]) == [IslandEvent(session: "s1", agent: "Claude Code", project: "api", sessionEnded: true)])
+        for own in ["prompt_input_exit", "clear", "resume", "logout"] {   // the user was there: nothing is left to be seen
+            #expect(Self.map("SessionEnd", ["reason": .string(own)])
+                == [IslandEvent(session: "s1", agent: "Claude Code", project: "api", interrupted: true, sessionEnded: true)], "\(own)")
+        }
     }
 
     /// The folder's name goes through the same sieve as everything else.
@@ -128,7 +132,7 @@ import Testing
         #expect(Self.map("SubagentStop", ["agent_id": "a1", "agent_type": ""]).isEmpty)
     }
 
-    @Test(arguments: ["permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "agent_needs_input", "quota_auto_resume_stale", ""])
+    @Test(arguments: ["permission_prompt", "elicitation_dialog", "elicitation_url_dialog", "quota_auto_resume_stale", ""])
     func notificationsThatWait(_ type: String) {
         #expect(Self.map("Notification", ["notification_type": .string(type), "message": "Claude needs your permission"])
             == [IslandEvent(session: "s1", mood: .needsYou, agent: "Claude Code", project: "api")])       // for what, it does not say

@@ -92,4 +92,39 @@ extension HooksInstallerTests {
             guard try Data(contentsOf: file) == Data(original.utf8) else { Issue.record("round \(round): \(original)\ncame back as\n\(try text())"); return }
         }
     }
+
+    /// Ours twice in one event, once beside somebody else's: one goes, one is written anew, and theirs is not touched.
+    @Test(arguments: [true, false]) func aNeighbourOfOursKeepsItsBytes(_ installing: Bool) throws {
+        let theirs = #"{"type":"command",  "command":"say \u0433\u043e \/x"}"#, ours = #"{"type":"command","command":"old || true #tishka"}"#
+        try write("{\"hooks\": {\"Stop\": [{\"hooks\": [\(ours)]}, {\"hooks\": [\(ours), \(theirs)]}, {\"hooks\": [\(theirs)]}]}}\n")
+        if installing { try install() } else { try HooksInstaller.uninstall(file: file) }
+        let left = try text()
+        #expect(left.hasPrefix("{\"hooks\": {\"Stop\": [{\"hooks\": [\(theirs)]}, {\"hooks\": [\(theirs)]}" + (installing ? "," : "]}}\n")), "\(left)")
+    }
+
+    /// Whoever's hooks stand in whichever groups: after an install, and after an uninstall, theirs are all there as they were written, in their order.
+    @Test func theirHooksKeepTheirBytes() throws {
+        var random = HookTestRandom(seed: 10)
+        for round in 0..<400 {
+            var theirs: [String] = []
+            let groups = (0..<Int.random(in: 1...4, using: &random)).map { _ -> String in
+                let handlers = (0..<Int.random(in: 1...3, using: &random)).map { _ -> String in
+                    if Bool.random(using: &random) { return Self.mine("Stop", command: ["an older one #tishka", Self.command].randomElement(using: &random)!).serialized() }
+                    theirs.append(JSONPatchTests.scrawl(["command": .string(["го/x", "\"ding\"", "x"].randomElement(using: &random)!)], &random))
+                    return theirs.last!
+                }
+                return "{\"hooks\": [" + handlers.joined(separator: ", ") + "]}"
+            }
+            let original = "{\"hooks\": {\"Stop\": [" + groups.joined(separator: ", ") + "]}}"
+            for installing in [true, false] {
+                try write(original)
+                if installing { try install() } else { try HooksInstaller.uninstall(file: file) }
+                var rest = try Data(contentsOf: file)[...]
+                for handler in theirs {
+                    guard let found = rest.range(of: Data(handler.utf8)) else { Issue.record("round \(round): \(handler) is gone from\n\(original)\nin\n\(try text())"); return }
+                    rest = rest[found.upperBound...]
+                }
+            }
+        }
+    }
 }
