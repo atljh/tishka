@@ -7,6 +7,8 @@ import Testing
     private let bothKeys = "ANTHROPIC_API_KEY=sk-ant-test\nGEMINI_API_KEY=g-test"
     private let settings = SettingsStore(file: nil)
 
+    init() { _ = settingsFile }
+
     private func router(_ provider: String = "auto", keys lines: String = "", wire steps: [ScriptedWire.Step] = [],
                         onDevice: (any LLMClient)? = nil) throws -> (router: LLMRouter, wire: ScriptedWire, keys: KeyStore) {
         settings.update { $0.provider = provider }
@@ -57,7 +59,7 @@ import Testing
         settings.update { $0.localFast = "mistral" }
         let models = try fixture("openai-models.json")
         let (router, _, _) = try router(wire: [.respond(models), .respond(models)])
-        let sentence = "Your local model server doesn't have mistral. Run: ollama pull mistral"
+        let sentence = "Run `ollama pull mistral`: your local model server doesn't have it. Or name one it has in localFast, in \(settingsFile)."
         #expect(await router.capabilities() == LLMCapabilities(provider: .local, images: false, tools: false, problem: sentence))
         #expect(await failure { try await router.complete(hi) } == LLMError(kind: .modelMissing, provider: .local, message: sentence))
     }
@@ -84,7 +86,7 @@ import Testing
     @Test func aLocalChoiceAsksTheLocalServerOnly() async throws {
         let (router, wire, _) = try router("local", keys: bothKeys, wire: [.respond(try fixture("openai-text.json")), .fail(WireFailure.unreachable)])
         #expect(try await router.complete(hi).turn.provider == .local)
-        #expect(await router.capabilities().problem == "I can't reach your local model at http://localhost:11434/v1/. Is Ollama or LM Studio running?")
+        #expect(await router.capabilities().problem == "Nothing answers at http://localhost:11434/v1/. Start your model server, or quit me, set localURL in \(settingsFile) (LM Studio: http://localhost:1234/v1/) and open me again.")
         #expect(wire.requests.allSatisfy { $0.url.host == "localhost" })
         #expect(wire.requests.first?.headers["Authorization"] == "Bearer local")   // no cloud key goes to a local server
     }
@@ -108,7 +110,7 @@ import Testing
             LLMCapabilities(provider: .gemini, images: true, tools: true,
                             problem: "I need a Gemini key to think. Add GEMINI_API_KEY to \(keys.file.path)."),
             LLMCapabilities(provider: .local, images: true, tools: true,
-                            problem: "I can't reach your local model at http://localhost:11434/v1/. Is Ollama or LM Studio running?"),
+                            problem: "Nothing answers at http://localhost:11434/v1/. Start your model server, or quit me, set localURL in \(settingsFile) (LM Studio: http://localhost:1234/v1/) and open me again."),
             LLMCapabilities(provider: .apple, images: false, tools: false, problem: "The model on this Mac needs macOS 26 and Apple Intelligence."),
         ])
         #expect(wire.requests.map(\.timeout) == [2])   // an open menu does not wait long
@@ -125,7 +127,7 @@ import Testing
     @Test func theMenuNamesTheModelThatIsMissing() async throws {
         settings.update { $0.localFast = "mistral" }
         let (router, _, _) = try router("local", wire: [.respond(try fixture("openai-models.json"))])
-        #expect(await router.allCapabilities()[2].problem == "Your local model server doesn't have mistral. Run: ollama pull mistral")
+        #expect(await router.allCapabilities()[2].problem == "Run `ollama pull mistral`: your local model server doesn't have it. Or name one it has in localFast, in \(settingsFile).")
     }
 
     @Test func theMenuAsksAllAtOnce() async throws {

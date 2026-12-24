@@ -24,8 +24,8 @@ extension MenuBuilder {
             tick(tr("AI coding sessions", "Сессии ИИ-агентов"), .sessions,
                  sublabel: tr("Their tiles, questions and sounds", "Их плитки, вопросы и звуки")),
             tick(tr("Agents without hooks", "Агенты без хуков"), .agentScan,
-                 sublabel: tr("Codex, Cursor, OpenCode, Copilot, Gemini: noticed by their processes",
-                              "Codex, Cursor, OpenCode, Copilot, Gemini: он замечает их по процессам"), enabled: settings.sessions),
+                 sublabel: tr("Codex, Cursor, OpenCode, Copilot, Gemini, Antigravity: noticed by their processes",
+                              "Codex, Cursor, OpenCode, Copilot, Gemini, Antigravity: он замечает их по процессам"), enabled: settings.sessions),
             tick(tr("Meetings", "Встречи"), .meetings,
                  sublabel: tr("From your calendar, shortly before they start", "Из календаря, незадолго до начала")),
             tick(tr("Camera check before calls", "Проверка камеры перед звонком"), .cameraCheck,
@@ -64,7 +64,7 @@ extension MenuBuilder {
         } else {
             title = tr("automatic", "автоматически")
             // The brains are asked in the background. Until one has reported, "nobody" would be a guess.
-            note = state.brain.map { tr("\(name($0)) answers now", "Сейчас отвечает \(name($0))") }
+            note = state.brain.map { tr("\(name($0)) answers now", "Сейчас отвечает: \(name($0))") }
                 ?? (state.brains.isEmpty ? nil : tr("Nobody can answer yet", "Пока ответить некому"))
         }
         let automatic = radio(tr("Automatic", "Автоматически"), .provider("auto"), checked: chosen == nil,
@@ -163,14 +163,14 @@ extension MenuBuilder {
 
     var settingsMenu: MenuItem {
         var rows: [MenuItem] = []
-        if state.hooks == .connected || state.hooks == .outdated {
+        switch state.hooks {
+        case .connected, .outdated, .silent:
             rows.append(MenuItem("Claude Code", sublabel: tr("Connected · click to disconnect", "Подключён · нажмите, чтобы отключить"),
                                  checked: true, action: .disconnectHooks))
+        case .notConnected, .unreadable:
+            break
         }
-        rows += [tick(tr("Keep Mac awake while AI works", "Не давать Mac уснуть, пока работает ИИ"), .awake),
-                 tick(tr("Leave Tishka out of screenshots", "Не показывать Тишку на снимках экрана"), .hideFromCapture,
-                      sublabel: tr("And out of recordings and shared screens", "И на записях и при демонстрации экрана")),
-                 loginRow, .separator, languageMenu]
+        rows += [tick(tr("Keep Mac awake while AI works", "Не давать Mac уснуть, пока работает ИИ"), .awake), loginRow, .separator, languageMenu]
         // "Built-in" means something only when there is a built-in display and another one to prefer it over.
         if state.displayCount > 1 && state.hasBuiltInDisplay { rows.append(displayMenu) }
         return MenuItem(tr("Settings", "Настройки"), children: rows)

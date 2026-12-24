@@ -10,7 +10,8 @@ import TishkaCore
 /// cut back once the shape has shrunk. Inside, SwiftUI draws on a stage that keeps its place on
 /// the display while the panel resizes around it.
 ///
-/// `Settings.hidden` is the wiring's business: it calls `show()` and `hide()`.
+/// `Settings.hidden` is the wiring's business: it calls `show()` and `hide()`. Except when his hands ask: that has to be
+/// seen, so a hidden island comes up for as long as they wait for an answer.
 @MainActor
 public final class IslandWindowController {
     private let island: Island
@@ -38,6 +39,9 @@ public final class IslandWindowController {
     public convenience init(island: Island, settings: SettingsStore) {
         self.init(island: island, settings: settings, panel: IslandPanel())
     }
+
+    /// Called after the island came onto the screen or left it.
+    public var onVisible: () -> Void = {}
 
     /// - Parameter panel: tests bring one that never reaches the screen.
     init(island: Island, settings: SettingsStore, panel: IslandPanel) {
@@ -82,6 +86,7 @@ public final class IslandWindowController {
         if panel.wantsKeyboard { chatField(isUp: true) }   // shown with the chat already open
         seen()
         checkPointer()
+        onVisible()
     }
 
     public func hide() {
@@ -94,6 +99,7 @@ public final class IslandWindowController {
         if panel.wantsKeyboard { chatField(isUp: false) }
         seen()
         setHover(false)
+        onVisible()
     }
 
     public var isVisible: Bool { panel.isVisible }
@@ -145,6 +151,9 @@ public final class IslandWindowController {
         }
         checkPointer()
         announce(snapshot.question, after: old.question)
+        // Only when one comes or goes: hidden once more while it waits, he stays hidden.
+        let waits = snapshot.question?.awaited
+        if settings.value.hidden, waits != old.question?.awaited { waits == nil ? hide() : show() }
     }
 
     /// Everything that depends on the display, the settings or the language, read afresh.
@@ -159,7 +168,6 @@ public final class IslandWindowController {
         ctx.settings = settings.value
         ctx.language = L10n.language
         model.ctx = ctx
-        panel.sharingType = settings.value.hideFromCapture ? .none : .readOnly
         host.setFrameSize(CGSize(width: ctx.metrics.stage.width, height: ctx.metrics.stage.height + IslandMetrics.overhang))
         apply(model.snapshot, animated: false)
     }

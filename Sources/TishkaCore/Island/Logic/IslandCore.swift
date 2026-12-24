@@ -158,6 +158,8 @@ extension Island {
             var soon = Soonest(now: now)
             soon.add(sessions.prune(now: now))
             soon.add(cards.prune(now: now))
+            stirredAt = min(stirredAt, now)
+            mirrorUntil = mirrorUntil?.within(Self.longestMirror, of: now)
             if let until = mirrorUntil {
                 if now >= until { mirrorUntil = nil } else { soon.add(until) }
             }

@@ -14,7 +14,7 @@ public enum Paths {
     /// and a web page cannot reach it.
     public static var socket: URL { home.appendingPathComponent("hook.sock") }
     public static var settings: URL { home.appendingPathComponent("settings.json") }
-    /// API keys, one `NAME=value` per line. The process environment wins over this file.
+    /// API keys, one `NAME=value` per line.
     public static var keys: URL { home.appendingPathComponent(".env") }
     public static var log: URL { home.appendingPathComponent("tishka.log") }
     /// Session tiles kept across restarts: what finished while Tishka was closed still waits for you.
@@ -32,4 +32,17 @@ public enum Paths {
     }
     /// Its user settings.
     public static var claudeUserSettings: URL { claudeFolder.appendingPathComponent("settings.json") }
+    /// Where an organization's settings for it live; only ever read, for what they say about hooks.
+    #if os(macOS)
+    public static let claudeManagedSettings: URL? = URL(fileURLWithPath: "/Library/Application Support/ClaudeCode/managed-settings.json")
+    #elseif os(Linux)
+    public static let claudeManagedSettings: URL? = URL(fileURLWithPath: "/etc/claude-code/managed-settings.json")
+    #else
+    public static let claudeManagedSettings: URL? = nil
+    #endif
+
+    /// A path as people write it, and without the account's name: `~` for the home folder.
+    public static func shown(_ path: String) -> String {
+        path.hasPrefix(userHome.path + "/") ? "~" + path.dropFirst(userHome.path.count) : path
+    }
 }

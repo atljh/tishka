@@ -34,7 +34,7 @@ struct ClaudeClient: LLMClient {
             throw LLMError.transport(failure, provider: .claude)
         }
         guard (200..<300).contains(response.status) else {
-            let error = await LLMError.failing(response, provider: .claude, model: model, variable: ClaudeClient.keyName, secret: key)
+            let error = await LLMError.failing(response, provider: .claude, model: model, variable: ClaudeClient.keyName)
             try Task.checkCancellation()
             throw error
         }

@@ -1,36 +1,21 @@
 import Foundation
 
-/// API keys, looked up at the moment they are needed.
+/// API keys, looked up at the moment they are needed, in the one place where they were given to him: a dotenv-style
+/// file (`~/.tishka/.env`). A key that a shell happens to export was meant for some other program: he does not take it.
 ///
-/// A key comes from the process environment or, failing that, from a dotenv-style file
-/// (`~/.tishka/.env`). The file is read anew every time (it is a few lines), so a key pasted while
-/// the app runs works on the next message and a removed one is gone. A blank value counts as
-/// missing, wherever it is. Values are never logged.
-public final class KeyStore: Sendable {
+/// The file is read anew every time (it is a few lines), so a key pasted while the app runs works on the next message
+/// and a removed one is gone. A blank value counts as missing. Values are never logged.
+public struct KeyStore: Sendable {
     /// The key file.
     public let file: URL
 
-    private let environment: @Sendable () -> [String: String]
+    public init(file: URL = Paths.keys) { self.file = file }
 
-    public convenience init(file: URL = Paths.keys) {
-        self.init(file: file, environment: { ProcessInfo.processInfo.environment })
-    }
-
-    init(file: URL, environment: @escaping @Sendable () -> [String: String]) {
-        self.file = file
-        self.environment = environment
-    }
-
-    /// The value of `name`, trimmed; nil when it is missing or blank. The environment wins over the file.
-    public func value(_ name: String) -> String? {
-        KeyStore.present(environment()[name]) ?? KeyStore.present(fileValues()[name])
-    }
+    /// The value of `name`, trimmed; nil when it is missing or blank.
+    public func value(_ name: String) -> String? { KeyStore.present(fileValues()[name]) }
 
     /// The file as the user would write its path ("~/.tishka/.env"), for the sentences that point at it.
-    var shownPath: String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return file.path.hasPrefix(home + "/") ? "~" + file.path.dropFirst(home.count) : file.path
-    }
+    var shownPath: String { Paths.shown(file.path) }
 
     private static func present(_ value: String?) -> String? {
         guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }

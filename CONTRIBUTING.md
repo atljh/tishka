@@ -4,7 +4,8 @@ Thanks for looking. Tishka is small on purpose, and the best contributions keep 
 
 ## Build and test
 
-You need macOS 14 or later and the Command Line Tools (`xcode-select --install`). Xcode is not required.
+You need macOS 15.6 or later and its Command Line Tools (`xcode-select --install`), which bring Swift 6.2 or later. Xcode
+is not required. What you build runs on macOS 14 and later.
 
 ```sh
 swift build            # debug build

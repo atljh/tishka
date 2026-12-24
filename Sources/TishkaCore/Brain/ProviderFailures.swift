@@ -17,6 +17,9 @@ extension LLMProviderID {
 }
 
 extension LLMError {
+    /// Where the names of the models and the local server's address are changed: they have no switch in the menu.
+    private static var settings: String { Paths.shown(Paths.settings.path) }
+
     static func noKey(_ provider: LLMProviderID, variable: String, file: String) -> LLMError {
         let whose = provider == .gemini ? " Gemini" : ""
         return LLMError(kind: .noKey, provider: provider, message: tr(
@@ -41,8 +44,8 @@ extension LLMError {
                     "I can't reach \(provider.spoken()) right now.", "Не могу достучаться до \(name)."))
             }
             return LLMError(kind: .unreachable, provider: provider, message: tr(
-                "I can't reach your local model at \(base). Is Ollama or LM Studio running?",
-                "Не могу достучаться до локальной модели по адресу \(base). Ollama или LM Studio запущены?"))
+                "Nothing answers at \(base). Start your model server, or quit me, set localURL in \(settings) (LM Studio: http://localhost:1234/v1/) and open me again.",
+                "По адресу \(base) никто не отвечает. Запустите сервер модели или закройте меня, укажите localURL в \(settings) (LM Studio: http://localhost:1234/v1/) и откройте снова."))
         }
     }
 
@@ -63,10 +66,10 @@ extension LLMError {
                                     "\(provider.spoken().capitalizedFirst) сообщает, что на счёте закончились средства."))
         case (404, _), (_, "not_found_error"):
             return provider == .local
-                ? error(.modelMissing, tr("Your local model server doesn't have \(model). Run: ollama pull \(model)",
-                                          "На локальном сервере нет модели \(model). Выполните: ollama pull \(model)"))
-                : error(.modelMissing, tr("\(provider.spoken()) doesn't know the model \(model). Check its name in the settings.",
-                                          "Модель \(model) не найдена у \(name). Проверьте её название в настройках."))
+                ? error(.modelMissing, tr("Run `ollama pull \(model)`: your local model server doesn't have it. Or name one it has in localFast, in \(settings).",
+                                          "Выполните `ollama pull \(model)`: на локальном сервере нет этой модели. Или укажите в localFast (\(settings)) ту, что есть."))
+                : error(.modelMissing, tr("\(provider.spoken()) doesn't know the model \(model). Check its name in \(settings).",
+                                          "Модель \(model) не найдена у \(name). Проверьте её название в \(settings)."))
         case (413, _), (_, "request_too_large"):
             return error(.tooLong, tr("That is too much for me to take in at once.", "Это слишком много за один раз."))
         case (429, _), (_, "rate_limit_error"):
@@ -92,13 +95,11 @@ extension LLMError {
 
 extension LLMError {
     /// The error for a response that is not a success. Reads its body (a short JSON message),
-    /// notes the status and the start of that message in the log, and picks the sentence.
-    static func failing(_ response: WireResponse, provider: LLMProviderID, model: String, variable: String,
-                        secret: String?) async -> LLMError {
+    /// notes the status and the error's name in the log, and picks the sentence.
+    static func failing(_ response: WireResponse, provider: LLMProviderID, model: String, variable: String) async -> LLMError {
         let body = (try? await response.data(limit: 64 << 10)) ?? Data()
-        Log.error("\(provider.rawValue) said \(response.status): \(detail(of: body, secret: secret))")
-
         let text = String(decoding: body, as: UTF8.self)
+        Log.error("\(provider.rawValue) said \(response.status) \(names(in: body))")
         // Gemini answers a bad key with 400 and this reason code, not with 401.
         if provider == .gemini, response.status == 400, text.contains("API_KEY_INVALID") {
             var rejected = LLMError.response(provider, status: 401, model: model, variable: variable)
@@ -114,13 +115,12 @@ extension LLMError {
         return .response(provider, status: response.status, type: type, model: model, variable: variable)
     }
 
-    /// What the log keeps of an error body: the start of the provider's own message, on one
-    /// line. Never a prompt (an error body does not carry one) and never a key: `secret` is
-    /// blanked wherever the provider echoes it.
-    static func detail(of body: Data, secret: String?) -> String {
-        var detail = failure(in: body)?["message"]?.string ?? String(decoding: body.prefix(2000), as: UTF8.self)
-        if let secret, !secret.isEmpty { detail = detail.replacingOccurrences(of: secret, with: "[key]") }
-        return String(detail.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(300))
+    /// What the log keeps of an error body: the names the provider has for it ("invalid_request_error"). Not its message:
+    /// some servers quote the request in it, and with that what the user wrote, or the key.
+    static func names(in body: Data) -> String {
+        let error = failure(in: body)
+        return ["type", "code", "status", "param"].compactMap { error?[$0]?.string }
+            .filter { $0.count <= 60 && !$0.contains(where: \.isWhitespace) }.joined(separator: " ")
     }
 
     /// Anthropic sends {"error": {...}}; Gemini's OpenAI endpoint wraps the same object in an array.

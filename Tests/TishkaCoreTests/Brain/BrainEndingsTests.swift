@@ -197,6 +197,48 @@ import Testing
         ])
     }
 
+    /// Stop, Esc twice or a locked screen reach his hands and not the brain. The model must not get to go on all the same.
+    @Test func aStopHisHandsWereToldEndsTheWholeTurn() async throws {
+        let again = [useComputer("send the draft"), useComputer("empty the trash", id: "call-2")]
+        let chat = try Chat(ScriptedLLM(.gemini, [.calls("Opening Mail.", again[0], again[1]), .calls("Once more.", again[0]), .says("Fine.")]))
+        chat.hands?.outcomes = [HandsOutcome(state: .stopped, actions: ["Opening Mail"], halted: true)]
+        #expect(await chat.say("send my draft, then empty the trash") == 1)
+        #expect(chat.hands?.tasks == ["send the draft"] && chat.llm.requests.count == 1)
+        #expect(chat.screen.reply == "Opening Mail.\nOK, I stopped.")
+        #expect(ended(chat))
+        #expect(chat.brain.memory.ran == ["hands, asked for \"send the draft\": stopped. looked at the screen. Steps that ran: Opening Mail"])
+    }
+
+    /// Stopped by a question answered with Cancel, he may still say something, or try another way.
+    @Test func aTaskThatStoppedByItselfDoesNotEndTheTurn() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("", useComputer("send the draft")), .says("Then I won't.")]))
+        chat.hands?.outcomes = [HandsOutcome(state: .stopped)]
+        await chat.say("send my draft")
+        #expect(chat.screen.reply == "Then I won't.")
+    }
+
+    @Test(arguments: ["stop", "Stop!", "stop it", "Стоп.", "хватит", "Тишка, стой"]) func theWordStopStopsHim(word: String) async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("send the draft"))]))
+        let hands = try #require(chat.hands)
+        hands.waitsForStop = true
+        let ends = chat.begin("send my draft")
+        await chat.until { hands.tasks.count == 1 }
+        #expect(await chat.say(word) == 1)
+        await chat.until { ends.count > 0 }
+        #expect(hands.stops == 1 && ended(chat))
+        #expect(chat.screen.notices.isEmpty)
+    }
+
+    @Test(arguments: ["stop the music when it is done", "don't stop", "what about the draft?", "не останавливайся"])
+    func anythingElseSaidMeanwhileDoesNot(words: String) async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.hang]))
+        chat.begin("send my draft")
+        await chat.until { chat.llm.requests.count == 1 }
+        await chat.say(words)
+        #expect(chat.brain.isBusy && chat.screen.notices == ["Still thinking about the last one."])
+        chat.brain.cancel()
+    }
+
     @Test func cancellingAfterPartOfAnAnswerKeepsThatPart() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("Looking.", lookAtScreen()), .hang]))
         let ends = chat.begin("what's on my screen?")

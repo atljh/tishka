@@ -10,6 +10,7 @@ import Testing
     @Test func claude() async {
         await #expect(processExitsWith: .success) {
             L10n.language = .ru
+            _ = settingsFile
             let key = "ANTHROPIC_API_KEY"
             func said(_ status: Int, _ type: String? = nil) -> String {
                 LLMError.response(.claude, status: status, type: type, model: "claude-haiku-5-5", variable: key).message
@@ -21,7 +22,7 @@ import Testing
             #expect(LLMError.cutOff(.claude).message == "Ответ оборвался. Попробуйте ещё раз.")
             #expect(said(401) == "Ключ Claude не подошёл. Проверьте ANTHROPIC_API_KEY.")
             #expect(said(402) == "Claude сообщает, что на счёте закончились средства.")
-            #expect(said(404) == "Модель claude-haiku-5-5 не найдена у Claude. Проверьте её название в настройках.")
+            #expect(said(404) == "Модель claude-haiku-5-5 не найдена у Claude. Проверьте её название в \(settingsFile).")
             #expect(said(413) == "Это слишком много за один раз.")
             #expect(said(429) == "Упёрся в лимит запросов. Попробуйте через минуту.")
             #expect(said(529) == "У Claude сейчас перегрузка. Попробуйте чуть позже.")
@@ -39,6 +40,7 @@ import Testing
     @Test func gemini() async {
         await #expect(processExitsWith: .success) {
             L10n.language = .ru
+            _ = settingsFile
             func said(_ status: Int) -> String {
                 LLMError.response(.gemini, status: status, model: "gemini-flash-latest", variable: "GEMINI_API_KEY").message
             }
@@ -47,7 +49,7 @@ import Testing
             #expect(LLMError.transport(.timedOut, provider: .gemini).message == "Слишком долго жду ответа от Gemini.")
             #expect(LLMError.transport(.connectionLost, provider: .gemini).message == "Не могу достучаться до Gemini.")
             #expect(said(403) == "Ключ Gemini не подошёл. Проверьте GEMINI_API_KEY.")
-            #expect(said(404) == "Модель gemini-flash-latest не найдена у Gemini. Проверьте её название в настройках.")
+            #expect(said(404) == "Модель gemini-flash-latest не найдена у Gemini. Проверьте её название в \(settingsFile).")
             #expect(said(503) == "У Gemini сейчас перегрузка. Попробуйте чуть позже.")
             #expect(said(400) == "Что-то сломалось на стороне Gemini (400).")
         }
@@ -56,25 +58,26 @@ import Testing
     @Test func localServer() async {
         await #expect(processExitsWith: .success) {
             L10n.language = .ru
+            _ = settingsFile
             let base = "http://localhost:11434/v1/"
             func said(_ status: Int) -> String {
                 LLMError.response(.local, status: status, model: "qwen3-vl:8b-instruct", variable: "LOCAL_API_KEY").message
             }
             #expect(LLMError.transport(.timedOut, provider: .local, base: base).message == "Слишком долго жду ответа от локальной модели.")
             #expect(LLMError.transport(.unreachable, provider: .local, base: base).message
-                == "Не могу достучаться до локальной модели по адресу http://localhost:11434/v1/. Ollama или LM Studio запущены?")
+                == "По адресу http://localhost:11434/v1/ никто не отвечает. Запустите сервер модели или закройте меня, укажите localURL в \(settingsFile) (LM Studio: http://localhost:1234/v1/) и откройте снова.")
             #expect(LLMError.transport(.needsHTTPS, provider: .local, base: "http://example.com/v1").message
                 == "macOS не разрешает обычный http для http://example.com/v1. Нужен адрес с https или адрес на этом Mac либо в вашей сети.")
             #expect(said(401) == "Локальный сервер не принял ключ. Проверьте LOCAL_API_KEY.")
             #expect(said(402) == "Локальная модель сообщает, что на счёте закончились средства.")
-            #expect(said(404) == "На локальном сервере нет модели qwen3-vl:8b-instruct. Выполните: ollama pull qwen3-vl:8b-instruct")
+            #expect(said(404) == "Выполните `ollama pull qwen3-vl:8b-instruct`: на локальном сервере нет этой модели. Или укажите в localFast (\(settingsFile)) ту, что есть.")
             #expect(said(503) == "У локальной модели сейчас перегрузка. Попробуйте чуть позже.")
             #expect(said(500) == "Что-то сломалось на стороне локальной модели (500).")
 
             let client = OpenAICompatibleClient(provider: .local, base: "localhost:11434", keys: try keys(), fast: "m", strong: "",
                                                 transport: ScriptedWire([]))
             #expect(await client.capabilities().problem
-                == "Адрес локальной модели выглядит неверно: localhost:11434. Он должен быть таким: http://localhost:11434/v1/")
+                == "localURL в \(settingsFile) выглядит неверно: localhost:11434. Нужно что-то вроде http://localhost:11434/v1/")
         }
     }
 

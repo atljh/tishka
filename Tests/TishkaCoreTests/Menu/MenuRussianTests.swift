@@ -12,8 +12,9 @@ import Testing
 @Suite struct MenuRussianTests {
     @Test func theRussianMenuHasTheSameShapeAndNoEnglishLeftInIt() async {
         await #expect(processExitsWith: .success) {
-            /// Names, which are the same in every language.
-            let names: Set<String> = ["Claude Code", "Claude", "Gemini", "GitHub", "fn", "English", "Русский", "Midnight City · M83"]
+            /// Names, and what the states bring with them: the same in every language.
+            let names: Set<String> = ["Claude Code", "Claude", "Gemini", "GitHub", "fn", "English", "Русский", "Midnight City · M83",
+                                      "No key yet", "why", "api", "Working", "1 working"]
             /// An example prompt is sent as written, so its text differs with the language and so does its action.
             func isPrompt(_ action: MenuAction?) -> Bool {
                 if case .ask? = action { return true }
@@ -36,7 +37,7 @@ import Testing
                     if !names.contains(en.label) {
                         #expect(ru.label.contains { ("а"..."я").contains($0) }, "\(ru.label) is not in Russian")
                     }
-                    if let line = ru.sublabel, en.sublabel != "No key yet" {
+                    if let line = ru.sublabel, !names.contains(line) {
                         #expect(line.contains { ("а"..."я").contains($0) } || line.hasPrefix("Ключ"), "\(line) is not in Russian")
                     }
                     #expect(!ru.label.contains("—") && ru.sublabel?.contains("—") != true, "\(ru.label) has an em dash")

@@ -17,8 +17,7 @@ public enum CLI {
     struct Context {
         var userSettings = Paths.claudeUserSettings
         var projectSettings = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent(".claude/settings.json")
-        /// Where an organization's settings live; only read, for what they say about hooks.
-        var managedSettings = CLI.managedSettings
+        var managedSettings = Paths.claudeManagedSettings
         var socket = Paths.socket
         var claudeVersion: () -> String? = { ClaudeCode.installedVersion() }
         var variables = ProcessInfo.processInfo.environment
@@ -26,14 +25,6 @@ public enum CLI {
         var err: (String) -> Void = { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
         var sleep: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }
     }
-
-    #if os(macOS)
-    static let managedSettings: URL? = URL(fileURLWithPath: "/Library/Application Support/ClaudeCode/managed-settings.json")
-    #elseif os(Linux)
-    static let managedSettings: URL? = URL(fileURLWithPath: "/etc/claude-code/managed-settings.json")
-    #else
-    static let managedSettings: URL? = nil
-    #endif
 
     static let program = AppInfo.name.lowercased()
 
@@ -69,11 +60,7 @@ public enum CLI {
         return 2
     }
 
-    /// A path as people write it: `~` for the home folder.
-    static func shown(_ url: URL) -> String {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return url.path.hasPrefix(home + "/") ? "~" + url.path.dropFirst(home.count) : url.path
-    }
+    static func shown(_ url: URL) -> String { Paths.shown(url.path) }
 
     /// Words with commas between them, on as many lines as it takes; every line after the first starts at column `indent`.
     static func wrapped(_ words: [String], indent: Int, width: Int = 80) -> String {
@@ -133,6 +120,11 @@ public enum CLI {
 
     static func change(install: Bool, project: Bool, _ context: Context) -> Int32 {
         let file = project ? context.projectSettings : context.userSettings
+        // Somebody else's repository can hold a link to any file of the user's, and a backup of that would stay in the repository.
+        if project, [file.deletingLastPathComponent(), file].contains(where: isLink) {
+            context.err(tr("Reached through a link, so it was left alone: \(shown(file))", "Путь ведёт через ссылку, файл не тронут: \(shown(file))"))
+            return 1
+        }
         let version = install ? context.claudeVersion() : nil
         do {
             let outcome = try install ? HooksInstaller.install(file: file, socket: context.socket, claudeVersion: version) : HooksInstaller.uninstall(file: file)
@@ -158,6 +150,9 @@ public enum CLI {
         }
         return 0
     }
+
+    /// Also when it leads nowhere yet.
+    private static func isLink(_ file: URL) -> Bool { (try? FileManager.default.destinationOfSymbolicLink(atPath: file.path)) != nil }
 
     /// Says which of our hooks are in no file because of the Claude Code that is installed. nil when none are.
     /// - Parameter installed: the events that do have a hook of ours.

@@ -74,6 +74,29 @@ struct IslandScheduleTests {
         #expect(rig.snapshot.mood == .sleep)
     }
 
+    /// The clock goes back an hour, by hand or by a time server: what was to last for seconds must not last that hour.
+    @Test func aClockSetBackHoldsNothingUp() {
+        let shows: [(name: String, show: (Island) -> Void)] = [
+            ("a line", { $0.post(.nudge("Time for some water")) }),
+            ("a mood", { $0.post(IslandEvent(mood: .dance)) }),
+            ("the tiles", { $0.reveal() }),
+            ("the mirror", { $0.cameraCheck() }),
+            ("a notice", { $0.chatNotice("I didn't catch that.") }),
+            ("a reply", { $0.chatHeard("Hi"); $0.chatReplyBegan(); $0.chatReply(appending: "Hello."); $0.chatReplyEnded() }),
+            ("a question's card", { $0.post(.session("api", .needsYou, "needs your OK: git push")) }),
+        ]
+        for (name, show) in shows {
+            let rig = IslandRig(sounds: false), quiet = rig.snapshot
+            rig.act(show)
+            #expect(rig.snapshot != quiet, "\(name)")
+            rig.setBack(3600)
+            rig.pass(name == "a question's card" ? 20 : 90)   // it comes back to remind the user
+            let now = rig.snapshot
+            #expect(!now.revealed && !now.mirror && now.chat == nil && now.question == nil, "\(name)")
+            if name != "a question's card" { #expect(now.line == nil && now.mood == .idle, "\(name)") }
+        }
+    }
+
     /// Whatever happens to the island, in whatever order: it names the next moment it needs,
     /// never one that has passed, and it comes to rest.
     @Test(arguments: 1...16) func whateverHappensTheScheduleHolds(seed: Int) throws {
@@ -85,6 +108,7 @@ struct IslandScheduleTests {
         for _ in 0..<300 {
             rig.pass(dice.pick(dictating ? [0, 0.05, 0.3, 1.5, 7] : [0, 0, 0.05, 0.3, 0.7, 1.5, 3, 7, 13, 31, 120, 700, 2500]))
             if dice.chance(20) { rig.sleep(dice.pick([1, 45, 2000, 30_000])) }
+            if dice.chance(40) { rig.setBack(dice.pick([1, 45, 3600, 86_400])) }
             happen(to: rig, &dice, &dictating)
             check(rig.snapshot)
         }

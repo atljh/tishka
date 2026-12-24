@@ -41,12 +41,14 @@ public final class Brain: ChatPort {
     }
 
     /// `onEnd` runs once for every call, after `send` has returned: also when the message is
-    /// empty or a turn is already running (then nothing else happens but a short notice).
+    /// empty or a turn is already running (then nothing else happens but a short notice, or that turn's end if it says "stop").
     /// A message sent right after `cancel()` is taken and shown at once, and answered when the stopped turn has unwound.
     public func send(_ text: String, onText: (@MainActor (String) -> Void)?, onEnd: (@MainActor () -> Void)?) {
         let words = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Brain.longestMessage))
         guard !words.isEmpty, !isBusy else {
-            if !words.isEmpty { surface.notice(tr("Still thinking about the last one.", "Ещё думаю над прошлым.")) }
+            if Brain.isStop(words) { cancel() } else if !words.isEmpty {
+                surface.notice(tr("Still thinking about the last one.", "Ещё думаю над прошлым."))
+            }
             Task { onEnd?() }
             return
         }
@@ -81,6 +83,14 @@ public final class Brain: ChatPort {
         // His hands do not watch the task: they are told themselves.
         if handsAtWork { hands?.stop() }
     }
+
+    /// Whether a message is nothing but "stop", in one of its forms. While he is busy it is meant for him.
+    static func isStop(_ text: String) -> Bool {
+        let words = NoiseFilter.words(text).filter { !VoiceAnswer.beside.contains($0) }
+        return words.count <= 2 && words.first.map(stops.contains) == true
+    }
+    private static let stops: Set<String> = ["stop", "cancel", "abort", "enough", "стоп", "стой", "стойте", "хватит", "отмена", "довольно",
+                                             "прекрати", "прекратите", "перестань", "перестаньте", "остановись", "остановитесь"]
 
     // MARK: A turn
 
@@ -125,7 +135,8 @@ public final class Brain: ChatPort {
             if declined { memory.startAfresh() }
             declined = true
             if !turn.steps.isEmpty { memory.rememberDeeds(["hands. Steps that ran: \(turn.steps.joined(separator: ", "))"]) }
-        } catch is CancellationError {
+        } catch let stop where stop is CancellationError || stop is Halted {
+            if stop is Halted { reply.tell(tr("OK, I stopped.", "Хорошо, остановился.")) }
             if !turn.lines.isEmpty || !reply.said.isEmpty { keep(unsaid: "(stopped before answering)") }
         } catch {
             let known = error as? LLMError
@@ -203,6 +214,8 @@ public final class Brain: ChatPort {
                 turn.lines.append(ran.line)
                 turn.steps += ran.steps
                 failed = ran.error ?? ""
+                // Not only this task: neither the next call nor another one the model would make now.
+                if ran.halted { throw Halted() }
             }
             try Task.checkCancellation()
             messages += [.assistant(answer.turn), .toolResults(results)]
@@ -237,6 +250,7 @@ public final class Brain: ChatPort {
     }
 
     private struct Refused: Error {}
+    private struct Halted: Error {}
 }
 
 /// One turn's bookkeeping, shared by the loop and by whatever ends it.

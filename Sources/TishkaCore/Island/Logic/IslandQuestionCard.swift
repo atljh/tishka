@@ -41,6 +41,8 @@ extension Island {
             var hold = false
             if var question = top {
                 let confirm = question.confirm.flatMap { now < $0.deadline ? $0 : nil }
+                question.nextTurn = question.nextTurn.within(Self.remindsEvery, of: now)
+                question.openUntil = question.openUntil?.within(Self.opensFor, of: now)
                 if Self.willOpen(question, now: now) {
                     if now >= question.nextTurn {
                         if question.turns > 0 { effects.append(.chime(.needsYou)) }   // before the first it chimed as it came

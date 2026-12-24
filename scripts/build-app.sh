@@ -40,13 +40,14 @@ iconset=$(mktemp -d)/AppIcon.iconset
 "$app/Contents/MacOS/tishka" icon "$iconset"
 iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 rm -rf "$(dirname "$iconset")"
+cp -R Resources/ru.lproj "$app/Contents/Resources/"
 
+# The hardened runtime for an ad hoc signature too: without it any program could load its own code into Tishka
+# and with that see the screen, press keys and listen as he is allowed to.
 identity=${TISHKA_SIGN_IDENTITY:--}
-if [ "$identity" = "-" ]; then
-  codesign --force --sign - "$app"
-else
-  codesign --force --options runtime --timestamp --entitlements Resources/Tishka.entitlements --sign "$identity" "$app"
-fi
+timestamp=--timestamp
+if [ "$identity" = "-" ]; then timestamp=--timestamp=none; fi
+codesign --force --options runtime "$timestamp" --entitlements Resources/Tishka.entitlements --sign "$identity" "$app"
 
 echo "Built $app ($version), $(du -sh "$app" | cut -f1)"
 

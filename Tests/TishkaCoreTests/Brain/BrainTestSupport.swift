@@ -46,11 +46,18 @@ func failure(of request: () async throws -> LLMReply) async -> LLMError {
     return LLMError(kind: .other, provider: .claude, message: "")
 }
 
-/// A key store over a scratch file with these lines, and an empty environment.
-func keys(_ lines: String = "", environment: [String: String] = [:]) throws -> KeyStore {
+/// His settings file, as his sentences name it. A suite that compares them reads this before anything else: until some suite
+/// has chosen a home for the tests it is still about to change.
+let settingsFile: String = {
+    IslandTestHome.use()
+    return Paths.shown(Paths.settings.path)
+}()
+
+/// A key store over a scratch file with these lines.
+func keys(_ lines: String = "") throws -> KeyStore {
     let file = try scratchDirectory().appendingPathComponent(".env")
     if !lines.isEmpty { try Data(lines.utf8).write(to: file) }
-    return KeyStore(file: file, environment: { environment })
+    return KeyStore(file: file)
 }
 
 /// A transport that answers from a script and keeps what it was sent. No socket anywhere.

@@ -5,6 +5,8 @@ import Testing
 @Suite struct ClaudeFailureTests {
     private let hi = LLMRequest(messages: [.user("hi")])
 
+    init() { _ = settingsFile }
+
     private func client(_ wire: any WireTransport, keys lines: String = "ANTHROPIC_API_KEY=sk-ant-test") throws -> ClaudeClient {
         ClaudeClient(keys: try keys(lines), fast: "claude-haiku-5-5", strong: "claude-sonnet-5-6", transport: wire, sleep: { _ in })
     }
@@ -60,7 +62,7 @@ import Testing
             (401, "authentication_error", .keyRejected, "My Claude key was rejected. Check ANTHROPIC_API_KEY."),
             (403, "permission_error", .keyRejected, "My Claude key was rejected. Check ANTHROPIC_API_KEY."),
             (402, "billing_error", .other, "Claude says the account is out of credit."),
-            (404, "not_found_error", .modelMissing, "Claude doesn't know the model claude-haiku-5-5. Check its name in the settings."),
+            (404, "not_found_error", .modelMissing, "Claude doesn't know the model claude-haiku-5-5. Check its name in \(settingsFile)."),
             (413, "request_too_large", .tooLong, "That is too much for me to take in at once."),
             (400, "invalid_request_error", .other, "Something broke on Claude's side (400)."),
         ]
@@ -130,15 +132,16 @@ import Testing
         func send(_ request: WireRequest) async throws -> WireResponse { WireResponse(status: 200, body: body) }
     }
 
-    @Test func theLogKeepsTheStartOfTheMessageAndNeverTheKey() async throws {
+    @Test func theLogKeepsTheNameOfAFailureAndNothingItQuotes() async throws {
         let secret = "sk-ant-secret-0123456789"
-        let long = String(repeating: "x", count: 400)
-        let body = Data(#"{"type":"error","error":{"type":"authentication_error","message":"bad key \#(secret)\n given \#(long)"}}"#.utf8)
-        let line = LLMError.detail(of: body, secret: secret)
-        #expect(line.hasPrefix("bad key [key] given xxx"))
-        #expect(line.count == 300)
-        #expect(LLMError.detail(of: Data("<html>\n  Bad gateway \(secret)</html>".utf8), secret: secret) == "<html> Bad gateway [key]</html>")
-        #expect(LLMError.detail(of: try fixture("gemini-error-key.json"), secret: nil) == "API key not valid. Please pass a valid API key.")
+        let body = Data(#"{"type":"error","error":{"type":"authentication_error","message":"bad key \#(secret)"}}"#.utf8)
+        #expect(LLMError.names(in: body) == "authentication_error")
+        #expect(LLMError.names(in: Data("<html>\n  Bad gateway \(secret)</html>".utf8)) == "")
+        #expect(LLMError.names(in: try fixture("gemini-error-key.json")) == "INVALID_ARGUMENT")
+        // What was asked, wherever it turns up: a server after FastAPI sends back the value it stumbled over.
+        #expect(LLMError.names(in: Data(#"{"detail":[{"type":"string_type","msg":"not a string","input":"Tell Anna"}]}"#.utf8)) == "")
+        #expect(LLMError.names(in: Data(#"{"error":{"type":"bad request","code":"no such value: Tell Anna","param":"messages[0].content"}}"#.utf8))
+            == "messages[0].content")
 
         let claude = try client(ScriptedWire([.respond(401, body)]), keys: "ANTHROPIC_API_KEY=\(secret)")
         #expect(!(await TishkaCoreTests.failure { try await claude.complete(hi) }).message.contains(secret))

@@ -99,6 +99,11 @@ public struct Question: Sendable, Equatable {
     public init(session: String, title: String, text: String, kind: Kind) {
         self.session = session; self.title = title; self.text = text; self.kind = kind
     }
+    /// Since when his hands have been waiting for a yes or a no. nil: there is none to give here.
+    public var awaited: Date? {
+        if case .confirm(let asked, _, answered: false) = kind { return asked }
+        return nil
+    }
 }
 
 /// Tishka's hands at work.

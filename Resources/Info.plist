@@ -45,7 +45,7 @@
 		<true/>
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Tishka listens only while you talk to him or hold the dictation key.</string>
+	<string>Tishka listens when you talk to him or hold the dictation key, and in hands-free mode until you switch it off.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Tishka turns what you say into text on this Mac.</string>
 	<key>NSCameraUsageDescription</key>

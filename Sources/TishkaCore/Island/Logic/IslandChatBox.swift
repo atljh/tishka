@@ -5,7 +5,7 @@ extension Island {
     struct ChatBox: Equatable {
         /// A reply stays this long after it ended.
         static let lingersFor: TimeInterval = 30
-        /// A notice, or a chat with nothing in it, this long.
+        /// A notice, or a chat with nothing in it, this long. A longer text gets the time to read it.
         static let noticeFor: TimeInterval = 4
         /// Emptying the text field does not fold the chat under the user's fingers.
         static let typingGrace: TimeInterval = 5
@@ -111,7 +111,7 @@ extension Island {
                 return
             }
             shown?.notice = text
-            foldAt = now.addingTimeInterval(Self.noticeFor)
+            foldAt = now.addingTimeInterval(max(Self.noticeFor, Double(text.count) / 15))
         }
 
         mutating func compose(_ on: Bool, now: Date) {
@@ -123,6 +123,7 @@ extension Island {
         /// Fold when it is time and nobody is using it: `held` is the pointer on the island, or his voice.
         /// Returns when to look again.
         mutating func advance(held: Bool, now: Date) -> Date? {
+            foldAt = foldAt?.within(Self.lingersFor, of: now)
             guard let chat = shown, let fold = foldAt, !held, !composing, !chat.listening, !chat.replying else { return nil }
             if now >= fold { close(); return nil }
             return fold

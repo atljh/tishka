@@ -119,8 +119,9 @@ extension CLI {
             (api, 2.5, ["hook_event_name": "Stop"]),
             (web, 2.5, ["hook_event_name": "Stop"]),
             (api, 6.0, ["hook_event_name": .string(HookMapper.danceEvent)]),
-            (api, 0.3, ["hook_event_name": "SessionEnd", "reason": "other"]),
-            (web, 0, ["hook_event_name": "SessionEnd", "reason": "other"]),
+            // As if the user had closed them: a session that ends by itself leaves a tile until it has been seen.
+            (api, 0.3, ["hook_event_name": "SessionEnd", "reason": "prompt_input_exit"]),
+            (web, 0, ["hook_event_name": "SessionEnd", "reason": "prompt_input_exit"]),
         ]
     }()
 

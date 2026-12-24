@@ -95,6 +95,13 @@ final class IslandRig {
         idle(at: now, location)
     }
 
+    /// The clock is set back by `seconds`, and the timer the shell keeps goes off as it would have.
+    func setBack(_ seconds: TimeInterval) {
+        clock.now -= seconds
+        island.tick()
+        note()
+    }
+
     /// Let time pass until the island asks for nothing more. Then nothing may be left that only
     /// a later call would bring out: years on, a tick still finds nothing to do.
     func rest(_ location: SourceLocation = #_sourceLocation) {

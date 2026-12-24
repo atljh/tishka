@@ -88,19 +88,19 @@ import Testing
 
     @Test func readsAKeyFromTheFile() throws {
         try write("# the key\nANTHROPIC_API_KEY=sk-ant-1\n")
-        let store = KeyStore(file: file, environment: { [:] })
+        let store = KeyStore(file: file)
         #expect(store.value("ANTHROPIC_API_KEY") == "sk-ant-1")
         #expect(store.value("GEMINI_API_KEY") == nil)
     }
 
     @Test func aMissingFileHasNoKeys() {
-        #expect(KeyStore(file: file, environment: { [:] }).value("ANTHROPIC_API_KEY") == nil)
+        #expect(KeyStore(file: file).value("ANTHROPIC_API_KEY") == nil)
         // Nor has a folder in its place.
-        #expect(KeyStore(file: file.deletingLastPathComponent(), environment: { [:] }).value("ANTHROPIC_API_KEY") == nil)
+        #expect(KeyStore(file: file.deletingLastPathComponent()).value("ANTHROPIC_API_KEY") == nil)
     }
 
     @Test func aKeyAddedWhileRunningIsThereOnTheNextRead() throws {
-        let store = KeyStore(file: file, environment: { [:] })
+        let store = KeyStore(file: file)
         #expect(store.value("ANTHROPIC_API_KEY") == nil)
         try write("ANTHROPIC_API_KEY=first")
         #expect(store.value("ANTHROPIC_API_KEY") == "first")
@@ -110,7 +110,7 @@ import Testing
 
     @Test func aKeyRemovedWhileRunningIsGone() throws {
         try write("ANTHROPIC_API_KEY=a\nGEMINI_API_KEY=b")
-        let store = KeyStore(file: file, environment: { [:] })
+        let store = KeyStore(file: file)
         #expect(store.value("GEMINI_API_KEY") == "b")
         try write("ANTHROPIC_API_KEY=a")
         #expect(store.value("GEMINI_API_KEY") == nil)
@@ -120,30 +120,17 @@ import Testing
 
     @Test func aBlankValueIsMissing() throws {
         try write("ANTHROPIC_API_KEY=\nGEMINI_API_KEY=   \nGOOGLE_API_KEY=\"\"\nLOCAL_API_KEY=\"  \"")
-        let store = KeyStore(file: file, environment: { [:] })
+        let store = KeyStore(file: file)
         for name in ["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "LOCAL_API_KEY"] {
             #expect(store.value(name) == nil, "\(name)")
         }
-    }
-
-    @Test func theEnvironmentWins() throws {
-        try write("ANTHROPIC_API_KEY=from-file")
-        let store = KeyStore(file: file, environment: { ["ANTHROPIC_API_KEY": " from-shell\n"] })
-        #expect(store.value("ANTHROPIC_API_KEY") == "from-shell")
-    }
-
-    @Test func aBlankEnvironmentValueDoesNotHideTheFile() throws {
-        // In the reference a variable that is set but empty blocks the file for the whole run.
-        try write("ANTHROPIC_API_KEY=from-file")
-        let store = KeyStore(file: file, environment: { ["ANTHROPIC_API_KEY": "  "] })
-        #expect(store.value("ANTHROPIC_API_KEY") == "from-file")
     }
 
     @Test func aLinkedFileIsFollowed() throws {
         // The keys live among someone's dotfiles, with a link in their place here.
         let link = file.deletingLastPathComponent().appendingPathComponent("link")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
-        let store = KeyStore(file: link, environment: { [:] })
+        let store = KeyStore(file: link)
         try write("ANTHROPIC_API_KEY=first")
         #expect(store.value("ANTHROPIC_API_KEY") == "first")
         // Pointed at another file, and back: the keys of the work and the home.
@@ -156,7 +143,7 @@ import Testing
 
     @Test func aFileThatCouldNotBeReadIsReadOnceItCan() throws {
         try write("ANTHROPIC_API_KEY=mine")
-        let store = KeyStore(file: file, environment: { [:] })
+        let store = KeyStore(file: file)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
         _ = store.value("ANTHROPIC_API_KEY")   // nil, unless the tests run as root
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
@@ -164,7 +151,7 @@ import Testing
     }
 
     @Test func aFileTooLargeForKeysIsLeftAlone() throws {
-        let store = KeyStore(file: file, environment: { [:] })
+        let store = KeyStore(file: file)
         let line = "ANTHROPIC_API_KEY=x\n#"
         try write(line + String(repeating: "x", count: (1 << 20) - line.count))
         #expect(store.value("ANTHROPIC_API_KEY") == "x")
@@ -174,7 +161,7 @@ import Testing
 
     @Test func showsThePathFromTheHomeFolder() {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        #expect(KeyStore(file: home.appendingPathComponent(".tishka/.env"), environment: { [:] }).shownPath == "~/.tishka/.env")
-        #expect(KeyStore(file: URL(fileURLWithPath: "/tmp/elsewhere/.env"), environment: { [:] }).shownPath == "/tmp/elsewhere/.env")
+        #expect(KeyStore(file: home.appendingPathComponent(".tishka/.env")).shownPath == "~/.tishka/.env")
+        #expect(KeyStore(file: URL(fileURLWithPath: "/tmp/elsewhere/.env")).shownPath == "/tmp/elsewhere/.env")
     }
 }

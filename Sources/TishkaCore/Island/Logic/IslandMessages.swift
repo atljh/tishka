@@ -36,6 +36,7 @@ extension Island {
         /// gets covered starts over afterwards. Returns when the one on show has had its time.
         mutating func advance(canShow: Bool, now: Date) -> Date? {
             guard canShow else { until = nil; return nil }
+            until = until?.within(Self.showsFor, of: now)
             if let end = until, now >= end {
                 queue.removeFirst()
                 until = nil
