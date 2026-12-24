@@ -10,9 +10,9 @@ import CoreGraphics   // CGPoint's Equatable lives here on Apple platforms; else
 // with whatever it has (SwiftUI's Canvas on macOS, Direct2D or Cairo elsewhere), and `svg()`
 // turns it into a file. The character is therefore defined once, for every platform.
 //
-// Deliberately small: paths, solid and gradient paints, strokes, per-shape opacity, one clip.
-// No blur, no shadows, no blend modes, no text: none of them survive a 26 pt island at 1x, and
-// each would have to be reimplemented per platform.
+// Deliberately small: paths, solid and gradient paints, strokes, per-shape opacity, one clip, and
+// the two things light needs: a Gaussian blur and additive blending, both per shape. No text, no
+// nested layers, no filters beyond that: each would have to be reimplemented per platform.
 
 public struct RGBA: Sendable, Equatable {
     public var r: Double, g: Double, b: Double, a: Double
@@ -38,6 +38,17 @@ public enum Paint: Sendable, Equatable {
     case color(RGBA)
     case linear([GradientStop], from: CGPoint, to: CGPoint)
     case radial([GradientStop], center: CGPoint, startRadius: Double, endRadius: Double)
+    /// A sweep around `center`: location 0 is at `angle` (radians, 0 pointing right) and locations
+    /// grow clockwise on screen, as arcs do.
+    case angular([GradientStop], center: CGPoint, angle: Double)
+}
+
+/// How a shape meets what is already under it.
+public enum BlendMode: String, Sendable {
+    case normal
+    /// Light adds up: the way glows overlap on a black island.
+    case plusLighter
+    case screen
 }
 
 public enum LineCap: String, Sendable { case butt, round, square }
@@ -194,6 +205,9 @@ public struct VectorShape: Sendable, Equatable {
     public var evenOdd = false
     /// Drawn only inside this path, when set.
     public var clip: VectorPath?
+    /// Gaussian blur radius in canvas units; 0 is sharp.
+    public var blur = 0.0
+    public var blend = BlendMode.normal
 }
 
 /// Records shapes. The current transform, opacity and clip apply to what is drawn while they are set.
@@ -202,6 +216,8 @@ public struct VectorCanvas: Sendable {
     public private(set) var transform = Affine.identity
     public private(set) var opacity = 1.0
     public private(set) var clip: VectorPath?
+    public private(set) var blur = 0.0
+    public private(set) var blend = BlendMode.normal
     public init() {}
 
     public mutating func fill(_ path: VectorPath, _ paint: Paint, evenOdd: Bool = false) {
@@ -216,21 +232,26 @@ public struct VectorCanvas: Sendable {
         stroke(path, .color(color), width: width, cap: cap, join: join)
     }
 
-    /// Runs `body` with an extra transform (applied before the current one), opacity (multiplied) and/or clip
-    /// (replacing the current one: clips do not nest), then restores them.
+    /// Runs `body` with an extra transform (applied before the current one), opacity (multiplied), clip
+    /// (replacing the current one: clips do not nest), blur (a radius in the units of `body`, replacing the
+    /// current one; each shape is blurred on its own) and/or blend mode, then restores them.
     public mutating func with(transform extra: Affine? = nil, opacity extraOpacity: Double? = nil, clip newClip: VectorPath? = nil,
+                              blur newBlur: Double? = nil, blend newBlend: BlendMode? = nil,
                               _ body: (inout VectorCanvas) -> Void) {
-        let saved = (transform, opacity, clip)
+        let saved = (transform, opacity, clip, blur, blend)
         if let extra { transform = extra.then(transform) }
         if let extraOpacity { opacity *= extraOpacity }
         if let newClip { clip = newClip.applying(transform) }
+        if let newBlur { blur = max(0, newBlur) * transform.meanScale }
+        if let newBlend { blend = newBlend }
         body(&self)
-        (transform, opacity, clip) = saved
+        (transform, opacity, clip, blur, blend) = saved
     }
 
     private mutating func add(_ path: VectorPath, _ paint: Paint, _ stroke: StrokeStyle?, _ evenOdd: Bool) {
         guard opacity > 0.001, !path.isEmpty else { return }
-        shapes.append(VectorShape(path: path.applying(transform), paint: resolve(paint), stroke: stroke, evenOdd: evenOdd, clip: clip))
+        shapes.append(VectorShape(path: path.applying(transform), paint: resolve(paint), stroke: stroke, evenOdd: evenOdd, clip: clip,
+                                  blur: blur, blend: blend))
     }
 
     private func resolve(_ paint: Paint) -> Paint {
@@ -240,6 +261,8 @@ public struct VectorCanvas: Sendable {
         case .linear(let stops, let from, let to): return .linear(fade(stops), from: transform.apply(from), to: transform.apply(to))
         case .radial(let stops, let center, let r0, let r1):
             return .radial(fade(stops), center: transform.apply(center), startRadius: r0 * transform.meanScale, endRadius: r1 * transform.meanScale)
+        case .angular(let stops, let center, let angle):
+            return .angular(fade(stops), center: transform.apply(center), angle: angle + atan2(transform.b, transform.a))
         }
     }
 }
@@ -288,6 +311,10 @@ public extension VectorCanvas {
                 let moved = list.map { GradientStop($0.color, at: inner + $0.location * (1 - inner)) }
                 defs += "<radialGradient id=\"g\(id)\" gradientUnits=\"userSpaceOnUse\" cx=\"\(num(Double(center.x)))\" cy=\"\(num(Double(center.y)))\" r=\"\(num(r1))\">\(stops(moved))</radialGradient>"
                 paintAttr = "url(#g\(id))"
+            case .angular(let list, _, _):
+                // SVG has no sweep gradient: the middle stop stands in for it.
+                let middle = list.isEmpty ? RGBA.clear : list[list.count / 2].color
+                paintAttr = rgb(middle); alpha = middle.a
             }
             var attrs = "d=\"\(d(shape.path))\""
             if let s = shape.stroke {
@@ -303,6 +330,12 @@ public extension VectorCanvas {
                 defs += "<clipPath id=\"c\(id)\"><path d=\"\(d(clip))\"/></clipPath>"
                 attrs += " clip-path=\"url(#c\(id))\""
             }
+            if shape.blur > 0 {
+                id += 1
+                defs += "<filter id=\"f\(id)\" x=\"-100%\" y=\"-100%\" width=\"300%\" height=\"300%\"><feGaussianBlur stdDeviation=\"\(num(shape.blur))\"/></filter>"
+                attrs += " filter=\"url(#f\(id))\""
+            }
+            if shape.blend != .normal { attrs += " style=\"mix-blend-mode:\(shape.blend == .screen ? "screen" : "plus-lighter")\"" }
             body += "<path \(attrs)/>"
         }
         return "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(num(width))\" height=\"\(num(height))\" viewBox=\"0 0 \(num(width)) \(num(height))\">"

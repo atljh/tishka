@@ -57,12 +57,12 @@ Each directory has one owner; nothing outside it changes without the lead.
 
 | Directory | Contents |
 |---|---|
-| `Sources/TishkaCore/Base` | App names, paths, log, localisation, order-preserving JSON, vector canvas. **Frozen.** |
+| `Sources/TishkaCore/Base` | App names, paths, log, localisation, order-preserving JSON, vector canvas (paths, gradients, blur, additive blending). **Frozen.** |
 | `Sources/TishkaCore/Island/IslandEvent.swift`, `IslandSnapshot.swift` | The island's inputs and output. **Frozen.** |
 | `Sources/TishkaCore/Island/Island.swift` + `Island/Logic/` | The island's logic (public API frozen, body owned by *island-logic*). |
 | `Sources/TishkaCore/Settings` | `Settings`, `SettingsStore`. **Frozen.** |
 | `Sources/TishkaCore/Brain/LLM.swift` | `LLMClient` and its types, `HandsPort`, `ChatPort`, `AmbientMood`. **Frozen.** |
-| `Sources/TishkaCore/Mascot` | The character (*mascot*; `Mascot`'s three functions are frozen). |
+| `Sources/TishkaCore/Mascot` | Tishka's looks. `Mascot.swift`, `Look.swift` and `Motion.swift` are the contract (**frozen**); each form lives in its own directory (`Whirl/`, `Aurora/`, ...) behind the same four members. |
 | `Sources/TishkaCore/Hooks`, `Server`, `CLI` | Hook payload to events, the socket server, the installer, the CLI (*hooks*). |
 | `Sources/TishkaCore/Brain` (other files), `Sources/TishkaKit/Brain` | Keys, providers, router, chat, on-device model (*brain*). |
 | `Sources/TishkaCore/Menu`, `Sources/TishkaKit/Shell` | Menu model; status item, permissions, hot keys, app focus, login item (*shell*). |
@@ -302,8 +302,44 @@ never in the window cycle, excluded from screenshots of other windows only if th
 island's bounding box: clicks beside the island reach whatever is under it, with no global mouse monitor. It
 becomes key only while the chat's text field is in use.
 
-**Mascot.** Drawn from `Mascot.draw` through the vector renderer in a circle (bar height minus 8; 52 in a card).
-The view asks `Mascot.stillFor` and stops its timeline while the answer is not zero.
+**Mascot.** Drawn from `Mascot.draw` through the vector renderer in a square (bar height minus 8; 52 in a card).
+The view asks `Mascot.stillFor` and stops its timeline while the answer is not zero. It keeps the last few moods
+with their times and hands them to the frame (`before`), so a change of mood starts from exactly what was showing.
+
+### Look **[ours]**
+
+Tishka is a spirit, and has no one face: no cartoon character, no eyes, no glyphs. He is light, and the user picks
+the form it takes (`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. A form
+says everything with motion, size, brightness and colour:
+
+| Mood | What every form has to say |
+|---|---|
+| idle | Calm and complete. Still, with a slow breath now and then. |
+| listening | Attentive: larger, lighter, turned towards you. |
+| working | Busy, sustained, pleasant to have in the corner of the eye for an hour. Settles when nothing has happened for 20 s. |
+| needsYou | The one you cannot miss: the attention colour, the brightest of all, calling in bursts with a patient pause. |
+| done | A release: one satisfying flourish in green, then rest. |
+| failed | It went wrong: a red flare, a falter, then a dim red rest. Not alarming, not cute. |
+| sleep | Small and dim. |
+| dance | Play, on a beat. |
+
+Rules for every form, checked by `MascotContractTests` and the render harness:
+
+- **Pure.** The picture is a function of the `MascotFrame` alone: no state, no randomness (`Motion.hash`, `Motion.noise`).
+- **Seamless.** A form computes a pose (numbers that mix) for each mood span and mixes them by `frame.blend(over:)`.
+  Anything that turns or flows does so on the frame's own clock always, and a mood only decides how much of it
+  shows: speed never changes, visibility does. Nothing pops, whatever follows whatever.
+- **Still when nothing happens.** `stillFor` is exact. Once settled, a form is perfectly still (`lively` off) and the
+  app draws nothing; curves end at exactly zero (`Motion.swell`, `smooth`) so a finished motion leaves no trace.
+- **Smooth.** Eased curves only: no linear ramps, no steps, no instant changes of size, place or brightness.
+- **Light on black.** Glows add up (`BlendMode.plusLighter`), soft edges come from gradients and the canvas blur,
+  everything stays inside the box, glow included, at 22 pt on a 1x display as well as at 512 pt.
+- **Meaning keeps its colour.** The user's accent colours his light at rest and at work; `MoodColor` says needs-you,
+  done and failed in every form and in the status text beside him.
+- **Reduced motion** keeps the poses and drops the motion: moods change by cross-fade only.
+
+Settings: `form`, `accent` (a preset or "#RRGGBB"; empty is the form's own) and `motion` ("calm", "lively",
+"reduced"; the system's Reduce Motion wins). The menu's Appearance submenu sets all three, with a live preview.
 
 **Accessibility.** Every control has a label; a new question is announced; tiles are reachable by keyboard while
 the panel is key; Increase Contrast is honoured.

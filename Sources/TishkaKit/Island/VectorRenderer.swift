@@ -29,6 +29,8 @@ extension GraphicsContext {
         for shape in canvas.shapes {
             var ctx = self
             if let clip = shape.clip { ctx.clip(to: clip.swiftUIPath) }
+            if shape.blend != .normal { ctx.blendMode = shape.blend == .screen ? .screen : .plusLighter }
+            if shape.blur > 0 { ctx.addFilter(.blur(radius: shape.blur)) }
             let shading: Shading
             switch shape.paint {
             case .color(let c): shading = .color(c.color)
@@ -36,6 +38,8 @@ extension GraphicsContext {
                 shading = .linearGradient(Gradient(stops: stops.map { .init(color: $0.color.color, location: $0.location) }), startPoint: from, endPoint: to)
             case .radial(let stops, let center, let r0, let r1):
                 shading = .radialGradient(Gradient(stops: stops.map { .init(color: $0.color.color, location: $0.location) }), center: center, startRadius: r0, endRadius: r1)
+            case .angular(let stops, let center, let angle):
+                shading = .conicGradient(Gradient(stops: stops.map { .init(color: $0.color.color, location: $0.location) }), center: center, angle: .radians(angle))
             }
             let path = shape.path.swiftUIPath
             if let s = shape.stroke {

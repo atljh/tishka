@@ -16,6 +16,15 @@ public struct Settings: Codable, Equatable, Sendable {
     /// The island is hidden; the menu bar icon brings it back.
     public var hidden = false
 
+    // MARK: Look
+    /// The form he takes: one of `MascotForm` ("whirl", "aurora", ...).
+    public var form = "whirl"
+    /// His colour: empty for the form's own, an `AccentPreset` id ("blue", "pink", ...) or "#RRGGBB".
+    public var accent = ""
+    /// "calm" (still at rest), "lively" (always gently moving) or "reduced" (cross-fades only).
+    /// The system's Reduce Motion wins over all three.
+    public var motion = "calm"
+
     // MARK: Brain
     /// "auto" (the first that can answer: Claude, Gemini, local, on-device), or one of `LLMProviderID`.
     public var provider = "auto"
