@@ -48,7 +48,7 @@ struct LookView: View {
 
     static let width = 696.0
     /// The balls of light in one row, the eyes under them.
-    private static let rows = [1.0, 2.0].map { aspect in MascotForm.allCases.filter { $0.aspect == aspect } }
+    static let rows = [1.0, 2.0].map { aspect in MascotForm.allCases.filter { $0.aspect == aspect } }
 
     var body: some View {
         let look = settings.value.look
@@ -128,7 +128,7 @@ private struct Caption: View {
 }
 
 /// What the light means, with the mood on show lit up: the colours are the same in every form.
-private struct MoodLegend: View {
+struct MoodLegend: View {
     var mood: Mood
 
     var body: some View {
@@ -190,4 +190,8 @@ private struct AccentPicker: View {
         .accessibilityLabel(Text(verbatim: name))
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
+}
+
+extension RGBA {
+    var color: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) }
 }

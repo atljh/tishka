@@ -5,9 +5,9 @@ import Foundation
 public enum MascotReel {
     struct Beat { var mood: Mood; var seconds: Double; var stirEvery: Double? }
     static let beats = [
-        Beat(mood: .idle, seconds: 2), Beat(mood: .listening, seconds: 2.4), Beat(mood: .working, seconds: 5.2, stirEvery: 1.3),
-        Beat(mood: .needsYou, seconds: 4.2), Beat(mood: .done, seconds: 2.6), Beat(mood: .working, seconds: 1.8, stirEvery: 0.9),
-        Beat(mood: .failed, seconds: 2.8), Beat(mood: .dance, seconds: 4), Beat(mood: .sleep, seconds: 3.4),
+        Beat(mood: .idle, seconds: 1.6), Beat(mood: .listening, seconds: 2.2), Beat(mood: .working, seconds: 4.8, stirEvery: 1.3),
+        Beat(mood: .needsYou, seconds: 3.4), Beat(mood: .done, seconds: 2.4), Beat(mood: .dance, seconds: 2.8),
+        Beat(mood: .failed, seconds: 2.4), Beat(mood: .sleep, seconds: 2.6),
     ]
     public static let seconds = beats.reduce(0) { $0 + $1.seconds }
 

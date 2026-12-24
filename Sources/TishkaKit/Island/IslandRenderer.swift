@@ -82,7 +82,6 @@ struct ScreenBackdrop: View {
                 Text(verbatim: tr("File", "Файл"))
                 Text(verbatim: tr("Edit", "Правка"))
                 Text(verbatim: tr("View", "Вид"))
-                if metrics.layout == .notch { Text(verbatim: tr("Go", "Переход")) }
                 Spacer()
                 Image(systemName: "wifi")
                 Image(systemName: "battery.75percent").font(.system(size: 15))
