@@ -148,6 +148,20 @@ final class StandInPanel: IslandPanel {
         #expect(!panel.canBecomeKey)
     }
 
+    /// "Type to Tishka" in the menu, with the chat open all along and the keyboard in another app.
+    @Test func theOpenChatTakesTheKeyboardAgain() throws {
+        controller.show()
+        controller.takeKeyboard()
+        #expect(!panel.isKeyWindow)   // no field, no keyboard
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        controller.releaseKeyboard()
+        controller.takeKeyboard()
+        #expect(panel.isKeyWindow && panel.log == ["front", "key", "out", "front", "key"])
+        controller.hide()
+        controller.takeKeyboard()   // nobody sees it
+        #expect(!panel.isKeyWindow && panel.log == ["front", "key", "out", "front", "key", "out"])
+    }
+
     @Test func theFieldGivesTheKeyboardBackAsItLeaves() throws {
         controller.show()
         controller.apply(try snapshot("chat-typing"), animated: false)

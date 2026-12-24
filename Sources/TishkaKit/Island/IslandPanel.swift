@@ -59,16 +59,19 @@ class IslandPanel: NSPanel {
 
     /// Tishka has no Edit menu, and the standard editing shortcuts are that menu's key equivalents.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown, let action = Self.editAction(event.charactersIgnoringModifiers, event.modifierFlags),
-           NSApp.sendAction(action, to: nil, from: self) {
-            return true
+        guard let action = Self.editAction(for: event), firstResponder?.tryToPerform(action, with: self) == true else {
+            return super.performKeyEquivalent(with: event)
         }
-        return super.performKeyEquivalent(with: event)
+        // Of an undo AppKit does not say that it has changed the text: the words taken back would still be sent.
+        NotificationCenter.default.post(name: NSText.didChangeNotification, object: firstResponder)
+        return true
     }
 
-    nonisolated static func editAction(_ key: String?, _ flags: NSEvent.ModifierFlags) -> Selector? {
-        let held = flags.intersection([.command, .shift, .option, .control])
-        switch (key?.lowercased(), held) {
+    /// By what the key says with Command held, as a menu reads it: on a Russian or a Greek layout that is a Latin letter.
+    nonisolated static func editAction(for event: NSEvent) -> Selector? {
+        guard event.type == .keyDown else { return nil }
+        let held = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        switch (event.characters?.lowercased(), held) {
         case ("x", .command): return #selector(NSText.cut(_:))
         case ("c", .command): return #selector(NSText.copy(_:))
         case ("v", .command): return #selector(NSText.paste(_:))

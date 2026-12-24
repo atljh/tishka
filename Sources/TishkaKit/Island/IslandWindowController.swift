@@ -79,7 +79,7 @@ public final class IslandWindowController {
         panel.contentView?.addSubview(host)
         refresh()
         panel.orderFrontRegardless()
-        if panel.wantsKeyboard { panel.makeKey() }   // shown with the chat's text field already open
+        if panel.wantsKeyboard { chatField(isUp: true) }   // shown with the chat already open
         seen()
         checkPointer()
     }
@@ -91,6 +91,7 @@ public final class IslandWindowController {
         // (measured on macOS 27 in a window that was never shown).
         host.removeFromSuperview()
         panel.orderOut(nil)
+        if panel.wantsKeyboard { chatField(isUp: false) }
         seen()
         setHover(false)
     }
@@ -224,7 +225,16 @@ public final class IslandWindowController {
         let typing = snapshot.chat?.typing == true
         guard typing != panel.wantsKeyboard else { return }
         panel.wantsKeyboard = typing
-        if !typing { releaseKeyboard() } else if panel.isVisible { panel.makeKey() }
+        if !typing { releaseKeyboard() } else if panel.isVisible { chatField(isUp: true) }
+    }
+
+    /// The chat's text field has come onto the screen, or left it with the whole island. A chat does not fold over words in
+    /// its field, but the island knows of them only what it hears, and forgets that with every chat that closes.
+    private func chatField(isUp: Bool) {
+        if isUp { panel.makeKey() }
+        // Words left from before must not cut short what the user is saying to him.
+        let speaking = isUp && island.snapshot.chat?.listening == true
+        if !model.ctx.draft.text.isEmpty, !speaking { island.handle(.typing(isUp)) }
     }
 
     /// Hands the keyboard back to the app in front, at once. The chat stays as it is, and a click on the island takes
@@ -235,6 +245,12 @@ public final class IslandWindowController {
         panel.orderOut(nil)
         refront()
         checkPointer()
+    }
+
+    /// Gives the chat's text field the keyboard again, if the chat is open and the keyboard has gone elsewhere: released,
+    /// or taken by an app the user clicked. For the menu's "Type to Tishka".
+    public func takeKeyboard() {
+        if panel.wantsKeyboard, panel.isVisible { panel.makeKey() }
     }
 
     private func announce(_ question: Question?, after old: Question?) {

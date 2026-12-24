@@ -195,97 +195,6 @@ import TishkaCore
     }
 }
 
-/// The text field, alive in a window that is never shown. Typing goes to its own editor: no event is made up.
-@MainActor @Suite(.serialized) final class ChatFieldTests {
-    @Observable final class Chat { var snapshot = ChatSnapshot() }
-    struct Stage: View {
-        let chat: Chat
-        let send: (IslandAction) -> Void
-        var body: some View {
-            var ctx = IslandContext(metrics: IslandRenderer.metrics(notch: false))
-            ctx.live = true
-            ctx.send = send
-            return ChatView(chat: chat.snapshot, ctx: ctx).frame(width: 420)
-        }
-    }
-
-    private let chat = Chat()
-    private var sent: [IslandAction] = []
-    private let window: NSWindow
-
-    init() {
-        _ = NSApplication.shared
-        window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 200), styleMask: [.borderless], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        chat.snapshot.typing = true
-        window.contentView = NSHostingView(rootView: Stage(chat: chat) { [weak self] in self?.sent.append($0) })
-    }
-
-    private func field(in view: NSView? = nil) -> NSTextField? {
-        guard let view = view ?? window.contentView else { return nil }
-        return view as? NSTextField ?? view.subviews.lazy.compactMap { self.field(in: $0) }.first
-    }
-
-    /// Waits for SwiftUI to come round. Only a test that fails waits long.
-    private func eventually(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<1000 {
-            window.contentView?.layoutSubtreeIfNeeded()
-            if condition() { return true }
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        return false
-    }
-
-    private func type(_ text: String) async throws -> NSText {
-        #expect(await eventually { field() != nil })
-        let input = try #require(field())
-        window.makeFirstResponder(input)
-        let editor = try #require(input.currentEditor())
-        editor.insertText(text)
-        #expect(await eventually { sent == [.typing(true)] })
-        return editor
-    }
-
-    @Test func returnSendsAndEmptiesTheField() async throws {
-        let editor = try await type("what's my next meeting?")
-        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        #expect(await eventually { sent.contains(.sendChat("what's my next meeting?")) && sent.contains(.typing(false)) })
-        #expect(await eventually { field()?.stringValue == "" })
-    }
-
-    @Test func whileHeAnswersTheWordsStayInTheField() async throws {
-        chat.snapshot.replying = true
-        let editor = try await type("and the one after it?")
-        editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-        try await Task.sleep(nanoseconds: 100_000_000)
-        #expect(sent == [.typing(true)] && field()?.stringValue == "and the one after it?")
-        // Once he has finished, the same key sends them. Pressed again until the field has heard that he has.
-        chat.snapshot.replying = false
-        #expect(await eventually {
-            if let field = field(), field.currentEditor() != nil || window.makeFirstResponder(field) {
-                field.currentEditor()?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
-            }
-            return sent.contains(.sendChat("and the one after it?"))
-        })
-    }
-
-    @Test func aFieldThatGoesWithWordsInItSaysTheTypingIsOver() async throws {
-        _ = try await type("half a quest")
-        chat.snapshot.typing = false   // he listens instead
-        #expect(await eventually { sent == [.typing(true), .typing(false)] })
-    }
-
-    /// Hiding the island takes its views out of the window and keeps them.
-    @Test func wordsAFieldComesBackWithAreBeingTypedAgain() async throws {
-        _ = try await type("half a quest")
-        let host = window.contentView
-        window.contentView = nil
-        #expect(await eventually { sent == [.typing(true), .typing(false)] })
-        window.contentView = host
-        #expect(await eventually { sent == [.typing(true), .typing(false), .typing(true)] && field()?.stringValue == "half a quest" })
-    }
-}
-
 @Suite struct SmallRuleTests {
     @Test func theCountdownIsTheShareOfTimeLeft() {
         #expect(CountdownBar.fraction(left: 60, of: 120) == 0.5)
@@ -337,15 +246,25 @@ import TishkaCore
         #expect(sent.map { long.hasPrefix($0) } == true)
     }
 
-    @Test func editingShortcutsMapToTheirActions() {
-        #expect(IslandPanel.editAction("c", .command) == #selector(NSText.copy(_:)))
-        #expect(IslandPanel.editAction("V", [.command, .capsLock]) == #selector(NSText.paste(_:)))
-        #expect(IslandPanel.editAction("x", .command) == #selector(NSText.cut(_:)))
-        #expect(IslandPanel.editAction("a", .command) == #selector(NSText.selectAll(_:)))
-        #expect(IslandPanel.editAction("z", .command) == Selector(("undo:")))
-        #expect(IslandPanel.editAction("z", [.command, .shift]) == Selector(("redo:")))
-        #expect(IslandPanel.editAction("c", [.command, .option]) == nil)
-        #expect(IslandPanel.editAction("c", []) == nil)
-        #expect(IslandPanel.editAction(nil, .command) == nil)
+    /// A key is known by what it says with Command held: on most layouts that are not Latin, the Latin letter.
+    /// The event is only asked, never posted.
+    @Test func editingShortcutsMapToTheirActions() throws {
+        func action(_ says: String, _ letter: String, _ flags: NSEvent.ModifierFlags) throws -> Selector? {
+            let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                                         characters: says, charactersIgnoringModifiers: letter, isARepeat: false, keyCode: 0)
+            return IslandPanel.editAction(for: try #require(event))
+        }
+        // The keys X, C, V, A and Z on the American, Russian, Greek and Hebrew layouts.
+        for letters in ["xcvaz", "чсмфя", "χψωαζ", "סבהשז"].map(Array.init) {
+            #expect(try action("x", String(letters[0]), .command) == #selector(NSText.cut(_:)))
+            #expect(try action("c", String(letters[1]), .command) == #selector(NSText.copy(_:)))
+            #expect(try action("v", String(letters[2]), .command) == #selector(NSText.paste(_:)))
+            #expect(try action("a", String(letters[3]), .command) == #selector(NSText.selectAll(_:)))
+            #expect(try action("z", String(letters[4]), .command) == Selector(("undo:")))
+            #expect(try action("Z", String(letters[4]).uppercased(), [.command, .shift]) == Selector(("redo:")))
+        }
+        #expect(try action("V", "V", [.command, .capsLock]) == #selector(NSText.paste(_:)))
+        #expect(try action("c", "c", [.command, .option]) == nil)
+        #expect(try action("c", "c", []) == nil)
     }
 }

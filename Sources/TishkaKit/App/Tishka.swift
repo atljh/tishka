@@ -210,6 +210,7 @@ import TishkaCore
         case .openChat:
             settings.update { $0.hidden = false }
             island.openChat(typing: true)
+            window.takeKeyboard()   // open already, it may have given it up
         case .ask(let text):
             settings.update { $0.hidden = false }
             island.openChat(typing: false)

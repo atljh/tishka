@@ -148,6 +148,42 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
         #expect(height(Array(repeating: "a", count: 120).joined(separator: "\n")) == height(Array(repeating: "a", count: 120).joined(separator: " ")))
     }
 
+    /// As much of something wider than any letter is written smaller: its end is still there, and so are the buttons and
+    /// the time left under it. As much is 240 characters of eight code points at most, or 500 code points.
+    @Test(arguments: [1, 2]) func aRequestKeepsItsButtonsWhateverItIsMadeOf(_ aspect: Int) throws {
+        let small = NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1280, height: 720), menuBar: 24), aspect: CGFloat(aspect))
+        func card(_ text: String) throws -> (picture: NSBitmapImageRep, shape: CGRect) {
+            var snapshot = IslandSnapshot()
+            let asked = IslandFixtures.now
+            snapshot.question = Question(session: SessionID.hands, title: "On your Mac", text: text,
+                                         kind: .confirm(asked: asked, deadline: asked.addingTimeInterval(60), answered: false))
+            snapshot.dots = [SessionDot(id: "api", hue: 0, state: .working)]
+            var ctx = IslandContext(metrics: small)
+            ctx.now = asked
+            let place = IslandLayout.place(snapshot, ctx: ctx)
+            let renderer = ImageRenderer(content: IslandView(snapshot: snapshot, place: place, ctx: ctx, canvas: small.stage).environment(\.colorScheme, .dark))
+            renderer.scale = 1
+            return (NSBitmapImageRep(cgImage: try #require(renderer.cgImage)), place.rect.offsetBy(dx: small.stage.width / 2, dy: 0))
+        }
+        // The longest dash, a whole sentence in one sign, a cuneiform number, a tab, words a line long, a digit with seven signs before it.
+        let letters = ["\u{2E3B}", "\u{FDFD}", "\u{1242B}", "\t", "WWWWWWWWWWWWWWW ", String(repeating: "\u{600}", count: 7) + "\u{661}"]
+        for letter in letters {
+            let text = String(repeating: letter, count: max(239 / letter.count, 499 / letter.unicodeScalars.count))
+            let (picture, shape) = try card(text + "A")
+            // Allow is the only blue on the right; the bar under it needs 28 points more.
+            var blue: [Int] = []
+            for y in 0..<picture.pixelsHigh {
+                for x in stride(from: Int(shape.maxX) - 100, to: Int(shape.maxX) - 14, by: 4) {
+                    guard let color = picture.colorAt(x: x, y: y), color.blueComponent > 0.9, color.redComponent < 0.2 else { continue }
+                    blue.append(y)
+                    break
+                }
+            }
+            #expect(blue.count >= 27 && blue[blue.count - 1] + 28 < Int(shape.maxY), "\(letter): rows \(blue), the shape ends at \(shape.maxY)")
+            #expect(try card(text + "B").picture.tiffRepresentation != picture.tiffRepresentation, "\(letter): the end is cut")
+        }
+    }
+
     /// A wide form leaves less room beside him: what a permission is for goes on in the next line, it is not cut.
     @Test func thePermissionsAreNamedWhole() {
         func checklist(_ aspect: CGFloat) -> CGFloat {

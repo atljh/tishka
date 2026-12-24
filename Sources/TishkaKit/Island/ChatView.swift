@@ -19,7 +19,7 @@ struct ChatView: View {
             said
             HStack(spacing: 8) {
                 if chat.typing {
-                    ChatField(replying: chat.replying, ctx: ctx)
+                    ChatField(ctx: ctx)
                 } else {
                     Text(verbatim: chat.listening ? tr("Listening…", "Слушаю…") : "")
                         .font(.island(13)).foregroundStyle(ink.secondary)
@@ -97,11 +97,7 @@ struct ReplyText: View {
 
 /// The text field. It exists only while the chat is open for typing; the panel is key for exactly that long.
 struct ChatField: View {
-    /// He is still answering, and takes one message at a time.
-    var replying: Bool
     var ctx: IslandContext
-    @Held private var text = ""
-    @FocusState private var focused: Bool
     @Environment(\.ink) private var ink
 
     nonisolated static let limit = 4000
@@ -110,20 +106,7 @@ struct ChatField: View {
         let prompt = tr("Ask Tishka…", "Спросите Тишку…")
         Group {
             if ctx.live {
-                TextField("", text: $text, prompt: Text(verbatim: prompt).foregroundStyle(ink.tertiary))
-                    .textFieldStyle(.plain)
-                    .foregroundStyle(ink.primary)
-                    .focused($focused)
-                    .onSubmit(send)
-                    .onExitCommand { ctx.send(.closeChat) }
-                    .onChange(of: text) { old, new in
-                        if old.isEmpty != new.isEmpty { ctx.send(.typing(!new.isEmpty)) }
-                    }
-                    // Gone with words in it, for good or with the hidden island: nobody is typing, and the chat may fold.
-                    // Back with them: it may not.
-                    .onAppear { focused = true; if !text.isEmpty { ctx.send(.typing(true)) } }
-                    .onDisappear { if !text.isEmpty { ctx.send(.typing(false)) } }
-                    .accessibilityLabel(tr("Message to Tishka", "Сообщение Тишке"))
+                TypingField(draft: ctx.draft, prompt: prompt, ink: ink, onEdit: edit, onReturn: send) { ctx.send(.closeChat) }
             } else {
                 Text(verbatim: prompt).foregroundStyle(ink.tertiary).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -134,17 +117,90 @@ struct ChatField: View {
         .background(Capsule().fill(ink.fill))
     }
 
+    private func edit(_ text: String) {
+        let before = ctx.draft.text
+        guard text != before else { return }
+        ctx.draft.text = text
+        // The first key, and the field emptied. While he listens any key: the user would rather type.
+        if text.isEmpty != before.isEmpty || ctx.island?.snapshot.chat?.listening == true { ctx.send(.typing(!text.isEmpty)) }
+    }
+
+    /// He takes one message at a time. One he takes he begins to answer at once; one he does not stays in the field.
     private func send() {
-        guard !replying else { return }   // the words stay in the field until he can take them
-        let message = Self.message(text)
-        text = ""
+        guard let island = ctx.island, island.snapshot.chat?.replying != true else { return }
+        let message = Self.message(ctx.draft.text)
         if let message { ctx.send(.sendChat(message)) }
+        if message == nil || island.snapshot.chat?.replying == true { ctx.draft.text = "" }
+        // To the island a message sent is the end of the typing: it would fold the chat over words that are still there.
+        ctx.send(.typing(!ctx.draft.text.isEmpty))
     }
 
     /// What is sent for what was typed: trimmed, capped by character; nil for nothing but blanks.
     nonisolated static func message(_ typed: String) -> String? {
         let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : String(trimmed.prefix(limit))
+    }
+}
+
+/// One line to type in: AppKit's own field. SwiftUI's has all of its words selected after every Return and whenever it
+/// gets the keyboard back, and the next key would replace them.
+private struct TypingField: NSViewRepresentable {
+    var draft: ChatDraft
+    var prompt: String
+    var ink: Ink
+    var onEdit: (String) -> Void
+    var onReturn: () -> Void
+    var onCancel: () -> Void
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field()
+        field.stringValue = draft.text
+        field.delegate = field
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.alignment = .natural
+        field.font = .systemFont(ofSize: 13)
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        field.owner = self
+        field.textColor = NSColor(ink.primary)
+        field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [.foregroundColor: NSColor(ink.tertiary), .font: NSFont.systemFont(ofSize: 13)])
+        field.setAccessibilityLabel(tr("Message to Tishka", "Сообщение Тишке"))
+    }
+
+    final class Field: NSTextField, NSTextFieldDelegate {
+        var owner: TypingField?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.makeFirstResponder(self)
+        }
+
+        /// Whenever the keyboard comes to a field, with Tab too, AppKit selects all there is: one writes on at the end instead.
+        override func selectText(_ sender: Any?) {
+            super.selectText(sender)
+            currentEditor()?.selectedRange = NSRange(location: stringValue.utf16.count, length: 0)
+        }
+
+        func controlTextDidChange(_ notification: Notification) { owner?.onEdit(stringValue) }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            switch command {
+            case #selector(insertNewline(_:)):
+                owner?.onReturn()
+                if let left = owner?.draft.text, left != stringValue { stringValue = left }
+            case #selector(cancelOperation(_:)):
+                owner?.onCancel()
+            default:
+                return false
+            }
+            return true
+        }
     }
 }
 
