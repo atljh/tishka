@@ -64,7 +64,7 @@ extension Island {
 
         private static func row(_ session: Session, now: Date, soon: inout Soonest) -> (Double, Tile) {
             let hands = session.isHands
-            let heading = session.title ?? session.agent
+            let heading = session.heading
             var tile = Tile(id: session.id, kind: .working, mark: hands ? .icon(.cursor) : .dot(hue: session.hue), tint: .working,
                             title: hands ? onYourMac : heading ?? session.name,
                             subtitle: hands || heading == nil ? nil : session.project, status: "")

@@ -11,6 +11,7 @@ import TishkaCore
     private let looks: LookWindow
     private let ambient: Ambient
     private let scanner: AgentScanner
+    private let claude: ClaudeWatch
     private let keepAwake: KeepAwake
     private let mic = MicMute()
     private let router: LLMRouter
@@ -34,13 +35,15 @@ import TishkaCore
         looks = LookWindow(settings: settings)
         ambient = Ambient(island: island, settings: settings)
         scanner = AgentScanner(settings: settings) { island.post($0) }
+        let claude = ClaudeWatch(settings: settings) { island.post($0) }
+        self.claude = claude
         keepAwake = KeepAwake(settings: settings)
         router = LLMRouter(settings: settings, keys: KeyStore(), onDevice: OnDeviceModel.client())
         brain = Brain(llm: router, island: island)
         voice = Voice(island: island, settings: settings, chat: brain, llm: router)
         server = EventServer { events in
             // A queue rather than a task for each: what happened first is shown first.
-            DispatchQueue.main.async { MainActor.assumeIsolated { events.forEach(island.post) } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { events.forEach { island.post(claude.heard($0)) } } }
         }
         super.init()
     }
@@ -66,9 +69,9 @@ import TishkaCore
         }
         ambient.start()
         scanner.start()
+        claude.start()
         voice.start()
         followWork()
-        greet()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -82,7 +85,13 @@ import TishkaCore
 
     private func connectIsland() {
         var effects = IslandEffects()
-        effects.focusSession = { [island] in island.answerClick(found: AppFocus.activate(bundleID: $1, term: $1)) }
+        effects.focusSession = { [island, claude] id, app in
+            Task {
+                var found = await claude.open(id)
+                if !found { found = AppFocus.activate(bundleID: app, term: app) }
+                island.answerClick(found: found)
+            }
+        }
         effects.focusApp = { [island] in island.answerClick(found: AppFocus.activate(appNamed: $0)) }
         effects.openURL = { AppShell.open($0) }
         effects.openPermissions = { Permissions.openFirstMissing($0) }
@@ -132,12 +141,6 @@ import TishkaCore
         let talks = Permissions.status(.microphone) == .granted && Permissions.status(.speech) == .granted
         window.hints = IslandHints(handsFree: talks, dictation: talks && Permissions.status(.accessibility) == .granted)
         ambient.refreshMeetings()
-    }
-
-    /// Until he is connected to Claude Code there is little to see, so at launch he says where to begin.
-    private func greet() {
-        guard settings.value.sessions, connection == .notConnected else { return }
-        island.post(IslandEvent(text: tr("Connect Claude Code in my menu", "Подключите Claude Code в меню"), icon: .sparkles))
     }
 
     /// Whether Claude Code's settings carry his hooks. One small file, read when it matters: the command line changes it too.

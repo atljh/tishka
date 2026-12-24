@@ -9,6 +9,17 @@ public enum ClaudeCode {
         return candidates(path: environment["PATH"], home: FileManager.default.homeDirectoryForCurrentUser).lazy.compactMap { version(of: $0) }.first
     }
 
+    /// The sessions it runs, in terminals and in the background, those that are done included. nil when it is not there or too old to tell.
+    /// Starts a process and waits for it, five seconds at most: not for the main actor.
+    @Sendable public static func sessions() -> [ClaudeSession]? {
+        executable.flatMap { output(of: $0, ["agents", "--json", "--all"], timeout: 5) }.flatMap(ClaudeSession.list)
+    }
+
+    /// The `claude` that a terminal would start.
+    public static var executable: URL? {
+        candidates(path: ProcessInfo.processInfo.environment["PATH"], home: FileManager.default.homeDirectoryForCurrentUser).first
+    }
+
     /// Where a `claude` may be: the `PATH` first, then the places its installers use
     /// (an app started from the Finder has a bare `PATH`).
     static func candidates(path: String?, home: URL) -> [URL] {
@@ -22,8 +33,15 @@ public enum ClaudeCode {
 
     /// The first line `executable --version` prints. nil when it fails, says nothing, or takes longer than `timeout`.
     static func version(of executable: URL, timeout: TimeInterval = 2) -> String? {
+        guard let printed = output(of: executable, ["--version"], timeout: timeout) else { return nil }
+        let line = String(decoding: printed.prefix(1_000), as: UTF8.self).split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) }
+        return line?.isEmpty == false ? line : nil
+    }
+
+    /// What a command prints. nil when it fails or takes longer than `timeout`.
+    static func output(of executable: URL, _ arguments: [String], timeout: TimeInterval) -> Data? {
         // Into a file, not a pipe: reading a pipe can wait for ever on a process that left a child behind.
-        let output = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-claude-version-\(UUID().uuidString)")
+        let output = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-claude-\(UUID().uuidString)")
         guard FileManager.default.createFile(atPath: output.path, contents: nil, attributes: [.posixPermissions: 0o600]),
               let handle = try? FileHandle(forWritingTo: output) else { return nil }
         defer {
@@ -32,7 +50,11 @@ public enum ClaudeCode {
         }
         let process = Process()
         process.executableURL = executable
-        process.arguments = ["--version"]
+        process.arguments = arguments
+        // One installed with npm is a script for the `node` beside it, and an app started from the Finder has a bare `PATH`.
+        var environment = ProcessInfo.processInfo.environment
+        environment["PATH"] = executable.deletingLastPathComponent().path + ":" + (environment["PATH"] ?? "/usr/bin:/bin")
+        process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = handle
         process.standardError = FileHandle.nullDevice
@@ -43,8 +65,6 @@ public enum ClaudeCode {
             process.terminate()
             return nil
         }
-        guard process.terminationStatus == 0, let printed = try? Data(contentsOf: output) else { return nil }
-        let line = String(decoding: printed.prefix(1_000), as: UTF8.self).split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) }
-        return line?.isEmpty == false ? line : nil
+        return process.terminationStatus == 0 ? try? Data(contentsOf: output) : nil
     }
 }

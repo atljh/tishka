@@ -40,14 +40,14 @@ struct MenuBuilder {
 
     // MARK: Getting connected
 
-    /// The first thing a new user needs, so it leads the menu until it is done.
+    /// Which sessions there are he sees anyway; with this he sees what each is doing, as it happens. So it leads the menu until it is done.
     private var connectRow: MenuItem? {
         let connect = tr("Connect Claude Code", "Подключить Claude Code")
         switch state.hooks {
         case .connected:
             return nil
         case .notConnected:
-            return MenuItem(connect, sublabel: tr("So Tishka can see your coding sessions", "Чтобы Тишка видел сессии Claude Code"),
+            return MenuItem(connect, sublabel: tr("To see what each session is doing, as it happens", "Чтобы сразу видеть, чем занята каждая сессия"),
                             action: .connectHooks)
         case .outdated:
             return MenuItem(tr("Update the Claude Code connection", "Обновить подключение Claude Code"),

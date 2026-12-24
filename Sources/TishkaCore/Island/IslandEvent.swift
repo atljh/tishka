@@ -91,6 +91,8 @@ public struct IslandEvent: Sendable, Equatable {
     public var project: String?
     /// What the session is about: its title if Claude Code has one, else the start of the first prompt (redacted, at most 60 characters).
     public var title: String?
+    /// What Claude Code itself calls the session. It takes the place of any title.
+    public var name: String?
     /// The app the session runs in, so "Open" can bring it forward: a bundle id, or the terminal's own name for
     /// itself (`$TERM_PROGRAM`) when the hook could not tell.
     public var app: String?
@@ -119,12 +121,12 @@ public struct IslandEvent: Sendable, Equatable {
     }
 
     public init(session: String? = nil, mood: Mood? = nil, text: String? = nil, meta: String? = nil, icon: LineIcon? = nil,
-                agent: String? = nil, project: String? = nil, title: String? = nil, app: String? = nil,
+                agent: String? = nil, project: String? = nil, title: String? = nil, name: String? = nil, app: String? = nil,
                 newTurn: Bool = false, turnEnded: Bool = false, interrupted: Bool = false, sessionEnded: Bool = false,
                 keepsWaiting: Bool = false, badge: BadgeChange? = nil, merged: MergedPR? = nil,
                 confirm: ConfirmRequest? = nil, setup: SetupState? = nil) {
         self.session = session; self.mood = mood; self.text = text; self.meta = meta; self.icon = icon
-        self.agent = agent; self.project = project; self.title = title; self.app = app
+        self.agent = agent; self.project = project; self.title = title; self.name = name; self.app = app
         self.newTurn = newTurn; self.turnEnded = turnEnded; self.interrupted = interrupted; self.sessionEnded = sessionEnded
         self.keepsWaiting = keepsWaiting; self.badge = badge; self.merged = merged
         self.confirm = confirm; self.setup = setup

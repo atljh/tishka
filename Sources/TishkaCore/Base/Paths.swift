@@ -25,12 +25,13 @@ public enum Paths {
     public static var soul: URL { home.appendingPathComponent("soul.md") }
     public static var me: URL { home.appendingPathComponent("me.md") }
 
-    /// Claude Code's user settings, honouring `$CLAUDE_CONFIG_DIR`.
-    public static var claudeUserSettings: URL {
-        let dir = env["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+    /// `~/.claude`, or `$CLAUDE_CONFIG_DIR`: Claude Code's own.
+    public static var claudeFolder: URL {
+        env["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
             ?? userHome.appendingPathComponent(".claude", isDirectory: true)
-        return dir.appendingPathComponent("settings.json")
     }
+    /// Its user settings.
+    public static var claudeUserSettings: URL { claudeFolder.appendingPathComponent("settings.json") }
 
     /// Creates `home` if needed, readable by the user only.
     public static func ensureHome() throws {

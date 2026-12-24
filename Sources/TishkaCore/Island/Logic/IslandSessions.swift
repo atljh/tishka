@@ -48,6 +48,7 @@ extension Island {
             session.last = now
             session.agent = Text.clamp(event.agent, Text.title) ?? session.agent
             session.project = project ?? session.project
+            session.ownName = Text.clamp(event.name, Text.title) ?? session.ownName
             session.title = session.title ?? Text.clamp(event.title, Text.title)
             session.app = Text.clamp(event.app, 200) ?? session.app
             if let line = Text.clamp(event.text, Text.line) { session.activity = line }

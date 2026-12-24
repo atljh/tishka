@@ -15,7 +15,9 @@ extension Island {
         let id: String
         var agent: String?
         var project: String?
-        /// What it is about. The first one wins.
+        /// What Claude Code calls it. Not kept on disk: the list says it again.
+        var ownName: String?
+        /// What it is about, until it has a name. The first one wins.
         var title: String?
         /// Bundle id of the app it runs in.
         var app: String?
@@ -42,8 +44,12 @@ extension Island {
         var resting: Bool { state == .done || state == .failed || state == .idle }
         var working: Bool { state == .working && !hidden }
         var hue: Double { Text.hue(project ?? id) }
-        /// What to call it in a line: "api", "Codex".
-        var name: String { project ?? agent ?? "Claude Code" }
+        /// What to call it in a line: "fix the login", "api", "Codex".
+        var name: String { ownName ?? project ?? agent ?? "Claude Code" }
+        /// With its project beside it, where there is room for both.
+        var fullName: String { ownName.flatMap { own in project.map { "\(own) · \($0)" } } ?? name }
+        /// What to call it where there is room to say what it is about.
+        var heading: String? { ownName ?? title ?? agent }
 
         /// When it leaves by itself. nil: never, somebody has to answer or dismiss it.
         var expires: Date? {

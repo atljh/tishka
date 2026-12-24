@@ -133,11 +133,11 @@ public struct AgentTracker {
         return String(repeating: "0", count: 8 - short.count) + short
     }
 
-    /// The folder's name, "~" for the home folder.
+    /// The folder's name, "~" for the home folder. A worktree that Claude Code made goes by its repository's name.
     static func project(_ cwd: String, home: String) -> String {
-        func trimmed(_ path: String) -> Substring { path.hasSuffix("/") && path.count > 1 ? path.dropLast() : path[...] }
-        let folder = trimmed(cwd)
-        if folder == trimmed(home) { return "~" }
+        func trimmed(_ path: Substring) -> Substring { path.hasSuffix("/") && path.count > 1 ? path.dropLast() : path }
+        let folder = trimmed(cwd.range(of: "/.claude/worktrees/").map { cwd[..<$0.lowerBound] } ?? cwd[...])
+        if folder == trimmed(home[...]) { return "~" }
         return AmbientText.clean(String(folder.split(separator: "/").last ?? folder))
     }
 }

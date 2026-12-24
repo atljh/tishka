@@ -92,7 +92,7 @@ public struct Question: Sendable, Equatable {
         case notice
     }
     public var session: String
-    /// The project, "On your Mac" for hands, or "Claude Code".
+    /// "fix the login · api", "api" for a session without a name, "Claude Code" for one without a project, "On your Mac" for hands.
     public var title: String
     public var text: String
     public var kind: Kind

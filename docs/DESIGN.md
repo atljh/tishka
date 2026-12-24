@@ -79,6 +79,7 @@ Each directory has one owner; nothing outside it changes without the lead.
 
 ```
 Claude Code hook ──curl──▶ ~/.tishka/hook.sock ──▶ EventServer ──▶ HookMapper ─┐
+Claude Code's own list ──▶ ClaudeWatch ────────────────────────────────────────┤
 other agents' processes ──▶ AgentScanner ──────────────────────────────────────┤  IslandEvent
 battery, calendar, music ──▶ Ambient ──────────────── cards, nudges ───────────┤
 Hands (computer use) ──────────────────────────────── work, confirm ───────────┤
@@ -129,6 +130,8 @@ public enum AppFocus { @MainActor public static func activate(bundleID: String?,
     public var mood: AmbientMood { get }; public var track: Track? { get }; public var focusEndsAt: Date? { get }
     public func focus(_ on: Bool); public func music(_ command: MusicCommand) async -> Track?
 }
+@MainActor public final class ClaudeWatch { public init(settings: SettingsStore, onEvent: @escaping @MainActor (IslandEvent) -> Void); public func start()
+    public func heard(_ event: IslandEvent) -> IslandEvent /* every hook event passes by */; public func open(_ session: String) async -> Bool }
 @MainActor public final class AgentScanner { public init(settings: SettingsStore, onEvent: @escaping @MainActor (IslandEvent) -> Void); public func start() }
 @MainActor public final class KeepAwake { public init(settings: SettingsStore); public func update(working: Bool) }
 @MainActor public final class MicMute { public init(); public var state: MicState { get }; public func toggle() -> MicState }
@@ -159,7 +162,8 @@ deliberate difference.
 
 ### Sessions
 
-A session record: agent, project, title (first one wins), activity (last line), state (`working`, `waiting`,
+A session record: agent, project, its own name (what Claude Code calls it; the last one wins), title (until it has a
+name; the first one wins), activity (last line), state (`working`, `waiting`,
 `done`, `failed`, `idle`), `turnSince`, `last`, badge, question text, unseen, app. At most 16; the oldest that is
 not waiting is dropped first. `SessionID.hands` is Tishka's own; `SessionID.ambient` (and a nil session) never
 gets a record.
@@ -361,7 +365,25 @@ Settings: `form`, `accent` (a preset or "#RRGGBB"; empty is the form's own) and 
 **Accessibility.** Every control has a label; a new question is announced; tiles are reachable by keyboard while
 the panel is key; Increase Contrast is honoured.
 
-## 4. Hooks
+## 4. Claude Code
+
+### Its own list **[ours]**
+
+`claude agents --json --all` is the supported way to see the sessions from outside, so he needs no hooks to show
+them, those in the background included, by their names.
+
+- `status` (what it does now) goes before `state` (where its work stands): a session that is answering may still be
+  marked `blocked` from before.
+- The command costs some 70 ms of CPU, so it runs when Claude Code writes in its `sessions` folder (FSEvents; what is
+  in the files is its own business and is not read), at most every 3 s; besides, every 15 s while a session works or
+  waits, every minute otherwise.
+- What was over before he came is old news: no tile, no chime.
+- Hooks are quicker and know more, so they go first. For a session whose hooks speak, the list adds only what they
+  cannot tell or missed, and nothing in the 3 s after a hook spoke: a list is a look at a moment that has passed.
+- "Open": a background session opens in a new tab of the terminal Claude Code is open in (`claude attach`, by way of
+  a small `.command` file: no permission needed), any other by bringing its window forward.
+
+### Hooks
 
 - Transport **[ours]**: a Unix socket at `~/.tishka/hook.sock` instead of a TCP port. No port to collide on, no
   way in from a web page, and other users are kept out by the `0700` directory. The server speaks just enough

@@ -25,7 +25,7 @@ extension Island.Core {
             // Past its deadline nothing can be answered any more: the buttons go.
             case .confirm(let request): kind = .confirm(asked: asked.at, deadline: request.deadline, answered: asked.answered || now >= request.deadline)
             }
-            snapshot.question = Question(session: session.id, title: Self.title(of: session), text: asked.text, kind: kind)
+            snapshot.question = Question(session: session.id, title: session.isHands ? Self.title(of: session) : session.fullName, text: asked.text, kind: kind)
         }
         snapshot.waitingCount = waiting.count
         snapshot.work = work
@@ -49,7 +49,7 @@ extension Island.Core {
         return (snapshot, soon.date)
     }
 
-    /// Whose question it is: the project, the agent, or Tishka himself.
+    /// Whose question it is: the session by its name, its project or its agent, or Tishka himself.
     private static func title(of session: Island.Session) -> String {
         session.isHands ? Island.Tiles.onYourMac : session.name
     }
