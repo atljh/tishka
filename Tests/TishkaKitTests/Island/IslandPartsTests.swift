@@ -304,9 +304,12 @@ import TishkaCore
         let host = Host(rootView: CountdownBar(asked: Date(), deadline: Date().addingTimeInterval(120)))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 20), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
+        let began = Date()
         window.contentView = host
         try await Task.sleep(nanoseconds: 1_000_000_000)
-        #expect(host.layouts > 0 && host.layouts < 1000, "\(host.layouts) layouts")
+        // A busy machine may take a minute over this second, and the bar ticks on in it.
+        let seconds = Date().timeIntervalSince(began)
+        #expect(host.layouts > 0 && Double(host.layouts) < 1000 * seconds, "\(host.layouts) layouts in \(seconds) s")
         window.contentView = nil
     }
 
