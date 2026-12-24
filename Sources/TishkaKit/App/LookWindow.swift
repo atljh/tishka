@@ -67,6 +67,7 @@ struct LookView: View {
                 Spacer(minLength: 0)
                 motion
             }
+            if look.form == .gaze { PatternPicker(settings: settings).frame(maxWidth: .infinity, alignment: .leading) }
         }
         .padding(EdgeInsets(top: 44, leading: 28, bottom: 26, trailing: 28))
         .background(.black)
@@ -79,7 +80,7 @@ struct LookView: View {
 
     private func cell(_ form: MascotForm, _ look: MascotLook) -> some View {
         let chosen = form == look.form, height = 92.0
-        let shown = Shown(look: MascotLook(form: form, accent: look.accent), reduced: settings.value.reducesMotion(system: reduceMotion))
+        let shown = Shown(look: MascotLook(form: form, accent: look.accent, iris: look.iris), reduced: settings.value.reducesMotion(system: reduceMotion))
         return Button { settings.update { $0.form = form.rawValue } } label: {
             VStack(spacing: 10) {
                 LightView(picture: MovingPicture { [began] date, height in
@@ -189,6 +190,35 @@ private struct AccentPicker: View {
         .help(Text(verbatim: name))
         .accessibilityLabel(Text(verbatim: name))
         .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// A pattern of the user's own for the eyes of the Gaze, out of a file.
+private struct PatternPicker: View {
+    let settings: SettingsStore
+    @Held private var empty = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Caption(tr("Pattern of the eyes", "Узор глаз"))
+            HStack(spacing: 8) {
+                Button(tr("From a file…", "Из файла…")) { choose() }
+                if !settings.value.iris.isEmpty {
+                    Button(tr("Remove", "Убрать")) { settings.update { $0.iris = ""; $0.irisAwake = "" } }
+                }
+                if empty { Text(verbatim: tr("There is no pattern in that file.", "В этом файле нет узора.")).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)) }
+            }
+            .controlSize(.small)
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        var new = settings.value
+        empty = !((try? Data(contentsOf: url)).map { new.wear($0) } ?? false)
+        if !empty { settings.update { $0 = new } }
     }
 }
 

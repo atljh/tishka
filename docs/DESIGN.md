@@ -270,10 +270,10 @@ showing.
 ### Look **[ours]**
 
 He has no one face: no cartoon character, no glyphs. He is light, and the user picks the form it takes
-(`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. Two forms are a pair of eyes in the dark: in Gaze a ring of ink round each pupil opens into a turning storm, in Horizon light bends
-round a black sun. They are drawn with the same means as the rest and are no more a cartoon than they are: lids of
-light, but no brows, no lashes, no mouth, no sparkle. A form says everything with motion, size, brightness and
-colour:
+(`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. Two forms are a pair of eyes in
+the dark: in Gaze the pupil lives, round at rest and a blade at work; in Horizon light bends round a black sun. They are
+drawn with the same means as the rest and are no more a cartoon than they are: lids of light, but no brows, no lashes,
+no mouth, no sparkle. A form says everything with motion, size, brightness and colour:
 
 | Mood | What every form has to say |
 |---|---|
@@ -307,6 +307,20 @@ Rules for every form, checked by `MascotContractTests` and the render harness:
 
 Settings: `form`, `accent` (a preset or "#RRGGBB"; empty is the form's own) and `motion` ("calm", "lively",
 "reduced"; the system's Reduce Motion wins). The Appearance window sets all three and shows every look alive.
+
+#### A pattern of your own
+
+With `iris` in the settings the Gaze wears that pattern in place of his own eyes; the Appearance window takes one out of a
+file with the same two keys. It is SVG path data (absolute `M`, `L`, `C` and `Z`, nothing else) for one third of the
+pattern, in a box 300 wide with the pupil in the middle, and is laid three times round the pupil. `irisAwake` is what it
+becomes while he works or needs you: two paths made of the same commands flow into one another, any others fade. A hole
+runs against the outline round it. A third of a turn leaves the picture as it was, so he may turn it as long as there is
+work and still rest exactly as it was drawn. The iris keeps its colour in every mood, and what he has to say is in the
+light round it.
+
+```json
+{ "form": "gaze", "iris": "M 150 40 L 175 80 C 165 90 135 90 125 80 Z", "irisAwake": "M 150 20 L 190 120 C 180 140 120 140 110 120 Z" }
+```
 
 **Accessibility.** Every control has a label; a new question is announced; tiles are reachable by keyboard while
 the panel is key; Increase Contrast is honoured.

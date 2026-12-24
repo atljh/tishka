@@ -11,40 +11,41 @@ import CoreGraphics
 
     /// `mood` began at `t0` after a long idle; `quietFor` is how long ago something last happened
     /// (default: nothing since the mood began).
-    static func frame(_ form: MascotForm, _ mood: Mood, after seconds: Double, quietFor: Double? = nil, reduced: Bool = false,
-                      accent: RGBA? = nil) -> MascotFrame {
+    static func frame(_ look: MascotLook, _ mood: Mood, after seconds: Double, quietFor: Double? = nil, reduced: Bool = false) -> MascotFrame {
         let time = t0 + seconds
-        return MascotFrame(time: time, mood: mood, moodStart: t0, stirred: quietFor.map { time - $0 } ?? t0, reducedMotion: reduced,
-                           look: MascotLook(form: form, accent: accent))
+        return MascotFrame(time: time, mood: mood, moodStart: t0, stirred: quietFor.map { time - $0 } ?? t0, reducedMotion: reduced, look: look)
     }
+
+    /// Every form, and the Gaze in a pattern of the user's own.
+    static let looks = MascotForm.allCases.map { MascotLook(form: $0) } + [MascotLook(form: .gaze, iris: IrisPattern(rest: PatternedGazeTests.wedge, awake: PatternedGazeTests.fang))]
 
     static func shapes(_ frame: MascotFrame, _ style: MascotStyle = .face, _ size: Double = 26) -> [VectorShape] {
         Mascot.draw(frame, style: style, size: size).shapes
     }
 
-    @Test(arguments: MascotForm.allCases) func sameFrameSamePicture(form: MascotForm) {
+    @Test(arguments: looks) func sameFrameSamePicture(look: MascotLook) {
         for mood in Mood.allCases {
             for seconds in [0.0, 0.2, 1.1, 30] {
-                let frame = Self.frame(form, mood, after: seconds)
-                #expect(Self.shapes(frame) == Self.shapes(frame), "\(form) \(mood) +\(seconds)")
+                let frame = Self.frame(look, mood, after: seconds)
+                #expect(Self.shapes(frame) == Self.shapes(frame), "\(look.form) \(mood) +\(seconds)")
             }
         }
     }
 
     /// If he says nothing changes for a while, nothing does: that promise is what lets the shell stop drawing.
-    @Test(arguments: MascotForm.allCases) func stillMeansStill(form: MascotForm) {
+    @Test(arguments: looks) func stillMeansStill(look: MascotLook) {
         for mood in Mood.allCases {
             for reduced in [false, true] {
                 let moments = (0..<360).map { Double($0) / 30 } + [30, 61, 75.3, 100, 400]
                 for seconds in moments {
-                    let frame = Self.frame(form, mood, after: seconds, reduced: reduced)
+                    let frame = Self.frame(look, mood, after: seconds, reduced: reduced)
                     let still = Mascot.stillFor(frame)
                     #expect(still >= 0)
                     guard still > 0 else { continue }
                     var later = frame
                     later.time += min(still, 3) * 0.9
                     if Self.shapes(later) != Self.shapes(frame) {
-                        Issue.record("\(form) \(mood) +\(seconds)\(reduced ? " (reduced motion)" : ""): said still for \(still) s, but the picture changed")
+                        Issue.record("\(look.form) \(mood) +\(seconds)\(reduced ? " (reduced motion)" : ""): said still for \(still) s, but the picture changed")
                         break
                     }
                 }
@@ -53,37 +54,37 @@ import CoreGraphics
     }
 
     /// At rest he costs next to nothing: a breath now and then, a call now and then, otherwise no drawing at all.
-    @Test(arguments: MascotForm.allCases) func restsWhenNothingHappens(form: MascotForm) {
+    @Test(arguments: looks) func restsWhenNothingHappens(look: MascotLook) {
         for (mood, limit) in [(Mood.idle, 0.25), (.sleep, 0.25), (.working, 0.05), (.listening, 0.05), (.needsYou, 0.25)] {
             let steps = 1800   // a minute, starting a minute after the mood began
-            let moving = (0..<steps).filter { Mascot.stillFor(Self.frame(form, mood, after: 60 + Double($0) / 30)) == 0 }.count
-            #expect(Double(moving) / Double(steps) <= limit, "\(form) \(mood): moving \(moving * 100 / steps)% of a quiet minute")
+            let moving = (0..<steps).filter { Mascot.stillFor(Self.frame(look, mood, after: 60 + Double($0) / 30)) == 0 }.count
+            #expect(Double(moving) / Double(steps) <= limit, "\(look.form) \(mood): moving \(moving * 100 / steps)% of a quiet minute")
         }
     }
 
-    @Test(arguments: MascotForm.allCases) func oneShotsComeToRest(form: MascotForm) {
+    @Test(arguments: looks) func oneShotsComeToRest(look: MascotLook) {
         for (mood, seconds) in [(Mood.done, 2.6), (.failed, 2.8), (.dance, 8.0)] {
-            #expect(Mascot.stillFor(Self.frame(form, mood, after: seconds)) > 0, "\(form) \(mood) is still moving when the island moves on")
+            #expect(Mascot.stillFor(Self.frame(look, mood, after: seconds)) > 0, "\(look.form) \(mood) is still moving when the island moves on")
         }
     }
 
-    @Test(arguments: MascotForm.allCases) func reducedMotionOnlyCrossFades(form: MascotForm) {
+    @Test(arguments: looks) func reducedMotionOnlyCrossFades(look: MascotLook) {
         for mood in Mood.allCases {
-            #expect(Mascot.stillFor(Self.frame(form, mood, after: 1, reduced: true)) > 0.5, "\(form) \(mood)")
+            #expect(Mascot.stillFor(Self.frame(look, mood, after: 1, reduced: true)) > 0.5, "\(look.form) \(mood)")
         }
     }
 
     /// Glow included: a blurred shape reaches about two radii past its outline.
-    @Test(arguments: MascotForm.allCases) func staysInsideTheBox(form: MascotForm) {
+    @Test(arguments: looks) func staysInsideTheBox(look: MascotLook) {
         for (style, size) in [(MascotStyle.face, 22.0), (.face, 26), (.face, 30), (.full, 52), (.full, 128)] {
             let slack = size * 0.02 + 0.5
             for mood in Mood.allCases {
                 for seconds in [0.1, 0.3, 0.6, 1.0, 1.6, 2.4, 4, 30] {
                     for quiet in [nil, 0.4] as [Double?] {
-                        for shape in Self.shapes(Self.frame(form, mood, after: seconds, quietFor: quiet), style, size) {
+                        for shape in Self.shapes(Self.frame(look, mood, after: seconds, quietFor: quiet), style, size) {
                             let reach = (shape.stroke?.width ?? 0) / 2 + shape.blur * 2
                             // Measured as if the box were square: x is brought back by the extra width.
-                            let extra = size * (form.aspect - 1)
+                            let extra = size * (look.form.aspect - 1)
                             var low = Double.infinity, high = -Double.infinity
                             func take(_ p: CGPoint) {
                                 low = min(low, Double(p.x), Double(p.y)); high = max(high, Double(p.x) - extra, Double(p.y))
@@ -97,7 +98,7 @@ import CoreGraphics
                                 }
                             }
                             if low - reach < -slack || high + reach > size + slack {
-                                Issue.record("\(form) \(mood) +\(seconds) at \(size) pt: reaches \(low - reach)…\(high + reach)")
+                                Issue.record("\(look.form) \(mood) +\(seconds) at \(size) pt: reaches \(low - reach)…\(high + reach)")
                                 return
                             }
                         }
@@ -107,10 +108,10 @@ import CoreGraphics
         }
     }
 
-    @Test(arguments: MascotForm.allCases) func modestNumberOfShapes(form: MascotForm) {
+    @Test(arguments: looks) func modestNumberOfShapes(look: MascotLook) {
         for mood in Mood.allCases {
             for seconds in [0.3, 1.0, 2.0] {
-                #expect(Self.shapes(Self.frame(form, mood, after: seconds, quietFor: 0.3), .full, 128).count <= 80, "\(form) \(mood)")
+                #expect(Self.shapes(Self.frame(look, mood, after: seconds, quietFor: 0.3), .full, 128).count <= 80, "\(look.form) \(mood)")
             }
         }
     }
@@ -133,8 +134,7 @@ import CoreGraphics
 
     /// A change of mood or a stir shows nothing at the instant it happens, in any form: the picture goes on
     /// from what it was. A form that looks at the frame's mood or stir directly, past the blend, fails here.
-    @Test(arguments: MascotForm.allCases) func nothingJumpsWhenSomethingHappens(form: MascotForm) {
-        let look = MascotLook(form: form)
+    @Test(arguments: looks) func nothingJumpsWhenSomethingHappens(look: MascotLook) {
         for (mood, quiet) in [(Mood.working, 40.0), (.working, 3), (.listening, 30), (.idle, 50), (.needsYou, 7.3), (.sleep, 100)] {
             var trail = MascotTrail(at: 0)
             trail.note(mood: mood, since: 1000, stirred: 1000)
@@ -142,13 +142,13 @@ import CoreGraphics
             let was = Self.shapes(trail.frame(at: now, look: look))
             var stirred = trail
             stirred.note(mood: mood, since: 1000, stirred: now)
-            #expect(Self.shapes(stirred.frame(at: now, look: look)) == was, "\(form) \(mood): a stir after \(quiet) s shows at once")
-            #expect(Mascot.stillFor(stirred.frame(at: now + 0.2, look: look)) == 0, "\(form) \(mood): the blend to a stir is not drawn")
+            #expect(Self.shapes(stirred.frame(at: now, look: look)) == was, "\(look.form) \(mood): a stir after \(quiet) s shows at once")
+            #expect(Mascot.stillFor(stirred.frame(at: now + 0.2, look: look)) == 0, "\(look.form) \(mood): the blend to a stir is not drawn")
             for next in Mood.allCases where next != mood {
                 var changed = trail
                 changed.note(mood: next, since: now, stirred: now)
                 if Self.shapes(changed.frame(at: now, look: look)) != was {
-                    Issue.record("\(form) \(mood) to \(next) after \(quiet) s shows at once")
+                    Issue.record("\(look.form) \(mood) to \(next) after \(quiet) s shows at once")
                 }
             }
         }
@@ -201,17 +201,19 @@ import CoreGraphics
     }
 
     @Test func anAccentChangesHisLight() {
-        for form in MascotForm.allCases {
-            #expect(Self.shapes(Self.frame(form, .idle, after: 30, accent: RGBA(hex: 0xFF6BA8))) != Self.shapes(Self.frame(form, .idle, after: 30)))
+        for look in Self.looks {
+            var pink = look
+            pink.accent = RGBA(hex: 0xFF6BA8)
+            #expect(Self.shapes(Self.frame(pink, .idle, after: 30)) != Self.shapes(Self.frame(look, .idle, after: 30)))
         }
     }
 
     @Test func aStirWakesTheWhirl() {
-        let stirred = Self.frame(.whirl, .working, after: 300, quietFor: 0.5)
+        let stirred = Self.frame(MascotLook(), .working, after: 300, quietFor: 0.5)
         #expect(Mascot.stillFor(stirred) == 0)
         var next = stirred
         next.time += 0.1
         #expect(Self.shapes(next) != Self.shapes(stirred))
-        #expect(Mascot.stillFor(Self.frame(.whirl, .working, after: 300)) == .infinity)
+        #expect(Mascot.stillFor(Self.frame(MascotLook(), .working, after: 300)) == .infinity)
     }
 }

@@ -50,7 +50,7 @@ In the picture, from the left: the five balls of light above, the two pairs of e
 | **Pulse** | One ring of light. The quietest. |
 | **Ember** | A living flame. |
 | **Wave** | Ribbons of light that move like a voice. |
-| **Gaze** | Two burning eyes: the ring round each pupil opens into a turning storm while he works. |
+| **Gaze** | Two coals in the dark: at work each pupil draws into a blade, and the light runs out through the iris. Or the eyes wear [a pattern of your own](docs/DESIGN.md#a-pattern-of-your-own). |
 | **Horizon** | Two eclipses: light that bends round a black sun. |
 
 Any colour, and three ways to move: calm (at rest, a slow breath now and then), lively, or cross-fades only. What the colours
