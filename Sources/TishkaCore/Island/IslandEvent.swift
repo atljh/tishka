@@ -20,7 +20,7 @@ public enum SessionID {
 /// The small glyph that leads a status line.
 public enum LineIcon: String, Sendable, Codable, CaseIterable {
     case dot, bolt, clock, glass, figure, moon, note, timer, mic
-    case search, terminal, sparkles, pencil, ellipsis, check, exclamation, xmark
+    case search, pencil, check, exclamation, xmark
 }
 
 /// Colours by meaning. The shell owns the actual values.

@@ -65,7 +65,7 @@ extension Island.Core {
         }
         if cardOpen { return nil }   // the card has the floor
         if let message = messages.current {
-            return StatusLine(kind: .message, icon: message.icon ?? Island.Text.icon(message.mood, text: message.text),
+            return StatusLine(kind: .message, icon: message.icon ?? Island.Text.icon(message.mood),
                               tint: Island.Text.tint(message.mood ?? mood.current), text: message.text, meta: message.meta)
         }
         if let session = folded {   // its card is folded: the question stays in sight

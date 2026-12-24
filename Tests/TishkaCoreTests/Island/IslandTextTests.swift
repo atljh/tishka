@@ -41,11 +41,7 @@ struct IslandTextTests {
     }
 
     @Test func aLineGetsItsGlyphAndColourFromTheMood() {
-        let work = ["reading a.swift", "searching for x", "running swift test", "calling a tool", "editing b.swift", "readingx",
-                    "Reading a.swift", ""]
-        #expect(work.map { Island.Text.icon(.working, text: $0) } == [.search, .search, .terminal, .sparkles, .pencil, .pencil, .pencil, .pencil])
-        #expect(Mood.allCases.map { Island.Text.icon($0, text: "reading") } == [.dot, .ellipsis, .search, .exclamation, .check, .xmark, .moon, .note])
-        #expect(Island.Text.icon(nil, text: "reading") == .dot)
+        #expect([Mood.done, .failed, .dance, nil].map(Island.Text.icon) == [.check, .xmark, .note, .dot])
         #expect(Mood.allCases.map(Island.Text.tint) == [.neutral, .listening, .working, .attention, .done, .failed, .neutral, .accent])
     }
 

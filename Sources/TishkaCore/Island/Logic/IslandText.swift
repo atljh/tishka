@@ -53,23 +53,13 @@ extension Island {
             }
         }
 
-        /// The glyph a mood gives a line. Work is told apart by its first word, as the hooks write it.
-        static func icon(_ mood: Mood?, text: String) -> LineIcon {
+        /// The glyph a message gets from its mood: only the end of a turn and a dance have a line to say.
+        static func icon(_ mood: Mood?) -> LineIcon {
             switch mood {
-            case .working:
-                switch text.prefix(while: { $0.isLetter || $0.isNumber || $0 == "_" }) {
-                case "reading", "searching": .search
-                case "running": .terminal
-                case "calling": .sparkles
-                default: .pencil
-                }
-            case .listening: .ellipsis
             case .done: .check
-            case .needsYou: .exclamation
             case .failed: .xmark
-            case .sleep: .moon
             case .dance: .note
-            case .idle, nil: .dot
+            default: .dot
             }
         }
     }
