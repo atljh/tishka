@@ -29,7 +29,7 @@ import TishkaCore
             HStack(spacing: 4) {
                 Text(mood.rawValue).font(.system(size: 11)).foregroundStyle(.gray).frame(width: 64, alignment: .leading)
                 ForEach(Array(times.enumerated()), id: \.offset) { _, dt in
-                    Canvas { ctx, _ in ctx.draw(Mascot.draw(frame(mood, dt), style: style, size: box)) }.frame(width: box, height: box)
+                    Canvas { ctx, _ in ctx.draw(Mascot.draw(frame(mood, dt), style: style, size: box)) }.frame(width: box * form.aspect, height: box)
                 }
             }
         }
@@ -97,13 +97,13 @@ import TishkaCore
     }
     try gif("\(form.rawValue)-tour.gif", scale: 1.5) { f, beat in
         VStack(spacing: 2) {
-            Canvas { ctx, _ in ctx.draw(Mascot.draw(f, style: .full, size: 128)) }.frame(width: 128, height: 128)
+            Canvas { ctx, _ in ctx.draw(Mascot.draw(f, style: .full, size: 128)) }.frame(width: 128 * form.aspect, height: 128)
             Text(beat.label).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(white: 0.6)).frame(height: 18)
-        }.frame(width: 160, height: 172).background(.black)
+        }.frame(width: 128 * form.aspect + 32, height: 172).background(.black)
     }
     try gif("\(form.rawValue)-island.gif", scale: 2) { f, beat in
         HStack(spacing: 8) {
-            Canvas { ctx, _ in ctx.draw(Mascot.draw(f, style: .face, size: 22)) }.frame(width: 22, height: 22)
+            Canvas { ctx, _ in ctx.draw(Mascot.draw(f, style: .face, size: 22)) }.frame(width: 22 * form.aspect, height: 22)
             Text(beat.status).font(.system(size: 12, weight: .medium)).foregroundStyle(beat.color)
             Spacer(minLength: 0)
         }.padding(.horizontal, 10).frame(width: 190, height: 30).background(Capsule().fill(.black))

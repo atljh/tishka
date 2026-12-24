@@ -75,7 +75,7 @@ public enum MascotStyle: Sendable {
 ///
 /// Each form lives in its own directory behind the same four members; `frame.look.form` says which one draws.
 public enum Mascot {
-    /// The mascot in a `size` × `size` box, origin top left, y down, on black.
+    /// The mascot in a box `size` high and `size × form.aspect` wide, origin top left, y down, on black.
     public static func draw(_ frame: MascotFrame, style: MascotStyle = .face, size: Double) -> VectorCanvas {
         switch frame.look.form {
         case .whirl: WhirlForm.draw(frame, style: style, size: size)
@@ -83,6 +83,7 @@ public enum Mascot {
         case .pulse: PulseForm.draw(frame, style: style, size: size)
         case .ember: EmberForm.draw(frame, style: style, size: size)
         case .wave: WaveForm.draw(frame, style: style, size: size)
+        case .gaze: GazeForm.draw(frame, style: style, size: size)
         }
     }
 
@@ -97,6 +98,7 @@ public enum Mascot {
         case .pulse: PulseForm.stillFor(frame)
         case .ember: EmberForm.stillFor(frame)
         case .wave: WaveForm.stillFor(frame)
+        case .gaze: GazeForm.stillFor(frame)
         }
     }
 
@@ -108,6 +110,7 @@ public enum Mascot {
         case .pulse: PulseForm.icon(size: size, accent: look.accent)
         case .ember: EmberForm.icon(size: size, accent: look.accent)
         case .wave: WaveForm.icon(size: size, accent: look.accent)
+        case .gaze: GazeForm.icon(size: size, accent: look.accent)
         }
     }
 
@@ -119,6 +122,7 @@ public enum Mascot {
         case .pulse: PulseForm.iconGradient
         case .ember: EmberForm.iconGradient
         case .wave: WaveForm.iconGradient
+        case .gaze: GazeForm.iconGradient
         }
     }
 }

@@ -302,15 +302,17 @@ never in the window cycle, excluded from screenshots of other windows only if th
 island's bounding box: clicks beside the island reach whatever is under it, with no global mouse monitor. It
 becomes key only while the chat's text field is in use.
 
-**Mascot.** Drawn from `Mascot.draw` through the vector renderer in a square (bar height minus 8; 52 in a card).
-The view asks `Mascot.stillFor` and stops its timeline while the answer is not zero. It keeps the last few moods
+**Mascot.** Drawn from `Mascot.draw` through the vector renderer in a box as high as the bar minus 8 (52 in a
+card) and `MascotForm.aspect` times as wide: a square, or two squares for a pair of eyes. The view asks `Mascot.stillFor` and stops its timeline while the answer is not zero. It keeps the last few moods
 with their times and hands them to the frame (`before`), so a change of mood starts from exactly what was showing.
 
 ### Look **[ours]**
 
-Tishka is a spirit, and has no one face: no cartoon character, no eyes, no glyphs. He is light, and the user picks
-the form it takes (`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. A form
-says everything with motion, size, brightness and colour:
+Tishka is a spirit, and has no one face: no cartoon character, no glyphs. He is light, and the user picks the
+form it takes (`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. One form,
+Gaze, is a pair of eyes in the dark: irises of light under lids you never see, with a pattern round the pupil
+that turns and transforms. It is drawn with the same means as the rest and is no more a cartoon than they are:
+no brows, no lashes, no mouth, no sparkle. A form says everything with motion, size, brightness and colour:
 
 | Mood | What every form has to say |
 |---|---|
@@ -337,6 +339,8 @@ Rules for every form, checked by `MascotContractTests` and the render harness:
 - **Meaning keeps its colour.** The user's accent colours his light at rest and at work; `MoodColor` says needs-you,
   done and failed in every form and in the status text beside him.
 - **Reduced motion** keeps the poses and drops the motion: moods change by cross-fade only.
+- **Our own.** A form may take after a kind of thing (a ball of energy, eyes with a pattern), never after someone
+  else's drawing of it: no character, emblem or pattern from another work, under any name.
 
 Settings: `form`, `accent` (a preset or "#RRGGBB"; empty is the form's own) and `motion` ("calm", "lively",
 "reduced"; the system's Reduce Motion wins). The menu's Appearance submenu sets all three, with a live preview.

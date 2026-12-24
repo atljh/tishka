@@ -12,6 +12,8 @@ public enum MascotForm: String, CaseIterable, Sendable, Codable {
     case ember
     /// Ribbons of light flowing like a voice.
     case wave
+    /// Two eyes in the dark, each iris carrying a ring that breaks into turning blades.
+    case gaze
 
     public var name: String {
         switch self {
@@ -20,8 +22,12 @@ public enum MascotForm: String, CaseIterable, Sendable, Codable {
         case .pulse: tr("Pulse", "Пульс")
         case .ember: tr("Ember", "Огонёк")
         case .wave: tr("Wave", "Волна")
+        case .gaze: tr("Gaze", "Взор")
         }
     }
+
+    /// How wide the form's box is for its height: a pair of eyes needs two squares, a ball of light one.
+    public var aspect: Double { self == .gaze ? 2 : 1 }
 }
 
 /// How he looks: the form he takes, and the colour the user gave him.

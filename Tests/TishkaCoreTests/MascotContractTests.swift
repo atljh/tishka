@@ -82,8 +82,12 @@ import CoreGraphics
                     for quiet in [nil, 0.4] as [Double?] {
                         for shape in Self.shapes(Self.frame(form, mood, after: seconds, quietFor: quiet), style, size) {
                             let reach = (shape.stroke?.width ?? 0) / 2 + shape.blur * 2
+                            // Measured as if the box were square: x is brought back by the extra width.
+                            let extra = size * (form.aspect - 1)
                             var low = Double.infinity, high = -Double.infinity
-                            func take(_ p: CGPoint) { low = min(low, Double(p.x), Double(p.y)); high = max(high, Double(p.x), Double(p.y)) }
+                            func take(_ p: CGPoint) {
+                                low = min(low, Double(p.x), Double(p.y)); high = max(high, Double(p.x) - extra, Double(p.y))
+                            }
                             for element in shape.path.elements {
                                 switch element {
                                 case .move(let p), .line(let p): take(p)
