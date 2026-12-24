@@ -71,6 +71,7 @@ import TishkaCore
         scanner.start()
         claude.start()
         voice.start()
+        askBrains()
         followWork()
     }
 
@@ -166,9 +167,11 @@ import TishkaCore
         state.brain = brains.first { $0.problem == nil }?.provider
         state.islandVisible = window.isVisible
         state.refusedHotKeys = hotKeys.refused
-        Task { brains = [await router.capabilities()] }   // for the next time it opens
+        askBrains()   // for the next time it opens: a key may have been added since
         return state
     }
+
+    private func askBrains() { Task { brains = await router.allCapabilities() } }
 
     private func perform(_ action: MenuAction) {
         if AppShell.perform(action, settings: settings) { return }
