@@ -85,21 +85,60 @@ struct IslandStateFileTests {
         }
     }
 
-    @Test func aSessionAtWorkCostsOneWriteAMinute() throws {
+    @Test func whatIsUnsavedWhenHeQuitsIsWrittenThen() throws {
+        try scratch { _, file in
+            let rig = IslandRig(stateFile: file)
+            rig.post(.session("a", .working))
+            rig.to(0.5)
+            rig.post(.session("b", .working))
+            Island.StateFile.queue.async { Thread.sleep(forTimeInterval: 0.3) }   // a slow disk
+            rig.act { $0.flush() }
+            let text = try String(contentsOf: file, encoding: .utf8)
+            #expect(text.contains("\"b\""), "on disk by the time flush() returns: the app is gone right after it")
+
+            func whichFile() throws -> NSNumber? {   // each save puts a new one in its place
+                try FileManager.default.attributesOfItem(atPath: file.path)[.systemFileNumber] as? NSNumber
+            }
+            let written = try whichFile()
+            #expect(written != nil)
+            rig.act { $0.flush() }
+            rig.to(10)
+            Island.StateFile.queue.sync {}
+            try #expect(whichFile() == written, "nothing unsaved, nothing written")
+        }
+    }
+
+    @Test func whatCouldNotBeWrittenIsWrittenWhenHeQuits() throws {
+        try scratch { directory, _ in
+            let home = directory.appendingPathComponent("home")
+            let file = home.appendingPathComponent("state.json")
+            try Data().write(to: home)   // something is in the way
+            let rig = IslandRig(stateFile: file)
+            rig.post(.session("api", .done))
+            Island.StateFile.queue.sync {}
+            try FileManager.default.removeItem(at: home)
+            rig.to(60)
+            #expect(!FileManager.default.fileExists(atPath: file.path), "nothing has happened since")
+            rig.act { $0.flush() }
+            try #expect(ids(in: file) == ["api"])
+        }
+    }
+
+    @Test(arguments: 1...3) func aSessionAtWorkCostsOneWriteAMinute(sessions: Int) throws {
         try scratch { _, file in
             let rig = IslandRig(stateFile: file)
             var writes = 0
             var written = Data()
-            for step in 0..<60 {
-                rig.to(Double(step) * 5)
-                rig.post(.session("api", .working, "editing file \(step).swift"))
+            for second in 0..<300 {
+                rig.to(Double(second))
+                rig.post(.session("s\(second % sessions)", .working, "editing file \(second).swift"))
                 Island.StateFile.queue.sync {}
                 let now = try Data(contentsOf: file)
                 if now != written { writes += 1 }
                 written = now
             }
-            #expect(writes == 5, "sixty events in five minutes")
-            #expect(rig.ticks == 0, "and no tick was needed for them")
+            #expect(writes == 5 * sessions, "three hundred events in five minutes, however many take turns")
+            #expect(rig.ticks == 5 * (sessions - 1), "and a tick only for what came within two seconds of another")
         }
     }
 
@@ -115,6 +154,48 @@ struct IslandStateFileTests {
             let second = IslandRig(stateFile: file, after: 700)
             #expect(second.snapshot.dots.map(\.id) == ["news"], "seen and done for more than ten minutes")
             try #expect(ids(in: file) == ["news"], "and the file is brought up to date")
+        }
+    }
+
+    @Test func whoeverWasAtWorkLongBeforeTheRelaunchIsNotAtWorkAfterIt() throws {
+        try scratch { _, file in
+            let first = IslandRig(stateFile: file)
+            first.post(.session("api", .working, badge: .set(Badge(kind: .tests, text: "Tests failed"))))
+            Island.StateFile.queue.sync {}
+
+            let second = IslandRig(stateFile: file, after: 12 * 3600)
+            #expect(!second.island.anySessionWorking)
+            #expect(second.snapshot.mood == .idle)
+            second.handle(.hover(true))
+            #expect(second.snapshot.tiles.map(\.status) == ["Tests failed"], "its news is kept for the day")
+        }
+    }
+
+    @Test func aTurnThatFellSilentGoesOnAcrossARestart() throws {
+        try scratch { _, file in
+            let first = IslandRig(stateFile: file)
+            first.post(.session("api", .working, newTurn: true, badge: .set(Badge(kind: .tests, text: "Tests failed"))))
+            first.to(2000)
+            first.act { $0.flush() }
+
+            let second = IslandRig(stateFile: file, after: 2400)
+            #expect(!second.island.anySessionWorking)
+            second.handle(.hover(true))
+            second.post(.session("api", .working, badge: .clearFailures))
+            #expect(second.snapshot.tiles.map(\.status) == ["Working · 40m"], "the turn it was in")
+        }
+    }
+
+    @Test func aGiantInOneSessionDoesNotCostTheOthersTheirTiles() throws {
+        try scratch { _, file in
+            let giant = "e" + String(repeating: "\u{301}", count: 700_000)
+            let first = IslandRig(stateFile: file)
+            first.post(.session("web", .done))
+            first.post(IslandEvent(session: "api", mood: .done, agent: giant, project: giant, title: giant, app: giant,
+                                   badge: .set(Badge(kind: .pr, text: giant))))
+            first.to(3)
+            try #expect(ids(in: file) == ["web", "api"])
+            #expect(IslandRig(stateFile: file, after: 60).snapshot.dots.map(\.id) == ["api", "web"], "a file too large to be ours is not read")
         }
     }
 
@@ -163,6 +244,8 @@ struct IslandStateFileTests {
                 record("ok"),
                 record(""),
                 record("ambient"),
+                record("music"),
+                record("meeting:1@2"),
                 record(String(repeating: "i", count: 300)),
                 record("future", last: 1e300, unseen: false),
                 record("ancient", last: -1e300),

@@ -94,6 +94,22 @@ struct IslandMoodTests {
         #expect(rig.ticks == 5, "asleep, zzz, the nudge over, asleep, zzz: nothing else needs the clock")
     }
 
+    @Test func heDoesNotDozeOffWhileHeReadsAloud() {
+        let rig = IslandRig()
+        rig.watch = { "\($0.mood)" }
+        rig.act {
+            $0.chatHeard("Tell me a story")
+            $0.chatReplyBegan()
+            $0.chatReply(appending: "Once upon a time…")
+            $0.chatReplyEnded()
+            $0.setSpeaking(true)
+        }
+        rig.to(1000)
+        rig.act { $0.setSpeaking(false) }
+        rig.rest()
+        #expect(rig.diary == ["0.0 idle", "0.0 working", "1.2 idle", "1300.0 sleep"], "five minutes after his last word, not mid-sentence")
+    }
+
     @Test func theMoodFollowsWhatHeIsDoing() {
         let rig = IslandRig()
         rig.watch = { "\($0.mood)" }

@@ -87,6 +87,14 @@ final class IslandRig {
         run(until: now.addingTimeInterval(seconds), location)
     }
 
+    /// The Mac sleeps for `seconds`: nobody calls, whatever falls due, until it wakes and the shell does.
+    func sleep(_ seconds: TimeInterval, _ location: SourceLocation = #_sourceLocation) {
+        clock.now += seconds
+        island.tick()
+        note()
+        idle(at: now, location)
+    }
+
     /// Let time pass until the island asks for nothing more. Then nothing may be left that only
     /// a later call would bring out: years on, a tick still finds nothing to do.
     func rest(_ location: SourceLocation = #_sourceLocation) {

@@ -47,7 +47,7 @@ extension Island {
         /// The sessions that may show, least recently active first.
         var shown: [Session] { sessions.shown(showSessions) }
         /// A coding session is working, whether it has a tile or not.
-        var anySessionWorking: Bool { showSessions && sessions.all.contains { !$0.isHands && $0.working } }
+        func anySessionWorking(at now: Date) -> Bool { showSessions && sessions.all.contains { !$0.isHands && $0.working(at: now) } }
 
         // MARK: Events
 
@@ -59,16 +59,14 @@ extension Island {
                 stirredAt = now
                 return
             }
-            guard id.utf8.count <= 256, showSessions || id == SessionID.hands,
+            guard Session.mayBeCalled(id), showSessions || id == SessionID.hands,
                   let outcome = sessions.apply(event, id: id, now: now) else { return }
-            switch outcome.question {
-            case .new:
-                card.open(now: now)
+            if outcome.asks {
                 effects.append(.chime(.needsYou))
-            case .updated:
-                card.reopen(now: now)
-            case .none:
-                break
+                // Its own card, or that of whoever goes first: it comes up again when somebody joins behind them.
+                if let first = Sessions.waiting(shown, now: now).first {
+                    sessions.asked(first.id) { $0.open(for: QuestionCard.opensFor, now: now) }
+                }
             }
             if let turn = outcome.turn {
                 celebrate(turn, turnEnded: true)
@@ -110,10 +108,22 @@ extension Island {
 
         // MARK: From the features
 
+        mutating func show(sessions on: Bool) {
+            showSessions = on
+            if !on { sessions.loseTrack() }
+        }
+
         mutating func setWork(_ status: WorkStatus?, now: Date) {
             work = status.map {
                 WorkStatus(doing: Text.clamp($0.doing, Text.line) ?? "", task: Text.clamp($0.task, Text.line) ?? "", step: max(0, $0.step))
             }
+            stirredAt = now
+        }
+
+        mutating func setSpeaking(_ on: Bool, now: Date) {
+            guard on != speaking else { return }
+            speaking = on
+            if !on { chat.readOut(now: now) }
             stirredAt = now
         }
 
@@ -129,12 +139,16 @@ extension Island {
             mirrorUntil = now.addingTimeInterval(min(seconds, Self.longestMirror))
         }
 
-        /// Ignored once the chat has been tucked away: a reply does not open it again halfway.
+        /// Once the chat has been tucked away the reply goes on out of sight: it does not open it again halfway.
         mutating func chatReply(appending text: String, now: Date) {
-            guard chat.shown?.replying == true else { return }
+            guard chat.isReplying else { return }
             chat.reply(appending: text)
             // He keeps moving while he talks, without a note for every word.
-            if now >= stirredAt.addingTimeInterval(1) { stirredAt = now }
+            if chat.shown != nil, now >= stirredAt.addingTimeInterval(1) { stirredAt = now }
+        }
+
+        mutating func chatReplyEnded(now: Date) {
+            if chat.replyEnded(now: now) { say(tr("The answer is ready", "Ответ готов"), icon: .check, mood: nil, now: now) }
         }
 
         // MARK: Time
@@ -142,23 +156,28 @@ extension Island {
         /// Apply everything that is due by `now`. Returns the next moment something is.
         mutating func advance(to now: Date) -> Date? {
             var soon = Soonest(now: now)
-            sessions.prune(now: now)
+            soon.add(sessions.prune(now: now))
             soon.add(cards.prune(now: now))
             if let until = mirrorUntil {
                 if now >= until { mirrorUntil = nil } else { soon.add(until) }
             }
             soon.add(reveal.advance(now: now))
             let held = reveal.isOn(now)
-            let waiting = Sessions.waiting(shown)
-            soon.add(card.advance(top: waiting.first, held: held, now: now, effects: &effects))
-            soon.add(chat.advance(held: held, now: now))
-            let cardOpen = card.isOpen(waiting.first?.asked, now: now) || work != nil || chat.shown != nil
+            var first: Session?, asked: Asked?, due: Date?
+            repeat {   // a card that folds for the last time makes way for the next in the same moment
+                first = Sessions.waiting(shown, now: now).first
+                asked = first?.asked
+                due = card.advance(top: &asked, held: held, now: now, effects: &effects)
+                if let first, let asked { sessions.asked(first.id) { $0 = asked } }
+            } while Sessions.waiting(shown, now: now).first?.id != first?.id
+            soon.add(due)
+            soon.add(chat.advance(held: held || speaking, now: now))
+            let cardOpen = QuestionCard.isOpen(asked, now: now) || work != nil || chat.shown != nil
             soon.add(messages.advance(canShow: !cardOpen && dictatingSince == nil, now: now))
 
-            let base = baseMood(waiting: !waiting.isEmpty, now: now)
+            let base = baseMood(waiting: first != nil, now: now)
             soon.add(mood.advance(base: base, now: now))
-            if base == .idle { soon.add(stirredAt.addingTimeInterval(Self.dozesAfter)) }
-            for session in sessions.all { soon.add(session.expires) }
+            if base == .idle, !speaking { soon.add(stirredAt.addingTimeInterval(Self.dozesAfter)) }
             return soon.date
         }
 
@@ -166,8 +185,8 @@ extension Island {
         private func baseMood(waiting: Bool, now: Date) -> Mood {
             if waiting { return .needsYou }
             if chat.shown?.listening == true || dictatingSince != nil { return .listening }
-            if work != nil || chat.shown?.replying == true || shown.contains(where: { $0.hasTile && $0.working }) { return .working }
-            return now >= stirredAt.addingTimeInterval(Self.dozesAfter) ? .sleep : .idle
+            if work != nil || chat.isReplying || shown.contains(where: { $0.hasTile && $0.working(at: now) }) { return .working }
+            return !speaking && now >= stirredAt.addingTimeInterval(Self.dozesAfter) ? .sleep : .idle
         }
     }
 }

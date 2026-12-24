@@ -84,10 +84,11 @@ struct IslandScheduleTests {
         var dictating = false
         for _ in 0..<300 {
             rig.pass(dice.pick(dictating ? [0, 0.05, 0.3, 1.5, 7] : [0, 0, 0.05, 0.3, 0.7, 1.5, 3, 7, 13, 31, 120, 700, 2500]))
+            if dice.chance(20) { rig.sleep(dice.pick([1, 45, 2000, 30_000])) }
             happen(to: rig, &dice, &dictating)
             check(rig.snapshot)
         }
-        rig.act { $0.setDictating(false) }
+        rig.act { $0.setDictating(false); $0.setSpeaking(false) }
         rig.handle(.hover(false))
         rig.rest()
         check(rig.snapshot)
@@ -109,8 +110,8 @@ struct IslandScheduleTests {
     }
 
     private func happen(to rig: IslandRig, _ dice: inout IslandDice, _ dictating: inout Bool) {
-        let sessions = ["api", "web", "cli", SessionID.hands, SessionID.agent("codex", key: "1f")]
-        let ids = sessions + ["m0", "m1", "focus", "music", "nothing"]
+        let sessions = ["api", "web", "cli", SessionID.hands, SessionID.agent("codex", key: "1f"), "music"]
+        let ids = sessions + ["m0", "m1", "focus", "nothing"]
         switch dice.below(40) {
         case 0..<16:
             var event = IslandEvent(session: dice.chance(8) ? dice.pick([nil, SessionID.ambient, ""]) : dice.pick(sessions))
@@ -167,7 +168,7 @@ struct IslandScheduleTests {
         default:
             let on = dice.chance(2)
             let seconds = dice.pick([0.5, 5, 30, -1, .infinity])
-            switch dice.below(16) {
+            switch dice.below(18) {
             case 0: rig.act { $0.setWork(on ? WorkStatus(doing: "Opening Mail", task: "Send the notes", step: 2) : nil) }
             case 1: rig.act { $0.setHandsFree(on) }
             case 2:
@@ -185,6 +186,8 @@ struct IslandScheduleTests {
             case 12: rig.act { $0.chatNotice("I didn't catch that.") }
             case 13: rig.act { $0.closeChat() }
             case 14: rig.act { $0.showSessions = on }
+            case 15: rig.act { $0.setSpeaking(on) }
+            case 16: rig.act { $0.flush() }
             default: rig.act { $0.sounds = on }
             }
         }

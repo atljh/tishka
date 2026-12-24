@@ -14,6 +14,7 @@ struct IslandChatTests {
         rig.handle(.tapBar)
         rig.handle(.typing(true))
         rig.handle(.sendChat("  What's next?  "))
+        rig.act { $0.chatHeard("What's next?") }   // the brain has taken it
         rig.to(1)
         rig.act { $0.chatReplyBegan() }
         rig.act { $0.chatReply(appending: "Standup "); $0.chatReply(appending: "in 5 minutes.") }
@@ -52,13 +53,75 @@ struct IslandChatTests {
         #expect(rig.take() == [])
     }
 
-    @Test func aNewQuestionClearsTheLastAnswer() {
+    @Test func aNewQuestionClearsTheLastAnswerOnceTheBrainHasTakenIt() {
         let rig = answered()
         rig.to(10)
+        rig.take()
+        let shown = rig.snapshot.chat
         rig.handle(.sendChat("And after that?"))
+        #expect(rig.take() == [.sendChat("And after that?")])
+        #expect(rig.snapshot.chat == shown, "he may still refuse it: the echo is the brain's to give")
+
+        rig.act { $0.chatHeard("And after that?") }
         var expected = ChatSnapshot()
         expected.heard = "And after that?"
         expected.typing = true
+        #expect(rig.snapshot.chat == expected)
+    }
+
+    @Test func aMessageRefusedWhileAReplyStreamsLeavesItAlone() {
+        let rig = IslandRig()
+        rig.watch = Self.openOrClosed
+        rig.handle(.tapBar)
+        rig.act { $0.chatHeard("What's next?"); $0.chatReplyBegan(); $0.chatReply(appending: "Standup ") }
+        rig.to(2)
+        let shown = rig.snapshot
+        rig.handle(.typing(true))
+        rig.handle(.sendChat("And after that?"))
+        rig.act { $0.chatNotice("Still thinking about the last one.") }
+        #expect(rig.snapshot == shown, "the words of the reply stay where they are, and he goes on")
+
+        rig.to(60)
+        rig.act { $0.chatReply(appending: "in 5 minutes."); $0.chatReplyEnded() }
+        #expect(rig.snapshot.chat?.heard == "What's next?")
+        #expect(rig.snapshot.chat?.reply == "Standup in 5 minutes.")
+        rig.rest()
+        #expect(rig.diary == ["0.0 closed", "0.0 open", "90.0 closed"], "open while it streams, then its half minute")
+    }
+
+    @Test func aVoiceQuestionAskedOverAReplyLeavesItAlone() {
+        let rig = IslandRig()
+        rig.act { $0.chatHeard("What's next?"); $0.chatReplyBegan(); $0.chatReply(appending: "Standup ") }
+        rig.to(2)
+        rig.act { $0.chatListening(true); $0.chatHeard("and"); $0.chatHeard("and after") }
+        #expect(rig.snapshot.mood == .listening)
+        rig.act { $0.chatListening(false); $0.chatNotice("I didn't catch that.") }
+        rig.to(10)
+        rig.act { $0.chatReply(appending: "in 5 minutes.") }
+        var expected = ChatSnapshot()
+        expected.heard = "What's next?"
+        expected.reply = "Standup in 5 minutes."
+        expected.replying = true
+        #expect(rig.snapshot.chat == expected)
+        #expect(rig.snapshot.mood == .working)
+
+        rig.act { $0.chatReplyEnded(); $0.chatListening(true); $0.chatHeard("and after") }
+        #expect(rig.snapshot.chat?.heard == "and after", "once it has ended, the words of the next question take its place")
+        #expect(rig.snapshot.chat?.reply == "")
+    }
+
+    @Test func aNoticeBeforeTheFirstWordOfAReplyMakesWayForIt() {
+        let rig = IslandRig()
+        rig.act { $0.chatHeard("What's next?"); $0.chatReplyBegan(); $0.chatNotice("Still thinking about the last one.") }
+        rig.to(20)
+        var expected = ChatSnapshot()
+        expected.heard = "What's next?"
+        expected.notice = "Still thinking about the last one."
+        expected.replying = true
+        #expect(rig.snapshot.chat == expected, "nothing is said yet that it would hide, and he is still thinking")
+        rig.act { $0.chatReply(appending: "Standup.") }
+        expected.notice = nil
+        expected.reply = "Standup."
         #expect(rig.snapshot.chat == expected)
     }
 
@@ -102,6 +165,106 @@ struct IslandChatTests {
         rig.handle(.typing(false))
         rig.to(60)
         #expect(rig.diary == ["0.0 closed", "0.0 open", "55.0 closed"], "an emptied field does not fold the chat under the user's fingers")
+    }
+
+    @Test func theChatStaysUntilHalfAMinuteAfterHisLastWord() {
+        let rig = answered()   // the text ended at 2
+        rig.act { $0.setSpeaking(true) }
+        #expect(rig.snapshot.speaking)
+        rig.to(100)
+        #expect(rig.snapshot.chat?.reply == "Standup in 5 minutes.", "he is still reading it aloud")
+        rig.act { $0.setSpeaking(false) }
+        #expect(!rig.snapshot.speaking)
+        rig.to(110)
+        rig.act { $0.setSpeaking(true) }   // there was more to say
+        rig.to(115)
+        rig.act { $0.setSpeaking(false); $0.setSpeaking(false) }
+        rig.to(120)
+        rig.act { $0.setSpeaking(false) }
+        rig.rest()
+        #expect(rig.diary == ["0.0 closed", "0.0 open", "145.0 closed"], "said twice, it counts once")
+    }
+
+    /// Once he has read a reply out the voice listens again by itself, and gives up after six seconds of silence.
+    enum ListensAgain: CaseIterable { case no, onceHeIsSilent, justBefore }
+
+    @Test(arguments: [false, true], ListensAgain.allCases)
+    func hisLastWordCountsWhateverTheVoiceDoesNext(textField: Bool, again: ListensAgain) {
+        let rig = IslandRig()
+        rig.watch = Self.openOrClosed
+        if textField { rig.handle(.tapBar) }
+        rig.act { $0.chatHeard("What's next?"); $0.chatReplyBegan(); $0.chatReply(appending: "Standup in 5 minutes."); $0.setSpeaking(true) }
+        rig.to(2)
+        rig.act { $0.chatReplyEnded() }
+        rig.to(20)
+        if again == .justBefore { rig.act { $0.chatListening(true) } }
+        rig.act { $0.setSpeaking(false) }
+        if again == .onceHeIsSilent { rig.act { $0.chatListening(true) } }
+        rig.to(26)
+        if again != .no {
+            #expect(rig.snapshot.chat?.listening == true)
+            rig.act { $0.chatListening(false) }
+        }
+        rig.rest()
+        #expect(rig.diary == ["0.0 closed", "0.0 open", "50.0 closed"])
+    }
+
+    @Test func aClickOnTheMicrophoneDoesNotKeepAReplyForEver() {
+        let rig = answered()   // to fold at 32
+        rig.to(10)
+        rig.act { $0.chatListening(true) }
+        rig.to(16)
+        rig.act { $0.chatListening(false) }
+        #expect(rig.snapshot.chat?.reply == "Standup in 5 minutes.", "nothing was said: it is still there to read")
+        rig.to(30)
+        rig.act { $0.chatListening(true) }
+        rig.to(40)
+        #expect(rig.snapshot.chat != nil, "open for as long as he listens")
+        rig.act { $0.chatListening(false) }
+        rig.rest()
+        #expect(rig.diary == ["0.0 closed", "0.0 open", "44.0 closed"])
+    }
+
+    @Test func hisVoiceOnlyHoldsWhatWouldFold() {
+        let rig = IslandRig()
+        rig.watch = Self.openOrClosed
+        rig.act { $0.setSpeaking(true); $0.setSpeaking(false) }
+        #expect(rig.snapshot.chat == nil, "tucked away, the chat does not come back for it")
+
+        rig.act { $0.chatReplyBegan(); $0.chatReply(appending: "Standup."); $0.chatReplyEnded(); $0.setSpeaking(true) }
+        rig.to(10)
+        rig.act { $0.chatNotice("I can't hear you.") }
+        rig.to(20)
+        #expect(rig.snapshot.chat?.notice == "I can't hear you.")
+        rig.act { $0.setSpeaking(false) }
+        #expect(rig.snapshot.chat == nil, "the notice has had its four seconds")
+
+        rig.act { $0.chatReplyBegan(); $0.chatReply(appending: "Standup."); $0.chatReplyEnded(); $0.setSpeaking(true) }
+        rig.handle(.tapBar)
+        rig.act { $0.setSpeaking(false) }
+        rig.rest()
+        #expect(rig.snapshot.chat?.typing == true, "opened to type in, it waits for that")
+    }
+
+    @Test func typingTakesOverFromAVoiceQuestion() {
+        let rig = IslandRig()
+        rig.handle(.tapBar)
+        rig.handle(.typing(true))
+        rig.act { $0.chatListening(true) }
+        rig.handle(.typing(false))
+        #expect(rig.take() == [], "emptying the field to talk instead is not typing")
+        #expect(rig.snapshot.chat?.listening == true)
+        rig.handle(.typing(true))
+        #expect(rig.take() == [.cancelVoice])
+        #expect(rig.snapshot.chat?.listening == false)
+        rig.handle(.typing(false))
+        rig.handle(.typing(true))
+        #expect(rig.take() == [], "once, however slow the voice is to let go")
+        rig.act { $0.chatListening(false) }
+        rig.handle(.typing(false))
+        rig.rest()
+        #expect(rig.snapshot.chat?.typing == true, "the text field stays")
+        #expect(rig.take() == [])
     }
 
     @Test func aNoticeFoldsAfterFourSeconds() {
@@ -160,7 +323,7 @@ struct IslandChatTests {
         #expect(rig.diary == ["0.0 closed", "0.0 open", "50.0 closed"])
     }
 
-    @Test func tuckingTheChatAwayStopsTheVoiceAndTheRestOfTheReplyIsDropped() {
+    @Test func tuckingTheChatAwayStopsTheVoiceAndTheReplyDoesNotOpenItAgain() {
         let rig = IslandRig()
         rig.handle(.tapBar)
         rig.act { $0.chatReplyBegan(); $0.chatReply(appending: "A long answer") }
@@ -183,12 +346,14 @@ struct IslandChatTests {
         #expect(rig.take() == [])
         #expect(rig.snapshot.chat == nil)
 
-        rig.handle(.sendChat(String(repeating: "я", count: 5000)))
+        let long = String(repeating: "я", count: 5000)
+        rig.handle(.sendChat(long))
         guard case .sendChat(let sent)? = rig.take().first else {
             Issue.record("nothing was sent")
             return
         }
         #expect(sent.count == 4000)
+        rig.act { $0.chatHeard(long) }
         #expect(rig.snapshot.chat?.heard?.count == 240)
     }
 
@@ -199,6 +364,10 @@ struct IslandChatTests {
         rig.handle(.menu)
         rig.handle(.stopWork)
         #expect(rig.take() == [.talk, .stopHandsFree, .showMenu, .stopHands])
+
+        rig.to(5)
+        rig.handle(.menu)
+        #expect(rig.island.stirredAt == IslandRig.start, "a look at the menu does not stir him")
     }
 
     @Test func theMicrophoneTheMirrorAndTheLevel() {
@@ -228,5 +397,64 @@ struct IslandChatTests {
         rig.island.setLevel(.nan)
         #expect(rig.island.level == 0)
         #expect(rig.snapshot == shown, "the level is not part of the snapshot")
+    }
+
+    /// An answer that is tucked away goes on out of sight, and is there when the chat is opened again. The text field learns that
+    /// he is still at it, so it keeps the next words instead of sending them to be refused.
+    @Test func anAnswerTuckedAwayIsThereWhenTheChatIsOpenedAgain() {
+        let rig = IslandRig()
+        rig.handle(.tapBar)
+        rig.act { $0.chatHeard("What's next?"); $0.chatReplyBegan(); $0.chatReply(appending: "Standup ") }
+        rig.handle(.closeChat)
+        rig.to(5)
+        rig.act { $0.chatReply(appending: "in ") }
+        #expect(rig.snapshot.chat == nil)
+        #expect(rig.snapshot.mood == .working, "he is still at it")
+
+        rig.handle(.tapBar)
+        var expected = ChatSnapshot()
+        expected.heard = "What's next?"
+        expected.reply = "Standup in "
+        expected.replying = true
+        expected.typing = true
+        #expect(rig.snapshot.chat == expected)
+        rig.act { $0.chatReply(appending: "5 minutes."); $0.chatReplyEnded() }
+        #expect(rig.snapshot.chat?.reply == "Standup in 5 minutes.")
+        #expect(rig.snapshot.chat?.replying == false)
+    }
+
+    @Test func anAnswerThatEndedOutOfSightWaitsToBeRead() {
+        let rig = IslandRig()
+        rig.handle(.tapBar)
+        rig.act { $0.chatHeard("What's next?"); $0.chatReplyBegan() }
+        rig.handle(.closeChat)
+        rig.act { $0.chatReply(appending: "Standup."); $0.chatReplyEnded() }
+        #expect(rig.snapshot.chat == nil)
+        #expect(rig.snapshot.line?.text == "The answer is ready")
+        rig.to(600)
+        rig.handle(.tapBar)
+        #expect(rig.snapshot.chat?.heard == "What's next?")
+        #expect(rig.snapshot.chat?.reply == "Standup.")
+        #expect(rig.snapshot.chat?.replying == false)
+
+        rig.handle(.tapBar)   // read, and closed
+        rig.handle(.tapBar)
+        var empty = ChatSnapshot()
+        empty.typing = true
+        #expect(rig.snapshot.chat == empty)
+    }
+
+    /// Nothing came of it: there is nothing to say, and nothing to come back to.
+    @Test func aTurnThatEndedOutOfSightWithoutAWordLeavesNothing() {
+        let rig = IslandRig()
+        rig.handle(.tapBar)
+        rig.act { $0.chatHeard("What's next?"); $0.chatReplyBegan() }
+        rig.handle(.closeChat)
+        rig.act { $0.chatReplyEnded() }
+        rig.to(2)
+        #expect(rig.snapshot.line == nil)
+        #expect(rig.snapshot.mood == .idle)
+        rig.handle(.tapBar)
+        #expect(rig.snapshot.chat?.heard == nil)
     }
 }

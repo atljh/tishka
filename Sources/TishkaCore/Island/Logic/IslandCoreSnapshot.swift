@@ -14,8 +14,8 @@ extension Island.Core {
         snapshot.moodSince = mood.since
 
         let shown = self.shown
-        let waiting = Island.Sessions.waiting(shown)
-        let asking = waiting.first.flatMap { card.isOpen($0.asked, now: now) ? $0 : nil }
+        let waiting = Island.Sessions.waiting(shown, now: now)
+        let asking = waiting.first.flatMap { Island.QuestionCard.isOpen($0.asked, now: now) ? $0 : nil }
         if let session = asking, let asked = session.asked {
             let kind: Question.Kind
             switch asked.kind {
@@ -25,7 +25,8 @@ extension Island.Core {
             // Past its deadline nothing can be answered any more: the buttons go.
             case .confirm(let request): kind = .confirm(asked: asked.at, deadline: request.deadline, answered: asked.answered || now >= request.deadline)
             }
-            snapshot.question = Question(session: session.id, title: session.isHands ? Self.title(of: session) : session.fullName, text: asked.text, kind: kind)
+            snapshot.question = Question(session: session.id, title: session.isHands ? Self.title(of: session) : session.fullName,
+                                         text: asked.text ?? tr("Waiting for you", "Ждёт вас"), kind: kind)
         }
         snapshot.waitingCount = waiting.count
         snapshot.work = work
@@ -37,8 +38,8 @@ extension Island.Core {
             snapshot.tiles = rows.tiles
             soon.add(rows.next)
         }
-        snapshot.summary = Island.Tiles.summary(shown, waiting: waiting.count)
-        snapshot.dots = Island.Tiles.dots(shown)
+        snapshot.summary = Island.Tiles.summary(shown, waiting: waiting.count, now: now)
+        snapshot.dots = Island.Tiles.dots(shown, now: now)
 
         snapshot.handsFree = handsFree
         snapshot.speaking = speaking

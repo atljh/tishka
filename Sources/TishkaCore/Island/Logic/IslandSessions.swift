@@ -7,8 +7,8 @@ extension Island {
 
         /// What an event meant beyond the record itself.
         struct Outcome: Equatable {
-            enum Question { case none, new, updated }
-            var question = Question.none
+            /// It asks something nobody has been asked yet.
+            var asks = false
             /// `.done` or `.failed`: a turn is over.
             var turn: Mood?
             /// What to call the session whose turn is over.
@@ -47,7 +47,8 @@ extension Island {
             session.ended = false
             session.last = now
             session.agent = Text.clamp(event.agent, Text.title) ?? session.agent
-            session.project = project ?? session.project
+            // For hands it is the app this task ended in: the last one's says nothing about it.
+            session.project = session.isHands ? project : project ?? session.project
             session.ownName = Text.clamp(event.name, Text.title) ?? session.ownName
             session.title = session.title ?? Text.clamp(event.title, Text.title)
             session.app = Text.clamp(event.app, 200) ?? session.app
@@ -60,11 +61,11 @@ extension Island {
             switch event.mood {
             case .needsYou:
                 movedOn = false
-                outcome.question = ask(&session, event, now: now)
+                outcome.asks = ask(&session, event, now: now)
             case .done:
                 session.state = .done; session.unseen = !session.isHands; movedOn = true
                 outcome.turn = .done
-            case .failed where event.turnEnded:
+            case .failed where event.turnEnded || session.isHands:   // hands have no turn to go on with
                 session.state = .failed; session.unseen = !session.isHands; movedOn = true
                 outcome.turn = .failed
             case .idle:
@@ -78,15 +79,12 @@ extension Island {
             if event.interrupted { session.state = .idle; session.unseen = false; movedOn = true; outcome.turn = nil }
             if movedOn {
                 session.asked = nil
-                outcome.question = .none
+                outcome.asks = false
                 if session.state == .waiting { session.state = .working }
             }
             if session.asked != nil { session.state = .waiting }
-            if wasResting, !session.resting {
-                // A new turn, announced or not (hands and scanned agents send no prompt).
-                session.turnSince = now
-                if session.isHands { session.project = project }   // the app the task before ended in is not this one's
-            }
+            // A new turn, announced or not (hands and scanned agents send no prompt).
+            if wasResting, !session.resting { session.turnSince = now }
 
             switch event.badge {
             case .set(var badge)?:
@@ -103,7 +101,7 @@ extension Island {
             outcome.name = session.name
             if event.sessionEnded {
                 session.asked = nil
-                outcome.question = .none
+                outcome.asks = false
                 // Gone, unless it still has something to show for itself.
                 guard session.unseen || session.badge != nil else { return outcome }
                 session.ended = true
@@ -116,26 +114,40 @@ extension Island {
             return outcome
         }
 
-        private func ask(_ session: inout Session, _ event: IslandEvent, now: Date) -> Outcome.Question {
+        /// Whether that is a question nobody has been asked yet, and not the one it had, told better.
+        private func ask(_ session: inout Session, _ event: IslandEvent, now: Date) -> Bool {
             var kind = Asked.Kind.open
+            var text = Text.clamp(event.text, Text.question)
             if session.isHands {   // only Tishka's own hands may put up Allow / Cancel or the checklist
                 kind = event.confirm.map(Asked.Kind.confirm) ?? event.setup.map(Asked.Kind.setup) ?? .notice
+                // Allow is only for what is shown to its last word: the end of a line is where a second command hides.
+                // ponytail: whole as counted, not as drawn. Hundreds of the few glyphs wider than an emoji (⸻, ﷽)
+                // still push the end off the card; it would have to scroll.
+                if event.confirm != nil, let shown = text, let asks = event.text?.trimmingCharacters(in: .whitespacesAndNewlines), shown != asks {
+                    kind = .notice   // no answer is a no
+                    text = Text.clamp(tr("Too long to show you whole, so I won't do it: \(asks)",
+                                         "Слишком длинно, чтобы показать целиком, поэтому делать не буду: \(asks)"), Text.question)
+                }
             }
-            let text = Text.clamp(event.text, Text.question) ?? tr("Waiting for you", "Ждёт тебя")
-            guard var asked = session.asked else {
-                session.asked = Asked(text: text, kind: kind, since: now, at: now)
-                return .new
+            if var asked = session.asked {
+                // It still waits, and this does not say for what: the question it has stands.
+                if text == nil, kind == .open || kind == .notice { return false }
+                if asked.text == text, asked.kind == kind { return false }
+                let same = switch (asked.kind, kind) {
+                case (.open, .open): asked.text == nil   // now it says for what
+                case (.setup, .setup): true   // the checklist, with other ticks
+                default: false   // a confirm that changes in any way is another one: nobody has read it yet
+                }
+                if same {
+                    asked.text = text
+                    asked.kind = kind
+                    asked.open(for: QuestionCard.opensFor, now: now)
+                    session.asked = asked
+                    return false
+                }
             }
-            // Already waiting. Hands knows best what it asks; a coding session keeps its question
-            // unless the new one says more ("waiting for you" never replaces "needs your OK: …").
-            guard session.isHands ? (asked.text != text || asked.kind != kind) : text.count > asked.text.count else { return .none }
-            var another = false   // a second request, not the first one said differently
-            if case .confirm(let request) = kind { another = request.id != asked.confirm?.id }
-            asked.text = text
-            asked.kind = kind
-            if another { asked.at = now; asked.answered = false }
-            session.asked = asked
-            return another ? .new : .updated
+            session.asked = Asked(text: text, kind: kind, since: session.asked?.since ?? now, at: now)
+            return true
         }
 
         /// A pull request was merged: its "ready" badge is done, whichever session merged it.
@@ -161,9 +173,11 @@ extension Island {
             if all[index].ended { all.remove(at: index) }
         }
 
-        mutating func answered(_ id: String) {
-            guard let index = all.firstIndex(where: { $0.id == id }) else { return }
-            all[index].asked?.answered = true
+        /// Something about the question `id` waits on, if it does.
+        mutating func asked(_ id: String, _ change: (inout Asked) -> Void) {
+            guard let index = all.firstIndex(where: { $0.id == id }), var asked = all[index].asked else { return }
+            change(&asked)
+            all[index].asked = asked
         }
 
         /// The × on its tile. A question that may still be answered stays; a session that is gone goes for good;
@@ -179,10 +193,21 @@ extension Island {
             all[index].hidden = true
         }
 
+        /// Coding sessions were switched off: nobody follows them from here on, so none of them can be
+        /// said to ask or to work.
+        mutating func loseTrack() {
+            for index in all.indices where !all[index].isHands && !all[index].resting {
+                all[index].asked = nil
+                all[index].state = .idle
+            }
+        }
+
         // MARK: Time
 
-        mutating func prune(now: Date) {
+        /// Whoever has been silent for too long goes. Returns when somebody next does, or cannot be said to work any more.
+        mutating func prune(now: Date) -> Date? {
             all.removeAll { session in session.expires.map { now >= $0 } ?? false }
+            return all.compactMap { $0.state(at: now) == .working ? $0.last.addingTimeInterval(Session.quietFor) : $0.expires }.min()
         }
 
         // MARK: Reading
@@ -192,13 +217,20 @@ extension Island {
             showSessions ? all : all.filter(\.isHands)
         }
 
-        /// Those that wait, the one to ask about first: hands' confirm or checklist, else whoever has waited longest.
-        static func waiting(_ sessions: [Session]) -> [Session] {
-            func rank(_ session: Session) -> Int { session.isHands && session.asked?.kind != .notice ? 0 : 1 }
-            func since(_ session: Session) -> Date { session.asked?.since ?? .distantFuture }
-            return sessions.filter { $0.asked != nil }.enumerated()
-                .sorted { (rank($0.element), since($0.element), $0.offset) < (rank($1.element), since($1.element), $1.offset) }
-                .map(\.element)
+        /// Those that wait, the one to ask about first: hands' confirm or checklist, else the one whose card is
+        /// up, else whoever has waited longest of those whose card has yet to come up. A question that has had
+        /// its reminders makes way for them, and one the user has been to goes last: neither is forgotten, and
+        /// neither keeps the next from being asked.
+        static func waiting(_ sessions: [Session], now: Date) -> [Session] {
+            func rank(_ asked: Asked, hands: Bool) -> Int {
+                let open = QuestionCard.isOpen(asked, now: now)
+                guard open || QuestionCard.willOpen(asked, now: now) else { return asked.acknowledged ? 4 : 3 }
+                return hands && asked.kind != .notice ? 0 : open ? 1 : 2
+            }
+            return sessions.enumerated()
+                .compactMap { offset, session in session.asked.map { (session: session, place: (rank($0, hands: session.isHands), $0.since, offset)) } }
+                .sorted { $0.place < $1.place }
+                .map { $0.session }
         }
     }
 }

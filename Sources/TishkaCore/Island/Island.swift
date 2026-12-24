@@ -32,11 +32,11 @@ public struct IslandEffects {
     /// The answer to a `ConfirmRequest`.
     public var answerConfirm: @MainActor (_ id: String, _ approved: Bool) -> Void = { _, _ in }
     public var stopHands: @MainActor () -> Void = {}
-    /// Typed text, to the brain.
+    /// Typed text, to the brain. It echoes what it accepts with `chatHeard`; the island does not.
     public var sendChat: @MainActor (String) -> Void = { _ in }
     /// Start a voice question; while one is being recorded, send it now.
     public var talk: @MainActor () -> Void = {}
-    /// Stop listening to a voice question and stop speaking (the chat was tucked away).
+    /// Stop listening to a voice question and stop speaking (the chat was tucked away, or the user began to type).
     public var cancelVoice: @MainActor () -> Void = {}
     public var stopHandsFree: @MainActor () -> Void = {}
     public var toggleMusic: @MainActor () -> Void = {}
@@ -70,7 +70,8 @@ public final class Island {
     /// Once wired (and whenever they change) the island says again when it next needs `tick()`.
     @ObservationIgnored public var effects = IslandEffects() { didSet { tick() } }
     /// Show AI coding sessions at all: tiles, questions, moods, chimes. Hands and ambient always show.
-    public var showSessions = true { didSet { if showSessions != oldValue { tick() } } }
+    /// Nobody follows the sessions while this is off: back on, none of them asks or works until it says so.
+    public var showSessions = true { didSet { if showSessions != oldValue { change { _ in core.show(sessions: showSessions) } } } }
     /// Sound effects.
     @ObservationIgnored public var sounds = false
 
@@ -91,7 +92,7 @@ public final class Island {
         _ = core.advance(to: time)
         core.effects = []
         snapshot = core.snapshot(at: time).0
-        working = core.anySessionWorking
+        working = core.anySessionWorking(at: time)
     }
 
     @ObservationIgnored private let now: @MainActor () -> Date
@@ -122,8 +123,9 @@ public final class Island {
     public func setWork(_ work: WorkStatus?) { change { core.setWork(work, now: $0) } }
 
     public func setHandsFree(_ on: Bool) { change { _ in core.handsFree = on } }
-    /// He began, or stopped, reading a reply aloud. The chat does not fold while he does.
-    public func setSpeaking(_ on: Bool) { change { _ in core.speaking = on } }
+    /// He began, or stopped, reading a reply aloud. The chat does not fold while he does: the reply
+    /// stays for its half minute from his last word.
+    public func setSpeaking(_ on: Bool) { change { core.setSpeaking(on, now: $0) } }
     /// Hold-to-dictate began or ended: "Dictating 0:07" takes the status line.
     public func setDictating(_ on: Bool) { change { core.setDictating(on, now: $0) } }
     /// The microphone's loudness, 0…1, while anything records.
@@ -142,15 +144,17 @@ public final class Island {
 
     /// Open the chat. `typing`: with the text field (the shell makes the panel key).
     public func openChat(typing: Bool) { change(stir: true) { _ in core.chat.open(typing: typing) } }
-    /// What the user said or typed: echoed above the reply, and the previous reply is cleared.
+    /// What the user said or typed: echoed above the reply, and the previous reply is cleared. Not
+    /// while one is still on its way: end that turn first (`chatReplyEnded`).
     public func chatHeard(_ text: String) { change(stir: true) { _ in core.chat.heard(Text.clamp(text, Text.question)) } }
     /// A voice question is being recorded, or no longer.
     public func chatListening(_ on: Bool) { change(stir: true) { core.chat.listening(on, now: $0) } }
     public func chatReplyBegan() { change(stir: true) { _ in core.chat.replyBegan() } }
     public func chatReply(appending text: String) { change { core.chatReply(appending: text, now: $0) } }
     /// The reply is complete: the chat folds away a while later, unless the user is typing or talking.
-    public func chatReplyEnded() { change { core.chat.replyEnded(now: $0) } }
-    /// Said instead of a reply ("I didn't catch that."): shown briefly, then the chat folds.
+    public func chatReplyEnded() { change { core.chatReplyEnded(now: $0) } }
+    /// Said instead of a reply ("I didn't catch that."): shown briefly, then the chat folds. A reply
+    /// whose words are on their way is left alone.
     public func chatNotice(_ text: String) {
         guard let text = Text.clamp(text, Text.question) else { return }
         change(stir: true) { core.chat.notice(text, now: $0) }
@@ -166,15 +170,25 @@ public final class Island {
     /// Apply everything that depends on the clock. Returns when it next needs calling (also sent to `effects.schedule`).
     @discardableResult public func tick() -> Date? { settle(at: now()) }
 
+    /// Put on disk now what the state file does not have yet: he is about to quit. Waits for it.
+    public func flush() {
+        guard let stateFile else { return }
+        let time = now()
+        saved = StateFile.queue.sync { StateFile.load(stateFile, now: time).onDisk }   // the last write may have failed
+        savedAt = .distantPast
+        settle(at: time)
+        StateFile.queue.sync {}
+    }
+
     // MARK: - For the other features
 
     /// What the coding sessions did lately, most recent first.
     public func recentActivity(within seconds: TimeInterval = 1800, limit: Int = 3) -> [SessionActivity] {
         guard showSessions, limit > 0 else { return [] }
-        let since = now().addingTimeInterval(-seconds)
+        let time = now(), since = time.addingTimeInterval(-seconds)
         return core.sessions.all.reversed().lazy.filter { !$0.isHands && $0.last >= since }.prefix(limit).map { session in
             let state: String
-            switch session.state {
+            switch session.state(at: time) {
             case .working: state = "working"
             case .waiting: state = "waiting for you"
             case .done: state = "done"
@@ -204,7 +218,6 @@ public final class Island {
     @discardableResult private func settle(at time: Date) -> Date? {
         pass &+= 1
         let mine = pass
-        core.showSessions = showSessions
         var soon = Soonest(now: time)
         soon.add(core.advance(to: time))
         let (fresh, refresh) = core.snapshot(at: time)
@@ -212,7 +225,8 @@ public final class Island {
         soon.add(save(at: time))
         if fresh != snapshot { snapshot = fresh }
         if core.stirredAt != stirredAt { stirredAt = core.stirredAt }
-        if core.anySessionWorking != working { working = core.anySessionWorking }
+        let atWork = core.anySessionWorking(at: time)
+        if atWork != working { working = atWork }
 
         let todo = core.effects
         core.effects = []
@@ -225,11 +239,12 @@ public final class Island {
         return soon.date
     }
 
-    /// Keep the tiles on disk: at most every two seconds, and once more after the last change.
+    /// Keep the tiles on disk: at most every two seconds, and once more after the last change. Another
+    /// order alone is not one: sessions that take turns would have the file rewritten all the time.
     private func save(at time: Date) -> Date? {
         guard let stateFile else { return nil }
         let wanted = StateFile.saved(core.sessions.all)
-        guard wanted != saved else { return nil }
+        guard wanted.count != saved.count || !wanted.allSatisfy(saved.contains) else { return nil }
         let earliest = savedAt.addingTimeInterval(StateFile.atMostEvery)
         guard time >= earliest else { return earliest }
         saved = wanted

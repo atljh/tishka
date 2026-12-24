@@ -82,6 +82,7 @@ import TishkaCore
         voice.cancel()
         hotKeys.unregisterAll()
         server.stop()
+        island.flush()   // after the last event
         Log.flush()
     }
 

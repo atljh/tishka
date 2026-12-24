@@ -37,6 +37,61 @@ struct IslandSessionTests {
         #expect(rig.snapshot.line?.text == "zzz")
     }
 
+    @Test func whoeverFallsSilentAtWorkIsNotAtWorkForTheRestOfTheDay() {
+        let rig = IslandRig()
+        rig.handle(.hover(true))
+        // News in the middle of a turn, or a hook that came in after the end: at work, and not yet seen.
+        rig.post(.session("api", .working, "running swift test", newTurn: true))
+        rig.post(.session("api", .failed, "tests failed", badge: .set(Badge(kind: .tests, text: "Tests failed"))))
+        rig.post(.session("web", .done))
+        rig.post(.session("web", .working, "editing main.swift"))
+        rig.to(1799)
+        #expect(rig.island.anySessionWorking)
+        #expect(rig.snapshot.mood == .working)
+
+        rig.to(1801)   // killed, or the Mac went down: their last word never came
+        #expect(!rig.island.anySessionWorking, "nothing to keep the Mac awake for")
+        #expect(rig.snapshot.mood == .sleep)
+        #expect(rig.snapshot.dots.isEmpty)
+        #expect(rig.snapshot.summary == "All quiet")
+        #expect(rig.snapshot.tiles.map(\.status) == ["Tests failed", "Idle · not seen"], "what they have to show for themselves stays")
+        rig.to(86_399)
+        #expect(known(rig) == ["api", "web"])
+        rig.to(86_401)
+        #expect(known(rig) == [], "for a day")
+    }
+
+    /// A build that takes more than half an hour, or a Mac that slept: silence is nothing the session said.
+    @Test func aTurnThatGoesOnAfterALongSilenceIsStillTheSameTurn() {
+        let rig = IslandRig()
+        rig.handle(.hover(true))
+        rig.post(.session("api", .working, "running swift test", newTurn: true))
+        rig.to(300)
+        rig.post(.session("api", .failed, "tests failed", badge: .set(Badge(kind: .tests, text: "Tests failed"))))
+        rig.to(310)
+        rig.post(.session("api", .working, "running make all"))
+        rig.to(2410)
+        #expect(!rig.island.anySessionWorking)
+        #expect(rig.island.recentActivity(within: 3600).map(\.state) == ["idle"])
+        rig.post(.session("api", .working, "running swift test", badge: .clearFailures))
+        rig.to(2470)
+        #expect(rig.snapshot.tiles.map(\.status) == ["Working · 41m"], "counted from the prompt")
+    }
+
+    @Test func aToolThatFailsAfterALongSilenceShowsTheTurnIsStillOn() {
+        let rig = IslandRig()
+        rig.post(.session("api", .working, "running gh pr create", newTurn: true,
+                          badge: .set(Badge(kind: .pr, text: "PR #7 ready", url: "https://github.com/acme/api/pull/7"))))
+        rig.to(2100)
+        #expect(!rig.island.anySessionWorking)
+        rig.post(.session("api", .failed, "make all failed"))
+        #expect(rig.island.anySessionWorking)
+        #expect(rig.snapshot.mood == .working)
+        #expect(rig.snapshot.summary == "1 working")
+        #expect(rig.snapshot.dots.map(\.state) == [.working])
+        #expect(rig.island.recentActivity().map(\.state) == ["working"])
+    }
+
     @Test func atMostSixteenSessionsAndTheOldestThatIsNotWaitingGoesFirst() {
         let rig = IslandRig()
         rig.post(.session("s01", .needsYou, "needs your OK"))
@@ -119,6 +174,43 @@ struct IslandSessionTests {
         #expect(known(rig).isEmpty)
     }
 
+    @Test func aSessionThatEndsAtWorkIsNotAtWorkAnyMore() {
+        let rig = IslandRig()
+        rig.handle(.hover(true))
+        rig.post(.session("api", .working, badge: .set(Badge(kind: .tests, text: "Tests failed"))))
+        rig.post(IslandEvent(session: "api", sessionEnded: true))
+        #expect(rig.snapshot.tiles.map(\.status) == ["Tests failed"])
+        #expect(rig.snapshot.dots.isEmpty)
+        #expect(!rig.island.anySessionWorking)
+    }
+
+    @Test func aSessionResumedAfterItsEndIsAliveAgain() {
+        let rig = IslandRig()
+        rig.handle(.hover(true))
+        rig.post(.session("api", .done))
+        rig.post(IslandEvent(session: "api", sessionEnded: true))
+        rig.post(.session("api", .working, "editing main.swift"))
+        rig.handle(.openTile("api"))
+        #expect(rig.snapshot.tiles.map(\.status) == ["Working"], "a look at it takes only the ended away")
+    }
+
+    @Test func whatTheUserHasAnsweredStoppedOrOpenedIsNoLongerNews() {
+        let looks: [(IslandRig) -> Void] = [
+            { $0.post(.session("api", .listening, newTurn: true)) },
+            { $0.post(IslandEvent(session: "api", interrupted: true)) },
+            { $0.post(.session("api", .needsYou, "needs your OK")); $0.handle(.openQuestion) },
+        ]
+        for look in looks {
+            let rig = IslandRig()
+            rig.handle(.hover(true))
+            rig.post(.session("api", .done))
+            #expect(rig.snapshot.tiles.map(\.status) == ["Done · not seen"])
+            look(rig)
+            rig.post(.session("api", .idle))
+            #expect(rig.snapshot.tiles.map(\.status) == ["Idle"])
+        }
+    }
+
     @Test func anInterruptedTurnIsAtRestWithNothingToReport() {
         let rig = IslandRig()
         rig.handle(.hover(true))
@@ -143,6 +235,7 @@ struct IslandSessionTests {
     @Test func switchedOffCodingSessionsAreNowhereAndTheirEventsAreIgnored() {
         let rig = IslandRig()
         rig.post(.session("api", .working, "editing main.swift"))
+        rig.post(.session("web", .done))
         rig.post(.hands(.working, "on it"))
         rig.handle(.hover(true))
         rig.act { $0.showSessions = false }
@@ -156,16 +249,34 @@ struct IslandSessionTests {
         rig.post(.session("api", .done))
         rig.post(.session("new", .needsYou, "needs your OK"))
         #expect(rig.take() == [], "no chime for what is switched off")
-        #expect(rig.snapshot.line == nil)
         #expect(rig.snapshot.question == nil)
+        rig.to(10)
+        #expect(rig.snapshot.line == nil)
         rig.post(.nudge("Drink some water", icon: .glass))
         #expect(rig.snapshot.line?.text == "Drink some water", "the Mac's own nudges still show")
 
         rig.act { $0.showSessions = true }
-        #expect(rig.snapshot.tiles.map(\.id) == ["hands", "api"])
-        #expect(rig.snapshot.tiles.last?.status == "Working", "what it did meanwhile was never recorded")
-        #expect(rig.island.anySessionWorking)
+        #expect(rig.snapshot.tiles.map(\.id) == ["hands", "web", "api"])
+        #expect(rig.snapshot.tiles.map(\.status) == ["Working", "Done · not seen", "Idle"],
+                "what is finished stays so; of the one at work nobody knows, least of all that it is still at it")
+        #expect(!rig.island.anySessionWorking)
         #expect(rig.snapshot.question == nil)
+    }
+
+    @Test func aSessionCannotTakeTheIdOfACard() {
+        let rig = IslandRig()
+        let cards = [Card(id: "music", kind: .music, title: "Midnight City"),
+                     Card(id: "focus", kind: .focus, title: "Focus", at: IslandRig.start.addingTimeInterval(1500)),
+                     Card(id: "meeting:1@2", kind: .meeting, title: "Standup", at: IslandRig.start.addingTimeInterval(1500))]
+        rig.handle(.hover(true))
+        for card in cards {
+            rig.act { $0.setCard(card) }
+            rig.post(.session(card.id, .needsYou, "needs your OK"))
+        }
+        #expect(rig.snapshot.tiles.map(\.kind) == [.meeting, .music, .focus])
+        #expect(rig.take() == [])
+        rig.handle(.openTile("music"))
+        #expect(rig.take() == [.toggleMusic], "the song's row is still the song's")
     }
 
     @Test func eventsFromNobodyOrFromNonsenseLeaveNoRecord() {
@@ -201,6 +312,18 @@ struct IslandSessionTests {
         #expect(rig.take() == [.focusApp("Mail")])
         rig.post(.hands(.working, "on it"))
         #expect(rig.snapshot.tiles.first?.title == "On your Mac", "the next task is not in Mail")
+    }
+
+    @Test func whatHandsDoAtOnceDoesNotWearTheAppOfTheTaskBefore() {
+        let rig = IslandRig()
+        rig.handle(.hover(true))
+        rig.post(.hands(.done, "Message sent", app: "Mail", turnEnded: true))
+        rig.to(60)
+        rig.post(.hands(.done, "Quit Safari."))
+        rig.take()
+        #expect(rig.snapshot.tiles == [Tile(id: "hands", kind: .task, mark: .icon(.cursor), tint: .accent, title: "On your Mac", status: "Quit Safari.")])
+        rig.handle(.openTile("hands"))
+        #expect(rig.take() == [], "and brings no app forward")
     }
 
     @Test func recentActivityListsCodingSessionsMostRecentFirst() {

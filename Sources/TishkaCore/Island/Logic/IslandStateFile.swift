@@ -55,7 +55,7 @@ extension Island {
             }
             var sessions: [Session] = []
             for saved in decoded.sessions.suffix(Sessions.cap) {
-                guard let session = session(saved, now: now) else { continue }
+                guard let session = Self.session(saved, now: now) else { continue }
                 sessions.removeAll { $0.id == session.id }   // named twice: the later word counts
                 sessions.append(session)
             }
@@ -64,8 +64,7 @@ extension Island {
 
         /// A record from disk is checked like anything else that comes from outside.
         private static func session(_ saved: Saved, now: Date) -> Session? {
-            guard !saved.id.isEmpty, saved.id.utf8.count <= 256, saved.id != SessionID.ambient, saved.id != SessionID.hands,
-                  saved.last.isFinite, saved.turnSince.isFinite else { return nil }
+            guard Session.mayBeCalled(saved.id), saved.id != SessionID.hands, saved.last.isFinite, saved.turnSince.isFinite else { return nil }
             let last = min(Date(timeIntervalSince1970: saved.last), now)   // a clock that ran ahead must not keep it for ever
             var session = Session(id: saved.id, turnSince: min(Date(timeIntervalSince1970: saved.turnSince), last), last: last)
             session.agent = Text.clamp(saved.agent, Text.title)

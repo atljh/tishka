@@ -219,13 +219,17 @@ struct IslandTileTests {
         rig.act { $0.removeCard(id) }
         #expect(rig.snapshot.tiles.isEmpty, "the feature takes it away by the same id")
 
+        let long = "meeting:" + String(repeating: "x", count: 2000)   // a calendar's identifiers know no limit
+        rig.act { $0.setCard(Card(id: long, kind: .meeting, title: "Weekly sync", at: IslandRig.start.addingTimeInterval(600))) }
+        #expect(rig.snapshot.tiles.map(\.id) == [long])
+        rig.act { $0.removeCard(long) }
+
         rig.act {
-            $0.setCard(Card(id: String(repeating: "x", count: 300), kind: .music, title: "Song"))
             $0.setCard(Card(id: "", kind: .music, title: "Song"))
             $0.setCard(Card(id: "music", kind: .music, title: "  "))
             $0.setCard(Card(id: "meeting", kind: .meeting, title: "No start"))
         }
-        #expect(rig.snapshot.tiles.isEmpty, "nothing without a sane id, a title, and for a meeting its start")
+        #expect(rig.snapshot.tiles.isEmpty, "nothing without an id, a title, and for a meeting its start")
     }
 
     @Test func heldBackSaysWhatWasHeldAndGoes() {
@@ -279,7 +283,7 @@ struct IslandTileTests {
     @Test func theSummaryCountsInRussianToo() {
         #expect([1, 2, 5, 11, 21, 22].map(Island.Tiles.Russian.working)
                 == ["1 работает", "2 работают", "5 работают", "11 работают", "21 работает", "22 работают"])
-        #expect([1, 3, 12, 101].map(Island.Tiles.Russian.waiting) == ["1 ждёт тебя", "3 ждут тебя", "12 ждут тебя", "101 ждёт тебя"])
+        #expect([1, 3, 12, 101].map(Island.Tiles.Russian.waiting) == ["1 ждёт вас", "3 ждут вас", "12 ждут вас", "101 ждёт вас"])
         #expect([1, 4, 7, 14, 31].map(Island.Tiles.Russian.finished)
                 == ["1 завершена", "4 завершены", "7 завершено", "14 завершено", "31 завершена"])
     }

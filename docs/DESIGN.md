@@ -114,9 +114,8 @@ gets a record.
    - `newTurn`: state working, `turnSince = now` **[ours: "Working · 3m" counts from the prompt, not from the session's first event]**, seen.
    - mood `working` or `listening`: state working. If the session was waiting and the event does not say
      `keepsWaiting`, its question is answered: remove it from the questions.
-   - mood `needsYou`: state waiting; the question is `text` (with `confirm` / `setup` for hands). A session
-     already waiting keeps its question unless the new one is more specific (a second, generic "waiting for you"
-     never replaces "needs your OK: …").
+   - mood `needsYou`: state waiting; the question is `text` (with `confirm` / `setup` for hands). Without a text it
+     says "Waiting for you", and never replaces what a session already asks; any other text is a new question.
    - mood `done`: state done, unseen (hands: seen).
    - mood `failed` with `turnEnded`: state failed, unseen. Without it **[ours]**: only the activity changes; no
      failed mood, no chime, the session is still working.
@@ -127,18 +126,23 @@ gets a record.
    - a bare event (session only) still counts as "it moved on" for a waiting session.
 4. Every accepted event sets `stirredAt = now`.
 
-Expiry, from `last`: unseen 24 h; done, failed or idle 10 min; otherwise 30 min. A session without a project gets
-no tile (except hands) but can still ask a question.
+Expiry, from `last`: unseen 24 h; done, failed or idle 10 min; otherwise 30 min. A working session that has been
+silent for 30 min no longer counts as working (mood, dots, tiles, summary, keeping awake); if it speaks again, the
+same turn goes on with its clock. A session without a project gets no tile (except hands) but can still ask a question.
 
 ### Questions
 
-**[ours]** Questions queue: every waiting session keeps its own, none is forgotten. `snapshot.question` is hands'
-confirm or setup if there is one, else the oldest waiting session's; `waitingCount` counts them all.
+**[ours]** Questions queue: every waiting session keeps its own, none is forgotten, and each has a card and three
+reminders to itself. `snapshot.question` is hands' confirm or checklist; else the one whose card is up; else the one
+that has waited longest among those whose card has yet to come up. One that has had its reminders makes way for the
+next, and one the user has opened goes last. `waitingCount` counts them all.
 
 - A new question opens the card for 12 s (longer while the pointer is on the island), plays the `needsYou` chime
   and sets the mood. Then **[ours]** the card folds: the bar keeps a yellow line "Needs you · api" and the mascot
   keeps asking. The reference holds the big card open for as long as it takes.
 - Reminders: every 30 s, three times: the chime again and the card open for 6 s.
+- Allow is only for text that is shown whole. A confirm longer than 240 characters is shown as a notice, without
+  buttons or keys, and no answer is a no.
 - A hands confirm stays open until answered or its `deadline` passes; the snapshot carries when it was asked too, so
   the countdown bar is right however late the card shows. `answer(true/false)` calls `effects.answerConfirm(id,
   approved)` once and marks it answered; hands owns the timeout. When hands end (`done`, `failed`, or stopped) a
@@ -200,7 +204,9 @@ does anything need me" without the pointer.
   returns with its next event) or hides a card until it changes.
 - `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, or Esc,
   closes it. `talk` is the microphone button. A reply folds 30 s after it ends unless the pointer is on the
-  island, the user is typing, or he is still reading it aloud (`setSpeaking`: the 30 s count from the last word).
+  island, the user is typing, or he is still reading it aloud (`setSpeaking`: the 30 s count from the last word, whether
+  or not the voice listens again). **[ours]** A chat closed in the middle of a reply does not lose it: he goes on out
+  of sight, says "The answer is ready", and it is there when the chat is opened again.
   Typing cancels a voice question being recorded (`cancelVoice`). What the user said or typed is echoed by the brain
   alone (`chatHeard`), and only once it has accepted the message: a message refused because a turn is running must not
   touch the reply on screen. The voice uses `chatHeard` for partial transcripts while it listens. A notice ("I didn't catch that.") folds after 4 s.
@@ -211,7 +217,7 @@ does anything need me" without the pointer.
 - Chimes on `needsYou` (and reminders), `done`, `failed` (turn ended), only when `sounds` is on, never for the
   chat's own replies.
 - `stateFile`: sessions with project, title, state, badge and times, written atomically (mode 0600) at most every
-  2 s. A waiting session is saved as done. Cards, questions and the chat are not saved.
+  2 s, and once more on quitting (`flush`). A waiting session is saved as done. Cards, questions and the chat are not saved.
 - Every deadline is a `Date`. After each change the island computes the earliest pending one and hands it to
   `effects.schedule`. `tick()` is idempotent and safe to call at any time (the shell calls it on wake).
 - `snapshot` is assigned only when it differs from the current one.
