@@ -220,8 +220,8 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
         #expect(IslandView.spoken(snapshot).hasSuffix(". Needs you · api 2m"))
         snapshot.line = nil
         snapshot.dots = [SessionDot(id: "a", hue: 0, state: .waiting), SessionDot(id: "b", hue: 0, state: .working), SessionDot(id: "c", hue: 0, state: .working)]
-        #expect(DotsView.summary(snapshot.dots) == tr("Sessions: waiting 1, working 2", "Сессии: в ожидании 1, в работе 2"))
-        #expect(IslandView.spoken(snapshot).hasSuffix(DotsView.summary(snapshot.dots)))
+        snapshot.summary = "9 working · 1 needs you"   // more than there are dots
+        #expect(IslandView.spoken(snapshot).hasSuffix(". 9 working, 1 needs you"))
     }
 
     @Test func theHintRowNamesItsKeysForVoiceOver() {

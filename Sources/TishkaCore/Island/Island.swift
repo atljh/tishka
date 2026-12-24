@@ -34,6 +34,8 @@ public struct IslandEffects {
     public var stopHands: @MainActor () -> Void = {}
     /// Typed text, to the brain. It echoes what it accepts with `chatHeard`; the island does not.
     public var sendChat: @MainActor (String) -> Void = { _ in }
+    /// Leave the reply where it is, and the work it had his hands do.
+    public var stopReply: @MainActor () -> Void = {}
     /// Start a voice question; while one is being recorded, send it now.
     public var talk: @MainActor () -> Void = {}
     /// Stop listening to a voice question and stop speaking (the chat was tucked away, or the user began to type).
@@ -134,7 +136,7 @@ public final class Island {
         if level != self.level { self.level = level }
     }
 
-    /// Show the tiles for a while without the pointer (a shortcut was used).
+    /// Show the tiles for a while without the pointer (VoiceOver has asked for them).
     public func reveal(for seconds: TimeInterval = 5) { change { core.reveal.show(for: seconds, now: $0) } }
 
     /// The camera check before a call: show the mirror for a while.
@@ -268,6 +270,7 @@ public final class Island {
         case .openPermissions(let state): effects.openPermissions(state)
         case .answerConfirm(let id, let approved): effects.answerConfirm(id, approved)
         case .sendChat(let text): effects.sendChat(text)
+        case .stopReply: effects.stopReply()
         case .chime(let chime): if sounds { effects.chime(chime) }
         case .holdConfirmKeys(let hold): effects.holdConfirmKeys(hold)
         case .stopHands: effects.stopHands()

@@ -58,7 +58,7 @@ struct TrailingView: View {
                 DotsView(dots: snapshot.dots).transition(.content())
             }
             if snapshot.mic {
-                MicDot(ctx: ctx).transition(.content())
+                MicDot(ctx: ctx, handsFree: snapshot.handsFree).transition(.content())
             }
         }
         .frame(maxWidth: maxWidth, alignment: .leading)
@@ -125,24 +125,15 @@ struct DotsView: View {
                 .frame(width: Dim.dot, height: Dim.dot)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: Self.summary(dots)))
-    }
-
-    /// "Sessions: waiting 1, working 2": the dots in words, in a form that is right for any count.
-    static func summary(_ dots: [SessionDot]) -> String {
-        func count(_ state: SessionDot.State) -> Int { dots.filter { $0.state == state }.count }
-        let parts: [(String, Int)] = [
-            (tr("waiting", "в ожидании"), count(.waiting)), (tr("stopped", "с ошибкой"), count(.failed)),
-            (tr("done", "готово"), count(.done)), (tr("working", "в работе"), count(.working)),
-        ]
-        return tr("Sessions: ", "Сессии: ") + parts.filter { $0.1 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
+        .accessibilityHidden(true)   // the bar's button says it in words, and for more than five
     }
 }
 
 /// The orange dot: the microphone is open (hands-free or dictation). It swells with the voice; a click stops hands-free.
 struct MicDot: View {
     var ctx: IslandContext
+    /// Not while he takes a dictation: that ends with its key.
+    var handsFree: Bool
     @Environment(\.ink) private var ink
 
     var body: some View {
@@ -158,8 +149,9 @@ struct MicDot: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(BareButtonStyle())
-        .help(tr("Listening. Click to stop hands-free", "Слушает. Нажмите, чтобы выключить режим без рук"))
+        .disabled(!handsFree)
+        .help(handsFree ? tr("Listening. Click to stop hands-free", "Слушает. Нажмите, чтобы выключить режим без рук") : tr("Listening", "Слушает"))
         .accessibilityLabel(tr("Microphone is on", "Микрофон включён"))
-        .accessibilityHint(tr("Stops hands-free listening", "Выключает режим без рук"))
+        .accessibilityHint(handsFree ? tr("Stops hands-free listening", "Выключает режим без рук") : "")
     }
 }

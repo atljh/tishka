@@ -51,6 +51,7 @@ final class IslandRig {
         effects.answerConfirm = { [unowned self] in self.asked.append(.answerConfirm($0, $1)) }
         effects.stopHands = { [unowned self] in self.asked.append(.stopHands) }
         effects.sendChat = { [unowned self] in self.asked.append(.sendChat($0)) }
+        effects.stopReply = { [unowned self] in self.asked.append(.stopReply) }
         effects.talk = { [unowned self] in self.asked.append(.talk) }
         effects.cancelVoice = { [unowned self] in self.asked.append(.cancelVoice) }
         effects.stopHandsFree = { [unowned self] in self.asked.append(.stopHandsFree) }

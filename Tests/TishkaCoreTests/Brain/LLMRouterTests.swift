@@ -48,8 +48,8 @@ import Testing
     @Test func autoWithNothingSaysTheTwoQuickestFixes() async throws {
         let unready = ScriptedLLM(.apple, images: false, tools: false, problem: "Apple Intelligence is off.")
         for onDevice in [nil, unready] as [ScriptedLLM?] {
-            let (router, _, keys) = try router(wire: [.fail(WireFailure.unreachable), .fail(WireFailure.unreachable)], onDevice: onDevice)
-            let sentence = "I have nothing to think with yet. Add ANTHROPIC_API_KEY or GEMINI_API_KEY to \(keys.file.path), or start Ollama."
+            let (router, _, _) = try router(wire: [.fail(WireFailure.unreachable), .fail(WireFailure.unreachable)], onDevice: onDevice)
+            let sentence = "I have nothing to think with yet. Add a key in my menu (Brain › Add an API key…) or start Ollama."
             #expect(await router.capabilities() == LLMCapabilities(provider: .claude, images: false, tools: false, problem: sentence))
             #expect(await failure { try await router.complete(hi) } == LLMError(kind: .noKey, provider: .claude, message: sentence))
         }
@@ -76,8 +76,8 @@ import Testing
     @Test func aChoiceIsHonouredEvenWhenAnotherCouldAnswer() async throws {
         #expect(await (try router("gemini", keys: bothKeys)).router.capabilities().provider == .gemini)
         // Claude chosen, no Claude key: the problem is said, Gemini is not used behind the user's back.
-        let (router, wire, keys) = try router("claude", keys: "GEMINI_API_KEY=g-test")
-        let sentence = "I need a key to think. Add ANTHROPIC_API_KEY to \(keys.file.path)."
+        let (router, wire, _) = try router("claude", keys: "GEMINI_API_KEY=g-test")
+        let sentence = "I need a key to think. Add it in my menu: Brain › Add an API key…"
         #expect(await router.capabilities() == LLMCapabilities(provider: .claude, images: true, tools: true, streams: true, problem: sentence))
         #expect(await failure { try await router.complete(hi) }.kind == .noKey)
         #expect(wire.requests.isEmpty)
@@ -103,12 +103,12 @@ import Testing
     // MARK: The menu
 
     @Test func theMenuHearsWhyEachProviderCannotAnswer() async throws {
-        let (router, wire, keys) = try router(wire: [.fail(WireFailure.unreachable)])
+        let (router, wire, _) = try router(wire: [.fail(WireFailure.unreachable)])
         #expect(await router.allCapabilities() == [
             LLMCapabilities(provider: .claude, images: true, tools: true, streams: true,
-                            problem: "I need a key to think. Add ANTHROPIC_API_KEY to \(keys.file.path)."),
+                            problem: "I need a key to think. Add it in my menu: Brain › Add an API key…"),
             LLMCapabilities(provider: .gemini, images: true, tools: true,
-                            problem: "I need a Gemini key to think. Add GEMINI_API_KEY to \(keys.file.path)."),
+                            problem: "I need a Gemini key to think. Add it in my menu: Brain › Add an API key…"),
             LLMCapabilities(provider: .local, images: true, tools: true,
                             problem: "Nothing answers at http://localhost:11434/v1/. Start your model server, or quit me, set localURL in \(settingsFile) (LM Studio: http://localhost:1234/v1/) and open me again."),
             LLMCapabilities(provider: .apple, images: false, tools: false, problem: "The model on this Mac needs macOS 26 and Apple Intelligence."),

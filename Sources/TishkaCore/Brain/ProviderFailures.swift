@@ -20,11 +20,12 @@ extension LLMError {
     /// Where the names of the models and the local server's address are changed: they have no switch in the menu.
     private static var settings: String { Paths.shown(Paths.settings.path) }
 
-    static func noKey(_ provider: LLMProviderID, variable: String, file: String) -> LLMError {
+    /// It names the row in his menu that makes the file for the keys and opens it.
+    static func noKey(_ provider: LLMProviderID) -> LLMError {
         let whose = provider == .gemini ? " Gemini" : ""
         return LLMError(kind: .noKey, provider: provider, message: tr(
-            "I need a\(whose) key to think. Add \(variable) to \(file).",
-            "Чтобы думать, мне нужен ключ\(whose). Добавьте \(variable) в \(file)."))
+            "I need a\(whose) key to think. Add it in my menu: Brain › Add an API key…",
+            "Чтобы думать, мне нужен ключ\(whose). В моём меню: Мозг › Добавить ключ API…"))
     }
 
     /// The request got no response at all.

@@ -75,7 +75,7 @@ import FoundationModels
             L10n.language = .ru
             #expect(AppleOnDevice.problem(.deviceNotEligible) == "Этот Mac не может запустить встроенную модель Apple.")
             #expect(AppleOnDevice.problem(.appleIntelligenceNotEnabled)
-                == "Apple Intelligence выключен. Включите его в Системных настройках, и я смогу думать прямо на этом Mac.")
+                == "Apple Intelligence выключен. Его включают в Системных настройках, но русского языка он пока не знает.")
             let getsReady = "Модель на этом Mac ещё готовится. Попробуйте чуть позже."
             #expect(AppleOnDevice.problem(.modelNotReady) == getsReady)
 

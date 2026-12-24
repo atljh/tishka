@@ -12,7 +12,7 @@ extension Island {
         case sendChat(String)
         case chime(Chime)
         case holdConfirmKeys(Bool)
-        case stopHands, talk, cancelVoice, stopHandsFree, toggleMusic, showMenu
+        case stopHands, stopReply, talk, cancelVoice, stopHandsFree, toggleMusic, showMenu
     }
 
     /// Everything the island knows, as one value, and every rule about what follows from an

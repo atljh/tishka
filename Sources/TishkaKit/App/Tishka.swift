@@ -152,6 +152,7 @@ import TishkaCore
         effects.answerConfirm = { [hands] in hands.answer($0, approved: $1) }
         effects.stopHands = { [hands] in hands.stop() }
         effects.sendChat = { [brain] in brain.send($0, onText: nil, onEnd: nil) }
+        effects.stopReply = { [brain] in brain.cancel() }
         effects.talk = { [voice] in voice.talk() }
         effects.cancelVoice = { [voice] in voice.cancel() }
         effects.stopHandsFree = { [voice] in if voice.handsFree { voice.toggleHandsFree() } }
@@ -243,7 +244,7 @@ import TishkaCore
     private func perform(_ action: MenuAction) {
         if AppShell.perform(action, settings: settings) { return }
         switch action {
-        case .connectHooks: changeHooks(tr("Connected. New sessions will show up here", "Готово. Новые сессии появятся здесь")) {
+        case .connectHooks: changeHooks(tr("Connected to Claude Code", "Claude Code подключён")) {
             try HooksInstaller.install(claudeVersion: ClaudeCode.installedVersion())
         }
         case .disconnectHooks: changeHooks(tr("Disconnected from Claude Code", "Claude Code отключён")) { try HooksInstaller.uninstall() }

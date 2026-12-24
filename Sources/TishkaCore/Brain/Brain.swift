@@ -85,7 +85,7 @@ public final class Brain: ChatPort {
     }
 
     /// Whether a message is nothing but "stop", in one of its forms. While he is busy it is meant for him.
-    static func isStop(_ text: String) -> Bool {
+    public static func isStop(_ text: String) -> Bool {
         let words = NoiseFilter.words(text).filter { !VoiceAnswer.beside.contains($0) }
         return words.count <= 2 && words.first.map(stops.contains) == true
     }

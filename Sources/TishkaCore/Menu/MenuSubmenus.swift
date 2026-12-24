@@ -96,7 +96,7 @@ extension MenuBuilder {
         case .claude: return tr("Key: ANTHROPIC_API_KEY", "Ключ: ANTHROPIC_API_KEY")
         case .gemini: return tr("Key: GEMINI_API_KEY", "Ключ: GEMINI_API_KEY")
         case .local: return tr("Ollama or LM Studio on this Mac", "Ollama или LM Studio на этом Mac")
-        case .apple: return tr("Private, text only, macOS 26 or later", "Приватно, только текст, macOS 26 и новее")
+        case .apple: return tr("Private, text only, needs Apple Intelligence", "Приватно, только текст, нужен Apple Intelligence")
         }
     }
 
@@ -170,7 +170,8 @@ extension MenuBuilder {
         case .notConnected, .unreadable:
             break
         }
-        rows += [tick(tr("Keep Mac awake while AI works", "Не давать Mac уснуть, пока работает ИИ"), .awake), loginRow, .separator, languageMenu]
+        rows += [tick(tr("Keep Mac awake while AI works", "Не давать Mac уснуть, пока работает ИИ"), .awake,
+                      sublabel: state.hasBuiltInDisplay ? tr("As long as its lid is open", "Пока открыта крышка") : nil), loginRow, .separator, languageMenu]
         // "Built-in" means something only when there is a built-in display and another one to prefer it over.
         if state.displayCount > 1 && state.hasBuiltInDisplay { rows.append(displayMenu) }
         return MenuItem(tr("Settings", "Настройки"), children: rows)

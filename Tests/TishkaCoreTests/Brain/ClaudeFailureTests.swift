@@ -51,7 +51,7 @@ import Testing
         let claude = try client(wire, keys: "ANTHROPIC_API_KEY=\n")
         let error = await TishkaCoreTests.failure { try await claude.complete(hi) }
         #expect(error.kind == .noKey)
-        #expect(error.message == "I need a key to think. Add ANTHROPIC_API_KEY to \(claude.keys.file.path).")
+        #expect(error.message == "I need a key to think. Add it in my menu: Brain › Add an API key…")
         #expect(wire.requests.isEmpty)
         #expect(await claude.capabilities() == LLMCapabilities(provider: .claude, images: true, tools: true, streams: true, problem: error.message))
         #expect(await (try client(wire)).capabilities().problem == nil)

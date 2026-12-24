@@ -25,6 +25,8 @@ extension Island.Core {
             guard let text = Island.Text.clamp(text, Self.longestChat) else { return }
             chat.compose(false, now: now)
             effects.append(.sendChat(text))
+        case .stopReply:
+            effects += [.cancelVoice, .stopReply]   // neither another word, nor one more read out loud
         case .typing(let on):
             if on, chat.shown?.listening == true {   // the user would rather type it
                 chat.listening(false, now: now)

@@ -29,7 +29,7 @@ You start three agents, turn to something else, and come back to find that one o
 - **While they work, he stays out of the way:** a small light, and a dot for each session, up to five. He moves when
   something happens; the rest of the time he only breathes.
 - **When one finishes, he says which.** One line for four seconds, then quiet again.
-- **When one needs you, he grows into a card** you will not miss. One click brings its window forward; a session in the
+- **When one needs you, he grows into a card** you will not miss. One click brings its app forward; a session in the
   background opens in a tab of its own.
 - **Point at him to see what each is doing**, for how long, whether its tests failed or its pull request is ready.
 
@@ -66,7 +66,7 @@ mean never changes: yellow needs you, green is done, red went wrong. Menu bar ic
 | **Processes** | one, native, with no dependencies |
 
 <sub>Measured on an Apple M5 Pro with macOS 27, over half an hour beside real Claude Code sessions. `scripts/measure.sh`
-does it on yours.</sub>
+does it on yours. Not counted: Claude Code's own command that lists its sessions, some 70 ms each time he asks.</sub>
 
 ## Install
 
@@ -79,8 +79,8 @@ scripts/build-app.sh
 open dist/Tishka.app
 ```
 
-Your sessions are there at once. To let him see what each is doing as it happens, choose **Connect Claude Code** in
-his menu. That adds one entry per event to `~/.claude/settings.json`, leaves every other byte of it alone and keeps a backup
+Your sessions are there at once, from Claude Code 2.1.169 on. To let him see what each is doing as it happens, choose
+**Connect Claude Code** in his menu. That adds one entry per event to `~/.claude/settings.json`, leaves every other byte of it alone and keeps a backup
 beside it; **Settings → Claude Code** takes exactly those entries out again.
 
 The same from a terminal:
@@ -104,16 +104,18 @@ allow it.
 
 - **Chat.** Click him and type, or talk. He answers with Claude or Gemini if you give him a key, with a model on your
   own machine (Ollama, or [LM Studio and others](docs/DESIGN.md#a-model-on-your-own-machine)), or with Apple's on-device
-  model (macOS 26 and later), which needs neither a key nor the network.
+  model (macOS 26 and later, with Apple Intelligence on), which needs neither a key nor the network. What he should know
+  about you goes into `~/.tishka/me.md`, how he should talk into `soul.md`.
 - **Voice.** Hold <kbd>fn</kbd> to dictate into any app; press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> to talk without
   touching anything.
 - **Hands.** Ask him to do something on the Mac. He looks at the screen, clicks and types, shows every step, and asks
   before anything that matters; <kbd>Esc</kbd> twice stops him. It takes a model that sees pictures: Claude, Gemini, or
   a local one with vision.
 - **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery,
-  the memory or the disk runs low, or it is time for bed. Each has its own switch.
-- **Awake while they work.** The Mac does not fall asleep in the middle of a session.
-- **Microphone off, everywhere:** <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd>.
+  the memory or the disk runs low, or it is time for bed. What you do not want can be switched off.
+- **Awake while they work.** The Mac does not fall asleep by itself in the middle of a session, as long as its lid is open.
+- **Microphone off with one shortcut:** <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd>. An app set to another microphone still
+  hears you.
 
 ## How it works
 
@@ -132,12 +134,13 @@ listens. The looks are code as well: vector light computed from the time and the
 
 ## Privacy
 
-- No analytics, no update checks, no account. All that ever leaves the Mac is what he asks a model in the cloud, and
+- No analytics, no update checks, no account. All that ever leaves the Mac is what he sends to a model in the cloud, and
   only if you give him a key for one:
-  - your message, with the time and the state of your sessions;
-  - dictated text to tidy up, which can be switched off;
-  - when you ask him to do something on the Mac, what the windows of that app say, those behind included: titles,
-    buttons, the text in fields, never a password;
+  - your message with the chat before it, the time, the state of your sessions and of the Mac, and what you wrote in
+    `me.md` and `soul.md`;
+  - dictated text to tidy up, with the name of the app it goes into; this can be switched off;
+  - while he does something on the Mac for you, at every step what the windows of that app say, those behind included:
+    titles, buttons and the beginnings of texts, never a password field;
   - when he has to look at the screen, a picture of it, without the windows of password managers.
 
   With a model on your own machine nothing leaves it.
