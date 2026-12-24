@@ -27,6 +27,8 @@ public enum MenuAction: Sendable, Equatable {
     case openKeys
     /// The system prompt while it can still appear, otherwise the right pane of System Settings.
     case allow(Permission)
+    /// The window where his form, colour and way of moving are chosen.
+    case chooseLook
     /// The dance mood, for a few seconds.
     case dance
     /// A web page. Only http(s) is ever opened.
@@ -49,7 +51,7 @@ public enum MenuAction: Sendable, Equatable {
     public enum Flag: String, Sendable, CaseIterable {
         case sessions, agentScan, meetings, cameraCheck, music
         case health, water, bed, sounds
-        case speak, dictation, dictationTidy, awake
+        case speak, dictation, dictationTidy, awake, hideFromCapture
 
         var keyPath: WritableKeyPath<Settings, Bool> {
             switch self {
@@ -66,6 +68,7 @@ public enum MenuAction: Sendable, Equatable {
             case .dictation: return \.dictation
             case .dictationTidy: return \.dictationTidy
             case .awake: return \.awake
+            case .hideFromCapture: return \.hideFromCapture
             }
         }
     }

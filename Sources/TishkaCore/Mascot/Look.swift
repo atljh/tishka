@@ -87,6 +87,7 @@ public struct AccentPreset: Sendable, Equatable {
         case "green": tr("Green", "Зелёный")
         case "gold": tr("Gold", "Золотой")
         case "orange": tr("Orange", "Оранжевый")
+        case "crimson": tr("Crimson", "Алый")
         case "pink": tr("Pink", "Розовый")
         case "purple": tr("Purple", "Фиолетовый")
         case "white": tr("White", "Белый")
@@ -98,8 +99,8 @@ public struct AccentPreset: Sendable, Equatable {
         AccentPreset(id: "blue", color: RGBA(hex: 0x0A84FF)), AccentPreset(id: "cyan", color: RGBA(hex: 0x64D2FF)),
         AccentPreset(id: "mint", color: RGBA(hex: 0x66D4CF)), AccentPreset(id: "green", color: RGBA(hex: 0x30D158)),
         AccentPreset(id: "gold", color: RGBA(hex: 0xFFC95C)), AccentPreset(id: "orange", color: RGBA(hex: 0xFF9F0A)),
-        AccentPreset(id: "pink", color: RGBA(hex: 0xFF6BA8)), AccentPreset(id: "purple", color: RGBA(hex: 0xBF5AF2)),
-        AccentPreset(id: "white", color: RGBA(hex: 0xF2F2F7)),
+        AccentPreset(id: "crimson", color: RGBA(hex: 0xE5283C)), AccentPreset(id: "pink", color: RGBA(hex: 0xFF6BA8)),
+        AccentPreset(id: "purple", color: RGBA(hex: 0xBF5AF2)), AccentPreset(id: "white", color: RGBA(hex: 0xF2F2F7)),
     ]
 
     /// The colour a settings value names: a preset id or "#RRGGBB". Empty or anything else: nil, the form's own.

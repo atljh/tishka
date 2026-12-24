@@ -30,7 +30,8 @@ struct MenuBuilder {
                       sublabel: tr("When the question was spoken", "Когда вопрос задан голосом")),
                  permissionsMenu, settingsMenu, .separator]
 
-        rows += [MenuItem(tr("Make Tishka dance", "Пусть Тишка станцует"), action: .dance), helpMenu, .separator]
+        rows += [MenuItem(tr("Appearance…", "Внешний вид…"), sublabel: settings.look.form.name, action: .chooseLook),
+                 MenuItem(tr("Make Tishka dance", "Пусть Тишка станцует"), action: .dance), helpMenu, .separator]
 
         rows += [hideRow,
                  MenuItem(tr("Quit Tishka (v\(state.version))", "Завершить Тишку (v\(state.version))"), hotKey: .quit, action: .quit)]

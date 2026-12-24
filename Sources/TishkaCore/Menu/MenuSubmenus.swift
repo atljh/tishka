@@ -168,6 +168,8 @@ extension MenuBuilder {
                                  checked: true, action: .disconnectHooks))
         }
         rows += [tick(tr("Keep Mac awake while AI works", "Не давать Mac уснуть, пока работает ИИ"), .awake),
+                 tick(tr("Leave Tishka out of screenshots", "Не показывать Тишку на снимках экрана"), .hideFromCapture,
+                      sublabel: tr("And out of recordings and shared screens", "И на записях и при демонстрации экрана")),
                  loginRow, .separator, languageMenu]
         // "Built-in" means something only when there is a built-in display and another one to prefer it over.
         if state.displayCount > 1 && state.hasBuiltInDisplay { rows.append(displayMenu) }

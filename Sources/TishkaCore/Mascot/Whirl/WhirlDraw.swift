@@ -4,8 +4,6 @@ import CoreGraphics
 #endif
 
 extension WhirlForm {
-    // DEV KNOBS (remove)
-    static func knob(_ name: String, _ fallback: Double) -> Double { ProcessInfo.processInfo.environment["K_" + name].flatMap(Double.init) ?? fallback }
     /// A great circle a stream runs on, seen at a tilt: how far it is tipped (0 would face us), which way it leans,
     /// how fast it turns (a negative speed runs the other way), where it starts and how far from the heart it runs.
     private struct Orbit { var tilt: Double, lean: Double, speed: Double, phase: Double, radius: Double }
@@ -37,7 +35,7 @@ extension WhirlForm {
         let white = RGBA.mix(hot, .white, Motion.smooth((pose.light - 0.35) / 0.5))
         let clock = frame.time + pose.lag
         // In the island the heart steps back while the whirl turns, or the arms would drown in it.
-        let heart = r * 0.4 * pose.core * (1 - knob("HEART", 0.32) * (1 - fine) * min(1, pose.slow + pose.fast))
+        let heart = r * 0.4 * pose.core * (1 - 0.32 * (1 - fine) * min(1, pose.slow + pose.fast))
         let rim = RGBA.mix(tint, .white, 0.55), rimWidth = max(r * Motion.mix(0.05, 0.024, fine), rich ? 0.8 : 0.6)
 
         func stop(_ color: RGBA, _ alpha: Double, _ at: Double) -> GradientStop {
@@ -108,7 +106,7 @@ extension WhirlForm {
         /// tail, dim on the far side of the ball and go out behind the heart.
         func stream(_ canvas: inout VectorCanvas, _ orbit: Orbit, head: Double, reach: Double, weight: Double) {
             let a = r * orbit.radius, cosT = cos(orbit.tilt), sinT = sin(orbit.tilt), cosL = cos(orbit.lean), sinL = sin(orbit.lean)
-            let way = orbit.speed < 0 ? -1.0 : 1.0, steps = rich ? 16 : 10, width = r * Motion.mix(knob("CW", 0.11), 0.03, fine)
+            let way = orbit.speed < 0 ? -1.0 : 1.0, steps = rich ? 16 : 10, width = r * Motion.mix(0.11, 0.03, fine)
             var line: [CGPoint] = [], half: [Double] = [], colors: [RGBA] = [], angles: [Double] = []
             var turned = 0.0, last = 0.0
             for j in 0...steps {
@@ -117,8 +115,7 @@ extension WhirlForm {
                 let x = flat * cosL - deep * sinL, y = flat * sinL + deep * cosL
                 let near = sin(angle) * sinT, depth = Motion.smooth(0.5 + 0.5 * near)
                 let behind = Motion.smooth(-near / 0.2) * (1 - Motion.smooth(((x * x + y * y).squareRoot() / heart - 0.6) / 0.6))
-                let far = Motion.mix(knob("FAR", 0.22), 0.22, fine)
-                let lit = weight * (far + (1 - far) * depth) * (1 - behind) * pow(u, knob("TAIL", 2)) * (1 - 0.5 * Motion.smooth((u - 0.92) / 0.08))
+                let lit = weight * (0.22 + 0.78 * depth) * (1 - behind) * u * u * (1 - 0.5 * Motion.smooth((u - 0.92) / 0.08))
                 let color = u < 0.6 ? RGBA.mix(tint, hot, u / 0.6) : RGBA.mix(hot, .white, (u - 0.6) / 0.4)
                 line.append(CGPoint(x: cx + x, y: cy + y))
                 half.append(width * pow(u, 0.8) * (1 - 0.8 * Motion.smooth((u - 0.86) / 0.14)) * (0.65 + 0.6 * depth))
@@ -161,10 +158,10 @@ extension WhirlForm {
                 }
             }
             whirl(&canvas, weight: 0.6 * pose.calm * light, phase: 0.9, wind: 5.6, tilt: 0.98, crisp: 0.35)
-            whirl(&canvas, weight: pose.slow * light * Motion.mix(knob("ARMS", 1), 1, fine), phase: clock * 1.05, wind: 5.6, tilt: 0.98, crisp: 1, spots: Motion.mix(knob("SPOTS", 0.7), 0.3, fine))
-            whirl(&canvas, weight: pose.fast * light * Motion.mix(knob("ARMS", 1), 1, fine), phase: clock * knob("SPIN", 3.9), wind: 6.2, tilt: 0.98, crisp: 1, spots: Motion.mix(knob("SPOTS", 0.7), 0.3, fine))
+            whirl(&canvas, weight: pose.slow * light, phase: clock * 1.05, wind: 5.6, tilt: 0.98, crisp: 1, spots: Motion.mix(0.7, 0.3, fine))
+            whirl(&canvas, weight: pose.fast * light, phase: clock * 3.9, wind: 6.2, tilt: 0.98, crisp: 1, spots: Motion.mix(0.7, 0.3, fine))
             whirl(&canvas, weight: pose.inward * light, phase: clock * 0.9, wind: -4.4, tilt: 0.7, crisp: 0.6)
-            for (weight, turn, reach, count) in [(pose.drift, 1.4, 1.6, rich ? 3 : Int(knob("COUNT", 2))), (pose.race, knob("RACE", 5.4), knob("REACH", 2.7), rich ? 5 : Int(knob("COUNT", 2)))] where weight * knob("COMETS", 1) > 0.001 {
+            for (weight, turn, reach, count) in [(pose.drift, 1.4, 1.6, rich ? 3 : 2), (pose.race, 5.4, 2.7, rich ? 5 : 2)] where weight > 0.001 {
                 canvas.with(blur: size * Motion.mix(0.012, 0.004, fine)) { canvas in
                     for orbit in orbits.prefix(count) {
                         stream(&canvas, orbit, head: clock * turn * orbit.speed + orbit.phase, reach: reach, weight: weight * light)

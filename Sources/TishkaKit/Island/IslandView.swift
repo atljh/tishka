@@ -49,10 +49,16 @@ struct SectionsView: View {
             }
             if snapshot.revealed {
                 if asking || working || chatting { SectionRule().padding(.bottom, 6) }
-                TilesView(summary: snapshot.summary, tiles: snapshot.tiles, ctx: ctx, hovered: hoveredTile)
-                HintRow(handsFree: snapshot.handsFree, ctx: ctx)
-                    .padding(.top, 2).padding(.bottom, 6)
-                    .transition(.content(snapshot.tiles.count))
+                Group {
+                    TilesView(summary: snapshot.summary, tiles: snapshot.tiles, ctx: ctx, hovered: hoveredTile)
+                    HintRow(handsFree: snapshot.handsFree, ctx: ctx)
+                        .padding(.top, 2).padding(.bottom, 6)
+                        .transition(.content(snapshot.tiles.count))
+                }
+                // The hint says a click opens the chat, so a click on the hint does, and on any free spot of the list.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .gesture(TapGesture().onEnded { ctx.send(.tapBar) }, including: snapshot.chat?.typing == true ? .subviews : .all)
             }
             if snapshot.mirror {
                 MirrorView(ctx: ctx)
@@ -103,7 +109,8 @@ struct IslandView: View {
             if ctx.live { edgeStrip(rect) }   // for clicks only: a picture of the island has no use for it
             outline.fill(.black)
             ZStack(alignment: .topLeading) {
-                if place.header { barButton(head, rect) }
+                // Down to the first row of what hangs under it: no dead strip between the two.
+                if place.header { barButton(head + (place.open ? SectionsView.topPad(header: true) : 0), rect) }
                 if place.open {
                     SectionsView(snapshot: snapshot, ctx: ctx, header: place.header, hoveredTile: hoveredTile)
                         .frame(width: place.content, alignment: .leading)
