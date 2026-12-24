@@ -1,0 +1,114 @@
+import Foundation
+import Testing
+@testable import TishkaCore
+
+/// Which sentences are commands carried out at once, and which are left to a model.
+@Suite struct HandsCommandMatchTests {
+    @Test(arguments: [
+        ("Open Safari.", InstantCommand.open("Safari")), ("open the Calculator app", .open("Calculator")),
+        ("open https://example.com/a?b=c", .open("https://example.com/a?b=c")), ("open ~/Downloads", .open("~/Downloads")),
+        ("open www.apple.com", .open("www.apple.com")), ("launch Xcode!", .open("Xcode")), ("start Music", .open("Music")),
+        ("open the Downloads folder", .open("Downloads")), ("open settings?", .open("settings?")),
+        ("Close Notion.", .quit("Notion")), ("quit the Music app", .quit("Music")), ("exit Slack", .quit("Slack")),
+        ("scroll down", .scroll(.down, amount: 6)), ("scroll down a bit", .scroll(.down, amount: 2)), ("Scroll Up a little!", .scroll(.up, amount: 2)),
+        ("next tab", .key("ctrl+Tab")), ("Previous tab.", .key("ctrl+shift+Tab")),
+        ("press command+t", .key("cmd+t")), ("press Command+Shift+P", .key("cmd+Shift+P")), ("press return", .key("return")),
+        ("press f5", .key("f5")), ("press ctrl+alt+delete", .key("ctrl+alt+delete")),
+        ("Открой Сафари", .open("Сафари")), ("запусти приложение Заметки", .open("Заметки")), ("открой папку Загрузки.", .open("Загрузки")),
+        ("закрой Telegram", .quit("Telegram")), ("выйди из Notion", .quit("Notion")), ("заверши программу Slack", .quit("Slack")),
+        ("прокрути вниз", .scroll(.down, amount: 6)), ("пролистай немного вверх", .scroll(.up, amount: 2)), ("листай вниз чуть-чуть", .scroll(.down, amount: 2)),
+        ("следующая вкладка", .key("ctrl+Tab")), ("на предыдущую вкладку", .key("ctrl+shift+Tab")), ("нажми cmd+t", .key("cmd+t")),
+    ])
+    func instantCommands(said: String, command: InstantCommand) {
+        #expect(InstantCommand.match(said) == command)
+    }
+
+    @Test(arguments: [
+        "close this tab", "close window", "quit", "open", "open Calendar and move standup to 3", "open my email to Ana", "send it",
+        "open terminal in this folder", "press cmd+,", "press fn+f5", "scroll down a lot", "scroll sideways", "press ok", "press send",
+        "please open Safari", "what is open", "reopen Safari", "next", "закрой вкладку", "закрой это окно", "открой почту и напиши Ане",
+        "открой файл в редакторе", "нажми ок", "прокрути", "вкладка",
+    ])
+    func whatIsLeftToAModel(said: String) {
+        #expect(InstantCommand.match(said) == nil)
+    }
+
+    @Test(arguments: [
+        ("Hey Tishka, lock the screen please.", MacCommand.lock), ("lock my mac", .lock), ("lock the screen, please.", .lock),
+        ("Can you please turn off dark mode?", .light), ("tishka pause", .music(.pause)), ("TISHKA, PAUSE THE MUSIC!", .music(.pause)),
+        ("stop the music", .music(.pause)), ("play", .music(.play)), ("resume the song", .music(.play)), ("next", .music(.next)),
+        ("skip this track", .music(.next)), ("previous song", .music(.previous)), ("go back a track", .music(.previous)),
+        ("copy the text on screen", .screenText), ("grab all the text from my screen", .screenText),
+        ("read the QR code on screen", .screenCode), ("scan this barcode", .screenCode), ("scan qr", .screenCode),
+        ("sleep the display", .sleepDisplay), ("turn off my screen", .sleepDisplay), ("empty the trash", .emptyTrash), ("empty my bin", .emptyTrash),
+        ("eject all", .eject), ("eject everything", .eject), ("eject all the drives", .eject),
+        ("dark mode", .dark), ("turn on dark mode", .dark), ("switch to dark mode", .dark), ("dark mode on", .dark),
+        ("light mode", .light), ("use light mode", .light), ("toggle dark mode", .toggleDark),
+        ("hide desktop icons", .hideIcons), ("clean up my desktop", .hideIcons), ("show desktop icons", .showIcons), ("show the desktop icons", .showIcons),
+        ("what's on port 3000?", .port(3000)), ("whats running on port 8080", .port(8080)), ("who's on port 1", .port(1)), ("what is on port 65535", .port(65535)),
+        ("kill port 3000", .stopPort(3000)), ("stop port 3000", .stopPort(3000)), ("free whatever's on port 5173", .stopPort(5173)),
+        ("kill the process on port 80", .stopPort(80)),
+        ("Тишка, заблокируй экран", .lock), ("скопируй весь текст с экрана, пожалуйста", .screenText), ("отсканируй QR-код на экране", .screenCode),
+        ("считай куар код", .screenCode), ("погаси экран", .sleepDisplay), ("очисти корзину", .emptyTrash), ("извлеки все диски", .eject),
+        ("тёмная тема", .dark), ("светлая тема", .light), ("включи тёмную тему", .dark), ("темный режим", .dark), ("светлую тему", .light), ("выключи тёмный режим", .light),
+        ("переключи тему", .toggleDark), ("спрячь значки с рабочего стола", .hideIcons), ("скрой иконки", .hideIcons), ("верни значки", .showIcons),
+        ("пауза", .music(.pause)), ("останови музыку", .music(.pause)), ("включи музыку", .music(.play)), ("продолжи", .music(.play)),
+        ("следующий трек", .music(.next)), ("пропусти эту песню", .music(.next)), ("предыдущая песня", .music(.previous)),
+        ("что на порту 3000?", .port(3000)), ("кто слушает на порту 8080", .port(8080)), ("освободи порт 3000", .stopPort(3000)),
+        ("убей процесс на порту 5173", .stopPort(5173)), ("эй, Тишка, можешь заблокировать экран?", .lock),
+        // Not commands.
+        ("stop", nil), ("next tab", nil), ("turn dark mode on", nil), ("whats on port 99999", nil), ("kill port 0", nil), ("what's on port", nil),
+        ("lock", nil), ("pause for a second and think", nil), ("play some jazz", nil), ("empty the trash and the downloads", nil),
+        ("стоп", nil), ("следующая вкладка", nil), ("останови", nil),
+    ] as [(String, MacCommand?)])
+    func macCommands(said: String, command: MacCommand?) {
+        #expect(MacCommand.match(said) == command)
+    }
+
+    @Test func listenersAreReadFromLsofOneFieldPerLine() {
+        #expect(PortListener.parse("p71\ncnode\nLme\nf23\np9\ncnginx\nLroot\n") == [PortListener(pid: 71, name: "node", user: "me"), PortListener(pid: 9, name: "nginx", user: "root")])
+        #expect(PortListener.parse("p512\ncGoogle Chrome H\nLme") == [PortListener(pid: 512, name: "Google Chrome H", user: "me")])
+        #expect(PortListener.parse("") == [] && PortListener.parse("cnode\nLme\npx\n") == [], "a field with no process before it is dropped")
+    }
+}
+
+@Suite struct AppMatchTests {
+    private let apps = ["Chrome Remote Desktop", "Google Chrome", "Visual Studio Code", "Xcode", "Notion", "Microsoft Word", "WhatsApp", "zoom.us",
+                        "Keynote Creator Studio", "Keynote", "System Settings", "Safari", "Notes", "Mail", "Calculator", "Telegram", "iTerm"]
+
+    private func pick(_ said: String) -> String? { AppMatch.pick(said, among: apps.map { ($0, $0) }) }
+
+    @Test(arguments: [
+        ("chrome", "Google Chrome"), ("vs code", "Visual Studio Code"), ("code", "Visual Studio Code"), ("Notion", "Notion"), ("notions", "Notion"),
+        ("word", "Microsoft Word"), ("whats app", "WhatsApp"), ("zoom", "zoom.us"), ("keynote", "Keynote"), ("settings", "System Settings"),
+        ("preferences", "System Settings"), ("settings?", "System Settings"), ("SAFARI", "Safari"), ("studio", "Keynote Creator Studio"),
+        ("telegramm", "Telegram"), ("Safari.app", nil), ("xyzzy", nil), ("", nil), ("?!", nil), ("note", "Notes"), ("mial", nil),
+        ("настройки", "System Settings"), ("Сафари", "Safari"), ("заметки", "Notes"), ("почту", "Mail"), ("калькулятор", "Calculator"),
+        ("хром", "Google Chrome"), ("телеграм", "Telegram"),
+    ] as [(String, String?)])
+    func whichAppWasMeant(said: String, app: String?) {
+        #expect(pick(said) == app)
+    }
+
+    @Test func aSlipNeedsEnoughLettersToBeOne() {
+        #expect(AppMatch.edits("notion", "notions") == 1 && AppMatch.edits("kitten", "sitting") == 3 && AppMatch.edits("", "abc") == 3)
+        #expect(AppMatch.pick("male", among: [("Mail", 1)]) == nil, "four letters are too few to guess from")
+        #expect(AppMatch.pick("safarii", among: [("Safari", 1)]) == 1)
+        #expect(AppMatch.pick("telegrammm", among: [("Telegram", 1)]) == 1, "two slips from eight letters on")
+        #expect(AppMatch.pick("safarrrri", among: [("Safari", 1)]) == nil)
+        #expect(AppMatch.pick("mail", among: [("Mail", 1), ("mail", 2)]) == 1, "among equals the one listed first")
+    }
+
+    @Test func installedAppsAreReadFreshTwoFoldersDeep() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-apps-\(UUID().uuidString)").path
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        for folder in ["A/Safari.app", "A/Utilities/Terminal.app", "A/Setapp/Tools/Deep.app", "A/Setapp/Tools/More/TooDeep.app", "A/.hidden/Secret.app",
+                       "A/Safari.app/Contents/Helper.app", "B/Safari.app", "B/Mine.app"] {
+            try FileManager.default.createDirectory(atPath: root + "/" + folder, withIntermediateDirectories: true)
+        }
+        let found = InstalledApps.scan([root + "/A", root + "/B", root + "/missing"])
+        #expect(found.map(\.name) == ["Safari", "Deep", "Terminal", "Mine"], "an app is not looked into, a hidden folder is skipped, the first of a name wins")
+        #expect(found.first?.value == root + "/A/Safari.app")
+        #expect(InstalledApps.roots(home: "/Users/me") == ["/Applications", "/Users/me/Applications", "/System/Applications", "/System/Library/CoreServices/Applications"])
+    }
+}

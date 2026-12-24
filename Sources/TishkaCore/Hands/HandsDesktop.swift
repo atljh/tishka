@@ -1,0 +1,92 @@
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+/// A screenshot as the model gets it. It lives in memory only.
+public struct HandsShot: Sendable, Equatable {
+    public var jpeg: Data
+    /// In px.
+    public var size: CGSize
+    public init(jpeg: Data, size: CGSize) { self.jpeg = jpeg; self.size = size }
+}
+
+/// The Mac as the hands use it. The real one is in TishkaKit; tests run whole tasks on a fake.
+/// Nothing here decides anything: every rule about what may happen is in the engine and the gate.
+@MainActor public protocol HandsDesktop: AnyObject {
+    /// What this process may do right now. Never prompts.
+    func permissions() -> SetupState
+    /// The system's own prompts for whatever `state` says is missing, and the Settings pane of the first of them.
+    func requestPermissions(_ state: SetupState)
+    /// The main display, in pt.
+    var screenSize: CGSize { get }
+    /// The frontmost ordinary app that is not Tishka.
+    func frontApp() -> HandsApp?
+    /// Bring it forward so keys reach it. false: it did not come forward, or is not running any more.
+    func activate(_ app: HandsApp) async -> Bool
+    /// Its windows and what is in them. Element ids are valid until the next call.
+    func elements(of app: HandsApp) async -> HandsScreen
+    /// What is at a point (pt), or with nil what has the keyboard. The app is filled in whenever it is known.
+    func inspect(at point: CGPoint?) async -> HandsTarget?
+    /// Where the pointer is, in pt.
+    var pointer: CGPoint { get }
+    /// The main display or a part of it (pt), without Tishka's own windows. Throws `HandsError`.
+    func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot
+    /// Throws `HandsError` with a reason the model can read. Ends early, with everything let go, when the task is cancelled.
+    func perform(_ input: HandsInput) async throws
+    /// Returns the app that came forward, when the system says which.
+    func open(_ place: OpenPlace) async throws -> HandsApp?
+    /// The bundle path of the installed app someone called `name`.
+    func locateApp(_ name: String) async -> String?
+    /// The apps with a Dock presence.
+    func runningApps() -> [HandsApp]
+    /// Ask it to quit, the way its own Quit command would. false: it did not take the request.
+    func quit(_ app: HandsApp) -> Bool
+    func clipboard() -> HandsClipboard
+    /// A task that uses the keyboard and the pointer begins: show where he acts, listen for Esc twice.
+    func begin(onStop: @escaping @MainActor () -> Void)
+    /// It is over, however it ended: the drop goes away and nobody listens for Esc any more. Keys
+    /// and buttons need no letting go here: `perform` never returns with one held.
+    func end()
+    /// A line beside the drop while he works.
+    func say(_ text: String)
+}
+
+/// What the quick Mac commands need from the system.
+@MainActor public protocol MacSystem: AnyObject {
+    /// The system's own lock shortcut. Needs Accessibility.
+    func lockScreen() async throws
+    /// The text on the main display, line by line, read on this Mac.
+    func screenText() async throws -> [String]
+    /// What the QR codes and barcodes on the main display say.
+    func screenCodes() async throws -> [String]
+    func copy(_ text: String)
+    func sleepDisplay() async throws
+    func emptyTrash() async throws
+    /// How many disks were ejected.
+    func ejectAll() async throws -> Int
+    /// nil: switch to the other one.
+    func setDarkMode(_ on: Bool?) async throws
+    func setDesktopIcons(shown: Bool) async throws
+    func listeners(on port: Int) async throws -> [PortListener]
+    /// Ask a process to stop (SIGTERM).
+    func terminate(_ pid: Int32)
+    var userName: String { get }
+    var ownPID: Int32 { get }
+}
+
+/// Time as a task sees it, so limits and timeouts are tested without waiting for them.
+public protocol HandsClock: Sendable {
+    var now: Date { get }
+    /// Returns at `deadline` (at once when it has passed). Throws `CancellationError` when the task is cancelled first.
+    func sleep(until deadline: Date) async throws
+}
+
+public struct SystemHandsClock: HandsClock {
+    public init() {}
+    public var now: Date { Date() }
+    public func sleep(until deadline: Date) async throws {
+        let seconds = deadline.timeIntervalSinceNow
+        if seconds > 0 { try await Task.sleep(for: .seconds(seconds)) }
+    }
+}

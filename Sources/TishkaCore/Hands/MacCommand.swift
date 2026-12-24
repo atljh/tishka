@@ -1,0 +1,85 @@
+import Foundation
+
+/// Quick Mac commands that need no model: "lock the screen", "dark mode", "what's on port 3000",
+/// "pause the music", and the same in Russian.
+public enum MacCommand: Sendable, Equatable {
+    case lock, screenText, screenCode, sleepDisplay, emptyTrash, eject
+    case dark, light, toggleDark, hideIcons, showIcons
+    case music(Music)
+    case port(Int)
+    case stopPort(Int)
+
+    public enum Music: String, Sendable, Equatable { case play, pause, next, previous }
+
+    /// nil: not one of them. "stop" alone is deliberately none (it may be meant for Tishka), and a
+    /// port outside 1...65535 is no command at all.
+    public static func match(_ text: String) -> MacCommand? {
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "ё", with: "е")
+        while let hello = lead.group(0, in: t), !hello.isEmpty { t.removeFirst(hello.count) }
+        while let last = t.last, ".!?".contains(last) { t.removeLast() }
+        if let polite = trailingPlease.group(0, in: t) { t.removeLast(polite.count) }
+        for (pattern, make) in rules {
+            guard let groups = pattern.groups(t) else { continue }
+            return make(groups.dropFirst().compactMap { $0 }.first.flatMap { Int($0) } ?? 0)
+        }
+        return nil
+    }
+
+    private static let name = AppInfo.name.lowercased()
+    private static let lead = HandsPattern("^(?:hey \(name),?\\s*|please\\s+|can you\\s+|\(name),?\\s*|эй,? тишка,?\\s*|тишка,?\\s*|пожалуйста,?\\s+|(?:ты )?можешь\\s+)")
+    private static let trailingPlease = HandsPattern(#",?\s+(?:please|пожалуйста)$"#)
+
+    private static func port(_ make: @escaping @Sendable (Int) -> MacCommand) -> @Sendable (Int) -> MacCommand? {
+        { (1...65535).contains($0) ? make($0) : nil }
+    }
+    private static func just(_ command: MacCommand) -> @Sendable (Int) -> MacCommand? { { _ in command } }
+
+    /// The first rule that matches wins.
+    private static let rules: [(HandsPattern, @Sendable (Int) -> MacCommand?)] = [
+        (HandsPattern(#"^lock (?:the |my )?(?:screen|mac|computer)$|^(?:заблокируй|заблокировать|блокируй) (?:экран|мак|компьютер)$"#), just(.lock)),
+        (HandsPattern(#"^(?:copy|grab) (?:the |all the |all )?text (?:on|from) (?:the |my )?screen$|^(?:скопируй|копируй|возьми) (?:весь )?текст (?:с|на) экран[ае]$"#), just(.screenText)),
+        (HandsPattern(#"^(?:read|scan) (?:the |this )?(?:qr(?: code)?|barcode)(?: on (?:the |my )?screen)?$"#
+            + #"|^(?:прочитай|считай|отсканируй|сканируй) (?:этот )?(?:qr[- ]?код|куар[- ]?код|штрих[- ]?код)(?: (?:с|на) экран[ае])?$"#), just(.screenCode)),
+        (HandsPattern(#"^(?:sleep|turn off) (?:the |my )?(?:display|screen)$|^(?:усыпи|выключи|погаси) (?:экран|дисплей)$"#), just(.sleepDisplay)),
+        (HandsPattern(#"^empty (?:the |my )?(?:trash|bin)$|^(?:очисти|очистить|опустоши) корзину$"#), just(.emptyTrash)),
+        (HandsPattern(#"^eject (?:all|everything|all (?:the )?(?:disks|drives))$|^(?:извлеки|извлечь) (?:все|все диски|все накопители)$"#), just(.eject)),
+        (HandsPattern(#"^(?:turn on |switch to |use )?dark mode(?: on)?$|^(?:включи |поставь |сделай )?темн(?:ая тема|ую тему|ый режим|ое оформление)$"#), just(.dark)),
+        (HandsPattern(#"^(?:turn on |switch to |use )?light mode(?: on)?$|^turn off dark mode$"#
+            + #"|^(?:включи |поставь |сделай )?светл(?:ая тема|ую тему|ый режим|ое оформление)$|^(?:выключи|отключи) темн(?:ую тему|ый режим)$"#), just(.light)),
+        (HandsPattern(#"^toggle dark mode$|^(?:переключи|смени) (?:тему|оформление|темн(?:ую тему|ый режим))$"#), just(.toggleDark)),
+        (HandsPattern(#"^(?:hide|clean up) (?:the |my )?desktop(?: icons)?$|^(?:скрой|спрячь|убери) (?:значки|иконки)(?: (?:с|на) рабоче(?:го|м) стол[ае])?$"#), just(.hideIcons)),
+        (HandsPattern(#"^show (?:the |my )?desktop icons$|^(?:покажи|верни) (?:значки|иконки)(?: (?:с|на) рабоч(?:его|ем|ий) стола?е?)?$"#), just(.showIcons)),
+        (HandsPattern(#"^(?:pause(?: the)?(?: music| song| spotify)?|stop(?: the)? (?:music|song|spotify))$"#
+            + #"|^(?:пауза|поставь на паузу|(?:останови|приостанови) (?:музыку|песню|трек))$"#), just(.music(.pause))),
+        (HandsPattern(#"^(?:play|resume)(?: the)?(?: music| song| spotify)?$|^(?:играй|включи музыку|продолжи(?: музыку| песню)?|воспроизведи(?: музыку)?)$"#), just(.music(.play))),
+        (HandsPattern(#"^(?:next|skip)(?: (?:song|track))?$|^skip (?:this )?(?:song|track)$"#
+            + #"|^следующ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^пропусти(?: (?:эту )?песню| (?:этот )?трек)?$"#), just(.music(.next))),
+        (HandsPattern(#"^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$|^предыдущ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^(?:вернись )?на (?:песню|трек) назад$"#), just(.music(.previous))),
+        (HandsPattern(#"^(?:what'?s|what is|who'?s) (?:running )?on port (\d{1,5})$|^(?:что|кто)(?: работает| запущено| слушает| висит)? на порту (\d{1,5})$"#), port { .port($0) }),
+        (HandsPattern(#"^(?:kill|stop|free) (?:whatever'?s on |the process on )?port (\d{1,5})$"#
+            + #"|^(?:убей|останови|освободи|заверши) (?:процесс на |то,? что на )?порт[уе]? (\d{1,5})$"#), port { .stopPort($0) }),
+    ]
+}
+
+/// A process listening on a TCP port.
+public struct PortListener: Sendable, Equatable {
+    public var pid: Int32
+    public var name: String
+    public var user: String
+    public init(pid: Int32, name: String, user: String) { self.pid = pid; self.name = name; self.user = user }
+
+    /// Reads `lsof -nP -iTCP:<port> -sTCP:LISTEN -FpcL`: one field per line, `p` starting a process.
+    public static func parse(_ output: String) -> [PortListener] {
+        var list: [PortListener] = []
+        for line in output.split(separator: "\n") {
+            let field = String(line.dropFirst())
+            switch line.first {
+            case "p": if let pid = Int32(field) { list.append(PortListener(pid: pid, name: "", user: "")) }
+            case "c": if !list.isEmpty { list[list.count - 1].name = field }
+            case "L": if !list.isEmpty { list[list.count - 1].user = field }
+            default: break
+            }
+        }
+        return list
+    }
+}

@@ -1,0 +1,162 @@
+import AppKit
+import TishkaCore
+
+/// Where the drop and its bubble go. Points come in as events have them (pt, origin at the top
+/// left of the main display); window frames go out as AppKit has them (origin at the bottom left).
+enum DropGeometry {
+    static let size = CGSize(width: 30, height: 30)
+    /// The tip of the drop inside its window, from the bottom left.
+    static let tip = CGPoint(x: 5, y: 23)
+    static let glide: TimeInterval = 0.22
+    static let textWidth: CGFloat = 300
+
+    /// The drop window's origin when its tip is at `point`.
+    /// - Parameter screenHeight: the main display's height, in pt.
+    static func origin(tipAt point: CGPoint, screenHeight: CGFloat) -> CGPoint {
+        CGPoint(x: point.x - tip.x, y: screenHeight - point.y - tip.y)
+    }
+
+    /// The bubble around a text of this size: 12 pt of air left and right, 6 above and below.
+    static func bubbleSize(text: CGSize) -> CGSize {
+        CGSize(width: min(textWidth, text.width.rounded(.up)) + 24, height: max(26, text.height.rounded(.up) + 12))
+    }
+
+    /// Right of the drop, hanging from just under its top. Left of it, or above it, when that
+    /// would leave the part of the screen windows may use.
+    static func bubbleOrigin(drop: CGRect, size: CGSize, visible: CGRect) -> CGPoint {
+        var origin = CGPoint(x: drop.maxX - 2, y: drop.minY + 26 - size.height)
+        if origin.x + size.width > visible.maxX { origin.x = drop.minX - size.width + 2 }
+        if origin.y < visible.minY { origin.y = drop.maxY }
+        return origin
+    }
+}
+
+/// A window of Tishka's that floats over everything and takes nothing: not the keyboard, not the
+/// pointer, no place in screenshots or in the window cycle. Keys he types must never land in it.
+final class OverlayPanel: NSPanel {
+    init(size: CGSize, shadow: Bool) {
+        super.init(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = shadow
+        ignoresMouseEvents = true
+        hidesOnDeactivate = false   // a panel hides with its app by default, and Tishka is hardly ever the active app
+        level = .screenSaver
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        sharingType = .none
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+        setAccessibilityElement(false)   // decoration: the island says the same in words
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+/// Three quarters of a circle with a sharp tip pointing up and left: where Tishka is acting.
+private final class DropView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        let drop = NSBezierPath()
+        drop.move(to: DropGeometry.tip)
+        drop.line(to: CGPoint(x: 15, y: 23))
+        drop.appendArc(withCenter: CGPoint(x: 15, y: 13), radius: 10, startAngle: 90, endAngle: 180, clockwise: true)
+        drop.close()
+
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.4)
+        shadow.shadowBlurRadius = 5
+        shadow.shadowOffset = CGSize(width: 0, height: -1.5)
+        shadow.set()
+        NSColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 1).setFill()
+        drop.fill()
+        NSGraphicsContext.restoreGraphicsState()
+
+        NSColor.white.setStroke()
+        drop.lineWidth = 2
+        drop.stroke()
+    }
+}
+
+/// The drop that shows where Tishka acts while a task runs, and the bubble beside it with what he
+/// is doing. It stays where he last acted and glides to each new place; nothing moves between actions.
+@MainActor final class DropCursor {
+    let drop = OverlayPanel(size: DropGeometry.size, shadow: false)
+    let bubble = OverlayPanel(size: CGSize(width: 60, height: 26), shadow: true)
+    private let label = NSTextField(wrappingLabelWithString: "")
+    private var fading: Task<Void, Never>?
+    private(set) var isShown = false
+
+    init() {
+        drop.contentView = DropView(frame: CGRect(origin: .zero, size: DropGeometry.size))
+        let back = NSView()
+        back.wantsLayer = true
+        back.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.88).cgColor
+        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.textColor = .white
+        label.isSelectable = false
+        label.maximumNumberOfLines = 14
+        label.cell?.truncatesLastVisibleLine = true
+        back.addSubview(label)
+        bubble.contentView = back
+    }
+
+    /// Puts the drop's tip at `point` (pt, origin top left) and shows it.
+    func show(at point: CGPoint) {
+        drop.setFrameOrigin(origin(for: point))
+        drop.orderFrontRegardless()
+        isShown = true
+    }
+
+    func hide() {
+        fading?.cancel()
+        bubble.orderOut(nil)
+        drop.orderOut(nil)
+        isShown = false
+    }
+
+    /// Moves the tip to `point` and returns once it is there. While the drop is hidden nothing happens.
+    func glide(to point: CGPoint) async {
+        guard isShown else { return }
+        let target = CGRect(origin: origin(for: point), size: DropGeometry.size)
+        let beside = CGRect(origin: DropGeometry.bubbleOrigin(drop: target, size: bubble.frame.size, visible: visible), size: bubble.frame.size)
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            drop.setFrame(target, display: true)
+            bubble.setFrame(beside, display: true)
+            return
+        }
+        await NSAnimationContext.runAnimationGroup { context in
+            context.duration = DropGeometry.glide
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
+            drop.animator().setFrame(target, display: true)
+            bubble.animator().setFrame(beside, display: true)
+        }
+    }
+
+    /// A line beside the drop for a few seconds. Text from a model is shown as it is, never as markup.
+    func say(_ text: String, for seconds: TimeInterval = 4) {
+        fading?.cancel()
+        guard isShown, !text.isEmpty else { return bubble.orderOut(nil) }
+        let size = layOut(text)
+        bubble.setFrame(CGRect(origin: DropGeometry.bubbleOrigin(drop: drop.frame, size: size, visible: visible), size: size), display: true)
+        bubble.orderFrontRegardless()
+        fading = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(seconds))
+            if !Task.isCancelled { self?.bubble.orderOut(nil) }
+        }
+    }
+
+    /// Sets the bubble's text and returns the size the bubble needs for it.
+    func layOut(_ text: String) -> CGSize {
+        label.stringValue = TypingRules.bubble(text)
+        let fitted = label.sizeThatFits(CGSize(width: DropGeometry.textWidth, height: .greatestFiniteMagnitude))
+        let size = DropGeometry.bubbleSize(text: fitted)
+        label.frame = CGRect(x: 12, y: 6, width: size.width - 24, height: size.height - 12)
+        bubble.contentView?.layer?.cornerRadius = size.height > 30 ? 14 : 13
+        return size
+    }
+
+    private var screenHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
+    private var visible: CGRect { NSScreen.screens.first?.visibleFrame ?? .zero }
+    private func origin(for point: CGPoint) -> CGPoint { DropGeometry.origin(tipAt: point, screenHeight: screenHeight) }
+}
