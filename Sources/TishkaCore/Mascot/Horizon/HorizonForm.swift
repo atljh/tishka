@@ -14,7 +14,6 @@ import CoreGraphics
 /// still, so nothing ever jumps. Everything else is a number with a resting place.
 enum HorizonForm {
     static let own = RGBA(hex: 0x9B5CFF)
-    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x1A0D33), RGBA(hex: 0x050309))
     /// The glow of light that has no hue of its own.
     private static let cool = RGBA(hex: 0x33406E)
     static let blendTime = 0.45
@@ -255,13 +254,5 @@ enum HorizonForm {
         case .sleep: return Motion.window(frame.time, period: 13, length: 3).next
         case .dance: return until(7.7, age)
         }
-    }
-
-    /// The mark: one eye, in his own colour, at the height of a call.
-    static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        var canvas = VectorCanvas(), mark = Pose(open: 0.8, flare: 0.5, tint: accent ?? own, pull: 1, ward: 1)
-        (mark.hot, mark.deep) = palette(mark.tint)
-        Eye(mark, time: 0, side: 1, center: CGPoint(x: size / 2, y: size / 2), size: size * 0.9).draw(on: &canvas)
-        return canvas
     }
 }

@@ -10,7 +10,6 @@ import CoreGraphics
 /// still set, the drifting set and the circulating set shows. So nothing jumps, and at rest nothing moves.
 enum AuroraForm {
     static let own = RGBA(hex: 0x8A5CFF)
-    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x2A1B5C), RGBA(hex: 0x0C0720))
     /// How long one mood takes to give way to the next.
     static let blendTime = 0.5
 
@@ -318,9 +317,5 @@ enum AuroraForm {
             canvas.fill(disc(at, core), .radial(stops, center: at, startRadius: 0, endRadius: core))
         }
         return canvas
-    }
-
-    static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .aurora, accent: accent)), size: size)
     }
 }

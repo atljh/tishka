@@ -10,7 +10,6 @@ import CoreGraphics
 /// So nothing ever jumps when moods change, and when the weights are zero the picture is still.
 enum WhirlForm {
     static let own = RGBA(hex: 0x4DB8FF)
-    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x15234E), RGBA(hex: 0x05070F))
     /// How long one mood takes to give way to the next.
     static let blendTime = 0.45
 
@@ -254,9 +253,5 @@ enum WhirlForm {
         case .sleep: return Motion.window(frame.time, period: 13, length: 3).next
         case .dance: return until(7.7, age)
         }
-    }
-
-    static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .whirl, accent: accent)), size: size)
     }
 }

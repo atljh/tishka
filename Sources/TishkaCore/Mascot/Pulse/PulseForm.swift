@@ -9,7 +9,6 @@ import CoreGraphics
 /// much of it shows. So nothing jumps when moods change, and when its weight is zero the picture is still.
 enum PulseForm {
     static let own = RGBA(hex: 0x5EA2FF)
-    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x14275C), RGBA(hex: 0x060B1E))
     /// How long one mood takes to give way to the next.
     static let blendTime = 0.45
 
@@ -382,9 +381,5 @@ enum PulseForm {
             }
         }
         return canvas
-    }
-
-    static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        draw(MascotFrame(time: 0.62, mood: .working, moodStart: -30, stirred: 0.3, look: MascotLook(form: .pulse, accent: accent)), size: size)
     }
 }

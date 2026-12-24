@@ -10,7 +10,6 @@ import CoreGraphics
 /// it stands perfectly still, like a candle in a room with no draught.
 enum EmberForm {
     static let own = RGBA(hex: 0xFF6E1C)
-    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x5C2A14), RGBA(hex: 0x1E0C06))
     /// How long one mood takes to give way to the next.
     static let blendTime = 0.45
 
@@ -405,9 +404,5 @@ enum EmberForm {
             right.append(CGPoint(x: Double(line[i].x) + ty * half[i], y: Double(line[i].y) - tx * half[i]))
         }
         return smooth(left + right.reversed(), corner: false)
-    }
-
-    static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .ember, accent: accent)), size: size)
     }
 }

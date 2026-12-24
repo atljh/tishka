@@ -81,7 +81,7 @@ public struct MascotFrame: Sendable, Equatable {
 /// Tishka himself: light, drawn as vector shapes computed from a `MascotFrame`. No images, no engine, no state.
 /// A platform shell replays the canvas with whatever it draws with.
 ///
-/// Each form lives in its own directory behind the same four members; `frame.look.form` says which one draws.
+/// Each form lives in its own directory behind the same two functions; `frame.look.form` says which one draws.
 public enum Mascot {
     /// The mascot in a box `size` high and `size × form.aspect` wide, origin top left, y down, on black.
     public static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
@@ -111,32 +111,6 @@ public enum Mascot {
         case .wave: WaveForm.stillFor(frame)
         case .gaze: GazeForm.stillFor(frame)
         case .horizon: HorizonForm.stillFor(frame)
-        }
-    }
-
-    /// A look's icon artwork, without the rounded-square plate. The app's own icon is the default look.
-    public static func icon(size: Double, look: MascotLook = MascotLook()) -> VectorCanvas {
-        switch look.form {
-        case .whirl: WhirlForm.icon(size: size, accent: look.accent)
-        case .aurora: AuroraForm.icon(size: size, accent: look.accent)
-        case .pulse: PulseForm.icon(size: size, accent: look.accent)
-        case .ember: EmberForm.icon(size: size, accent: look.accent)
-        case .wave: WaveForm.icon(size: size, accent: look.accent)
-        case .gaze: look.iris.map { PatternedGaze.icon(size: size, accent: look.accent, $0) } ?? GazeForm.icon(size: size, accent: look.accent)
-        case .horizon: HorizonForm.icon(size: size, accent: look.accent)
-        }
-    }
-
-    /// The plate behind a form's icon: a vertical gradient, top to bottom.
-    public static func iconGradient(for form: MascotForm = MascotLook().form) -> (top: RGBA, bottom: RGBA) {
-        switch form {
-        case .whirl: WhirlForm.iconGradient
-        case .aurora: AuroraForm.iconGradient
-        case .pulse: PulseForm.iconGradient
-        case .ember: EmberForm.iconGradient
-        case .wave: WaveForm.iconGradient
-        case .gaze: GazeForm.iconGradient
-        case .horizon: HorizonForm.iconGradient
         }
     }
 }

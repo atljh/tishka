@@ -17,15 +17,6 @@ extension GazeForm {
         }
         return canvas
     }
-
-    /// One eye is enough for an icon: it fills the square, where two would be a strip across its middle.
-    static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        var canvas = VectorCanvas()
-        let frame = MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .gaze, accent: accent))
-        let eye = GazeEye(pose(in: frame), time: frame.time, size: size)
-        canvas.with(transform: Affine.scale(size, size).then(.translation(0.476 * size, 0.5 * size))) { eye.draw(&$0) }
-        return canvas
-    }
 }
 
 /// One eye in its own units: the box is 1 high, the pupil at 0, x grows away from the nose. It is worked out once and
