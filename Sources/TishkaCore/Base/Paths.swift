@@ -1,0 +1,34 @@
+import Foundation
+
+/// Every file Tishka reads or writes outside its own bundle.
+public enum Paths {
+    private static var env: [String: String] { ProcessInfo.processInfo.environment }
+    private static var userHome: URL { FileManager.default.homeDirectoryForCurrentUser }
+
+    /// `~/.tishka`, or `$TISHKA_HOME` (tests and second instances point this somewhere else).
+    public static var home: URL {
+        if let custom = env["TISHKA_HOME"], !custom.isEmpty { return URL(fileURLWithPath: custom, isDirectory: true) }
+        return userHome.appendingPathComponent(".tishka", isDirectory: true)
+    }
+    public static var settings: URL { home.appendingPathComponent("settings.json") }
+    /// API keys, one `NAME=value` per line. The process environment wins over this file.
+    public static var keys: URL { home.appendingPathComponent(".env") }
+    public static var log: URL { home.appendingPathComponent("tishka.log") }
+    /// Session tiles kept across restarts: what finished while Tishka was closed still waits for you.
+    public static var state: URL { home.appendingPathComponent("state.json") }
+    /// His personality, and who you are: free text added to the chat prompt.
+    public static var soul: URL { home.appendingPathComponent("soul.md") }
+    public static var me: URL { home.appendingPathComponent("me.md") }
+
+    /// Claude Code's user settings, honouring `$CLAUDE_CONFIG_DIR`.
+    public static var claudeUserSettings: URL {
+        let dir = env["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? userHome.appendingPathComponent(".claude", isDirectory: true)
+        return dir.appendingPathComponent("settings.json")
+    }
+
+    /// Creates `home` if needed, readable by the user only.
+    public static func ensureHome() throws {
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    }
+}
