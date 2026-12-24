@@ -28,7 +28,7 @@ public final class LLMRouter: LLMClient {
 
     /// Every provider, in the menu's order, each with its `problem` if it cannot answer now. All
     /// are asked at once, and nothing leaves this Mac for it: a key that is there is enough for a
-    /// cloud provider, and a server on this Mac has two seconds to answer.
+    /// cloud provider, and a server on this Mac that is silent for two seconds counts as down.
     public func allCapabilities() async -> [LLMCapabilities] {
         let all = clients(await settings.value)
         async let claude = all.claude.capabilities()

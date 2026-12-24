@@ -49,6 +49,16 @@ import Testing
 @MainActor @Suite(.serialized) struct MacDesktopTests {
     let sink = EventSink()
 
+    /// The off-screen window as the reader lists it. This process answers for itself on its main thread, which the other
+    /// tests may keep for longer than the reader waits: it is asked again until all four of its controls are there.
+    private func listed(by reader: AccessibilityReader, display: CGRect) async -> HandsScreen {
+        for _ in 0..<20 {
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), display: display)
+            if screen.elements.count >= 4 { return screen }
+        }
+        return HandsScreen()
+    }
+
     /// Reads the test process's own off-screen window, and only when this process may use Accessibility at all.
     @Test(.enabled(if: AXIsProcessTrusted()))
     func anAppIsReadAsControlsAndLabelsWithoutItsPasswordFields() async {
@@ -56,7 +66,7 @@ import Testing
         #expect(window.frame.origin == Offscreen.frame.origin, "it stayed off every screen")
         let reader = AccessibilityReader()
         let me = HandsApp(name: "Test", pid: getpid())
-        let screen = await reader.elements(of: me, display: Offscreen.region.insetBy(dx: -20, dy: -20))
+        let screen = await listed(by: reader, display: Offscreen.region.insetBy(dx: -20, dy: -20))
         #expect(screen.windows == [HandsWindow(app: "Test", title: "Hands test", front: true)])
         let lines = screen.elements.map { "\($0.role) \($0.name ?? "-") \($0.value ?? "-")" }
         #expect(lines.contains("AXButton Send -"))
@@ -78,7 +88,7 @@ import Testing
     func aListedElementIsReadAgainAsItIsNow() async throws {
         let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton)
         let reader = AccessibilityReader()
-        let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), display: Offscreen.region)
+        let screen = await listed(by: reader, display: Offscreen.region)
         let id = try #require(screen.elements.first { $0.name == "Send" }?.id)
         button.title = "Delete account"
         defer { button.title = "Send" }

@@ -103,6 +103,9 @@ import Testing
             (#"{"code":400,"message":"the request exceeds the context","type":"exceed_context_size_error"}"#, .tooLong),   // llama.cpp
             (#"{"code":"context_length_exceeded","message":"no","type":"invalid_request_error"}"#, .tooLong),              // after OpenAI
             (#"{"code":null,"message":"context_length_exceeded","type":"invalid_request_error"}"#, .other),                // words prove nothing
+            // LM Studio: llama.cpp's answer handed on as text, and (before that) words of its own.
+            (#""Engine protocol predict request returned 400: {\"error\": {\"code\": 400, \"message\": \"request (6420 tokens) exceeds the available context size (4096 tokens), try increasing it\", \"type\": \"exceed_context_size_error\", \"n_prompt_tokens\": 6420, \"n_ctx\": 4096}}""#, .tooLong),
+            (#"" Trying to keep the first 15857 tokens when context the overflows. However, the model is loaded with context length of only 4096 tokens, which is not enough.""#, .other),
         ]
         for (error, kind) in expected {
             #expect(await failure(try local(ScriptedWire([.respond(400, #"{"error":\#(error)}"#)]))).kind == kind, "\(error)")

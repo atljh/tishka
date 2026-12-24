@@ -53,6 +53,12 @@ import Testing
         #expect(KeyStore.parse("A=1\nA=2") == ["A": "2"])
     }
 
+    @Test func aBlankLineDoesNotHideAKeyAboveIt() {
+        // The file the app makes has a blank `NAME=` for every key, and a key may be typed above it.
+        #expect(KeyStore.parse("A=1\nA=\n") == ["A": "1"])
+        #expect(KeyStore.parse("A=1\nA=\"  \"") == ["A": "1"])
+    }
+
     @Test func handlesWindowsLineEnds() {
         #expect(KeyStore.parse("A=1\r\nB=2\r\n") == ["A": "1", "B": "2"])
     }
@@ -68,18 +74,16 @@ import Testing
 
 @Suite struct KeyStoreTests {
     let file: URL
-    /// Each write gets a later modification time, whatever the clock's grain.
-    private final class Clock { var tick = 0.0 }
-    private let clock = Clock()
 
     init() throws {
         file = try scratchDirectory().appendingPathComponent(".env")
     }
 
-    private func write(_ text: String) throws {
+    /// The date is the same every time, as a copy keeps it: neither date nor size tells that a key has changed.
+    private func write(_ text: String, to other: URL? = nil) throws {
+        let file = other ?? file
         try Data(text.utf8).write(to: file)
-        clock.tick += 1
-        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000 + clock.tick)], ofItemAtPath: file.path)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_800_000_000)], ofItemAtPath: file.path)
     }
 
     @Test func readsAKeyFromTheFile() throws {
@@ -91,6 +95,8 @@ import Testing
 
     @Test func aMissingFileHasNoKeys() {
         #expect(KeyStore(file: file, environment: { [:] }).value("ANTHROPIC_API_KEY") == nil)
+        // Nor has a folder in its place.
+        #expect(KeyStore(file: file.deletingLastPathComponent(), environment: { [:] }).value("ANTHROPIC_API_KEY") == nil)
     }
 
     @Test func aKeyAddedWhileRunningIsThereOnTheNextRead() throws {
@@ -140,10 +146,29 @@ import Testing
         let store = KeyStore(file: link, environment: { [:] })
         try write("ANTHROPIC_API_KEY=first")
         #expect(store.value("ANTHROPIC_API_KEY") == "first")
-        try write("ANTHROPIC_API_KEY=other")
+        // Pointed at another file, and back: the keys of the work and the home.
+        let home = file.deletingLastPathComponent().appendingPathComponent("home")
+        try write("ANTHROPIC_API_KEY=other", to: home)
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: home)
         #expect(store.value("ANTHROPIC_API_KEY") == "other")
-        // The size that counts is the file's, not the link's few bytes.
-        try write("ANTHROPIC_API_KEY=x\n#" + String(repeating: "x", count: 1 << 20))
+    }
+
+    @Test func aFileThatCouldNotBeReadIsReadOnceItCan() throws {
+        try write("ANTHROPIC_API_KEY=mine")
+        let store = KeyStore(file: file, environment: { [:] })
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        _ = store.value("ANTHROPIC_API_KEY")   // nil, unless the tests run as root
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(store.value("ANTHROPIC_API_KEY") == "mine")
+    }
+
+    @Test func aFileTooLargeForKeysIsLeftAlone() throws {
+        let store = KeyStore(file: file, environment: { [:] })
+        let line = "ANTHROPIC_API_KEY=x\n#"
+        try write(line + String(repeating: "x", count: (1 << 20) - line.count))
+        #expect(store.value("ANTHROPIC_API_KEY") == "x")
+        try write(line + String(repeating: "x", count: (1 << 20) - line.count + 1))
         #expect(store.value("ANTHROPIC_API_KEY") == nil)
     }
 

@@ -10,6 +10,7 @@ import Testing
     private let shown = ScriptedLLM.Step.verdict(#"{"shown":true}"#)
     private let notShown = ScriptedLLM.Step.verdict(#"{"shown":false}"#)
     private let mailDone = HandsOutcome(state: .done, actions: ["Opening Mail", "Pressing Send"], notes: ["The message is sent."])
+    private let turnedDown = LLMError(kind: .other, provider: .local, status: 400, message: "Something broke on your local model's side (400).")
 
     @Test func aReplyIsCheckedThenShownInOnePiece() async throws {
         let chat = try Chat(ScriptedLLM(.gemini, [.says("Two agents are busy."), noClaim]))
@@ -109,6 +110,50 @@ import Testing
         #expect(chat.asked.map(\.toolChoice) == [.auto, .auto, .auto, .auto, .auto, .none])
         #expect(chat.hands?.looks == 5)
         #expect(chat.screen.reply == "A terminal.")
+    }
+
+    @Test func whatALocalServerTurnsDownIsAskedAgainWithoutTheConversation() async throws {
+        for kind in [LLMError.Kind.other, .tooLong] {   // it did not fit, whether the server says so or not
+            var error = turnedDown
+            error.kind = kind
+            let chat = try Chat(ScriptedLLM(.local, [.calls("", useComputer("send the email")), .says("Sent it."), claim, shown,
+                                                     .fail(error), .says("Yes, I sent it."), claim, shown]))
+            chat.hands?.outcomes = [mailDone]
+            await chat.say("send the email")
+            #expect(await chat.say("did you send it?") == 1)
+            #expect(chat.screen.reply == "Yes, I sent it.")
+            // What was said is left behind, for good. What his hands did is not: he would deny it and do it twice.
+            let deeds: [LLMMessage] = [
+                .user("(what was said here is gone)\n\n<what_ran>\nhands, asked for \"send the email\": done. looked at the screen. Steps that ran: Opening Mail, Pressing Send\n</what_ran>"),
+                .assistant("(done)"),
+            ]
+            #expect(chat.asked.last?.messages == deeds + [.user(chat.turn("did you send it?"))])
+            #expect(chat.brain.memory.history == deeds + [
+                .user(chat.turn("did you send it?") + "\n\n<what_ran>\nnothing\n</what_ran>"), .assistant("Yes, I sent it."),
+            ])
+        }
+    }
+
+    @Test func withNoConversationToLeaveItIsAskedOnce() async throws {
+        let chat = try Chat(ScriptedLLM(.local, [.fail(turnedDown)]))
+        #expect(await chat.say("hello") == 1)
+        #expect(chat.screen.reply == turnedDown.message && chat.asked.count == 1)
+    }
+
+    @Test func aConversationThatWasNotTheTroubleIsKept() async throws {
+        // It turns the message down without the conversation too; and a cloud provider's 400 means something else.
+        for (provider, asked) in [(LLMProviderID.local, 3), (.gemini, 2)] {
+            var error = turnedDown
+            error.provider = provider
+            let chat = try Chat(ScriptedLLM(provider, [.says("One."), noClaim, .fail(error)] + (asked == 3 ? [.fail(error)] : [])))
+            await chat.say("first")
+            #expect(await chat.say("second") == 1)
+            #expect(chat.screen.reply == error.message && chat.asked.count == asked)
+            #expect(chat.brain.memory.history.map(\.text) == [
+                chat.turn("first") + "\n\n<what_ran>\nnothing\n</what_ran>", "One.",
+                chat.turn("second") + "\n\n<what_ran>\nnothing\n</what_ran>", "(something broke before I could answer)",
+            ])
+        }
     }
 
     @Test func aCheckThatCannotBeMadeLetsTheReplyThrough() async throws {

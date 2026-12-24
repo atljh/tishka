@@ -12,7 +12,8 @@ import Testing
     var picture: Data? = Data([0xFF, 0xD8, 0xFF, 0xE0])
     /// `run` and `instant` wait for `stop()`, as a task waiting on the user does.
     var waitsForStop = false
-
+    /// Told to stop, they take their time: until `comeBack()`.
+    var slowToStop = false
     var quotesScreen = false
     private(set) var instants: [String] = []
     private(set) var tasks: [String] = []
@@ -41,6 +42,10 @@ import Testing
 
     func stop() {
         stops += 1
+        if !slowToStop { comeBack() }
+    }
+
+    func comeBack() {
         waiting.forEach { $0.resume() }
         waiting = []
     }
