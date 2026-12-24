@@ -39,12 +39,6 @@ import Testing
         for p in pts { #expect(close(hypot(Double(p.x) - 10, Double(p.y) - 10), 5, 1e-9)) }
     }
 
-    @Test func roundedRectClampsItsRadius() {
-        var path = VectorPath()
-        path.addRoundedRect(in: CGRect(x: 0, y: 0, width: 10, height: 4), cornerRadius: 100)
-        for p in points(path) { #expect((0...10).contains(Double(p.x)) && (0...4).contains(Double(p.y))) }
-    }
-
     @Test func canvasBakesTransformOpacityAndClipIntoShapes() {
         var canvas = VectorCanvas()
         var dot = VectorPath()

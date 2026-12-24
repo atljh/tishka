@@ -32,9 +32,4 @@ public enum Paths {
     }
     /// Its user settings.
     public static var claudeUserSettings: URL { claudeFolder.appendingPathComponent("settings.json") }
-
-    /// Creates `home` if needed, readable by the user only.
-    public static func ensureHome() throws {
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    }
 }
