@@ -85,8 +85,7 @@ import Testing
             }
         case "title":
             // "null" and "undefined" stand for a payload without a prompt.
-            let payload: JSONValue = text == "null" || text == "undefined" ? [:] : ["prompt": .string(text)]
-            return .string(HookMapper.title(payload) ?? "")
+            return .string(HookText.title(prompt: text == "null" || text == "undefined" ? "" : text))
         case "bundleId(after trim)":
             return .bool(HookMapper.isBundleID(text.trimmingCharacters(in: .whitespacesAndNewlines)))
         case "pre":

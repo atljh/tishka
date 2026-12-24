@@ -70,7 +70,8 @@ public final class HookMapper: @unchecked Sendable {
             event.mood = .listening
             event.text = tr("on it", "взялся")
             event.newTurn = true
-            event.title = Self.title(payload)
+            event.title = Self.nonEmpty(HookText.title(prompt: payload["prompt"]?.string ?? ""))
+            event.name = payload["session_title"]?.string.flatMap { Self.nonEmpty(HookText.short($0)) }
         case "PreToolUse":
             event.mood = .working
             event.text = Self.nonEmpty(ToolLine.line(tool: tool, input: input))
@@ -194,16 +195,10 @@ public final class HookMapper: @unchecked Sendable {
         return id
     }
 
-    /// The folder name of the working directory, never the path.
-    static func project(_ cwd: JSONValue?) -> String? {
-        guard let path = cwd?.string else { return nil }
-        return nonEmpty(HookText.short(HookText.basename(HookText.head(path, 4_096))))
-    }
-
-    /// Claude Code's own title for the session when it has one, else the start of what the user asked.
-    static func title(_ payload: JSONValue) -> String? {
-        if let named = payload["session_title"]?.string, let title = nonEmpty(HookText.short(named)) { return title }
-        return nonEmpty(HookText.title(prompt: payload["prompt"]?.string ?? ""))
+    /// The working directory's name, never the path, by the same rule as in Claude Code's own list: a session keeps its project whoever speaks of it.
+    static func project(_ cwd: JSONValue?, home: String = NSHomeDirectory()) -> String? {
+        guard let path = cwd?.string.map({ HookText.head($0, 4_096) }), !HookText.basename(path).isEmpty else { return nil }
+        return nonEmpty(HookText.short(AgentTracker.project(path, home: home)))
     }
 
     /// Whether subagents or a workflow are still at it (Claude Code 2.1.145 says so). A shell or a monitor left running is no work

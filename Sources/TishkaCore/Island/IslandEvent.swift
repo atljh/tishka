@@ -89,7 +89,7 @@ public struct IslandEvent: Sendable, Equatable {
     public var agent: String?
     /// Folder name of the session's working directory (never the path). For hands: the app a task ended in.
     public var project: String?
-    /// What the session is about: its title if Claude Code has one, else the start of the first prompt (redacted, at most 60 characters).
+    /// What the session is about: the start of the prompt (redacted, at most 60 characters).
     public var title: String?
     /// What Claude Code itself calls the session. It takes the place of any title.
     public var name: String?

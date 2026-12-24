@@ -192,6 +192,7 @@ private struct Scans {
         #expect(AgentTracker.project("/Users/me/", home: "/Users/me") == "~")
         #expect(AgentTracker.project("/Users/me/My Project", home: "/Users/me") == "My Project")
         #expect(AgentTracker.project("/tmp", home: "/Users/me") == "tmp")
+        #expect(AgentTracker.project("/", home: "/Users/me") == "/")
     }
 
     @Test func eventsCarryTheAppTheAgentRunsInAskedOncePerSession() {

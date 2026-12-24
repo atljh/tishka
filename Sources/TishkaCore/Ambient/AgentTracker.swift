@@ -138,6 +138,7 @@ public struct AgentTracker {
         func trimmed(_ path: Substring) -> Substring { path.hasSuffix("/") && path.count > 1 ? path.dropLast() : path }
         let folder = trimmed(cwd.range(of: "/.claude/worktrees/").map { cwd[..<$0.lowerBound] } ?? cwd[...])
         if folder == trimmed(home[...]) { return "~" }
-        return AmbientText.clean(String(folder.split(separator: "/").last ?? folder))
+        let name = HookText.basename(String(folder))
+        return AmbientText.clean(name.isEmpty ? String(folder) : name)
     }
 }

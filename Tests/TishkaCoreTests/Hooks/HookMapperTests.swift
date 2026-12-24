@@ -32,12 +32,14 @@ import Testing
                                        title: "make the header sticky", app: "com.apple.Terminal", newTurn: true)])
     }
 
-    @Test func claudeCodesOwnTitleWins() {
-        #expect(Self.map("UserPromptSubmit", ["prompt": "do it", "session_title": "  Billing\nrewrite  "]).first?.title == "Billing rewrite")
-        #expect(Self.map("UserPromptSubmit", ["prompt": "do it", "session_title": ""]).first?.title == "do it")
-        #expect(Self.map("UserPromptSubmit", ["prompt": "do it", "session_title": 7]).first?.title == "do it")
-        #expect(Self.map("UserPromptSubmit", ["prompt": "<x>only a block</x>"]).first?.title == nil)
-        #expect(Self.map("UserPromptSubmit", ["session_title": "deploy with token=abc123"]).first?.title == "deploy with token=***")
+    @Test func aSessionGoesByTheNameClaudeCodeGaveIt() {
+        func prompt(_ fields: JSONValue) -> IslandEvent? { Self.map("UserPromptSubmit", fields).first }
+        let named = prompt(["prompt": "do it", "session_title": "  Billing\nrewrite  "])
+        #expect(named?.name == "Billing rewrite" && named?.title == "do it")
+        #expect(prompt(["prompt": "do it", "session_title": ""])?.name == nil)
+        #expect(prompt(["prompt": "do it", "session_title": 7])?.name == nil)
+        #expect(prompt(["prompt": "<x>only a block</x>"])?.title == nil)
+        #expect(prompt(["session_title": "deploy with token=abc123"])?.name == "deploy with token=***")
     }
 
     @Test func toolCallsBecomeShortLines() {
@@ -206,6 +208,8 @@ import Testing
         #expect(project(5) == nil)
         #expect(project("/w/line\nbreak\u{202E}") == "line break")
         #expect(project(.string("/w/" + String(repeating: "n", count: 500)))?.count == 60)
+        #expect(project("/w/shop/.claude/worktrees/v0.1/web") == "shop", "as Claude Code's own list has it")
+        #expect(HookMapper.project("/Users/me/", home: "/Users/me") == "~")
     }
 
     /// Nothing of the raw input travels: no path, no file content, no command output, no assistant text.
