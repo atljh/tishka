@@ -3,7 +3,7 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// Ember: a living flame from the hearth, the one look that remembers Tishka is a house spirit.
+/// Ember: a living flame from the hearth.
 ///
 /// The flame sways and licks on the frame's own clock, always: a mood only decides how much of the slow
 /// sway and of the fast flicker shows. So nothing jumps when moods change, and when their weight is zero

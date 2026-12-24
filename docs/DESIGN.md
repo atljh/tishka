@@ -1,11 +1,14 @@
 # Tishka: design
 
-Tishka (Тишка, "the quiet one") is a small house spirit who lives in the Mac's notch and watches your AI coding
-agents. He stays out of the way while they work, tells you when one finishes, and grows into a card only when one
-of them needs you. He can also chat, take dictation, and use the Mac for you.
+Tishka (Тишка, "the quiet one") is a light in the Mac's notch that watches your AI coding agents. He stays out of the
+way while they work, tells you when one finishes, and grows into a card only when one of them needs you. He can also
+chat and take dictation.
 
-It is a from-scratch native take on [Bob the Notchling](https://github.com/Souravdey777/notchling) (MIT): the same
-idea, none of its code, and three goals the reference does not have.
+This document says what the parts are, the rules they follow, and why. Where it and the code disagree, one of them has
+a bug: say so.
+
+It is a from-scratch native take on [Bob the Notchling](https://github.com/Souravdey777/notchling) (MIT), "the
+reference" below: the same idea, none of its code, and three goals of its own.
 
 | Goal | Budget | Reference (measured on the same Mac) |
 |---|---|---|
@@ -55,25 +58,21 @@ Rules for everything:
 
 ### Where things live
 
-Each directory has one owner; nothing outside it changes without the lead.
-
 | Directory | Contents |
 |---|---|
-| `Sources/TishkaCore/Base` | App names, paths, log, localisation, order-preserving JSON, vector canvas (paths, gradients, blur, additive blending). **Frozen.** |
-| `Sources/TishkaCore/Island/IslandEvent.swift`, `IslandSnapshot.swift` | The island's inputs and output. **Frozen.** |
-| `Sources/TishkaCore/Island/Island.swift` + `Island/Logic/` | The island's logic (public API frozen, body owned by *island-logic*). |
-| `Sources/TishkaCore/Settings` | `Settings`, `SettingsStore`. **Frozen.** |
-| `Sources/TishkaCore/Brain/LLM.swift` | `LLMClient` and its types, `HandsPort`, `ChatPort`, `AmbientMood`. **Frozen.** |
-| `Sources/TishkaCore/Mascot` | Tishka's looks. `Mascot.swift`, `Look.swift` and `Motion.swift` are the contract (**frozen**); each form lives in its own directory (`Whirl/`, `Aurora/`, ...) behind the same four members. |
-| `Sources/TishkaCore/Hooks`, `Server`, `CLI` | Hook payload to events, the socket server, the installer, the CLI (*hooks*). |
-| `Sources/TishkaCore/Brain` (other files), `Sources/TishkaKit/Brain` | Keys, providers, router, chat, on-device model (*brain*). |
-| `Sources/TishkaCore/Menu`, `Sources/TishkaKit/Shell` | Menu model; status item, permissions, hot keys, app focus, login item (*shell*). |
-| `Sources/TishkaCore/Ambient`, `Sources/TishkaKit/Ambient` | Nudges, meetings, music, focus timer, keep-awake, mic mute, agent scan (*ambient*). |
-| `Sources/TishkaCore/Voice`, `Sources/TishkaKit/Voice` | Endpointing, hands-free loop, dictation; capture, speech, paste (*voice*). |
-| `Sources/TishkaCore/Hands`, `Sources/TishkaKit/Hands` | Instant commands, the task loop, risk; screen, Accessibility, input (*hands*). |
-| `Sources/TishkaKit/Island` | Window, views, mascot view, chimes, offscreen renderer (*island-ui*). |
-| `Sources/TishkaKit/App`, `Sources/tishka` | Wiring (the lead). |
-| `Tests/TishkaCoreTests/<Feature>`, `Tests/TishkaKitTests/<Feature>` | Tests, by feature. |
+| `Sources/TishkaCore/Base` | App names, paths, log, localisation, order-preserving JSON, the vector canvas (paths, gradients, blur, additive blending). |
+| `Sources/TishkaCore/Island` | The island's inputs (`IslandEvent`), its output (`IslandSnapshot`), and the rules between them (`Island`, `Logic/`). |
+| `Sources/TishkaCore/Settings` | `Settings` and the store that keeps them in one file. |
+| `Sources/TishkaCore/Mascot` | His looks. `Mascot.swift`, `Look.swift` and `Motion.swift` say what a look has to give; each form lives in a directory of its own (`Whirl/`, `Aurora/`…). |
+| `Sources/TishkaCore/Hooks`, `Server`, `CLI` | A hook's payload to events, the socket they arrive on, the installer, the command line. |
+| `Sources/TishkaCore/Menu`, `Sources/TishkaKit/Shell` | The menu as data; the status item, permissions, hot keys, bringing apps forward, the login item. |
+| `Sources/{TishkaCore,TishkaKit}/Ambient` | Claude Code's session list, other agents' processes, nudges, meetings, music, the focus timer, keeping awake, the microphone switch. |
+| `Sources/{TishkaCore,TishkaKit}/Brain` | Keys, model providers, the choice between them, the chat. |
+| `Sources/{TishkaCore,TishkaKit}/Voice` | When a phrase has ended, the hands-free loop, dictation; capture, speech, pasting. |
+| `Sources/{TishkaCore,TishkaKit}/Hands` | Using the Mac: instant commands, the task loop, what must be asked first; the screen, Accessibility, input. Not connected to the app yet. |
+| `Sources/TishkaKit/Island`, `Mascot` | The window, the views, the painter that draws the vector canvas. |
+| `Sources/TishkaKit/App`, `Sources/tishka` | Everything put together. |
+| `Tests/TishkaCoreTests`, `Tests/TishkaKitTests` | Tests, in the same directories. |
 
 ### How it flows
 
@@ -92,73 +91,12 @@ Brain (chat), Voice ────────────────────
 
 `Island` is the only place that decides what is visible. Features never talk to views; views never decide.
 
-### What each feature exposes (for the wiring)
-
-Names and shapes the wiring relies on. Bodies and anything not listed are the owner's business.
-
-```swift
-// hooks (Core)
-public final class HookMapper { public init(); public func events(for payload: JSONValue, app: String?, term: String?) -> [IslandEvent] }
-public final class EventServer {            // Unix socket, POSIX, portable
-    public init(socket: URL = Paths.socket, onEvents: @escaping @Sendable ([IslandEvent]) -> Void)
-    public func start() throws; public func stop()
-    public static func ping(socket: URL = Paths.socket) -> Bool      // is an instance answering?
-}
-public enum HooksInstaller { /* status(file:), install(file:), uninstall(file:) on a Claude Code settings file */ }
-public enum CLI {   // nil: no command, start the app. `extra`: commands only the Mac build has (icon, snapshot)
-    public static func run(_ arguments: [String], extra: [String: ([String]) -> Int32] = [:]) -> Int32?
-}
-
-// island-ui (Kit)
-@MainActor public final class IslandWindowController {
-    public init(island: Island, settings: SettingsStore)
-    public func show(); public func hide(); public var isVisible: Bool { get }
-}
-public enum IslandRenderer { @MainActor public static func png(_ snapshot: IslandSnapshot, notch: Bool, scale: Double) -> Data? }
-@MainActor public final class Chimes { public init(); public func play(_ chime: Chime) }
-
-// shell (Core menu model + Kit)
-public struct MenuState; public enum MenuAction; public func buildMenu(_ state: MenuState) -> [MenuItem]   // pure, tested
-@MainActor public final class StatusItem { public init(state: @escaping @MainActor () -> MenuState, perform: @escaping @MainActor (MenuAction) -> Void); public func popUp() }
-public enum Permissions { /* status, request, openSettings for microphone, speech, accessibility, screen, camera, calendar */ }
-@MainActor public final class HotKeys { /* Carbon RegisterEventHotKey: register(_:handler:) -> Bool, unregister(_:) */ }
-public enum AppFocus { @MainActor public static func activate(bundleID: String?, term: String?) -> Bool; @MainActor public static func activate(appNamed: String) -> Bool }
-
-// ambient
-@MainActor public final class Ambient {
-    public init(island: Island, settings: SettingsStore); public func start()
-    public var mood: AmbientMood { get }; public var track: Track? { get }; public var focusEndsAt: Date? { get }
-    public func focus(_ on: Bool); public func music(_ command: MusicCommand) async -> Track?
-}
-@MainActor public final class ClaudeWatch { public init(settings: SettingsStore, onEvent: @escaping @MainActor (IslandEvent) -> Void); public func start()
-    public func heard(_ event: IslandEvent) -> IslandEvent /* every hook event passes by */; public func open(_ session: String) async -> Bool }
-@MainActor public final class AgentScanner { public init(settings: SettingsStore, onEvent: @escaping @MainActor (IslandEvent) -> Void); public func start() }
-@MainActor public final class KeepAwake { public init(settings: SettingsStore); public func update(working: Bool) }
-@MainActor public final class MicMute { public init(); public var state: MicState { get }; public func toggle() -> MicState }
-
-// brain
-public final class KeyStore: Sendable { public init(file: URL = Paths.keys); public func value(_ name: String) -> String? }
-public final class LLMRouter: LLMClient { public init(settings: SettingsStore, keys: KeyStore, onDevice: (any LLMClient)? = nil) }
-@MainActor public final class Brain: ChatPort {
-    public init(llm: any LLMClient, island: Island)
-    public var hands: (any HandsPort)?; public var ambientMood: @MainActor () -> AmbientMood
-}
-
-// voice (Kit)
-@MainActor @Observable public final class Voice {
-    public init(island: Island, settings: SettingsStore, chat: any ChatPort, llm: any LLMClient); public func start()
-    public var speaking: Bool { get }                // also told to the island: `setSpeaking`
-    public func talk(); public func cancel(); public var handsFree: Bool { get }; public func toggleHandsFree()
-}
-
-// hands (Kit)
-@MainActor public final class Hands: HandsPort { public init(island: Island, llm: any LLMClient); public func answer(confirm id: String, approved: Bool) }
-```
+A feature gets the island (or a closure to post events to) and the settings, and offers a handful of methods.
+`Sources/TishkaKit/App/Tishka.swift` makes them all and connects them; reading it is the quickest way in.
 
 ## 2. The island's rules
 
-This section is the specification of `Island`. Constants are the reference's unless noted; **[ours]** marks a
-deliberate difference.
+This section is the specification of `Island`. **[ours]** marks a deliberate difference from the reference.
 
 ### Sessions
 
@@ -316,15 +254,16 @@ never in the window cycle, excluded from screenshots of other windows only if th
 island's bounding box: clicks beside the island reach whatever is under it, with no global mouse monitor. It
 becomes key only while the chat's text field is in use.
 
-**Mascot.** Drawn from `Mascot.draw` through the vector renderer in a box as high as the bar minus 8 (52 in a
-card) and `MascotForm.aspect` times as wide: a square, or two squares for a pair of eyes. The view asks `Mascot.stillFor` and stops its timeline while the answer is not zero. It keeps a `MascotTrail`: the
-last few moods and stirs with their times, handed to the frame as `before`, so a change of mood or a stir in the
-middle of one starts from exactly what was showing.
+**Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
+draws it into a plain layer, in a box as high as the bar minus 8 (52 in a card) and `MascotForm.aspect` times as wide:
+a square, or two squares for a pair of eyes. A display link runs only while he moves: the view asks `Mascot.stillFor`
+and stops it while the answer is not zero. It keeps a `MascotTrail`, the last few moods and stirs with their times,
+handed to the frame as `before`, so a change of mood or a stir in the middle of one starts from exactly what was
+showing.
 
 ### Look **[ours]**
 
-Tishka is a spirit, and has no one face: no cartoon character, no glyphs. He is light, and the user picks the
-form it takes (`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. Two forms are
+He has no one face: no cartoon character, no glyphs. He is light, and the user picks the form it takes (`MascotForm`: a whirling ball of energy by default), its colour and how much it moves. Two forms are
 a pair of eyes in the dark: in Gaze a ring of ink round each pupil opens into a turning storm, in Horizon light bends
 round a black sun. They are drawn with the same means as the rest and are no more a cartoon than they are: lids of
 light, but no brows, no lashes, no mouth, no sparkle. A form says everything with motion, size, brightness and
@@ -361,7 +300,7 @@ Rules for every form, checked by `MascotContractTests` and the render harness:
   else's drawing of it: no character, emblem or pattern from another work, under any name.
 
 Settings: `form`, `accent` (a preset or "#RRGGBB"; empty is the form's own) and `motion` ("calm", "lively",
-"reduced"; the system's Reduce Motion wins). The menu's Appearance submenu sets all three, with a live preview.
+"reduced"; the system's Reduce Motion wins). The Appearance window sets all three and shows every look alive.
 
 **Accessibility.** Every control has a label; a new question is announced; tiles are reachable by keyboard while
 the panel is key; Increase Contrast is honoured.
@@ -411,9 +350,6 @@ them, those in the background included, by their names.
   travels. Nothing from a payload is logged.
 
 ## 5. Brain, voice, hands, ambient: decisions
-
-Each feature's behaviour is the reference's unless listed; the complete behaviour specs live with the people who
-build them.
 
 - **Providers.** Claude, Gemini, a local OpenAI-compatible server, and **[ours]** Apple's on-device model (macOS
   26+, no key, private, text only). `provider = "auto"` picks the first that can answer, in that order. Keys live

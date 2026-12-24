@@ -1,6 +1,6 @@
 import Foundation
 
-/// Tishka is a spirit, and a spirit has no one face: he is light, and the user picks the form it takes.
+/// Tishka has no one face: he is light, and the user picks the form it takes.
 public enum MascotForm: String, CaseIterable, Sendable, Codable {
     /// A ball of energy with streams whirling inside it.
     case whirl
