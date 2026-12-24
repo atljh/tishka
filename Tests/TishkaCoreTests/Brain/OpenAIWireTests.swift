@@ -60,8 +60,10 @@ import Testing
         var request = LLMRequest(messages: [.user("hi")])
         #expect(OpenAIWire.body(request, model: "m", provider: .local)["reasoning_effort"]?.string == "none")
         #expect(OpenAIWire.body(request, model: "m", provider: .gemini)["reasoning_effort"]?.string == "low")
+        // However hard the task: a model that cannot think turns any other word down.
         request.effort = .high
-        #expect(OpenAIWire.body(request, model: "m", provider: .local)["reasoning_effort"]?.string == "high")
+        #expect(OpenAIWire.body(request, model: "m", provider: .local)["reasoning_effort"]?.string == "none")
+        #expect(OpenAIWire.body(request, model: "m", provider: .gemini)["reasoning_effort"]?.string == "high")
     }
 
     @Test func jsonModeAsksForAnObjectAndSpellsOutTheSchema() throws {
@@ -166,5 +168,18 @@ import Testing
         #expect(OpenAIWire.withoutThinking("so the answer is four</think>\n\nFour.") == "Four.")
         #expect(OpenAIWire.withoutThinking("<think>only thinking</think>") == "")
         #expect(OpenAIWire.withoutThinking("2 < 3 and a <b> tag stay") == "2 < 3 and a <b> tag stay")
+    }
+
+    @Test func manySpansAreStrippedInOnePass() {
+        let text = String(repeating: "x<think></think>", count: 16_384)
+        let began = Date()
+        #expect(OpenAIWire.withoutThinking(text).count == 16_384)
+        #expect(Date().timeIntervalSince(began) < 3)   // removed one by one they took ten seconds
+    }
+
+    @Test func aReplyFarBeyondItsLimitIsCut() throws {
+        // A server that ignores `max_tokens`. Uncut, all of it would go to the island, and back with each later message.
+        let endless = String(repeating: "x<think></think>", count: 20_000)
+        #expect(try reply(#"{"role":"assistant","content":"\#(endless)"}"#, finish: "stop").text == String(repeating: "x", count: 4000))
     }
 }

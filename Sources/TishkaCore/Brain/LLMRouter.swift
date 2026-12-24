@@ -26,6 +26,18 @@ public final class LLMRouter: LLMClient {
 
     public func capabilities() async -> LLMCapabilities { await current().capabilities() }
 
+    /// Every provider, in the menu's order, each with its `problem` if it cannot answer now. All
+    /// are asked at once, and nothing leaves this Mac for it: a key that is there is enough for a
+    /// cloud provider, and a server on this Mac has two seconds to answer.
+    public func allCapabilities() async -> [LLMCapabilities] {
+        let all = clients(await settings.value)
+        async let claude = all.claude.capabilities()
+        async let gemini = all.gemini.capabilities()
+        async let local = all.local.menuCapabilities()
+        async let apple = all.apple.capabilities()
+        return await [claude, gemini, local, apple]
+    }
+
     public func complete(_ request: LLMRequest, onText: (@Sendable (String) -> Void)?) async throws -> LLMReply {
         try await current().complete(request, onText: onText)
     }
@@ -35,42 +47,46 @@ public final class LLMRouter: LLMClient {
     /// hands) takes one at its start, so a switch in the menu cannot split it between two models.
     public func current() async -> any LLMClient {
         let chosen = await settings.value
-        let defaults = Settings()
-        func name(_ value: String, _ fallback: String) -> String {
-            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? fallback : trimmed
-        }
-        let claude = ClaudeClient(keys: keys, fast: name(chosen.claudeFast, defaults.claudeFast),
-                                  strong: name(chosen.claudeStrong, defaults.claudeStrong), transport: transport)
-        let gemini = OpenAICompatibleClient(provider: .gemini, base: OpenAIWire.geminiBase, keys: keys,
-                                            fast: name(chosen.geminiFast, defaults.geminiFast),
-                                            strong: name(chosen.geminiStrong, defaults.geminiStrong), transport: transport)
-        let localFast = name(chosen.localFast, defaults.localFast)
-        let local = OpenAICompatibleClient(provider: .local, base: name(chosen.localURL, defaults.localURL), keys: keys,
-                                           fast: localFast, strong: name(chosen.localStrong, localFast), transport: transport)
-
+        let all = clients(chosen)
         switch LLMProviderID(rawValue: chosen.provider) {
-        case .claude: return claude
-        case .gemini: return gemini
-        case .local: return local
-        case .apple:
-            return onDevice ?? Unavailable(provider: .apple, kind: .unsupported, problem: tr(
-                "The model on this Mac needs macOS 26 and Apple Intelligence.",
-                "Для модели на этом Mac нужны macOS 26 и Apple Intelligence."))
+        case .claude: return all.claude
+        case .gemini: return all.gemini
+        case .local: return all.local
+        case .apple: return all.apple
         case nil:   // "auto", and anything this version does not know
-            if await claude.capabilities().problem == nil { return claude }
-            if await gemini.capabilities().problem == nil { return gemini }
-            let server = await local.readiness()
-            if server == .ready { return local }
-            if let onDevice, await onDevice.capabilities().problem == nil { return onDevice }
-            if server == .missingModel {   // one command away: the quickest fix there is
-                return Unavailable(provider: .local, kind: .modelMissing,
-                                   problem: LLMError.response(.local, status: 404, model: localFast, variable: "LOCAL_API_KEY").message)
+            if await all.claude.capabilities().problem == nil { return all.claude }
+            if await all.gemini.capabilities().problem == nil { return all.gemini }
+            let server = await all.local.readiness()
+            if server == .ready { return all.local }
+            if await all.apple.capabilities().problem == nil { return all.apple }
+            if server == .missingModel, let problem = all.local.problem(server) {   // one command away: the quickest fix there is
+                return Unavailable(provider: .local, kind: .modelMissing, problem: problem)
             }
             return Unavailable(provider: .claude, kind: .noKey, problem: tr(
                 "I have nothing to think with yet. Add ANTHROPIC_API_KEY or GEMINI_API_KEY to \(keys.shownPath), or start Ollama.",
                 "Мне пока нечем думать. Добавьте ANTHROPIC_API_KEY или GEMINI_API_KEY в \(keys.shownPath) либо запустите Ollama."))
         }
+    }
+
+    /// A client for each provider, with the model names and the address of these settings.
+    private func clients(_ chosen: Settings)
+        -> (claude: ClaudeClient, gemini: OpenAICompatibleClient, local: OpenAICompatibleClient, apple: any LLMClient) {
+        let defaults = Settings()
+        func name(_ value: String, _ fallback: String) -> String {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? fallback : trimmed
+        }
+        let localFast = name(chosen.localFast, defaults.localFast)
+        return (ClaudeClient(keys: keys, fast: name(chosen.claudeFast, defaults.claudeFast),
+                             strong: name(chosen.claudeStrong, defaults.claudeStrong), transport: transport),
+                OpenAICompatibleClient(provider: .gemini, base: OpenAIWire.geminiBase, keys: keys,
+                                       fast: name(chosen.geminiFast, defaults.geminiFast),
+                                       strong: name(chosen.geminiStrong, defaults.geminiStrong), transport: transport),
+                OpenAICompatibleClient(provider: .local, base: name(chosen.localURL, defaults.localURL), keys: keys,
+                                       fast: localFast, strong: name(chosen.localStrong, localFast), transport: transport),
+                onDevice ?? Unavailable(provider: .apple, kind: .unsupported, problem: tr(
+                    "The model on this Mac needs macOS 26 and Apple Intelligence.",
+                    "Для модели на этом Mac нужны macOS 26 и Apple Intelligence.")))
     }
 }
 

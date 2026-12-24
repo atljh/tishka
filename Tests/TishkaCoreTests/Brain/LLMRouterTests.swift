@@ -7,8 +7,6 @@ import Testing
     private let bothKeys = "ANTHROPIC_API_KEY=sk-ant-test\nGEMINI_API_KEY=g-test"
     private let settings = SettingsStore(file: nil)
 
-    init() { scratchHome() }
-
     private func router(_ provider: String = "auto", keys lines: String = "", wire steps: [ScriptedWire.Step] = [],
                         onDevice: (any LLMClient)? = nil) throws -> (router: LLMRouter, wire: ScriptedWire, keys: KeyStore) {
         settings.update { $0.provider = provider }
@@ -98,6 +96,60 @@ import Testing
         let sentence = "The model on this Mac needs macOS 26 and Apple Intelligence."
         #expect(await without.capabilities() == LLMCapabilities(provider: .apple, images: false, tools: false, problem: sentence))
         #expect(await failure { try await without.complete(hi) } == LLMError(kind: .unsupported, provider: .apple, message: sentence))
+    }
+
+    // MARK: The menu
+
+    @Test func theMenuHearsWhyEachProviderCannotAnswer() async throws {
+        let (router, wire, keys) = try router(wire: [.fail(WireFailure.unreachable)])
+        #expect(await router.allCapabilities() == [
+            LLMCapabilities(provider: .claude, images: true, tools: true, streams: true,
+                            problem: "I need a key to think. Add ANTHROPIC_API_KEY to \(keys.file.path)."),
+            LLMCapabilities(provider: .gemini, images: true, tools: true,
+                            problem: "I need a Gemini key to think. Add GEMINI_API_KEY to \(keys.file.path)."),
+            LLMCapabilities(provider: .local, images: true, tools: true,
+                            problem: "I can't reach your local model at http://localhost:11434/v1/. Is Ollama or LM Studio running?"),
+            LLMCapabilities(provider: .apple, images: false, tools: false, problem: "The model on this Mac needs macOS 26 and Apple Intelligence."),
+        ])
+        #expect(wire.requests.map(\.timeout) == [2])   // an open menu does not wait long
+    }
+
+    @Test func aKeyIsEnoughForTheMenu() async throws {
+        let (router, wire, _) = try router("gemini", keys: bothKeys, wire: [.respond(try fixture("openai-models.json"))],
+                                           onDevice: ScriptedLLM(.apple, images: false, tools: false))
+        let all = await router.allCapabilities()
+        #expect(all.map(\.provider) == LLMProviderID.allCases && all.allSatisfy { $0.problem == nil })
+        #expect(wire.requests.map(\.url.absoluteString) == ["http://localhost:11434/v1/models"])
+    }
+
+    @Test func theMenuNamesTheModelThatIsMissing() async throws {
+        settings.update { $0.localFast = "mistral" }
+        let (router, _, _) = try router("local", wire: [.respond(try fixture("openai-models.json"))])
+        #expect(await router.allCapabilities()[2].problem == "Your local model server doesn't have mistral. Run: ollama pull mistral")
+    }
+
+    @Test func theMenuAsksAllAtOnce() async throws {
+        /// The server on this Mac, which answers only once the model on this Mac, the next in the
+        /// list, has been asked too. One after the other, that never comes.
+        struct Server: WireTransport {
+            let asked: Heard
+            func send(_ request: WireRequest) async throws -> WireResponse {
+                for _ in 0..<5000 where asked.pieces.isEmpty { try await Task.sleep(nanoseconds: 1_000_000) }
+                guard !asked.pieces.isEmpty else { throw WireFailure.timedOut }
+                return try await ScriptedWire([.respond(try fixture("openai-models.json"))]).send(request)
+            }
+        }
+        struct OnDevice: LLMClient {
+            let asked: Heard
+            func capabilities() async -> LLMCapabilities {
+                asked.take("apple")
+                return LLMCapabilities(provider: .apple, images: false, tools: false)
+            }
+            func complete(_ request: LLMRequest, onText: (@Sendable (String) -> Void)?) async throws -> LLMReply { throw CancellationError() }
+        }
+        let asked = Heard()
+        let router = LLMRouter(settings: settings, keys: try keys(), onDevice: OnDevice(asked: asked), transport: Server(asked: asked))
+        #expect(await router.allCapabilities()[2].problem == nil)
     }
 
     // MARK: Settings

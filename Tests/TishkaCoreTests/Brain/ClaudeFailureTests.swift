@@ -5,8 +5,6 @@ import Testing
 @Suite struct ClaudeFailureTests {
     private let hi = LLMRequest(messages: [.user("hi")])
 
-    init() { scratchHome() }
-
     private func client(_ wire: any WireTransport, keys lines: String = "ANTHROPIC_API_KEY=sk-ant-test") throws -> ClaudeClient {
         ClaudeClient(keys: try keys(lines), fast: "claude-haiku-5-5", strong: "claude-sonnet-5-6", transport: wire, sleep: { _ in })
     }
@@ -93,6 +91,12 @@ import Testing
         }
         let recovered = ScriptedWire([.respond(529, "{}"), .respond(try fixture("claude-text.sse"))])
         #expect(try await client(recovered).complete(hi).stop == .end)
+    }
+
+    @Test func aSpentMonthIsNotARateLimit() async throws {
+        let body = #"{"type":"error","error":{"type":"rate_limit_error","message":"m","details":{"error_code":"enforced_spend_limit_reached"}}}"#
+        let error = try await failure(Array(repeating: .respond(429, body), count: 3))
+        #expect(error == LLMError(kind: .other, provider: .claude, status: 429, message: "Claude says the account is out of credit."))
     }
 
     @Test func noAnswerAtAllBecomesASentence() async throws {

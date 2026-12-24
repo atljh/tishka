@@ -89,7 +89,6 @@ import Testing
 
     /// - Parameter hands: false for a Mac without them (he only talks).
     init(_ llm: ScriptedLLM, hands: Bool = true) throws {
-        scratchHome()
         self.llm = llm
         self.hands = hands ? FakeHands() : nil
         brain = Brain(llm: llm, island: Island())

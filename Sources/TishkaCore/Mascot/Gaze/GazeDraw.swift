@@ -77,11 +77,14 @@ private struct GazeEye {
         let down: Line = [(-0.44, 0.14), (-0.33, 0.165), (-0.15, 0.25), (0.07, 0.25), (0.25, 0.25), (0.385, 0.09), up[6]]
         let shut = mix(down, up, 0.2)   // they meet near the lower one
         func points(_ p: Line) -> [CGPoint] {
-            (0...16).map { i in
+            func point(_ i: Int) -> CGPoint {
                 let k = i < 8 ? 0 : 3, t = Double(i < 8 ? i : i - 8) / 8, s = 1 - t
-                let (a, b, c, d) = (s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t)
-                return CGPoint(x: a * p[k].x + b * p[k + 1].x + c * p[k + 2].x + d * p[k + 3].x, y: a * p[k].y + b * p[k + 1].y + c * p[k + 2].y + d * p[k + 3].y)
+                let a = s * s * s, b = 3 * s * s * t, c = 3 * s * t * t, d = t * t * t
+                let x: Double = a * p[k].x + b * p[k + 1].x + c * p[k + 2].x + d * p[k + 3].x
+                let y: Double = a * p[k].y + b * p[k + 1].y + c * p[k + 2].y + d * p[k + 3].y
+                return CGPoint(x: x, y: y)
             }
+            return (0...16).map(point)
         }
         return (points(mix(shut, up, open)), points(mix(shut, down, open)))
     }
@@ -204,19 +207,18 @@ private struct GazeEye {
         let crack = Self.fault.map { CGPoint(x: $0.x, y: max(Self.height(upper, at: $0.x), min($0.y, Self.height(lower, at: $0.x)))) }   // it ends at the lids
         let head = crack[0].x, foot = crack[crack.count - 1].x, slip = pose.slip * (rich ? 0.6 : 1)
         func shape(_ points: [CGPoint]) -> VectorPath { VectorPath { $0.addLines(points); $0.closeSubpath() } }
-        for (opening, side, place) in [
-            (upper.filter { $0.x < head } + crack + lower.filter { $0.x < foot }.reversed(), -0.7, Affine.identity),
-            (upper.filter { $0.x > head } + lower[..<16].filter { $0.x > foot }.reversed() + crack.reversed(), 0.7,
-             Affine.rotation(0.12 * slip).then(.translation(0.025 * slip, 0.06 * slip)))
-        ] {
+        func glow(_ alpha: Double, _ at: Double) -> GradientStop { GradientStop(pose.ember.hot.opacity(Motion.clamp(alpha * pose.crack)), at: at) }
+        let edge = VectorPath { $0.addLines(crack) }, shine = round([glow(1, 0.1), glow(0.7, 0.5), glow(0, 1)], to: 0.36)
+        func piece(_ outline: [CGPoint], side: Double, _ place: Affine) {
+            let opening = shape(outline), around = shape(Self.fault + [CGPoint(x: side, y: 0.7), CGPoint(x: side, y: -0.7)])
             canvas.with(transform: place) { canvas in
-                drawPiece(&canvas, opening: shape(opening), around: shape(Self.fault + [CGPoint(x: side, y: 0.7), CGPoint(x: side, y: -0.7)]))
-                guard rich else { return }
-                canvas.with(clip: shape(opening), blend: .screen) { canvas in
-                    canvas.stroke(VectorPath { $0.addLines(crack) }, round([(1, 0.1), (0.7, 0.5), (0, 1)].map { GradientStop(pose.ember.hot.opacity(Motion.clamp($0.0 * pose.crack)), at: $0.1) }, to: 0.36), width: 0.018)
-                }
+                drawPiece(&canvas, opening: opening, around: around)
+                if rich { canvas.with(clip: opening, blend: .screen) { $0.stroke(edge, shine, width: 0.018) } }
             }
         }
+        piece(upper.filter { $0.x < head } + crack + lower.filter { $0.x < foot }.reversed(), side: -0.7, .identity)
+        let fallen = Affine.rotation(0.12 * slip).then(.translation(0.025 * slip, 0.06 * slip))
+        piece(upper.filter { $0.x > head } + lower[..<16].filter { $0.x > foot }.reversed() + crack.reversed(), side: 0.7, fallen)
     }
 
     /// The crack across the eye, from above the upper lid to below the lower one.
@@ -236,17 +238,23 @@ private struct GazeEye {
             let half = lid.map { width / 2 * pow(1 - Motion.smooth(abs(Double($0.x)) / reach), 0.8) }
             return Self.ribbon(lid, half, half)
         }
-        canvas.with(clip: around, blend: .screen) { canvas in
+        func drawRims(_ canvas: inout VectorCanvas) {
             if rich || shut > 0 {
-                canvas.fill(rim(upper, rich ? Motion.mix(0.016, 0.02, shut) : 0.07 * shut, reach: 0.47),
-                            round([coal(Motion.mix(0.62, 0.9, shut), 0, 0.85), coal(0.6, 0.45, 0.6), coal(0.4, 1, 0)], to: 0.44, around: CGPoint(x: 0, y: Motion.mix(0.2, -0.24, open))))
+                let width = rich ? Motion.mix(0.016, 0.02, shut) : 0.07 * shut, center = CGPoint(x: 0, y: Motion.mix(0.2, -0.24, open))
+                let light = [coal(Motion.mix(0.62, 0.9, shut), 0, 0.85), coal(0.6, 0.45, 0.6), coal(0.4, 1, 0)]
+                canvas.fill(rim(upper, width, reach: 0.47), round(light, to: 0.44, around: center))
             }
             if rich {   // the fold of the upper lid, fainter still, and the lower lid
-                let fold = upper.map { CGPoint(x: Double($0.x), y: Double($0.y) - 0.055 * Motion.mix(0.5, 1, open) * (1 - 4 * Double($0.x) * Double($0.x))) }
-                canvas.fill(rim(fold, 0.01, reach: 0.42), round([coal(0.5, 0, 0.55), coal(0.4, 0.6, 0.33), coal(0.3, 1, 0)], to: 0.4, around: CGPoint(x: 0.02, y: Motion.mix(0.1, -0.3, open))))
+                let rise = 0.055 * Motion.mix(0.5, 1, open), center = CGPoint(x: 0.02, y: Motion.mix(0.1, -0.3, open))
+                func folded(_ point: CGPoint) -> CGPoint {
+                    let x = Double(point.x), y = Double(point.y)
+                    return CGPoint(x: x, y: y - rise * (1 - 4 * x * x))
+                }
+                canvas.fill(rim(upper.map(folded), 0.01, reach: 0.42), round([coal(0.5, 0, 0.55), coal(0.4, 0.6, 0.33), coal(0.3, 1, 0)], to: 0.4, around: center))
                 canvas.fill(rim(lower, 0.011, reach: 0.26), round([coal(0.55, 0, 0.65), coal(0.3, 1, 0)], to: 0.24, around: CGPoint(x: 0.02, y: 0.24)))
             }
         }
+        canvas.with(clip: around, blend: .screen) { drawRims(&$0) }
     }
 
     /// What is seen between the lids: the dark eyeball, the coal, its fibres, the ink on it, the pupil, the upper lid's shadow.

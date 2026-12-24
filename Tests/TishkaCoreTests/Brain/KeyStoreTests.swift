@@ -113,11 +113,11 @@ import Testing
     }
 
     @Test func aBlankValueIsMissing() throws {
-        try write("ANTHROPIC_API_KEY=\nGEMINI_API_KEY=   \nLOCAL_API_KEY=\"  \"")
+        try write("ANTHROPIC_API_KEY=\nGEMINI_API_KEY=   \nGOOGLE_API_KEY=\"\"\nLOCAL_API_KEY=\"  \"")
         let store = KeyStore(file: file, environment: { [:] })
-        #expect(store.value("ANTHROPIC_API_KEY") == nil)
-        #expect(store.value("GEMINI_API_KEY") == nil)
-        #expect(store.value("LOCAL_API_KEY") == nil)
+        for name in ["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "LOCAL_API_KEY"] {
+            #expect(store.value(name) == nil, "\(name)")
+        }
     }
 
     @Test func theEnvironmentWins() throws {
@@ -133,21 +133,18 @@ import Testing
         #expect(store.value("ANTHROPIC_API_KEY") == "from-file")
     }
 
-    @Test func createsTheFileForTheUserOnly() throws {
-        let nested = file.deletingLastPathComponent().appendingPathComponent("home/.env")
-        let store = KeyStore(file: nested, environment: { [:] })
-        try store.createFileIfMissing()
-        let mode = try #require(FileManager.default.attributesOfItem(atPath: nested.path)[.posixPermissions] as? NSNumber)
-        #expect(mode.intValue & 0o777 == 0o600)
-        let text = try String(contentsOf: nested, encoding: .utf8)
-        #expect(text.contains("ANTHROPIC_API_KEY=\n") && text.contains("GEMINI_API_KEY=\n"))
+    @Test func aLinkedFileIsFollowed() throws {
+        // The keys live among someone's dotfiles, with a link in their place here.
+        let link = file.deletingLastPathComponent().appendingPathComponent("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        let store = KeyStore(file: link, environment: { [:] })
+        try write("ANTHROPIC_API_KEY=first")
+        #expect(store.value("ANTHROPIC_API_KEY") == "first")
+        try write("ANTHROPIC_API_KEY=other")
+        #expect(store.value("ANTHROPIC_API_KEY") == "other")
+        // The size that counts is the file's, not the link's few bytes.
+        try write("ANTHROPIC_API_KEY=x\n#" + String(repeating: "x", count: 1 << 20))
         #expect(store.value("ANTHROPIC_API_KEY") == nil)
-    }
-
-    @Test func leavesAnExistingFileAlone() throws {
-        try write("ANTHROPIC_API_KEY=mine")
-        try KeyStore(file: file, environment: { [:] }).createFileIfMissing()
-        #expect(try String(contentsOf: file, encoding: .utf8) == "ANTHROPIC_API_KEY=mine")
     }
 
     @Test func showsThePathFromTheHomeFolder() {

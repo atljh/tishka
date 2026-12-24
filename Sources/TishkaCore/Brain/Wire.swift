@@ -21,12 +21,15 @@ struct WireResponse: Sendable {
     var body: AsyncThrowingStream<Data, Error>
 
     /// The whole body. Everything read here is a reply or an error message: anything larger is not ours.
+    /// A cancelled reader gets `CancellationError`, never half a body.
     func data(limit: Int = 8 << 20) async throws -> Data {
         var data = Data()
         for try await chunk in body {
             data.append(chunk)
             guard data.count <= limit else { throw WireFailure.unreachable }
         }
+        // For a cancelled task the stream ends without a word, or with the transfer's own cancel: whichever is faster.
+        try Task.checkCancellation()
         return data
     }
 }

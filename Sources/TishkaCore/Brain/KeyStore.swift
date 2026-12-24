@@ -3,9 +3,9 @@ import Foundation
 /// API keys, looked up at the moment they are needed.
 ///
 /// A key comes from the process environment or, failing that, from a dotenv-style file
-/// (`~/.tishka/.env`). The file is checked on every read (one `stat`; it is parsed again only
-/// when it changed), so a key pasted while the app runs works on the next message and a removed
-/// one is gone. A blank value counts as missing, wherever it is. Values are never logged.
+/// (`~/.tishka/.env`). The file is checked on every read (its date and size; it is parsed again
+/// only when they changed), so a key pasted while the app runs works on the next message and a
+/// removed one is gone. A blank value counts as missing, wherever it is. Values are never logged.
 public final class KeyStore: @unchecked Sendable {
     /// The key file.
     public let file: URL
@@ -34,20 +34,6 @@ public final class KeyStore: @unchecked Sendable {
         KeyStore.present(environment()[name]) ?? KeyStore.present(fileValues()[name])
     }
 
-    /// Creates the key file with a line per key to fill in, readable by the user only. Does nothing when it exists.
-    public func createFileIfMissing() throws {
-        let manager = FileManager.default
-        guard !manager.fileExists(atPath: file.path) else { return }
-        try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                    attributes: [.posixPermissions: 0o700])
-        let template = tr("# Paste a key after the = of the model you use. \(AppInfo.name) reads it on your next message.",
-                          "# Вставьте ключ после знака = у той модели, которой пользуетесь. \(AppInfo.name) прочитает его при следующем сообщении.")
-            + "\nANTHROPIC_API_KEY=\nGEMINI_API_KEY=\n"
-        guard manager.createFile(atPath: file.path, contents: Data(template.utf8), attributes: [.posixPermissions: 0o600]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-    }
-
     /// The file as the user would write its path ("~/.tishka/.env"), for the sentences that point at it.
     var shownPath: String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -60,7 +46,8 @@ public final class KeyStore: @unchecked Sendable {
     }
 
     private func fileValues() -> [String: String] {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
+        // Of the file itself, where `.env` is a link to it: the link's own date and size never change.
+        let attributes = try? FileManager.default.attributesOfItem(atPath: file.resolvingSymlinksInPath().path)
         let seen = (attributes?[.modificationDate] as? Date).map {
             Stamp(modified: $0, size: (attributes?[.size] as? NSNumber)?.intValue ?? 0)
         }

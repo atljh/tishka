@@ -29,6 +29,10 @@ public struct AppleOnDevice: LLMClient {
     /// Why the model cannot be asked right now; nil when it can.
     private static var problem: String? {
         guard case .unavailable(let reason) = SystemLanguageModel.default.availability else { return nil }
+        return problem(reason)
+    }
+
+    static func problem(_ reason: SystemLanguageModel.Availability.UnavailableReason) -> String {
         switch reason {
         case .deviceNotEligible:
             return tr("This Mac cannot run Apple's on-device model.", "Этот Mac не может запустить встроенную модель Apple.")
@@ -44,12 +48,12 @@ public struct AppleOnDevice: LLMClient {
     }
 
     public func complete(_ request: LLMRequest, onText: (@Sendable (String) -> Void)?) async throws -> LLMReply {
-        if let problem = AppleOnDevice.problem { throw LLMError(kind: .unsupported, provider: .apple, message: problem) }
         guard case .user(let parts)? = request.messages.last, let prompt = AppleOnDevice.text(parts) else {
             throw LLMError(kind: .unsupported, provider: .apple, message: tr(
                 "The model on this Mac only reads text: no pictures and no tools.",
                 "Модель на этом Mac понимает только текст: без картинок и инструментов."))
         }
+        if let problem = AppleOnDevice.problem { throw LLMError(kind: .unsupported, provider: .apple, message: problem) }
         var system = request.system
         if let schema = request.jsonSchema {
             // ponytail: the schema in words. FoundationModels can hold a reply to a schema
@@ -57,7 +61,11 @@ public struct AppleOnDevice: LLMClient {
             system += (system.isEmpty ? "" : "\n\n") + "Answer with one JSON object and nothing else. Its schema:\n" + schema.serialized()
         }
         let model = SystemLanguageModel.default
+        #if compiler(>=6.3)
         let room = model.contextSize
+        #else
+        let room = 4096   // the property came with the 26.4 SDK and its Swift 6.3; until then this was the size
+        #endif
         let answerRoom = min(request.maxTokens, room / 4)
         var turns = AppleOnDevice.turns(request.messages.dropLast())
         // Newest turns first, while they fit beside the instructions, the question, the answer
@@ -95,34 +103,40 @@ public struct AppleOnDevice: LLMClient {
                 throw CancellationError()
             } catch {
                 try Task.checkCancellation()
-                switch AppleOnDevice.trouble(error) {
+                let trouble = AppleOnDevice.trouble(error)
+                switch trouble {
                 case "exceededContextWindowSize", "contextSizeExceeded":
                     // The window filled up while he was answering: what he said stands, cut there.
                     if !text.isEmpty { return LLMReply(turn: LLMAssistantTurn(text: text, provider: .apple), stop: .maxTokens) }
-                    guard !turns.isEmpty else {
-                        throw LLMError(kind: .tooLong, provider: .apple, message: tr(
-                            "That is too much for the model on this Mac to take in at once.",
-                            "Для модели на этом Mac это слишком много за один раз."))
-                    }
+                    guard !turns.isEmpty else { throw AppleOnDevice.failure(trouble) }
                     turns = Array(turns.suffix(turns.count / 2))   // the guess was too kind: again, with the newer half
                 case "guardrailViolation", "refusal":
                     return LLMReply(turn: LLMAssistantTurn(text: text, provider: .apple), stop: .refusal)
-                case "unsupportedLanguageOrLocale":
-                    throw LLMError(kind: .unsupported, provider: .apple, message: tr(
-                        "The model on this Mac does not speak this language yet.", "Модель на этом Mac пока не говорит на этом языке."))
-                case "assetsUnavailable":
-                    throw LLMError(kind: .unreachable, provider: .apple, message: tr(
-                        "The model on this Mac is still getting ready. Try me again in a little while.",
-                        "Модель на этом Mac ещё готовится. Попробуйте чуть позже."))
-                case "rateLimited", "concurrentRequests", "timeout":
-                    throw LLMError(kind: .rateLimited, provider: .apple, message: tr(
-                        "The model on this Mac is busy. Try me again in a moment.", "Модель на этом Mac занята. Попробуйте чуть позже."))
-                case let trouble:
-                    Log.error("apple: \(trouble.suffix(60))")
-                    throw LLMError(kind: .other, provider: .apple, message: tr(
-                        "Something went wrong in the model on this Mac.", "В модели на этом Mac что-то пошло не так."))
+                default:
+                    throw AppleOnDevice.failure(trouble)
                 }
             }
+        }
+    }
+
+    /// The sentence for what `trouble(_:)` named.
+    static func failure(_ trouble: String) -> LLMError {
+        func error(_ kind: LLMError.Kind, _ message: String) -> LLMError { LLMError(kind: kind, provider: .apple, message: message) }
+        switch trouble {
+        case "exceededContextWindowSize", "contextSizeExceeded":
+            return error(.tooLong, tr("That is too much for the model on this Mac to take in at once.",
+                                      "Для модели на этом Mac это слишком много за один раз."))
+        case "unsupportedLanguageOrLocale":
+            return error(.unsupported, tr("The model on this Mac does not speak this language yet.",
+                                          "Модель на этом Mac пока не говорит на этом языке."))
+        case "assetsUnavailable":
+            return error(.unreachable, problem(.modelNotReady))
+        case "rateLimited", "concurrentRequests", "timeout":
+            return error(.rateLimited, tr("The model on this Mac is busy. Try me again in a moment.",
+                                          "Модель на этом Mac занята. Попробуйте чуть позже."))
+        default:
+            Log.error("apple: \(trouble.suffix(60))")
+            return error(.other, tr("Something went wrong in the model on this Mac.", "В модели на этом Mac что-то пошло не так."))
         }
     }
 

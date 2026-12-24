@@ -161,8 +161,7 @@ private final class StandIn: URLProtocol, @unchecked Sendable {
         let response = try await send("open")
         let reading = Task { try await response.data() }
         reading.cancel()
-        // The body of a cancelled reader ends without a word: whoever reads one checks for the cancel after it.
-        #expect(try await reading.value.count <= 5)
+        await #expect(throws: CancellationError.self) { try await reading.value }
         await until { StandIn.asked.isEnded("open") }
         #expect(StandIn.asked.isEnded("open"))
     }
@@ -199,6 +198,26 @@ private final class StandIn: URLProtocol, @unchecked Sendable {
         }
         for _ in 0..<5000 where back.pieces.count < count { try? await Task.sleep(nanoseconds: 1_000_000) }
         return back.pieces
+    }
+
+    @Test func aSendCancelledBeforeItStartsDoesNotWaitForTheTransfer() async throws {
+        let wire = URLSessionWire(protocols: [StandIn.self])
+        let request = WireRequest(url: URL(string: "http://stand.in/empty")!)
+        _ = try await wire.send(request)
+        // The session calls back on one serial queue, and that is held here: only `send` itself can
+        // answer. An answer left to the end of the transfer was lost whenever that end came before
+        // the call was registered: once in thousands of sends, and then the chat was busy for ever.
+        let hold = DispatchSemaphore(value: 0)
+        try #require(wire.session).delegateQueue.addOperation { hold.wait() }
+        let back = Heard()
+        let call = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            do { _ = try await wire.send(request) } catch { back.take("\(type(of: error))") }
+        }
+        for _ in 0..<5000 where back.pieces.isEmpty { try? await Task.sleep(nanoseconds: 1_000_000) }
+        #expect(back.pieces == ["CancellationError"])
+        hold.signal()
+        await call.value
     }
 
     @Test func aSendCancelledBeforeItStartsComesBackCancelled() async {

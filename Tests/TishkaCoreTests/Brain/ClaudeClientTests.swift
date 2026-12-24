@@ -5,8 +5,6 @@ import Testing
 @Suite struct ClaudeClientTests {
     private let hi = LLMRequest(messages: [.user("hi")])
 
-    init() { scratchHome() }
-
     private func client(_ wire: any WireTransport) throws -> ClaudeClient {
         ClaudeClient(keys: try keys("ANTHROPIC_API_KEY=sk-ant-test"), fast: "claude-haiku-5-5", strong: "claude-sonnet-5-6",
                      transport: wire, sleep: { _ in })
@@ -182,6 +180,20 @@ import Testing
         #expect(try reply.finished().text == "One. Two.")
         // What goes back to the API is what came, without our space.
         #expect(try reply.finished().turn.raw == json(#"[{"type":"text","text":"One."},{"type":"text","text":"Two."}]"#))
+    }
+
+    @Test func aTextBlockOfWhiteSpaceIsNotSentBack() throws {
+        let finished = try reply([
+            #"{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":"sig"}}"#,
+            #"{"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}"#,
+            #"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"\n\n"}}"#,
+            #"{"type":"content_block_start","index":2,"content_block":{"type":"tool_use","id":"toolu_1","name":"look_at_screen","input":{}}}"#,
+            #"{"type":"content_block_stop","index":2}"#,
+            #"{"type":"message_delta","delta":{"stop_reason":"tool_use"}}"#,
+            #"{"type":"message_stop"}"#,
+        ]).reply.finished()
+        // The empty thinking block stays: it is signed.
+        #expect(finished.turn.raw?.array?.map { $0["type"]?.string } == ["thinking", "tool_use"])
     }
 
     @Test func aCallCutShortByTheTokenLimitIsNotHandedOver() throws {

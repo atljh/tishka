@@ -3,8 +3,6 @@ import Testing
 @testable import TishkaCore
 
 @Suite struct PersonaTests {
-    init() { scratchHome() }
-
     @Test func saysWhoHeIsAndHowToAnswer() {
         for hands in [true, false] {
             let text = Persona.text(hands: hands, soul: "", me: "")

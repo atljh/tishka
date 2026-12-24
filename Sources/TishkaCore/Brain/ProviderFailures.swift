@@ -34,7 +34,7 @@ extension LLMError {
         case .needsHTTPS:
             return LLMError(kind: .unreachable, provider: provider, message: tr(
                 "macOS will not let me use plain http for \(base ?? name). Use an https address, or one on this Mac or your own network.",
-                "macOS не разрешает обычный http для \(base ?? name). Нужен адрес с https, либо на этом Mac или в вашей сети."))
+                "macOS не разрешает обычный http для \(base ?? name). Нужен адрес с https или адрес на этом Mac либо в вашей сети."))
         case .connectionLost, .unreachable:
             guard provider == .local, let base else {
                 return LLMError(kind: .unreachable, provider: provider, message: tr(
@@ -59,15 +59,15 @@ extension LLMError {
                 : error(.keyRejected, tr("My \(provider.spoken()) key was rejected. Check \(variable).",
                                          "Ключ \(provider.spoken()) не подошёл. Проверьте \(variable)."))
         case (402, _), (_, "billing_error"):
-            return error(.other, tr("\(provider.spoken()) says the account is out of credit.",
-                                    "\(provider.spoken()) сообщает, что на счёте закончились средства."))
+            return error(.other, tr("\(provider.spoken().capitalizedFirst) says the account is out of credit.",
+                                    "\(provider.spoken().capitalizedFirst) сообщает, что на счёте закончились средства."))
         case (404, _), (_, "not_found_error"):
             return provider == .local
                 ? error(.modelMissing, tr("Your local model server doesn't have \(model). Run: ollama pull \(model)",
                                           "На локальном сервере нет модели \(model). Выполните: ollama pull \(model)"))
                 : error(.modelMissing, tr("\(provider.spoken()) doesn't know the model \(model). Check its name in the settings.",
                                           "Модель \(model) не найдена у \(name). Проверьте её название в настройках."))
-        case (413, _), (_, "request_too_large"):
+        case (413, _), (_, "request_too_large"), (_, "exceed_context_size_error"):   // the last is llama.cpp's
             return error(.tooLong, tr("That is too much for me to take in at once.", "Это слишком много за один раз."))
         case (429, _), (_, "rate_limit_error"):
             return error(.rateLimited, tr("I've hit the rate limit. Try me again in a minute.",
@@ -104,7 +104,13 @@ extension LLMError {
             rejected.status = 400
             return rejected
         }
-        return .response(provider, status: response.status, type: failure(in: body)?["type"]?.string, model: model, variable: variable)
+        let error = failure(in: body)
+        var type = error?["type"]?.string
+        // Two that hide behind a wider type: a prompt that does not fit, as servers after OpenAI say
+        // it, and Claude's cap on the month's spending, which no minute's wait lifts.
+        if error?["code"]?.string == "context_length_exceeded" { type = "request_too_large" }
+        if error?["details"]?["error_code"]?.string == "enforced_spend_limit_reached" { type = "billing_error" }
+        return .response(provider, status: response.status, type: type, model: model, variable: variable)
     }
 
     /// What the log keeps of an error body: the start of the provider's own message, on one

@@ -6,8 +6,6 @@ import Testing
     private let hi = LLMRequest(messages: [.user("hi")])
     private let localBase = "http://localhost:11434/v1/"
 
-    init() { scratchHome() }
-
     private func gemini(_ wire: ScriptedWire, keys lines: String = "GEMINI_API_KEY=g-test") throws -> OpenAICompatibleClient {
         OpenAICompatibleClient(provider: .gemini, base: OpenAIWire.geminiBase, keys: try keys(lines), fast: "gemini-flash-latest",
                                strong: "gemini-pro-latest", transport: wire, sleep: { _ in })
@@ -100,6 +98,17 @@ import Testing
         #expect(error == LLMError(kind: .keyRejected, provider: .gemini, status: 400, message: "My Gemini key was rejected. Check GEMINI_API_KEY."))
     }
 
+    @Test func aPromptThatDoesNotFitIsKnownByTypeOrCode() async throws {
+        let expected: [(error: String, kind: LLMError.Kind)] = [
+            (#"{"code":400,"message":"the request exceeds the context","type":"exceed_context_size_error"}"#, .tooLong),   // llama.cpp
+            (#"{"code":"context_length_exceeded","message":"no","type":"invalid_request_error"}"#, .tooLong),              // after OpenAI
+            (#"{"code":null,"message":"context_length_exceeded","type":"invalid_request_error"}"#, .other),                // words prove nothing
+        ]
+        for (error, kind) in expected {
+            #expect(await failure(try local(ScriptedWire([.respond(400, #"{"error":\#(error)}"#)]))).kind == kind, "\(error)")
+        }
+    }
+
     @Test func aBusyServerIsRetriedThenReported() async throws {
         let limited = ScriptedWire([.respond(429, "{}"), .respond(429, "{}"), .respond(429, "{}")])
         #expect(await failure(try gemini(limited)).message == "I've hit the rate limit. Try me again in a minute.")
@@ -139,6 +148,25 @@ import Testing
         #expect(await failure(try local(dropped)).kind == .unreachable)
     }
 
+    #if compiler(>=6.2)   // a test in a process of its own needs Swift 6.2
+    @Test func theLogBlanksTheUsersKeyNotTheWordSentInItsPlace() async {
+        await #expect(processExitsWith: .success) {   // the log is one for the whole process
+            let file = try scratchDirectory().appendingPathComponent("tishka.log")
+            Log.open(file)
+            for line in ["", "LOCAL_API_KEY=lm-studio"] {
+                let wire = ScriptedWire([.respond(400, #"{"error":{"message":"no model on localhost, lm-studio is local"}}"#)])
+                let client = OpenAICompatibleClient(provider: .local, base: "http://localhost:11434/v1/", keys: try keys(line), fast: "m",
+                                                    strong: "", transport: wire)
+                _ = try? await client.complete(LLMRequest(messages: [.user("hi")]))
+            }
+            Log.flush()
+            let log = try String(contentsOf: file, encoding: .utf8)
+            #expect(log.contains("local said 400: no model on localhost, lm-studio is local\n"))
+            #expect(log.contains("local said 400: no model on localhost, [key] is local\n"))
+        }
+    }
+    #endif
+
     @Test func aCancelledRequestThrowsCancellation() async throws {
         let client = try local(ScriptedWire([.hang]))
         let asking = Task { [hi] in try await client.complete(hi) }
@@ -168,17 +196,36 @@ import Testing
         // Ollama lists "name:latest" for a model pulled as "name".
         #expect(await (try client(.respond(models), fast: "llama3.2")).readiness() == .ready)
         #expect(await (try client(.respond(#"{"data":[{"id":"phi4"}]}"#), fast: "phi4:latest")).readiness() == .ready)
+        // Nothing pulled yet: an empty list, or null in its place.
+        #expect(await (try client(.respond(#"{"object":"list","data":[]}"#))).readiness() == .missingModel)
+        #expect(await (try client(.respond(#"{"object":"list","data":null}"#))).readiness() == .missingModel)
         // It answers, but not with a list we can read: the request itself will say what is wrong.
         #expect(await (try client(.respond(404, "not found"))).readiness() == .ready)
-        #expect(await (try client(.respond(#"{"data":[]}"#))).readiness() == .ready)
+        #expect(await (try client(.respond(#"{"object":"list"}"#))).readiness() == .ready)
         #expect(await (try client(.fail(WireFailure.unreachable))).readiness() == .down(.unreachable))
         #expect(await (try client(.fail(WireFailure.timedOut))).readiness() == .down(.timedOut))
 
         #expect(await (try client(.respond(models))).capabilities() == LLMCapabilities(provider: .local, images: true, tools: true))
-        #expect(await (try client(.respond(models), fast: "mistral")).capabilities().problem
-            == "Your local model server doesn't have mistral. Run: ollama pull mistral")
+        // Chosen, it is asked all the same: llama.cpp lists the file it loaded and answers to any name.
+        #expect(await (try client(.respond(models), fast: "mistral")).capabilities().problem == nil)
         #expect(await (try client(.fail(WireFailure.unreachable))).capabilities().problem
             == "I can't reach your local model at http://localhost:11434/v1/. Is Ollama or LM Studio running?")
+    }
+
+    @Test func forTheMenuOnlyAServerOnThisMacIsAsked() async throws {
+        for base in ["http://localhost:11434/v1/", "http://LOCALHOST:11434/v1", "http://127.0.0.1:1234/v1", "http://[::1]:8080/v1", "http://0.0.0.0:11434/v1"] {
+            let wire = ScriptedWire([.fail(WireFailure.unreachable)])
+            #expect(await (try local(wire, base: base)).menuCapabilities().problem != nil, "\(base)")
+            #expect(wire.requests.count == 1, "\(base)")
+        }
+        // Another machine is taken at its address, as a cloud provider is at its key.
+        for base in ["http://192.168.1.20:1234/v1", "http://mac-mini.local:11434/v1", "https://models.example.com/v1", "http://localhost.example.com/v1"] {
+            let wire = ScriptedWire([])
+            #expect(await (try local(wire, base: base)).menuCapabilities().problem == nil, "\(base)")
+            #expect(wire.requests.isEmpty, "\(base)")
+        }
+        #expect(await (try local(ScriptedWire([]), base: "localhost:11434")).menuCapabilities().problem
+            == "The address of your local model doesn't look right: localhost:11434. It should be like http://localhost:11434/v1/")
     }
 
     @Test func theProbeIsNotRetried() async throws {

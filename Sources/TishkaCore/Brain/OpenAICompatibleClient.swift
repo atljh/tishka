@@ -25,20 +25,35 @@ struct OpenAICompatibleClient: LLMClient {
     }
 
     func capabilities() async -> LLMCapabilities {
-        var problem: String?
-        if provider == .gemini {
-            if key == nil { problem = noKey.message }
-        } else {
-            switch await readiness() {
-            case .ready: break
-            case .missingModel: problem = LLMError.response(.local, status: 404, model: fast, variable: keyName).message
-            case .down(let failure): problem = LLMError.transport(failure, provider: .local, base: base).message
-            case .badAddress: problem = badAddress.message
-            }
+        guard provider == .local else { return capabilities(key == nil ? noKey.message : nil) }
+        let found = await readiness()
+        // Its list is not the last word: llama.cpp gives the file it loaded and answers to any
+        // name. A server that really lacks the model says so when it is asked.
+        return capabilities(found == .missingModel ? nil : problem(found))
+    }
+
+    /// A local server's, for the menu. Nothing leaves this Mac for it: a server on another machine is
+    /// taken at its address, as a cloud provider is at its key. A model not on the list counts as missing.
+    func menuCapabilities() async -> LLMCapabilities {
+        let host = OpenAIWire.url("models", base: base)?.host?.lowercased()
+        let elsewhere = host.map { !["localhost", "127.0.0.1", "::1", "0.0.0.0"].contains($0) } ?? false
+        return capabilities(elsewhere ? nil : problem(await readiness()))
+    }
+
+    /// A local model is taken at its word: whether it really sees pictures and calls tools shows
+    /// only when it is asked.
+    private func capabilities(_ problem: String?) -> LLMCapabilities {
+        LLMCapabilities(provider: provider, images: true, tools: true, problem: problem)
+    }
+
+    /// Why a local server cannot be asked, as a sentence; nil when it can.
+    func problem(_ readiness: Readiness) -> String? {
+        switch readiness {
+        case .ready: return nil
+        case .missingModel: return LLMError.response(.local, status: 404, model: fast, variable: keyName).message
+        case .down(let failure): return LLMError.transport(failure, provider: .local, base: base).message
+        case .badAddress: return badAddress.message
         }
-        // A local model is taken at its word here: whether it really sees pictures and calls
-        // tools shows only when it is asked.
-        return LLMCapabilities(provider: provider, images: true, tools: true, problem: problem)
     }
 
     /// Asks a local server for its models, with two seconds to answer: that tells "not running"
@@ -49,9 +64,10 @@ struct OpenAICompatibleClient: LLMClient {
         do {
             let response = try await transport.send(request)
             guard (200..<300).contains(response.status), let body = try? JSONValue.parse(await response.data(limit: 1 << 20)),
-                  let models = body["data"]?.array?.compactMap({ $0["id"]?.string }), !models.isEmpty else {
+                  let list = body["data"], list == .null || list.array != nil else {
                 return .ready   // it answers: what it lacks, the request itself will say
             }
+            let models = list.array?.compactMap { $0["id"]?.string } ?? []   // null: nothing is pulled yet
             // Ollama lists "name:latest" for a model pulled as "name".
             return models.contains { $0 == fast || $0 == fast + ":latest" || $0 + ":latest" == fast } ? .ready : .missingModel
         } catch let failure as WireFailure {
@@ -73,12 +89,12 @@ struct OpenAICompatibleClient: LLMClient {
         do {
             let response = try await Wire.send(wire, over: transport, sleep: sleep)
             guard (200..<300).contains(response.status) else {
-                let error = await LLMError.failing(response, provider: provider, model: model, variable: keyName, secret: key)
+                let error = await LLMError.failing(response, provider: provider, model: model, variable: keyName,
+                                                   secret: key == OpenAICompatibleClient.standIn ? nil : key)
                 try Task.checkCancellation()
                 throw error
             }
             let data = try await response.data()
-            try Task.checkCancellation()
             guard let body = try? JSONValue.parse(data), let reply = OpenAIWire.reply(body, provider: provider) else {
                 throw LLMError.cutOff(provider)
             }
@@ -90,10 +106,14 @@ struct OpenAICompatibleClient: LLMClient {
         }
     }
 
-    /// The key to send. A local server wants one and ignores it.
+    /// The key to send.
     private var key: String? {
-        provider == .gemini ? keys.value("GEMINI_API_KEY") ?? keys.value("GOOGLE_API_KEY") : keys.value("LOCAL_API_KEY") ?? "local"
+        provider == .gemini ? keys.value("GEMINI_API_KEY") ?? keys.value("GOOGLE_API_KEY")
+            : keys.value("LOCAL_API_KEY") ?? OpenAICompatibleClient.standIn
     }
+
+    /// Sent where the user has no key for the local server: it wants one and ignores it. No secret.
+    private static let standIn = "local"
 
     /// The variable to name in a sentence about the key.
     private var keyName: String {

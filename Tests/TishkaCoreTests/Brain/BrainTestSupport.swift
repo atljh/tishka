@@ -2,32 +2,17 @@ import Foundation
 import Testing
 @testable import TishkaCore
 
-/// A scratch directory for this run's files, and the guard every suite here runs first: it
-/// points `$TISHKA_HOME` at that directory unless something already set it, so nothing a test
-/// logs or reads can land in the real `~/.tishka`.
-@discardableResult func scratchHome() -> URL {
-    if (ProcessInfo.processInfo.environment["TISHKA_HOME"] ?? "").isEmpty {
-        #if os(Windows)
-        _putenv_s("TISHKA_HOME", scratchRoot.path)
-        #else
-        setenv("TISHKA_HOME", scratchRoot.path, 1)
-        #endif
-    }
-    return scratchRoot
-}
-
 private let scratchRoot: URL = {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-brain-tests-\(UUID().uuidString)", isDirectory: true)
     try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    atexit {
-        Log.flush()
-        try? FileManager.default.removeItem(at: scratchRoot)
-    }
+    atexit { try? FileManager.default.removeItem(at: scratchRoot) }
     return directory
 }()
 
+/// A new folder for one test's files, gone when the run ends. A test names every file it uses: none falls back to
+/// `Paths`, and with it to the real `~/.tishka`.
 func scratchDirectory() throws -> URL {
-    let directory = scratchHome().appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let directory = scratchRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     return directory
 }

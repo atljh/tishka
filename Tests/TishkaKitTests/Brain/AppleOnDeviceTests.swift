@@ -11,12 +11,6 @@ import FoundationModels
 @Suite struct AppleOnDeviceTests {
     static let live = ProcessInfo.processInfo.environment["TISHKA_LIVE_ONDEVICE"] == "1"
 
-    /// A failure is logged: keep that out of the real `~/.tishka`.
-    init() {
-        guard (ProcessInfo.processInfo.environment["TISHKA_HOME"] ?? "").isEmpty else { return }
-        setenv("TISHKA_HOME", FileManager.default.temporaryDirectory.appendingPathComponent("tishka-kit-tests-\(getpid())").path, 1)
-    }
-
     @Test func theRouterGetsAClientOnlyWhereTheSystemHasTheModel() async {
         guard let client = OnDeviceModel.client() else {
             if #available(macOS 26, *) { Issue.record("macOS 26 or later should have a client") }
@@ -72,6 +66,39 @@ import FoundationModels
         #expect(AppleOnDevice.trouble(Stand.plain).hasSuffix("Stand"))
         #expect(AppleOnDevice.trouble(CancellationError()).hasSuffix("CancellationError"))
     }
+
+    #if compiler(>=6.2)   // a test in a process of its own needs Swift 6.2
+    /// The language is one global (`L10n.language`): switched here, it would change under every other test.
+    @available(macOS 26, *)
+    @Test func everyTroubleHasItsSentenceInRussian() async {
+        await #expect(processExitsWith: .success) {
+            L10n.language = .ru
+            #expect(AppleOnDevice.problem(.deviceNotEligible) == "Этот Mac не может запустить встроенную модель Apple.")
+            #expect(AppleOnDevice.problem(.appleIntelligenceNotEnabled)
+                == "Apple Intelligence выключен. Включите его в Системных настройках, и я смогу думать прямо на этом Mac.")
+            let getsReady = "Модель на этом Mac ещё готовится. Попробуйте чуть позже."
+            #expect(AppleOnDevice.problem(.modelNotReady) == getsReady)
+
+            // The same trouble has one name on macOS 26 and another on macOS 27.
+            let expected: [(names: [String], kind: LLMError.Kind, sentence: String)] = [
+                (["exceededContextWindowSize", "contextSizeExceeded"], .tooLong, "Для модели на этом Mac это слишком много за один раз."),
+                (["unsupportedLanguageOrLocale"], .unsupported, "Модель на этом Mac пока не говорит на этом языке."),
+                (["assetsUnavailable"], .unreachable, getsReady),
+                (["rateLimited", "concurrentRequests", "timeout"], .rateLimited, "Модель на этом Mac занята. Попробуйте чуть позже."),
+                (["Foundation.CocoaError"], .other, "В модели на этом Mac что-то пошло не так."),
+            ]
+            for (names, kind, sentence) in expected {
+                let error = LLMError(kind: kind, provider: .apple, message: sentence)
+                for name in names { #expect(AppleOnDevice.failure(name) == error, "\(name)") }
+            }
+
+            let picture = LLMRequest(messages: [.user([.text("Что это?"), .jpeg(Data([0xFF, 0xD8]))])])
+            let onlyText = LLMError(kind: .unsupported, provider: .apple,
+                                    message: "Модель на этом Mac понимает только текст: без картинок и инструментов.")
+            await #expect(throws: onlyText) { try await AppleOnDevice().complete(picture) }
+        }
+    }
+    #endif
 
     @available(macOS 26, *)
     @Test(.enabled(if: live)) func answersAQuestionAndStreamsIt() async throws {

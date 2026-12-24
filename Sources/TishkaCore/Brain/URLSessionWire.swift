@@ -12,7 +12,7 @@ final class URLSessionWire: NSObject, WireTransport, URLSessionDataDelegate, @un
     static let shared = URLSessionWire()
 
     private let lock = NSLock()
-    private var session: URLSession?
+    private(set) var session: URLSession?
     private var calls: [Int: Call] = [:]
     /// What answers in place of the network: a test's `URLProtocol`. nil: the network.
     private let protocols: [AnyClass]?

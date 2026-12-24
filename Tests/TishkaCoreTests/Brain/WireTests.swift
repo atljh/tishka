@@ -121,4 +121,18 @@ import Testing
         feed.finish()
         await #expect(throws: WireFailure.unreachable) { _ = try await WireResponse(status: 200, body: body).data(limit: 1000) }
     }
+
+    @Test func aCancelledReaderAlwaysHearsOfTheCancel() async {
+        // Its stream ends without a word, or with the transfer's own cancel: whichever is faster.
+        for end in [nil, CancellationError()] as [Error?] {
+            let (body, feed) = AsyncThrowingStream<Data, Error>.makeStream()
+            let reading = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                feed.yield(Data("half".utf8))
+                feed.finish(throwing: end)
+                return try await WireResponse(status: 200, body: body).data()
+            }
+            await #expect(throws: CancellationError.self) { try await reading.value }
+        }
+    }
 }

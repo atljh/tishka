@@ -18,14 +18,11 @@ struct ChatMemory {
     /// back as `<what_ran>`, the only account of earlier actions it is told to trust.
     mutating func remember(user: String, said: String, lines: [String]) {
         let record = lines.isEmpty ? "nothing" : lines.joined(separator: "\n")
+        // Blank words would be turned down by a provider, and with them every message after.
+        let said = said.trimmingCharacters(in: .whitespacesAndNewlines)
         history.append(.user("\(user)\n\n<what_ran>\n\(record)\n</what_ran>"))
         history.append(.assistant(said.isEmpty ? "(done)" : said))
         if history.count > ChatMemory.turns * 2 { history.removeFirst(2) }
-        note(lines)
-    }
-
-    /// Keeps only the record of what ran: for a turn whose words are not kept.
-    mutating func note(_ lines: [String]) {
         ran = Array((ran + lines).suffix(ChatMemory.recordLines))
     }
 

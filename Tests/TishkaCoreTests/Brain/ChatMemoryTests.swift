@@ -17,12 +17,10 @@ import Testing
     }
 
     @Test func aBlankReplyIsNotSentBackAsItIs() {
-        withKnownIssue("being fixed", isIntermittent: true) {
-            // A provider turns down a message of nothing but white space, and with it every message after.
-            var memory = ChatMemory()
-            memory.remember(user: "thanks", said: " \n\t", lines: [])
-            #expect(memory.history.last == .assistant("(done)"))
-        }
+        // A provider turns down a message of nothing but white space, and with it every message after.
+        var memory = ChatMemory()
+        memory.remember(user: "thanks", said: " \n\t", lines: [])
+        #expect(memory.history.last == .assistant("(done)"))
     }
 
     @Test func theTwentyFirstTurnPushesOutTheOldest() {
@@ -36,9 +34,8 @@ import Testing
     @Test func theRecordKeepsTheLastTenLinesAcrossTurns() {
         var memory = ChatMemory()
         memory.remember(user: "a", said: "b", lines: (1...7).map { "line \($0)" })
-        memory.note((8...12).map { "line \($0)" })
+        memory.remember(user: "c", said: "d", lines: (8...12).map { "line \($0)" })
         #expect(memory.ran == (3...12).map { "line \($0)" })
-        #expect(memory.history.count == 2)   // a note adds to the record, not to the conversation
     }
 
     @Test func aCommandIsKeptWithItsResultInTheRecordOnly() {

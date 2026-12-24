@@ -144,7 +144,11 @@ enum ClaudeWire {
         /// The finished reply. Throws when the stream stopped before its end.
         func finished() throws -> LLMReply {
             guard ended else { throw LLMError.cutOff(.claude) }
-            let content = blocks.keys.sorted().compactMap { blocks[$0] }
+            // A text block of white space is left out: sent back, it can get the request turned down.
+            // The API's check of the thinking passes such blocks over, so no signature breaks.
+            let content = blocks.keys.sorted().compactMap { blocks[$0] }.filter { block in
+                block["type"]?.string != "text" || block["text"]?.string?.contains { !$0.isWhitespace } == true
+            }
             let stop = self.stop.map(ClaudeWire.stop) ?? .other("")
             if case .other("schema_enforcement_failed") = stop {
                 // ponytail: reported, not re-asked. Asking again can succeed; add one retry here if this shows up in practice.

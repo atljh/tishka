@@ -11,7 +11,9 @@ public final class Brain: ChatPort {
     public var hands: (any HandsPort)?
     /// What the Mac is up to, for the "right now" note.
     public var ambientMood: @MainActor () -> AmbientMood = { .idle }
-    public private(set) var isBusy = false
+    /// A turn is running. One that was told to stop no longer counts, though it may still be
+    /// unwinding: `send` takes the next message.
+    public var isBusy: Bool { task.map { !$0.isCancelled } ?? false }
 
     /// A longer message is cut: it is a question, not a document.
     static let longestMessage = 4000
@@ -25,7 +27,10 @@ public final class Brain: ChatPort {
     var meFile = Paths.me
     var clock: @MainActor () -> Date = { Date() }
     private(set) var memory = ChatMemory()
+    /// The latest turn, until it has ended.
     private var task: Task<Void, Never>?
+    /// How many there were: tells a turn whether it is still the latest.
+    private var turns = 0
     private var handsAtWork = false
 
     public init(llm: any LLMClient, island: Island) {
@@ -35,6 +40,7 @@ public final class Brain: ChatPort {
 
     /// `onEnd` runs once for every call, after `send` has returned: also when the message is
     /// empty or a turn is already running (then nothing else happens but a short notice).
+    /// A message sent right after `cancel()` is taken, and answered once the stopped turn has unwound.
     public func send(_ text: String, onText: (@MainActor (String) -> Void)?, onEnd: (@MainActor () -> Void)?) {
         let words = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Brain.longestMessage))
         guard !words.isEmpty, !isBusy else {
@@ -42,18 +48,30 @@ public final class Brain: ChatPort {
             Task { onEnd?() }
             return
         }
-        isBusy = true
-        surface.heard(words)
-        surface.began()
+        let begin: @MainActor () -> Void = { [surface] in
+            surface.heard(words)
+            surface.began()
+        }
         let reply = Reply { [surface] piece in
             surface.append(piece)
             onText?(piece)
         }
+        // A turn is still here only if it was told to stop. This one waits for its end: two at
+        // once would mix on the island, in his hands and in the memory.
+        let stopped = task
+        if stopped == nil { begin() }
+        turns += 1
+        let turn = turns
         task = Task {
-            await self.answer(words, reply)
+            if let stopped {
+                await stopped.value
+                begin()
+            }
+            // Stopped while it waited, it shows what was asked and does nothing about it: not
+            // even a command of his hands.
+            if !Task.isCancelled { await self.answer(words, reply) }
             self.surface.ended()
-            self.task = nil
-            self.isBusy = false
+            if self.turns == turn { self.task = nil }
             onEnd?()
         }
     }
@@ -91,18 +109,21 @@ public final class Brain: ChatPort {
         let now = NowNote.text(at: clock(), mood: ambientMood(), sessions: surface.recent())
         let turn = Turn(words: words, now: now, system: Persona.text(hands: !tools.isEmpty, soul: files.soul, me: files.me),
                         tools: tools, streams: abilities.streams)
+        /// Keeps a turn that did not come to its end. Once his hands have acted every such turn is
+        /// kept: forgotten, he would deny it and do it twice.
+        func keep(unsaid: String = "(something broke before I could answer)") {
+            memory.remember(user: turn.user, said: reply.said.isEmpty ? unsaid : reply.said, lines: turn.lines)
+        }
         do {
             try await converse(turn, llm, reply)
             memory.remember(user: turn.user, said: reply.said, lines: turn.lines)
         } catch is Refused {
-            // Kept out of the history on purpose: a declined request that stays in it gets the
-            // next ones declined too. What his hands did before it is still on record.
             reply.tell(tr("I'd rather not get into that one.", "На это я лучше не буду отвечать."))
-            memory.note(turn.lines)
+            // Kept out of the history if it can be: a declined request that stays in it gets the
+            // next ones declined too.
+            if !turn.lines.isEmpty { keep() }
         } catch is CancellationError {
-            if !turn.lines.isEmpty || !reply.said.isEmpty {
-                memory.remember(user: turn.user, said: reply.said.isEmpty ? "(stopped before answering)" : reply.said, lines: turn.lines)
-            }
+            if !turn.lines.isEmpty || !reply.said.isEmpty { keep(unsaid: "(stopped before answering)") }
         } catch {
             let known = error as? LLMError
             if known == nil { Log.error("chat failed: \(type(of: error))") }
@@ -110,12 +131,9 @@ public final class Brain: ChatPort {
             // The user's words are kept, so "try again" means something; the error sentence is
             // the app's, not his, and is not. After a request that was too long he starts afresh:
             // a history that does not fit would fail every message after this one too.
-            if known?.kind == .tooLong {
-                memory = ChatMemory()
-            } else {
-                memory.remember(user: turn.user, said: reply.said.isEmpty ? "(something broke before I could answer)" : reply.said,
-                                lines: turn.lines)
-            }
+            let tooLong = known?.kind == .tooLong
+            if tooLong { memory = ChatMemory() }
+            if !tooLong || !turn.lines.isEmpty { keep() }
         }
     }
 
@@ -238,9 +256,10 @@ private final class Reply {
 
     /// His words. `after`: put this before them unless they start the reply or follow white space.
     func say(_ piece: String, after separator: String = "") {
+        // A reply starts at its first word: white space alone would be an empty bubble.
+        var piece = shown.isEmpty ? String(piece.drop(while: \.isWhitespace)) : piece
         guard !piece.isEmpty else { return }
-        let joined = shown.isEmpty || shown.last?.isWhitespace == true || piece.first?.isWhitespace == true
-        let piece = joined ? piece : separator + piece
+        if shown.last?.isWhitespace == false, piece.first?.isWhitespace == false { piece = separator + piece }
         said += piece
         shown += piece
         show(piece)

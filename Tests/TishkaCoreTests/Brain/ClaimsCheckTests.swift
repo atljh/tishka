@@ -5,8 +5,6 @@ import Testing
 @Suite struct ClaimsCheckTests {
     private let record = ["hands, asked for \"send the draft\": done. looked at the screen. Steps that ran: Opening Mail, Pressing Send"]
 
-    init() { scratchHome() }
-
     private func check(_ steps: [ScriptedLLM.Step], reply: String = "Sent it!", record: [String]? = nil,
                        earlier: [String] = []) async -> (unsupported: Bool, llm: ScriptedLLM) {
         let llm = ScriptedLLM(.local, steps)

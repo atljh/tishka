@@ -4,6 +4,8 @@ import Foundation
 /// LM Studio, llama.cpp) speak: the request body and the reply read back. Pure: no network here.
 enum OpenAIWire {
     static let geminiBase = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    /// More characters than any `max_tokens` here can give. A longer reply comes from a server that does not keep to it.
+    static let longestReply = 64_000
 
     /// The address a path of the API lives at. The base is taken as people type it: with or
     /// without the last slash, or pasted with `chat/completions` still on it. nil: not an http(s) address.
@@ -40,9 +42,9 @@ enum OpenAIWire {
             })
         }
         if let effort = request.effort {
-            // A local model that thinks first takes a minute for one sentence: "none" asks it to
-            // think as little as it can. Gemini cannot stop thinking; "low" is its least.
-            body["reasoning_effort"] = .string(provider == .local && effort == .low ? "none" : effort.rawValue)
+            // A local model that thinks first takes a minute for one sentence, and one that cannot
+            // think may turn any other word down: always "none". Gemini cannot stop; "low" is its least.
+            body["reasoning_effort"] = .string(provider == .local ? "none" : effort.rawValue)
         }
         return body
     }
@@ -99,7 +101,7 @@ enum OpenAIWire {
         let content = message["content"]?.string
             ?? message["content"]?.array?.compactMap { $0["text"]?.string }.joined()
             ?? ""
-        let text = withoutThinking(content)
+        let text = withoutThinking(String(content.prefix(longestReply)))
 
         // A call without an id gets one, in the call we hand over and in the message we send
         // back alike: the result has to find its call.
@@ -133,14 +135,15 @@ enum OpenAIWire {
     /// letter case, a span that never closes (to the end), and a lone closing tag with all
     /// that came before it. Trimmed.
     static func withoutThinking(_ text: String) -> String {
-        var text = text
-        while let open = text.range(of: "<think>", options: .caseInsensitive) {
-            let close = text.range(of: "</think>", options: .caseInsensitive, range: open.upperBound..<text.endIndex)
-            text.removeSubrange(open.lowerBound..<(close?.upperBound ?? text.endIndex))
+        var kept = "", from = text.startIndex
+        while let open = text.range(of: "<think>", options: .caseInsensitive, range: from..<text.endIndex) {
+            kept += text[from..<open.lowerBound]
+            from = text.range(of: "</think>", options: .caseInsensitive, range: open.upperBound..<text.endIndex)?.upperBound ?? text.endIndex
         }
-        if let close = text.range(of: "</think>", options: [.caseInsensitive, .backwards]) {
-            text.removeSubrange(text.startIndex..<close.upperBound)
+        kept += text[from...]
+        if let close = kept.range(of: "</think>", options: [.caseInsensitive, .backwards]) {
+            kept.removeSubrange(..<close.upperBound)
         }
-        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return kept.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
