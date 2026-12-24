@@ -94,6 +94,7 @@ public enum Mascot {
         case .ember: EmberForm.draw(frame, style: style, size: size)
         case .wave: WaveForm.draw(frame, style: style, size: size)
         case .gaze: GazeForm.draw(frame, style: style, size: size)
+        case .horizon: HorizonForm.draw(frame, style: style, size: size)
         }
     }
 
@@ -111,6 +112,7 @@ public enum Mascot {
         case .ember: EmberForm.stillFor(frame)
         case .wave: WaveForm.stillFor(frame)
         case .gaze: GazeForm.stillFor(frame)
+        case .horizon: HorizonForm.stillFor(frame)
         }
     }
 
@@ -123,6 +125,7 @@ public enum Mascot {
         case .ember: EmberForm.icon(size: size, accent: look.accent)
         case .wave: WaveForm.icon(size: size, accent: look.accent)
         case .gaze: GazeForm.icon(size: size, accent: look.accent)
+        case .horizon: HorizonForm.icon(size: size, accent: look.accent)
         }
     }
 
@@ -135,6 +138,7 @@ public enum Mascot {
         case .ember: EmberForm.iconGradient
         case .wave: WaveForm.iconGradient
         case .gaze: GazeForm.iconGradient
+        case .horizon: HorizonForm.iconGradient
         }
     }
 }
