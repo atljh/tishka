@@ -114,7 +114,7 @@ struct TileRow: View {
     @ViewBuilder private func mark(_ tint: Color) -> some View {
         switch tile.mark {
         case .dot(let hue):
-            Circle().fill(Ink.project(hue: hue).color).frame(width: 8, height: 8)
+            Circle().fill(Ink.project(hue: hue)).frame(width: 8, height: 8)
         case .icon(let icon):
             Image(systemName: icon.symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(tint)
         }

@@ -116,7 +116,7 @@ struct DotsView: View {
             ForEach(dots) { dot in
                 Group {
                     switch dot.state {
-                    case .working: Circle().strokeBorder(Ink.project(hue: dot.hue).color, lineWidth: 1.5)
+                    case .working: Circle().strokeBorder(Ink.project(hue: dot.hue), lineWidth: 1.5)
                     case .waiting: Circle().fill(ink.color(.attention))
                     case .failed: Circle().fill(ink.color(.failed))
                     case .done: Circle().fill(ink.color(.done))
