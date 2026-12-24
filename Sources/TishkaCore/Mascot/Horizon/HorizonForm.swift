@@ -1,17 +1,20 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// Horizon: an eclipse in each eye. A black sun of a pupil, one burning line round it, and nothing else but what
-/// that line lights: the lids from within, and a little of the iris.
+/// that line lights: the lids from within, and a corona of coals that is out before it reaches them.
 ///
-/// At rest the line is a ring. At work it parts into arcs that glide against one another on radii of their own.
-/// When he calls the arcs stop as two guards over and under the sun, and between them the ring is drawn out
-/// into two needles, to the very corners of the eye.
+/// At rest the line is a ring. At work it breaks open into an arc that turns round the sun, and the coals flare
+/// where it passes. When he calls, the ring is drawn out into two needles, to the very corners of the eye, between
+/// two guards. When something fails it snaps, and a piece of it falls behind the lower lid.
 ///
-/// The gliding arcs turn on the frame's clock always, and close into the ring before they give way to the one
-/// that stands still, so nothing ever jumps. Everything else is a number with a resting place.
+/// The arc turns on the frame's clock always, and closes into the ring before it gives way to the one that stands
+/// still, so nothing ever jumps. Everything else is a number with a resting place.
 enum HorizonForm {
     static let own = RGBA(hex: 0x9B5CFF)
-    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x24124A), RGBA(hex: 0x07040F))
+    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x1A0D33), RGBA(hex: 0x050309))
     /// The glow of light that has no hue of its own.
     private static let cool = RGBA(hex: 0x33406E)
     static let blendTime = 0.45
@@ -38,19 +41,19 @@ enum HorizonForm {
         /// How much of the light is in the ring that stands still.
         var held = 1.0
         /// That ring: how far it is drawn out into needles, how far its guards stand off it and have slipped
-        /// round (radians), and how far its halves have broken apart.
+        /// round (radians), and how far it has broken: 0.4 just snapped, 1 the piece has come to lie.
         var pull = 0.0, ward = 0.0, slip = 0.0, crack = 0.0
-        /// The rest of the light: arcs, and how far they have parted.
-        var part = 0.0
+        /// The rest of the light is in the arc: how far that has opened, and how far it has swung ahead of the clock (radians).
+        var part = 0.0, spin = 0.0
         var runners: [Runner] = [], waves: [Wave] = []
 
-        static func mix(_ parts: [(pose: Pose, weight: Double)]) -> Pose {
+        /// - Parameter blinks: the lids may close over a change of colour; otherwise the light only fades out and in again.
+        static func mix(_ parts: [(pose: Pose, weight: Double)], blinks: Bool) -> Pose {
             func add(_ sum: inout RGBA, _ color: RGBA, _ w: Double) { sum = RGBA(sum.r + color.r * w, sum.g + color.g * w, sum.b + color.b * w, 1) }
             var out = Pose(open: 0, light: 0, tint: .clear, hot: .clear, deep: .clear, sun: 0, held: 0)
             var loose = 0.0, turn = (cos: 0.0, sin: 0.0)
             for (p, w) in parts {
                 out.open += p.open * w; out.shut += p.shut * w; out.light += p.light * w; out.flare += p.flare * w; out.sun += p.sun * w
-                add(&out.tint, p.tint, w); add(&out.hot, p.hot, w); add(&out.deep, p.deep, w)
                 // What a ring looks like counts for as much as there is of it.
                 let held = p.held * w, free = (1 - p.held) * w
                 out.held += held; loose += free
@@ -58,18 +61,37 @@ enum HorizonForm {
                 // Half a turn brings the guards back to what they were, so their angles are mixed as if a whole turn were
                 // half of one: it does not matter which of the two is meant, and a swing that starts over never shows.
                 turn.cos += cos(2 * p.slip) * p.ward * held; turn.sin += sin(2 * p.slip) * p.ward * held
-                out.part += p.part * free
+                out.part += p.part * free; out.spin += p.spin * w
                 out.runners += p.runners.map { Runner(progress: $0.progress, strength: $0.strength * w) }
                 out.waves += p.waves.map { Wave(place: $0.place, strength: $0.strength * w) }
             }
             if out.held > 0 { out.pull /= out.held; out.ward /= out.held; out.crack /= out.held }
             out.slip = atan2(turn.sin, turn.cos) / 2
             if loose > 0 { out.part /= loose }
-            // Two colours far apart would meet in mud. Light does not: between one and the other it burns silver and low.
+            // The ring breaks open, it does not dissolve: the arc takes over its light while it is still closed, and only
+            // then opens. On the way back it closes first.
+            let free = 1 - out.held
+            out.part *= Motion.smooth((free - 0.35) / 0.65); out.held = 1 - Motion.smooth(free / 0.35)
+
+            // Neighbours melt into one another, but two colours far apart would meet in mud. So over such a change the lids
+            // close, he keeps the old colour until they are shut, and it gives way to the new one while the light is out.
             func chroma(_ c: RGBA) -> Double { max(c.r, c.g, c.b) - min(c.r, c.g, c.b) }
-            let lost = Motion.clamp(1.6 * (parts.reduce(0) { $0 + $1.weight * chroma($1.pose.tint) } - chroma(out.tint)))
-            out.tint = RGBA.mix(out.tint, .white, 0.75 * lost); out.hot = RGBA.mix(out.hot, .white, 0.85 * lost); out.deep = RGBA.mix(out.deep, cool, 0.75 * lost)
-            out.light *= 1 - 0.35 * lost
+            var over = 0.0
+            for (i, a) in parts.enumerated() {
+                for b in parts.dropFirst(i + 1) {
+                    let whole = (chroma(a.pose.tint) + chroma(b.pose.tint)) / 2, left = chroma(.mix(a.pose.tint, b.pose.tint, 0.5))
+                    over = max(over, Motion.smooth((whole - 1.6 * left) / (0.6 * left + 0.001)) * Motion.smooth(a.weight * b.weight / 0.16))
+                }
+            }
+            let sum = parts.reduce(0) { $0 + pow($1.weight, 8) }
+            for (p, w) in parts {
+                let quick = pow(w, 8) / sum, k = Motion.mix(w, quick, over)
+                add(&out.tint, p.tint, k); add(&out.hot, p.hot, k); add(&out.deep, p.deep, k)
+            }
+            if blinks { out.shut = 1 - (1 - out.shut) * (1 - over) } else { out.light *= 1 - over }
+            // The light goes out more slowly than the colour changes: gone and back within one frame, it would flicker.
+            let most = (parts.map { pow($0.weight, 3) }.max() ?? 0) / parts.reduce(0) { $0 + pow($1.weight, 3) }
+            out.light *= 1 - 0.9 * over * Motion.smooth((1 - most) * 2)
             return out
         }
     }
@@ -136,13 +158,16 @@ enum HorizonForm {
             }
         case .listening:
             // The lids lift, the sun widens, and light runs in along the lines from the corners of the eye: he takes you in.
-            p.open = 0.7; p.shut = wink; p.sun = 1.12; p.light = 0.95
+            p.open = 0.62; p.shut = wink; p.sun = 1.12; p.light = 0.95
             p.waves = flow(t, seconds: 1.7, strength: still ? 0 : 0.8 * (1 - Motion.smoother((quiet - 5) / 2)), inward: true)
         case .working:
-            let act = still ? 0 : 1 - Motion.smoother((quiet - 17) / 3)
-            p.open = 0.64; p.shut = wink; p.light = 0.9 + 0.2 * act + 0.06 * act * Motion.noise(t * 2.6, seed: 2)
-            p.sun = 0.94
-            // The arcs close into one ring, and only then hand their light to the ring that stands still.
+            // Every stir goes through him as a surge: the light flares and runs out along the lines, the arc swings ahead.
+            let act = still ? 0 : 1 - Motion.smoother((quiet - 17) / 3), push = act * surge(quiet, rise: 0.14, fall: 0.9)
+            p.open = 0.6 + 0.055 * act; p.shut = wink; p.sun = 0.94
+            p.light = 0.9 + 0.2 * act + 0.06 * act * Motion.noise(t * 2.6, seed: 2) + 0.25 * push; p.flare = 0.3 * push
+            p.spin = 0.6 * act * surge(quiet, rise: 0.4, fall: 1.5)
+            if push > 0 { p.waves = [Wave(place: Motion.easeOut(quiet, power: 2), strength: push)] }
+            // The arc closes into a ring, and only then hands its light to the ring that stands still.
             p.held = 1 - Motion.smooth(act / 0.25); p.part = act
         case .needsYou:
             tint = RGBA.mix(base, MoodColor.needsYou, 0.94)
@@ -166,22 +191,25 @@ enum HorizonForm {
             p.open = 0.52; p.light = 0.9
             if !still {
                 // The ring closes, one light runs round it, and the lids rest a moment.
-                let flash = surge(age - 0.1, rise: 0.12, fall: 0.9)
+                let lit = age - 0.28, flash = surge(lit, rise: 0.14, fall: 0.9)
                 p.flare = 0.5 * flash; p.light = 0.9 + 0.2 * flash
-                p.open = 0.52 + 0.2 * flash - 0.3 * Motion.swell((age - 1.15) / 0.95)
-                if age > 0.1, age < 1.1 { p.waves = [Wave(place: Motion.smooth(age - 0.1), strength: 0.8 * Motion.swell(age - 0.1))] }
-                if age >= 0.15, age < 1.25 { p.runners.append(Runner(progress: (age - 0.15) / 1.1, strength: 1)) }
+                p.open = 0.52 + 0.13 * flash - 0.3 * Motion.swell((lit - 1.05) / 0.95)
+                if lit > 0, lit < 1.1 {
+                    p.waves = [Wave(place: Motion.smooth(lit), strength: 0.8 * Motion.swell(lit))]
+                    p.runners.append(Runner(progress: lit / 1.1, strength: 1))
+                }
             }
         case .failed:
             tint = RGBA.mix(base, MoodColor.failed, 0.94)
             p.open = 0.5; p.light = 0.6; p.crack = 1
             if !still {
-                // A flare; the ring breaks at its seams, the halves slip; the light gutters and sinks.
-                let flare = surge(age, rise: 0.09, fall: 0.6), fall = Motion.smoother((age - 0.3) / 1.2)
-                let gutter = Motion.swell((age - 0.55) / 0.22) + 0.7 * Motion.swell((age - 0.92) / 0.3)
-                p.flare = 0.7 * flare; p.crack = Motion.smoother((age - 0.3) / 0.3) * 0.8 + 0.2 * fall
-                p.light = Motion.mix(1, p.light, fall) + 0.2 * flare - 0.32 * gutter
-                p.open = Motion.mix(0.74, p.open, fall)
+                // A flare; then all at once the ring breaks, and the lids wince; the light gutters and sinks.
+                let flare = surge(age, rise: 0.09, fall: 0.6), fall = Motion.smoother((age - 0.5) / 1.1)
+                let gutter = Motion.swell((age - 0.6) / 0.22) + 0.7 * Motion.swell((age - 0.95) / 0.3)
+                p.flare = 0.7 * flare; p.crack = 0.4 * Motion.smooth((age - 0.45) / 0.07) + 0.6 * Motion.smooth((age - 0.5) / 0.8)
+                p.shut = 0.3 * surge(age - 0.44, rise: 0.06, fall: 0.3)
+                p.light = Motion.mix(1, p.light, fall) + 0.2 * flare - 0.25 * gutter
+                p.open = Motion.mix(0.66, p.open, fall)
             }
         case .sleep:
             let breath = still ? 0 : Motion.window(t, period: lively ? 5 : 13, length: lively ? 5 : 3).progress.map(Motion.swell) ?? 0
@@ -196,7 +224,6 @@ enum HorizonForm {
                 if age >= 0.5, age < 6.5 { p.slip = .pi * Motion.smooth((beat - 0.22) / 0.26) }
                 p.pull = 0.3 * (1 - joy) + kick; p.flare = 0.5 * kick; p.light = 0.95 + 0.15 * kick
                 p.waves = [Wave(place: beat / 0.5, strength: joy * Motion.swell(beat / 0.5))]
-                tint = base.shifted(hue: 55 * joy * sin(age * .pi))
             }
         }
         if lively { p.waves += flow(t, seconds: 6, strength: 0.45) }
@@ -223,17 +250,18 @@ enum HorizonForm {
         case .listening: return until(7, quiet, then: nextBlink)
         case .working: return until(20, quiet, then: nextBlink)
         case .needsYou: return call(age).next
-        case .done: return until(2.1, age)
-        case .failed: return until(1.5, age)
+        case .done: return until(2.3, age)
+        case .failed: return until(1.6, age)
         case .sleep: return Motion.window(frame.time, period: 13, length: 3).next
         case .dance: return until(7.7, age)
         }
     }
 
-    /// The mark itself, in his own colour, at the height of a call.
+    /// The mark: one eye, in his own colour, at the height of a call.
     static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        var mark = Pose(open: 0.85, flare: 0.5, tint: accent ?? own, pull: 1, ward: 1)
+        var canvas = VectorCanvas(), mark = Pose(open: 0.8, flare: 0.5, tint: accent ?? own, pull: 1, ward: 1)
         (mark.hot, mark.deep) = palette(mark.tint)
-        return draw(mark, time: 0, size: size)
+        Eye(mark, time: 0, side: 1, center: CGPoint(x: size / 2, y: size / 2), size: size * 0.9).draw(on: &canvas)
+        return canvas
     }
 }
