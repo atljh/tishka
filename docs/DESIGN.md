@@ -141,8 +141,8 @@ next, and one the user has opened goes last. `waitingCount` counts them all.
   and sets the mood. Then **[ours]** the card folds: the bar keeps a yellow line "Needs you · api" and the mascot
   keeps asking. The reference holds the big card open for as long as it takes.
 - Reminders: every 30 s, three times: the chime again and the card open for 6 s.
-- Allow is only for text that is shown whole. A confirm longer than 240 characters is shown as a notice, without
-  buttons or keys, and no answer is a no.
+- Allow is only for text that is shown whole. A confirm longer than 500 code points is shown as a notice, without
+  buttons or keys, and no answer is a no. A long one is written smaller, and its buttons stay in sight.
 - A hands confirm stays open until answered or its `deadline` passes; the snapshot carries when it was asked too, so
   the countdown bar is right however late the card shows. `answer(true/false)` calls `effects.answerConfirm(id,
   approved)` once and marks it answered; hands owns the timeout. When hands end (`done`, `failed`, or stopped) a
