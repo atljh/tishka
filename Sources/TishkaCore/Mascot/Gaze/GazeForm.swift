@@ -166,7 +166,7 @@ enum GazeForm {
     static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
-        let pose = Pose.mix(frame.blend(over: blendTime).map { (pose($0.span, frame), $0.weight) })
+        let pose = Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) })
         for side in [-1.0, 1.0] {
             eye(&canvas, pose, time: frame.time, center: CGPoint(x: size * (1 + side * 0.53) + pose.shake * size * 0.02, y: size * 0.5),
                 side: side, s: size, rich: style == .full && size >= 48)

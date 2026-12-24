@@ -157,7 +157,7 @@ enum WhirlForm {
     static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
-        let pose = Pose.mix(frame.blend(over: blendTime).map { (pose($0.span, frame), $0.weight) })
+        let pose = Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) })
         let rich = style == .full && size >= 48
         let rest = size * 0.32, r = rest * pose.radius
         let c = CGPoint(x: size / 2 + pose.shake * rest * 0.09, y: size / 2)
