@@ -258,7 +258,8 @@ has room for it; rows arrive 30 ms apart. With Reduce Motion: cross-fades only. 
 **Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps,
 never in the window cycle, excluded from screenshots of other windows only if the user asks. Its frame is the
 island's bounding box: clicks beside the island reach whatever is under it, with no global mouse monitor. It
-becomes key only while the chat's text field is in use.
+becomes key only while the chat's text field is in use. Hidden from the menu, he stays off the screen until he is
+spoken to (the chat, hands-free), except that a question of his hands shows him for as long as it is up.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (52 in a card) and `MascotForm.aspect` times as wide:

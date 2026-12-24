@@ -63,7 +63,7 @@ import TishkaCore
             return await ambient.music(command)?.name
         }
         status = StatusItem(state: { [unowned self] in menu() }, perform: { [unowned self] in perform($0) })
-        hotKeys.register(.handsFree) { [voice] in voice.toggleHandsFree() }
+        hotKeys.register(.handsFree) { [unowned self] in toggleHandsFree() }
         hotKeys.register(.micMute) { [unowned self] in toggleMic() }
         mic.onChange = { [unowned self] in island.post(mic.state.event) }
         privacy = Permissions.watch { [unowned self] in permissionsChanged() }
@@ -127,7 +127,10 @@ import TishkaCore
         effects.stopHandsFree = { [voice] in if voice.handsFree { voice.toggleHandsFree() } }
         effects.toggleMusic = { [ambient] in Task { await ambient.music(ambient.track?.playing == true ? .pause : .play) } }
         effects.chime = { [chimes] in chimes.play($0) }
-        effects.holdConfirmKeys = { [hotKeys, island] on in hotKeys.holdConfirmKeys(on) { island.handle(.answer($0)) } }
+        effects.holdConfirmKeys = { [hotKeys, island, window, settings] on in
+            hotKeys.holdConfirmKeys(on) { island.handle(.answer($0)) }
+            if settings.value.hidden { on ? window.show() : window.hide() }   // his hands ask where it can be seen, or not at all
+        }
         // Not from inside the island's own pass: a menu runs the main loop until it closes.
         effects.showMenu = { [unowned self] in DispatchQueue.main.async { self.status?.popUp() } }
         effects.schedule = { [unowned self] in wake(at: $0) }
@@ -192,7 +195,7 @@ import TishkaCore
         state.focusEndsAt = ambient.focusEndsAt
         state.brains = brains
         state.brain = brains.first { $0.problem == nil }?.provider
-        state.islandVisible = window.isVisible
+        state.islandVisible = !settings.value.hidden
         state.refusedHotKeys = hotKeys.refused
         askBrains()   // for the next time it opens: a key may have been added since
         return state
@@ -207,7 +210,7 @@ import TishkaCore
             try HooksInstaller.install(claudeVersion: ClaudeCode.installedVersion())
         }
         case .disconnectHooks: changeHooks(tr("Disconnected from Claude Code", "Claude Code отключён")) { try HooksInstaller.uninstall() }
-        case .toggleHandsFree: voice.toggleHandsFree()
+        case .toggleHandsFree: toggleHandsFree()
         case .openChat:
             settings.update { $0.hidden = false }
             island.openChat(typing: true)
@@ -231,6 +234,11 @@ import TishkaCore
     }
 
     private func toggleMic() { island.post(mic.toggle().event) }
+
+    private func toggleHandsFree() {
+        if !voice.handsFree { settings.update { $0.hidden = false } }   // he does not listen out of sight
+        voice.toggleHandsFree()
+    }
 
     /// Writes Claude Code's settings away from the main thread, then says how it went.
     private func changeHooks(_ done: String, _ change: @escaping @Sendable () throws -> HooksInstaller.Outcome) {
