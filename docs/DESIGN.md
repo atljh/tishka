@@ -157,7 +157,7 @@ next, and one the user has opened goes last. `waitingCount` counts them all.
 
 ### Mood
 
-One-shots and the queue are the reference's: fade 0.25 s, minimum show 1.2 s, at most 2 queued; priority idle and
+One-shots and the queue are the reference's: minimum show 1.2 s, at most 2 queued; priority idle and
 sleep 0, listening and working 1, done and dance 2, failed 3, needsYou 4; done lasts 2.6 s, failed 2.8 s, dance 8 s.
 
 **[ours]** The mood underneath comes from state, not from the last event:
@@ -267,8 +267,8 @@ shows him for as long as it is up. Hiding him ends hands-free listening: a light
 microphone is on.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
-draws it into a plain layer, in a box as high as the bar minus 8 (52 in a card) and `MascotForm.aspect` times as wide:
-a square, or two squares for a pair of eyes. A display link runs only while he moves: the view asks `Mascot.stillFor`
+draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times
+as wide: a square, or two squares for a pair of eyes. A display link runs only while he moves: the view asks `Mascot.stillFor`
 and stops it while the answer is not zero. It keeps a `MascotTrail`, the last few moods and stirs with their times,
 handed to the frame as `before`, so a change of mood or a stir in the middle of one starts from exactly what was
 showing.
