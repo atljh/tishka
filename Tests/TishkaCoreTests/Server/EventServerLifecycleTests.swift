@@ -163,10 +163,12 @@ extension EventServerTests {
         let socket = folder.file("hook.sock")
         let silent: HookTestClient
         do {
-            let server = EventServer(socket: socket, patience: 60) { _ in }
+            var server = EventServer(socket: socket, patience: 60) { _ in }
             try server.start()
             silent = try #require(HookTestClient(socket))
-            withExtendedLifetime(server) { #expect(EventServer.ping(socket: socket)) }
+            #expect(EventServer.ping(socket: socket))
+            // Its queue holds it too, until it is done with the ping. After that the end of this scope is the server's end.
+            for _ in 0..<500 where !isKnownUniquelyReferenced(&server) { usleep(10_000) }
         }
         #expect(!FileManager.default.fileExists(atPath: socket.path))
         #expect(silent.readToEnd() == "")
