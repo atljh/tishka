@@ -69,7 +69,7 @@ import Testing
                 while let next = story.first, next.at <= now { next.happens(); story.removeFirst() }
                 island.tick()
                 if island.snapshot != model.snapshot {
-                    withAnimation(.island) { model.snapshot = island.snapshot; model.place = IslandLayout.place(island.snapshot, ctx: model.ctx) }
+                    withAnimation(.island) { model.snapshot = island.snapshot; model.place = IslandLayout.place(island.snapshot, ctx: model.ctx, current: model.place.rect) }
                 }
                 model.ctx.now = Date()
                 try await Task.sleep(for: .milliseconds(4))   // SwiftUI takes its turn

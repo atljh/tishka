@@ -4,12 +4,175 @@ import Testing
 import TishkaCore
 @testable import TishkaKit
 
+/// A panel that says it is on screen and never is: what would put it there, or give it the keyboard, is only written down.
+/// The pointer is wherever the test puts it.
+final class StandInPanel: IslandPanel {
+    private(set) var log: [String] = []
+    private var shown = false, key = false
+    var place = CGPoint(x: -10_000, y: -10_000)
+
+    override var pointer: CGPoint { place }
+    override var isVisible: Bool { shown }
+    override var isKeyWindow: Bool { key }
+    override func orderFrontRegardless() { shown = true; log.append("front") }
+    override func orderOut(_ sender: Any?) { shown = false; key = false; log.append("out") }
+    override func makeKey() { key = true; log.append("key") }
+    /// What AppKit says.
+    var isReallyVisible: Bool { super.isVisible }
+}
+
+/// The panel at work: what it covers while the shape moves, what it makes of the pointer, whose the keyboard is.
+@MainActor @Suite(.serialized, .enabled(if: !NSScreen.screens.isEmpty)) final class IslandPanelAtWorkTests {
+    private var time = Date(timeIntervalSinceReferenceDate: 820_000_000)
+    private lazy var island = Island(now: { [unowned self] in time })
+    private let settings = SettingsStore(file: nil)
+    private let panel = StandInPanel()
+    private lazy var controller = IslandWindowController(island: island, settings: settings, panel: panel)
+
+    init() { _ = NSApplication.shared }
+
+    private func snapshot(_ name: String) throws -> IslandSnapshot { try #require(IslandFixtures.named(name, .en)).snapshot }
+
+    /// The panel's frame once the shape for `snapshot` has landed.
+    private func landed(_ snapshot: IslandSnapshot) throws -> CGRect {
+        let screen = try #require(NSScreen.island("primary"))
+        let metrics = screen.islandMetrics(aspect: settings.value.look.form.aspect)
+        return screen.global(metrics.reach(IslandLayout.place(snapshot, ctx: IslandContext(metrics: metrics)).rect))
+    }
+
+    /// Waits for something that takes a moment. Only a test that fails waits long.
+    private func eventually(_ condition: () throws -> Bool) async rethrows -> Bool {
+        for _ in 0..<1000 {
+            if try condition() { return true }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return false
+    }
+
+    @Test func aPointerAtRestOnTheIslandKeepsItOpen() async throws {
+        controller.show()
+        let closed = panel.frame
+        #expect(!island.snapshot.revealed)
+        panel.place = CGPoint(x: closed.maxX - 1, y: closed.midY)
+        (panel.contentView as? HoverView)?.onHover?(true)
+        #expect(island.snapshot.revealed)
+        #expect(try await eventually { try panel.frame == landed(island.snapshot) })
+        time += 60
+        island.tick()
+        #expect(island.snapshot.revealed)
+        // Once it has gone the tiles fold, and the panel is cut back to the bar.
+        panel.place = .zero
+        (panel.contentView as? HoverView)?.onHover?(false)
+        time += 60
+        island.tick()
+        #expect(!island.snapshot.revealed)
+        #expect(await eventually { panel.frame == closed })
+        #expect(!panel.isReallyVisible, "all of it without a window on the user's screen")
+    }
+
+    /// A card opens under a resting pointer: the pointer is on the island now, and that reveals the tiles while the card
+    /// is still being drawn. What was changed then must be drawn too.
+    @Test func aChangeMadeWhileDrawingIsDrawn() async throws {
+        controller.show()
+        panel.place = CGPoint(x: panel.frame.midX, y: panel.frame.minY - 30)
+        island.post(IslandEvent(session: "a", mood: .needsYou, text: "Needs your OK: running swift test"))
+        #expect(await eventually { island.snapshot.question != nil && island.snapshot.revealed })
+        #expect(try await eventually { try panel.frame == landed(island.snapshot) }, "drawn: the card without the tiles")
+    }
+
+    /// The tiles fold; while they do, a working session reports its next tool, which moves nothing.
+    @Test func aChangeThatMovesNothingDoesNotCutAShrinkShort() async throws {
+        controller.show()
+        controller.apply(try snapshot("tiles-8"), animated: false)
+        let open = panel.frame
+        var folded = try snapshot("tiles-8")
+        folded.revealed = false
+        let small = try landed(folded), began = ContinuousClock.now
+        #expect(small.height < open.height)
+        controller.apply(folded, animated: true)
+        #expect(panel.frame == open)   // room for the shape on its way
+        try await Task.sleep(nanoseconds: 100_000_000)
+        folded.tiles[0].activity = "Bash: swift test"
+        controller.apply(folded, animated: true)
+        #expect(await eventually { panel.frame == small })
+        // The shape takes half a second: whenever the panel is cut, it is not before that.
+        let took = ContinuousClock.now - began
+        #expect(took > .milliseconds(450), "cut after \(took)")
+    }
+
+    /// Beside a housing a long line makes the open shape wider than usual, and it stays so while the tiles show. The display
+    /// here may have no housing, so the width is put there by hand.
+    @Test func whileTheTilesShowHeGetsNoNarrower() throws {
+        let tiles = try snapshot("tiles-8")
+        controller.show()
+        controller.apply(tiles, animated: false)
+        let usual = controller.model.place.rect
+        controller.model.place.rect = usual.insetBy(dx: -50, dy: 0)
+        controller.apply(tiles, animated: true)
+        #expect(controller.model.place.rect.width == usual.width + 100)
+        // Another display or another form starts afresh.
+        controller.apply(tiles, animated: false)
+        #expect(controller.model.place.rect == usual)
+    }
+
+    /// In a window that is off the screen SwiftUI has nothing to pace it, and anything that moves takes a whole core.
+    @Test func whileHiddenItsViewsAreOutOfTheWindow() async throws {
+        controller.show()
+        #expect(panel.contentView?.subviews.count == 1)
+        controller.hide()
+        #expect(panel.contentView?.subviews.isEmpty == true && !controller.isVisible)
+        // What happens meanwhile is there when he comes back.
+        island.post(IslandEvent(session: "a", mood: .needsYou, text: "Needs your OK: running swift test"))
+        #expect(await eventually { controller.model.snapshot == island.snapshot })
+        controller.show()
+        #expect(panel.contentView?.subviews.count == 1 && island.snapshot.question != nil)
+        #expect(panel.frame == (try landed(island.snapshot)))
+    }
+
+    @Test func theKeyboardIsTheChatFieldsAndGoesBackWhenAsked() throws {
+        controller.show()
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        #expect(panel.isKeyWindow)
+        // Tishka's hands are about to press keys in the app in front.
+        controller.releaseKeyboard()
+        #expect(!panel.isKeyWindow && panel.log.suffix(3) == ["key", "out", "front"])
+        #expect(panel.frame == (try landed(try snapshot("chat-typing"))), "the chat stays")
+        #expect(panel.canBecomeKey)   // a click in the field takes the keyboard again
+        // The reply does not take it back, and asking again does not make the panel blink.
+        controller.apply(try snapshot("chat-thinking"), animated: false)
+        controller.releaseKeyboard()
+        #expect(!panel.isKeyWindow && panel.log.last == "front" && panel.log.filter { $0 == "out" }.count == 1)
+        // With the field gone the panel cannot have it at all.
+        controller.apply(try snapshot("rest"), animated: false)
+        #expect(!panel.canBecomeKey)
+    }
+
+    @Test func theFieldGivesTheKeyboardBackAsItLeaves() throws {
+        controller.show()
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        controller.apply(try snapshot("rest"), animated: false)
+        #expect(!panel.isKeyWindow && panel.isVisible && panel.log == ["front", "key", "out", "front"])
+    }
+
+    @Test func aChangeInTheSettingsShowsAtOnce() async throws {
+        controller.show()
+        let ball = panel.frame
+        #expect(panel.sharingType == .readOnly)   // in screenshots unless asked not to be
+        settings.update { $0.hideFromCapture = true }
+        #expect(await eventually { panel.sharingType == .none })
+        settings.update { $0.hideFromCapture = false; $0.form = "gaze"; $0.accent = "pink"; $0.motion = "lively" }
+        #expect(await eventually { panel.sharingType == .readOnly && controller.model.ctx.settings == settings.value })
+        // A pair of eyes is as wide again, and the capsule makes room.
+        #expect(panel.frame == (try landed(island.snapshot)) && panel.frame.width > ball.width)
+    }
+}
+
 /// The panel, built but never put on screen.
 @MainActor @Suite(.serialized, .enabled(if: !NSScreen.screens.isEmpty)) struct IslandWindowTests {
-    private func controller() -> IslandWindowController {
+    private func controller(panel: IslandPanel? = nil) -> IslandWindowController {
         _ = NSApplication.shared
         // In-memory settings and an island that keeps no state file: nothing of the user's is read.
-        return IslandWindowController(island: Island(stateFile: nil), settings: SettingsStore(file: nil))
+        return IslandWindowController(island: Island(stateFile: nil), settings: SettingsStore(file: nil), panel: panel ?? IslandPanel())
     }
 
     private func snapshot(_ name: String) throws -> IslandSnapshot {
@@ -34,15 +197,16 @@ import TishkaCore
     }
 
     @Test func thePanelIsTheShapesBoxCarriedPastTheDisplaysEdge() throws {
-        let controller = controller(), panel = controller.window
+        let panel = StandInPanel(), controller = controller(panel: panel)
+        controller.show()
         let screen = try #require(NSScreen.island("primary"))
-        let metrics = screen.islandMetrics
+        let metrics = screen.islandMetrics()
         #expect(panel.frame == screen.global(metrics.reach(metrics.closed(trailing: 0))))
         #expect(panel.frame.maxY == screen.frame.maxY + IslandMetrics.overhang && panel.frame.midX.rounded() == screen.centreX)
 
         for name in ["message", "question", "tiles-8", "chat-replying", "rest"] {
             let snapshot = try snapshot(name)
-            controller.apply(snapshot, animated: true)   // not on screen: applied at once
+            controller.apply(snapshot, animated: false)
             let place = IslandLayout.place(snapshot, ctx: IslandContext(metrics: metrics))
             #expect(panel.frame == screen.global(metrics.reach(place.rect)), "\(name)")
             // The stage keeps its place on the display whatever the panel's frame is.
@@ -51,7 +215,6 @@ import TishkaCore
             #expect(onScreen.midX == screen.centreX && onScreen.maxY == screen.frame.maxY + IslandMetrics.overhang, "\(name)")
             #expect(stage.frame.size == CGSize(width: metrics.stage.width, height: metrics.stage.height + IslandMetrics.overhang))
         }
-        #expect(!controller.isVisible)
     }
 
     @Test func theKeyboardIsWantedOnlyWhileTheChatFieldShows() throws {
@@ -73,15 +236,6 @@ import TishkaCore
         #expect(!IslandWindowController.pointer(CGPoint(x: 1280, y: 1413), isOver: panel))   // the row under it
         #expect(!IslandWindowController.pointer(CGPoint(x: 1300, y: 1430), isOver: panel))
         #expect(!IslandWindowController.pointer(CGPoint(x: 1259, y: 1430), isOver: panel))
-    }
-
-    @Test func itStaysInScreenshotsUnlessAskedNotTo() {
-        let controller = controller()
-        #expect(controller.window.sharingType == .readOnly)
-        controller.hiddenFromCapture = true
-        #expect(controller.window.sharingType == .none)
-        controller.hiddenFromCapture = false
-        #expect(controller.window.sharingType == .readOnly)
     }
 
     @Test func hintsCanBeNarrowedWithoutShowingAnything() throws {
@@ -124,8 +278,8 @@ private let onScreenDirectory = ProcessInfo.processInfo.environment["TISHKA_ONSC
         NSApplication.shared.setActivationPolicy(.accessory)
         let frontBefore = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let screen = try #require(NSScreen.island("primary"))
-        let metrics = screen.islandMetrics
-        let controller = IslandWindowController(island: Island(stateFile: nil), settings: SettingsStore(file: nil))
+        let metrics = screen.islandMetrics(), settings = SettingsStore(file: nil)
+        let controller = IslandWindowController(island: Island(stateFile: nil), settings: settings)
         let panel = controller.window
         defer { controller.hide() }
         let canShoot = CGPreflightScreenCaptureAccess()
@@ -211,7 +365,7 @@ private let onScreenDirectory = ProcessInfo.processInfo.environment["TISHKA_ONSC
         try await show("rest", midway: true)
 
         // Asked to stay out of screenshots: is he in the next one?
-        controller.hiddenFromCapture = true
+        settings.update { $0.hideFromCapture = true }
         try await wait(0.3)
         await shoot("rest-out-of-capture", around: rest.rect)
         for name in ["rest", "rest-out-of-capture"] {
@@ -220,7 +374,7 @@ private let onScreenDirectory = ProcessInfo.processInfo.environment["TISHKA_ONSC
             let middle = picture?.colorAt(x: Int((28 + rest.rect.width / 2) * scale), y: Int(rest.rect.midY * scale))?.usingColorSpace(.deviceRGB)
             note("\(name).png: brightness in the middle of the island \(middle.map { String(format: "%.2f", $0.brightnessComponent) } ?? "unknown")")
         }
-        controller.hiddenFromCapture = false
+        settings.update { $0.hideFromCapture = false }
 
         controller.hide()
         try await wait(0.2)

@@ -28,8 +28,11 @@ struct MirrorView: View {
 
     static let size = CGSize(width: 220, height: 138)
 
+    /// nil: a stand-in, with nothing to say. With nobody to see it, on a hidden or covered panel, the camera is let go too.
+    static func availability(_ ctx: IslandContext) -> MirrorAvailability? { ctx.live && ctx.visible ? .current : nil }
+
     var body: some View {
-        let availability: MirrorAvailability? = ctx.live ? .current : nil
+        let availability = Self.availability(ctx)
         Group {
             if availability == .ready {
                 CameraPreview()
@@ -58,7 +61,7 @@ struct MirrorView: View {
     }
 }
 
-/// The capture session behind the preview. Everything that can block runs on its own queue.
+/// The capture session behind the preview. Everything that can block runs on a queue of its own.
 private final class MirrorCamera: @unchecked Sendable {
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "tishka.mirror")
@@ -98,18 +101,23 @@ private final class MirrorCamera: @unchecked Sendable {
 }
 
 private struct CameraPreview: NSViewRepresentable {
-    func makeCoordinator() -> MirrorCamera { MirrorCamera() }
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        let layer = context.coordinator.makeLayer()
-        view.layer = layer
+    func makeNSView(context: Context) -> CameraView {
+        let view = CameraView()
+        view.layer = view.preview
         view.wantsLayer = true
-        context.coordinator.start(mirroring: layer)
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {}
+    func updateNSView(_ view: CameraView, context: Context) {}
+}
 
-    static func dismantleNSView(_ view: NSView, coordinator: MirrorCamera) { coordinator.stop() }
+/// The camera runs exactly while this view is in a window: neither once the preview has gone, nor while the island is hidden.
+private final class CameraView: NSView {
+    private let camera = MirrorCamera()
+    private(set) lazy var preview = camera.makeLayer()
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { camera.stop() } else { camera.start(mirroring: preview) }
+    }
 }

@@ -13,7 +13,7 @@ struct ScreenFacts: Equatable, Sendable {
     var auxRight: CGFloat?
 }
 
-/// Where the island sits on one display, and the sizes that follow from it.
+/// Where the island sits on one display, and the sizes that follow from it and from the form he takes.
 ///
 /// Rectangles are in stage coordinates: x from the display's centre line, y down from its top edge.
 struct IslandMetrics: Equatable, Sendable {
@@ -34,6 +34,8 @@ struct IslandMetrics: Equatable, Sendable {
     var openWidth: CGFloat
     /// The display, so the shape never grows off it.
     var screen: CGSize
+    /// How wide he is for his height (`MascotForm.aspect`).
+    var aspect: CGFloat = 1
 
     /// The widest the bar's status line and dots may get before the text is cut. Beside a housing
     /// the menu bar's own items want the room; a capsule has the middle of the menu bar to itself.
@@ -43,10 +45,13 @@ struct IslandMetrics: Equatable, Sendable {
 
     /// Concave corners where a hanging shape meets the display's edge, as the housing itself has.
     var flare: CGFloat { layout == .notch ? 6 : 0 }
-    /// The mascot's circle in the bar. A capsule is too low for the notch's margins.
-    var face: CGFloat { layout == .notch ? bar - 8 : bar - 4 }
+    /// The mascot's box in the bar. A capsule is too low for the notch's margins.
+    var face: CGSize { box(layout == .notch ? bar - 8 : bar - 4) }
+    /// The mascot's box in a question card.
+    var cardFace: CGSize { box(Dim.cardFace) }
+    private func box(_ height: CGFloat) -> CGSize { CGSize(width: height * aspect, height: height) }
     /// Notch: the ear that holds the face, and the empty one opposite.
-    var ear: CGFloat { bar }
+    var ear: CGFloat { face.width + 8 }
     /// Notch: from the housing to the status line. Capsule: from the face to it.
     var gap: CGFloat { layout == .notch ? 8 : 5 }
     /// Capsule: from the shape's edge to the face.
@@ -62,7 +67,7 @@ struct IslandMetrics: Equatable, Sendable {
             let right = max(ear, trailing > 0 ? gap + trailing + trail : 0)
             return CGRect(x: -(notch / 2 + ear + flare), y: 0, width: ear + notch + right + 2 * flare, height: bar)
         case .capsule:
-            let width = trailing > 0 ? lead + face + gap + trailing + trail : face + 2 * (lead + 2)
+            let width = trailing > 0 ? lead + face.width + gap + trailing + trail : face.width + 2 * (lead + 2)
             let even = (width / 2).rounded(.up) * 2   // centred on whole points
             return CGRect(x: -even / 2, y: top, width: even, height: bar)
         }
@@ -71,11 +76,15 @@ struct IslandMetrics: Equatable, Sendable {
     /// Height of the bar row. A capsule grown has room for air above the face that a closed one lacks.
     func header(open: Bool) -> CGFloat { layout == .capsule && open ? bar + 6 : bar }
 
-    /// The shape grown: `content` points wide, with `sections` points under the bar. A capsule has
-    /// no bar row when nothing is left to put in it.
-    func open(content: CGFloat, sections: CGFloat, header: Bool) -> CGRect {
-        let height = min((header ? self.header(open: true) : 0) + sections, stage.height - top - 8)
-        return CGRect(x: -(content / 2 + flare), y: top, width: content + 2 * flare, height: height)
+    /// The shape grown out of `closed`: `content` points wide, and as tall as `sections` says what hangs under the
+    /// bar is at the width it gets. A capsule has no bar row when nothing is left to put in it.
+    ///
+    /// Where the bar reaches further, as a long line beside a housing does, the grown shape reaches as far. Growing must
+    /// never leave a resting pointer outside: the island would fold, come back under the pointer and open again, for ever.
+    func open(from closed: CGRect, content: CGFloat, header: Bool, sections: (CGFloat) -> CGFloat) -> CGRect {
+        var rect = closed.union(CGRect(x: -(content / 2 + flare), y: top, width: content + 2 * flare, height: bar))
+        rect.size.height = min((header ? self.header(open: true) : 0) + sections(rect.width - 2 * flare), stage.height - top - 8)
+        return rect
     }
 
     /// How far above the display the island's panel begins. To decide whose click it is, the window
@@ -105,20 +114,24 @@ struct IslandMetrics: Equatable, Sendable {
 enum NotchGeometry {
     static let openWidth: CGFloat = 420
 
-    /// - Parameter fallbackBar: the menu bar's height when the display reports none (it hides itself).
-    static func metrics(for screen: ScreenFacts, fallbackBar: CGFloat = 24) -> IslandMetrics {
+    /// - Parameters:
+    ///   - fallbackBar: the menu bar's height when the display reports none (it hides itself).
+    ///   - aspect: `MascotForm.aspect` of the form he takes.
+    static func metrics(for screen: ScreenFacts, fallbackBar: CGFloat = 24, aspect: CGFloat = 1) -> IslandMetrics {
         if screen.safeTop > 0, let left = screen.auxLeft, let right = screen.auxRight, screen.size.width - left - right > 0 {
             // ponytail: a camera island (a pill detached from the edge) is drawn as a notch, which always
             // covers it; a capsule around the pill needs its exact rectangle (the private bezelPath).
             let notch = ((screen.size.width - left - right) / 2).rounded(.up) * 2
+            var metrics = IslandMetrics(layout: .notch, bar: screen.safeTop, top: 0, notch: notch, openWidth: openWidth,
+                                        screen: screen.size, aspect: aspect)
             // Wider than usual only when the housing leaves no room for the face beside it.
-            let open = max(openWidth, notch + 2 * (screen.safeTop + Dim.pad))
-            return IslandMetrics(layout: .notch, bar: screen.safeTop, top: 0, notch: notch, openWidth: open, screen: screen.size)
+            metrics.openWidth = max(openWidth, notch + 2 * (metrics.ear + Dim.pad))
+            return metrics
         }
         let menuBar = screen.menuBar > 0 ? screen.menuBar : fallbackBar
         let bar = max(22, menuBar - 6)
         let top = max(0, ((menuBar - bar) / 2).rounded(.down))
-        return IslandMetrics(layout: .capsule, bar: bar, top: top, notch: 0, openWidth: openWidth, screen: screen.size)
+        return IslandMetrics(layout: .capsule, bar: bar, top: top, notch: 0, openWidth: openWidth, screen: screen.size, aspect: aspect)
     }
 }
 
@@ -128,10 +141,10 @@ extension NSScreen {
                     auxLeft: auxiliaryTopLeftArea?.width, auxRight: auxiliaryTopRightArea?.width)
     }
 
-    var islandMetrics: IslandMetrics {
+    func islandMetrics(aspect: CGFloat = 1) -> IslandMetrics {
         // An external display's menu bar: 30 pt since macOS 26, 24 pt before.
-        if #available(macOS 26, *) { return NotchGeometry.metrics(for: facts, fallbackBar: 30) }
-        return NotchGeometry.metrics(for: facts)
+        if #available(macOS 26, *) { return NotchGeometry.metrics(for: facts, fallbackBar: 30, aspect: aspect) }
+        return NotchGeometry.metrics(for: facts, aspect: aspect)
     }
 
     private var isBuiltIn: Bool {

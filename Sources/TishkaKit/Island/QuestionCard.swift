@@ -15,7 +15,7 @@ struct QuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: Self.faceGap) {
-                Color.clear.frame(width: Dim.cardFace, height: Dim.cardFace)
+                Color.clear.frame(width: ctx.metrics.cardFace.width, height: ctx.metrics.cardFace.height)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(verbatim: question.title)
@@ -50,11 +50,12 @@ struct QuestionCard: View {
     }
 
     @ViewBuilder private var text: some View {
-        // What is about to be allowed is never cut short at three lines.
+        // What is about to be allowed is shown to its last word, however many lines that takes: the core hands on 240
+        // characters at most, and twice as many fit. Line breaks are folded, or a few would push the buttons off the display.
         let asking: Bool = { if case .confirm = question.kind { return true } else { return false } }()
-        let body = Text(verbatim: question.text)
+        let body = Text(verbatim: question.text.split(whereSeparator: \.isNewline).joined(separator: " "))
             .font(.island(15, .semibold)).foregroundStyle(ink.primary)
-            .lineLimit(asking ? 8 : 3)
+            .lineLimit(asking ? nil : 3)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .help(Text(verbatim: question.text))
@@ -106,12 +107,13 @@ struct QuestionCard: View {
     }
 
     private func check(_ allowed: Bool, _ label: String) -> some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: allowed ? "checkmark.circle.fill" : "circle")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(ink.color(allowed ? .done : .listening))
                 .frame(width: 16)
-            Text(verbatim: label).font(.island(12.5)).foregroundStyle(allowed ? ink.secondary : ink.primary).lineLimit(1)
+            Text(verbatim: label).font(.island(12.5)).foregroundStyle(allowed ? ink.secondary : ink.primary)
+                .fixedSize(horizontal: false, vertical: true)   // beside a pair of eyes the longer one takes two lines
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: label))
@@ -128,7 +130,8 @@ struct CountdownBar: View {
     @Held private var began = Date()
     @Environment(\.ink) private var ink
 
-    static let step: TimeInterval = 0.25
+    /// Entries a quarter of a second apart or closer would keep SwiftUI's frame clock running between them (measured on macOS 27).
+    static let step: TimeInterval = 0.5
 
     var body: some View {
         if let now {

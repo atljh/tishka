@@ -15,7 +15,7 @@ import Testing
         var facts: ScreenFacts {
             ScreenFacts(size: CGSize(width: width, height: height), menuBar: menuBar, safeTop: safeTop, auxLeft: auxLeft, auxRight: auxRight)
         }
-        var metrics: IslandMetrics { NotchGeometry.metrics(for: facts, fallbackBar: fallbackBar ?? 24) }
+        func metrics(aspect: CGFloat = 1) -> IslandMetrics { NotchGeometry.metrics(for: facts, fallbackBar: fallbackBar ?? 24, aspect: aspect) }
     }
 
     static let screens: [Screen] = {
@@ -24,7 +24,7 @@ import Testing
     }()
 
     @Test(arguments: screens) func metricsOfRealScreens(_ screen: Screen) {
-        let metrics = screen.metrics
+        let metrics = screen.metrics()
         #expect(metrics.layout == (screen.layout == "notch" ? .notch : .capsule))
         #expect(metrics.bar == screen.bar)
         #expect(metrics.top == screen.top)
@@ -32,31 +32,48 @@ import Testing
         #expect(metrics.openWidth == screen.openWidth)
     }
 
-    @Test(arguments: screens) func everyShapeStaysOnTheStageAndOnWholePoints(_ screen: Screen) {
-        let metrics = screen.metrics, stage = metrics.stage
+    /// For a face as wide as it is high, and for a pair of eyes.
+    @Test(arguments: screens, [1, 2]) func everyShapeStaysOnTheStageAndOnWholePoints(_ screen: Screen, _ aspect: Int) {
+        let metrics = screen.metrics(aspect: CGFloat(aspect)), stage = metrics.stage
         let bounds = CGRect(x: -stage.width / 2, y: 0, width: stage.width, height: stage.height)
-        let shapes = [metrics.closed(trailing: 0), metrics.closed(trailing: 61.5), metrics.closed(trailing: metrics.maxTrailing),
-                      metrics.open(content: metrics.openWidth, sections: 300, header: true),
-                      metrics.open(content: IslandMetrics.compactWidth, sections: 150, header: false),
-                      metrics.open(content: metrics.openWidth, sections: 5000, header: true)]
-        for shape in shapes {
-            #expect(bounds.contains(shape), "\(shape) leaves \(bounds)")
-            #expect(shape.minX == shape.minX.rounded() && shape.minY == shape.minY.rounded())
-            #expect(shape.maxY <= screen.height)
+        for trailing in [0, 62, metrics.maxTrailing] {
+            let bar = metrics.closed(trailing: trailing)
+            let shapes = [bar, metrics.closed(trailing: max(0, trailing - 0.5)),
+                          metrics.open(from: bar, content: metrics.openWidth, header: true) { _ in 300 },
+                          metrics.open(from: bar, content: IslandMetrics.compactWidth, header: false) { _ in 150 },
+                          metrics.open(from: bar, content: metrics.openWidth, header: true) { _ in 5000 }]
+            for shape in shapes {
+                #expect(bounds.contains(shape), "\(shape) leaves \(bounds)")
+                #expect(shape.minX == shape.minX.rounded() && shape.minY == shape.minY.rounded())
+                #expect(shape.maxY <= screen.height)
+            }
+            // Growing covers the whole bar, however long its line: a pointer resting on it stays on the island.
+            for open in shapes.dropFirst(2) { #expect(metrics.reach(open).contains(metrics.reach(bar)), "\(open) leaves some of \(bar) out") }
         }
         #expect(stage.width.truncatingRemainder(dividingBy: 2) == 0)
+    }
+
+    /// The bar makes room for the form he takes, and keeps the same air around him.
+    @Test func aPairOfEyesTakesTwoSquares() {
+        let capsule = IslandRenderer.metrics(notch: false, aspect: 2), notch = IslandRenderer.metrics(notch: true, aspect: 2)
+        #expect(capsule.face == CGSize(width: 40, height: 20) && notch.face == CGSize(width: 48, height: 24))
+        #expect(capsule.cardFace == CGSize(width: 104, height: 52))
+        #expect(capsule.closed(trailing: 0) == CGRect(x: -30, y: 3, width: 60, height: 24))
+        #expect(notch.closed(trailing: 0) == CGRect(x: -155, y: 0, width: 310, height: 32))
+        let line = IslandRenderer.metrics(notch: false).closed(trailing: 100).width
+        #expect(capsule.closed(trailing: 100).width == line + 20)
     }
 
     @Test func thisMacGetsACapsuleInTheMenuBar() {
         let metrics = NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 2560, height: 1440), menuBar: 30), fallbackBar: 30)
         #expect(metrics.closed(trailing: 0) == CGRect(x: -20, y: 3, width: 40, height: 24))
-        #expect(metrics.face == 20)
+        #expect(metrics.face == CGSize(width: 20, height: 20))
         // Centred, growing both ways, and still inside the 30 pt menu bar.
         let wide = metrics.closed(trailing: 100)
         #expect(wide.midX == 0 && wide.width == 144)
         #expect(wide.maxY <= 30)
-        #expect(metrics.open(content: 420, sections: 200, header: true) == CGRect(x: -210, y: 3, width: 420, height: 230))
-        #expect(metrics.open(content: 420, sections: 200, header: false).height == 200)
+        #expect(metrics.open(from: wide, content: 420, header: true) { _ in 200 } == CGRect(x: -210, y: 3, width: 420, height: 230))
+        #expect(metrics.open(from: wide, content: 420, header: false) { _ in 200 }.height == 200)
         // The gap above a floating capsule is his too, and one point above the display.
         #expect(metrics.reach(metrics.closed(trailing: 0)) == CGRect(x: -20, y: -1, width: 40, height: 28))
         let notch = NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1512, height: 982), menuBar: 32, safeTop: 32, auxLeft: 663.5, auxRight: 663.5))
@@ -72,11 +89,16 @@ import Testing
         #expect(line.minX == rest.minX)
         let rightEar: CGFloat = 93 + 8 + 120 + 12 + 6   // half the housing, gap, line, margin, flare
         #expect(line.maxX == rightEar)
-        #expect(metrics.face == 24)
+        #expect(metrics.face == CGSize(width: 24, height: 24))
         // A short line never makes the right ear smaller than the left.
         #expect(metrics.closed(trailing: 4) == rest)
         // Grown, it hangs from the top edge and flares on both sides.
-        #expect(metrics.open(content: 420, sections: 100, header: true) == CGRect(x: -216, y: 0, width: 432, height: 132))
+        #expect(metrics.open(from: rest, content: 420, header: true) { _ in 100 } == CGRect(x: -216, y: 0, width: 432, height: 132))
+        // A line that reaches further than the grown shape takes it along, and what hangs under the bar has that width too.
+        var given: CGFloat = 0
+        let wide = metrics.open(from: line, content: 420, header: true) { given = $0; return 100 }
+        let across: CGFloat = 216 + rightEar, inside: CGFloat = across - 12
+        #expect(wide == CGRect(x: -216, y: 0, width: across, height: 132) && given == inside)
     }
 
     @Test func halfPointsAndMissingAreasAreHandled() {

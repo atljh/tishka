@@ -16,6 +16,8 @@ public enum IslandRenderer {
         public var hoveredTile: String?
         /// Increase Contrast.
         public var strongContrast = false
+        /// His look, and which key the hint row names.
+        public var settings = TishkaCore.Settings()   // not SwiftUI's scene of that name
         public init() {}
     }
 
@@ -27,21 +29,23 @@ public enum IslandRenderer {
     ///     otherwise the picture is the shape alone on a transparent background.
     @MainActor public static func png(_ snapshot: IslandSnapshot, notch: Bool, scale: Double,
                                       backdrop: Bool = false, options: Options = Options()) -> Data? {
-        guard let image = image(snapshot, metrics: metrics(notch: notch), scale: scale, backdrop: backdrop, options: options) else { return nil }
+        guard let image = image(snapshot, notch: notch, scale: scale, backdrop: backdrop, options: options) else { return nil }
         return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
     }
 
     /// The two displays pictures are drawn for: a 14-inch MacBook Pro, and an external display on macOS 26 or later.
-    static func metrics(notch: Bool) -> IslandMetrics {
+    static func metrics(notch: Bool, aspect: CGFloat = 1) -> IslandMetrics {
         notch
-            ? NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1512, height: 982), menuBar: 32, safeTop: 32, auxLeft: 663.5, auxRight: 663.5))
-            : NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 2560, height: 1440), menuBar: 30))
+            ? NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1512, height: 982), menuBar: 32, safeTop: 32, auxLeft: 663.5, auxRight: 663.5), aspect: aspect)
+            : NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 2560, height: 1440), menuBar: 30), aspect: aspect)
     }
 
-    @MainActor static func image(_ snapshot: IslandSnapshot, metrics: IslandMetrics, scale: Double, backdrop: Bool, options: Options) -> CGImage? {
+    @MainActor static func image(_ snapshot: IslandSnapshot, notch: Bool, scale: Double, backdrop: Bool, options: Options) -> CGImage? {
+        let metrics = metrics(notch: notch, aspect: options.settings.look.form.aspect)
         var ctx = IslandContext(metrics: metrics)
         ctx.now = options.now
         ctx.level = options.level
+        ctx.settings = options.settings
         let place = IslandLayout.place(snapshot, ctx: ctx)
         // Wide enough that a notch's ears stay clear of the menu bar's ends, as on the real display.
         let width = backdrop ? max(metrics.stage.width, metrics.layout == .notch ? 1100 : 920) : metrics.stage.width

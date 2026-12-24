@@ -19,7 +19,7 @@ struct ChatView: View {
             said
             HStack(spacing: 8) {
                 if chat.typing {
-                    ChatField(ctx: ctx)
+                    ChatField(replying: chat.replying, ctx: ctx)
                 } else {
                     Text(verbatim: chat.listening ? tr("Listening…", "Слушаю…") : "")
                         .font(.island(13)).foregroundStyle(ink.secondary)
@@ -97,6 +97,8 @@ struct ReplyText: View {
 
 /// The text field. It exists only while the chat is open for typing; the panel is key for exactly that long.
 struct ChatField: View {
+    /// He is still answering, and takes one message at a time.
+    var replying: Bool
     var ctx: IslandContext
     @Held private var text = ""
     @FocusState private var focused: Bool
@@ -117,7 +119,10 @@ struct ChatField: View {
                     .onChange(of: text) { old, new in
                         if old.isEmpty != new.isEmpty { ctx.send(.typing(!new.isEmpty)) }
                     }
-                    .onAppear { focused = true }
+                    // Gone with words in it, for good or with the hidden island: nobody is typing, and the chat may fold.
+                    // Back with them: it may not.
+                    .onAppear { focused = true; if !text.isEmpty { ctx.send(.typing(true)) } }
+                    .onDisappear { if !text.isEmpty { ctx.send(.typing(false)) } }
                     .accessibilityLabel(tr("Message to Tishka", "Сообщение Тишке"))
             } else {
                 Text(verbatim: prompt).foregroundStyle(ink.tertiary).frame(maxWidth: .infinity, alignment: .leading)
@@ -130,6 +135,7 @@ struct ChatField: View {
     }
 
     private func send() {
+        guard !replying else { return }   // the words stay in the field until he can take them
         let message = Self.message(text)
         text = ""
         if let message { ctx.send(.sendChat(message)) }
@@ -149,7 +155,7 @@ struct TalkButton: View {
     @Environment(\.ink) private var ink
 
     var body: some View {
-        let level = listening ? min(1, max(0, ctx.island?.level ?? ctx.level)) : 0
+        let level = listening ? ctx.loudness : 0
         let red = ink.color(.failed)
         Button { ctx.send(.talk) } label: { Image(systemName: "mic.fill") }
             .buttonStyle(IconButtonStyle(fill: listening ? red : nil))

@@ -4,6 +4,8 @@ import Testing
 import TishkaCore
 @testable import TishkaKit
 
+private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_000_000) }
+
 /// Where the shape goes for each fixture. Nothing here depends on the width of a particular
 /// string, so the suite holds in either language.
 @MainActor @Suite struct IslandLayoutTests {
@@ -21,7 +23,7 @@ import TishkaCore
     }
 
     @Test(arguments: Language.allCases) func everyFixtureFitsItsDisplay(_ language: Language) throws {
-        for metrics in [capsule, notch] {
+        for metrics in [capsule, notch, IslandRenderer.metrics(notch: false, aspect: 2), IslandRenderer.metrics(notch: true, aspect: 2)] {
             let stage = CGRect(x: -metrics.stage.width / 2, y: 0, width: metrics.stage.width, height: metrics.stage.height)
             let widest = metrics.closed(trailing: metrics.maxTrailing).width
             for fixture in IslandFixtures.all(language) {
@@ -32,10 +34,9 @@ import TishkaCore
                 #expect(place.trailing == !TrailingView.isEmpty(snapshot))
                 #expect(place.open == (snapshot.isOpen || snapshot.mirror), "\(fixture.name)")
                 if place.open {
-                    // The mirror alone is a narrow card, never narrower than the bar above it.
-                    if snapshot.isOpen { #expect(place.content == metrics.openWidth, "\(fixture.name)") }
-                    else { #expect(place.content >= IslandMetrics.compactWidth && place.content < metrics.openWidth, "\(fixture.name)") }
-                    #expect(place.rect.width == place.content + 2 * metrics.flare)
+                    // The mirror alone is a narrow card.
+                    let least = (snapshot.isOpen ? metrics.openWidth : IslandMetrics.compactWidth) + 2 * metrics.flare
+                    #expect(place.rect.width >= least && (snapshot.isOpen || place.rect.width < metrics.openWidth), "\(fixture.name)")
                     #expect(place.rect.height > metrics.bar + 20, "\(fixture.name) is open but no taller than a bar")
                     #expect(place.faceInCard == (snapshot.question != nil))
                 } else {
@@ -45,6 +46,53 @@ import TishkaCore
                 // Measuring twice gives the same answer: nothing in it depends on what was measured before.
                 #expect(IslandLayout.place(snapshot, ctx: IslandContext(metrics: metrics)) == place)
             }
+        }
+    }
+
+    /// A pointer comes to rest on the bar and the tiles open. Were any of the bar left outside the open shape, the island
+    /// would fold under a pointer that never moved, come back under it and open again, for ever.
+    @Test(arguments: Language.allCases) func openingLeavesNoneOfTheBarOutside(_ language: Language) {
+        for metrics in [capsule, notch, IslandRenderer.metrics(notch: false, aspect: 2), IslandRenderer.metrics(notch: true, aspect: 2)] {
+            for fixture in IslandFixtures.all(language) {
+                var snapshot = fixture.snapshot
+                snapshot.revealed = false
+                let before = IslandLayout.place(snapshot, ctx: IslandContext(metrics: metrics))
+                snapshot.revealed = true
+                let after = IslandLayout.place(snapshot, ctx: IslandContext(metrics: metrics))
+                #expect(metrics.reach(after.rect).contains(metrics.reach(before.rect)), "\(fixture.name): \(after.rect) leaves some of \(before.rect) out")
+            }
+        }
+    }
+
+    /// The same beside a housing with the island's own rules at work: the pointer rests on the far end of a line, and the line
+    /// ends, or gives way to a card, while it is there.
+    @Test(arguments: [1, 2]) func aPointerOnTheFarEndOfTheLineStaysOnTheIsland(_ aspect: Int) {
+        let metrics = IslandRenderer.metrics(notch: true, aspect: CGFloat(aspect)), clock = Clock()
+        var waiting = IslandEvent(session: "agent:claude:1", mood: .needsYou, text: "Needs your OK: running swift test")
+        waiting.project = "a-rather-long-project-name"
+        // A message lasts four seconds; a question folds after twelve and comes back after thirty.
+        for (event, folds) in [(IslandEvent(session: nil, mood: .idle, text: "Time to look away from the screen for a while"), 0.0), (waiting, 13)] {
+            let island = Island(now: { clock.now })
+            let model = IslandModel(snapshot: island.snapshot, ctx: IslandContext(metrics: metrics))
+            func follow(after seconds: TimeInterval) {
+                clock.now += seconds
+                island.tick()
+                model.place = IslandLayout.place(island.snapshot, ctx: model.ctx, current: model.place.rect)
+                model.snapshot = island.snapshot
+            }
+            island.post(event)
+            follow(after: folds)
+            let pointer = CGPoint(x: model.place.rect.maxX - 1, y: 10)
+            #expect(!model.place.open && pointer.x > metrics.openWidth / 2 + metrics.flare, "or there is nothing to see here")
+            island.handle(.hover(true))
+            follow(after: 0)
+            #expect(model.place.open && metrics.reach(model.place.rect).contains(pointer), "opened")
+            follow(after: 20)
+            #expect(island.snapshot.line == nil && metrics.reach(model.place.rect).contains(pointer), "the line has gone")
+            // Once the pointer has left he is as narrow as ever.
+            island.handle(.hover(false))
+            follow(after: 7)
+            #expect(model.place == IslandLayout.place(island.snapshot, ctx: model.ctx) && !model.place.open)
         }
     }
 
@@ -76,6 +124,43 @@ import TishkaCore
         #expect(eight - four == rows)
     }
 
+    /// What is about to be allowed is on the card to its last word, with Allow on the display under it. The island hands
+    /// on 240 characters today; 500 fit on the smallest display, in the widest letters, beside the widest form.
+    @Test(arguments: [1, 2]) func aRequestIsShownWhole(_ aspect: Int) {
+        let small = NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1280, height: 720), menuBar: 24), aspect: CGFloat(aspect))
+        func height(_ text: String) -> CGFloat {
+            var snapshot = IslandSnapshot()
+            snapshot.question = Question(session: SessionID.hands, title: "On your Mac", text: text,
+                                         kind: .confirm(asked: .distantPast, deadline: .distantFuture, answered: false))
+            snapshot.dots = [SessionDot(id: "api", hue: 0, state: .working)]
+            return IslandLayout.place(snapshot, ctx: IslandContext(metrics: small)).rect.height
+        }
+        // One word a line. Every line more makes the card taller by the same: nothing is ever cut.
+        let word = "WWWWWWWWWWWWWWW", line = height("\(word) \(word) \(word) \(word)") - height("\(word) \(word) \(word)")
+        #expect(line > 15)
+        for lines in [8, 9, 20, 30] {
+            let whole = height("\(word) \(word) \(word)") + CGFloat(lines - 3) * line
+            #expect(abs(height(Array(repeating: word, count: lines).joined(separator: " ")) - whole) <= 2, "\(lines) lines")
+        }
+        let room = small.stage.height - small.top - 8
+        #expect(height(String(repeating: "Щ", count: 500)) < room)
+        // Line breaks do not push it off.
+        #expect(height(Array(repeating: "a", count: 120).joined(separator: "\n")) == height(Array(repeating: "a", count: 120).joined(separator: " ")))
+    }
+
+    /// A wide form leaves less room beside him: what a permission is for goes on in the next line, it is not cut.
+    @Test func thePermissionsAreNamedWhole() {
+        func checklist(_ aspect: CGFloat) -> CGFloat {
+            func height(_ kind: Question.Kind) -> CGFloat {
+                var snapshot = IslandSnapshot()
+                snapshot.question = Question(session: SessionID.hands, title: "Mac", text: "OK?", kind: kind)
+                return IslandLayout.place(snapshot, ctx: IslandContext(metrics: IslandRenderer.metrics(notch: false, aspect: aspect))).rect.height
+            }
+            return height(.setup(SetupState(accessibility: true, screen: false))) - height(.open)
+        }
+        #expect(checklist(4) > checklist(1) + 10)
+    }
+
     @Test func aLongReplyStopsGrowingAtSixLines() throws {
         let typing = try place("chat-typing", capsule).rect.height, long = try place("chat-long", capsule).rect.height
         let most = typing + ReplyText.maxHeight + 40   // the echo of the question and the gap above the field
@@ -87,8 +172,7 @@ import TishkaCore
 
     @Test func theMirrorAloneIsANarrowCard() throws {
         let mirror = try place("mirror", capsule)
-        let narrow = IslandMetrics.compactWidth
-        #expect(mirror.open && mirror.content == narrow)
+        #expect(mirror.open && mirror.rect.width == IslandMetrics.compactWidth)
         #expect(mirror.rect.height > MirrorView.size.height)
     }
 
@@ -109,10 +193,10 @@ import TishkaCore
         let all = HintRow.spoken(handsFree: false, ctx: ctx)
         #expect(all.contains("Shift Command") && all.contains("fn"))
         #expect(HintRow.spoken(handsFree: true, ctx: ctx) != all)
-        ctx.dictationKey = "rightOption"
+        ctx.settings.dictationKey = "rightOption"
         #expect(HintRow.spoken(handsFree: false, ctx: ctx).contains("Option"))
         // What is switched off or not allowed is not advertised.
-        ctx.dictation = false
+        ctx.settings.dictation = false
         ctx.hints = IslandHints(handsFree: false, dictation: true)
         #expect(HintRow.spoken(handsFree: false, ctx: ctx) == tr("Click the island to chat", "Нажмите на остров, чтобы открыть чат"))
     }
@@ -190,6 +274,21 @@ import TishkaCore
         }
     }
 
+    /// A session at rest with nothing to report is there, and quieter than one that has something.
+    @Test func anIdleTileIsQuiet() throws {
+        func light(_ kind: Tile.Kind) throws -> CGFloat {
+            var snapshot = IslandSnapshot()
+            snapshot.revealed = true
+            snapshot.tiles = [Tile(id: "a", kind: kind, mark: .dot(hue: 120), tint: .neutral, title: "Draft the changelog", subtitle: "blog", status: "Idle")]
+            let image = try bitmap(snapshot, notch: false, scale: 1)
+            // The row alone: under the bar, above the hints.
+            let row = (32..<74).flatMap { y in (0..<image.pixelsWide).compactMap { image.colorAt(x: $0, y: y)?.brightnessComponent } }
+            return row.reduce(0, +)
+        }
+        let idle = try light(.idle), done = try light(.done)
+        #expect(idle > 0 && idle < 0.7 * done, "\(idle) of \(done)")
+    }
+
     @Test func theBackdropIsTheTopOfAScreen() throws {
         let image = try bitmap(IslandSnapshot(), notch: false, scale: 1, backdrop: true)
         #expect(image.pixelsWide == 920 && image.pixelsHigh == 27 + 44)
@@ -201,7 +300,7 @@ import TishkaCore
         #expect(english.map(\.name) == russian.map(\.name))
         #expect(Set(english.map(\.name)).count == english.count)
         let kinds = Set(english.flatMap { $0.snapshot.tiles.map(\.kind) })
-        #expect(kinds.count == 13, "a tile kind has no fixture: \(kinds.count) of 13")
+        #expect(kinds.count == 14, "a tile kind has no fixture: \(kinds.count) of 14")
         #expect(Set(english.map(\.snapshot.mood)).isSuperset(of: [.idle, .listening, .working, .needsYou, .done, .sleep]))
         #expect(Set(english.flatMap { $0.snapshot.tiles.isEmpty ? [] : [$0.snapshot.tiles.count] }).isSuperset(of: [1, 4, 8]))
         for name in ["rest", "rest-dots", "message", "asleep", "question-folded", "question", "confirm", "setup", "work",

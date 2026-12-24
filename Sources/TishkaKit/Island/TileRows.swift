@@ -63,6 +63,8 @@ struct TileRow: View {
             }
             .padding(.horizontal, Dim.rowBleed)
             .frame(height: Dim.row - 4)
+            // At rest with nothing to report: there, and no more than that.
+            .opacity(tile.kind == .idle && !hovering && !ink.strong ? 0.55 : 1)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(hovering ? ink.hover : .clear))
             .overlay {
                 if tile.emphasized {
@@ -147,8 +149,8 @@ struct HintRow: View {
             parts.append(handsFree ? tr("Shift Command Space stops listening", "Shift Command Пробел выключает режим без рук")
                                    : tr("Shift Command Space turns hands-free on", "Shift Command Пробел включает режим без рук"))
         }
-        if ctx.hints.dictation, ctx.dictation {
-            parts.append(ctx.dictationKey == "rightOption" ? tr("Hold the right Option key to dictate", "Удерживайте правый Option для диктовки")
+        if ctx.hints.dictation, ctx.settings.dictation {
+            parts.append(ctx.settings.dictationKey == "rightOption" ? tr("Hold the right Option key to dictate", "Удерживайте правый Option для диктовки")
                                                            : tr("Hold fn to dictate", "Удерживайте fn для диктовки"))
         }
         return parts.joined(separator: ". ")
@@ -168,9 +170,9 @@ struct HintRow: View {
                         .padding(.leading, 3)
                 }
             }
-            if dictation, ctx.hints.dictation, ctx.dictation {
+            if dictation, ctx.hints.dictation, ctx.settings.dictation {
                 HStack(spacing: 3) {
-                    KeyCap(ctx.dictationKey == "rightOption" ? tr("right ⌥", "правый ⌥") : "fn")
+                    KeyCap(ctx.settings.dictationKey == "rightOption" ? tr("right ⌥", "правый ⌥") : "fn")
                     Text(verbatim: tr("hold to dictate", "диктовка")).padding(.leading, 3)
                 }
             }

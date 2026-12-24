@@ -59,6 +59,7 @@ public enum IslandFixtures {
         let working = session("tishka", .working, title: t("Fix the dictation test", "Починить тест диктовки"),
                               status: t("Working · 3m", "Работает · 3 мин"), activity: t("editing Island.swift", "правит Island.swift"))
         let codex = session("web", .working, title: "Codex", status: t("Working", "Работает"))
+        let idle = session("blog", .idle, title: t("Draft the changelog", "Набросать список изменений"), status: t("Idle", "Простаивает"))
         let done = session("site", .done, tint: .done, title: t("Fix the FAQ icon", "Исправить значок FAQ"), status: t("Done · not seen", "Готово · не просмотрено"))
         let stopped = session("infra", .stopped, tint: .failed, title: t("Rotate the staging keys", "Сменить ключи стейджинга"),
                               status: t("Stopped · not seen", "Остановлено · не просмотрено"), activity: t("hit an error", "ошибка"))
@@ -120,6 +121,14 @@ public enum IslandFixtures {
                 $0.question = Question(session: SessionID.hands, title: t("On your Mac", "На вашем Mac"), text: confirmText,
                                        kind: .confirm(asked: now.addingTimeInterval(-36), deadline: now.addingTimeInterval(84), answered: false))
                 $0.waitingCount = 1
+            },
+            make("confirm-long", mood: .needsYou) {
+                $0.question = Question(session: SessionID.hands, title: t("On your Mac", "На вашем Mac"), text: t(
+                    "In Mail, behind the front window: press “Send”? The message “Hi Anna, the March invoice is attached. Please check the bank details and pay it by Friday” goes to Anna Berg, Tom Reed and everyone at accounting@example.com",
+                    "В окне «Почта», позади переднего: нажать «Отправить»? Письмо «Анна, добрый день! Счёт за март во вложении. Проверьте, пожалуйста, реквизиты и оплатите до пятницы» уйдёт Анне Берг, Тому Риду и всем в accounting@example.com"),
+                                       kind: .confirm(asked: now.addingTimeInterval(-10), deadline: now.addingTimeInterval(110), answered: false))
+                $0.waitingCount = 2
+                $0.dots = Array(dots.suffix(2))
             },
             make("confirm-answered", mood: .working) {
                 $0.question = Question(session: SessionID.hands, title: t("On your Mac", "На вашем Mac"), text: confirmText,
@@ -193,7 +202,7 @@ public enum IslandFixtures {
                 $0.line = StatusLine(kind: .lasting, icon: .clock, tint: .meeting, text: t("Design review", "Обзор дизайна"), meta: t("in 5m", "через 5 мин"))
             },
             make("tiles-after-focus") {
-                $0.revealed = true; $0.tiles = [held, paused]; $0.summary = t("All quiet", "Всё тихо")
+                $0.revealed = true; $0.tiles = [idle, held, paused]; $0.summary = t("All quiet", "Всё тихо")
             },
             make("question-tiles", mood: .needsYou) {
                 $0.question = Question(session: "api", title: "api", text: t("Needs your OK: running swift test", "Нужно ваше OK: запуск swift test"), kind: .open)

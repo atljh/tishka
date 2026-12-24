@@ -15,13 +15,15 @@ struct IslandContext {
     /// Offscreen: the microphone's loudness to draw.
     var level = 0.0
     var hints = IslandHints()
-    /// `Settings.dictation` and `Settings.dictationKey`.
-    var dictation = true
-    var dictationKey = "fn"
+    /// His look and motion, and which key dictates.
+    var settings = TishkaCore.Settings()   // not SwiftUI's scene of that name
     /// The panel is on screen and not covered: the mascot may move.
     var visible = true
     /// The language the strings were read in: a change redraws everything.
     var language = L10n.language
+
+    /// How loud the microphone hears the user, 0 to 1. Not followed while nobody sees it: every new value is a frame to draw.
+    @MainActor var loudness: Double { visible ? min(1, max(0, island?.level ?? level)) : 0 }
 }
 
 /// Which ways to talk the hint row may advertise. The wiring narrows this to what the Mac allows
@@ -139,7 +141,7 @@ struct MicDot: View {
     @Environment(\.ink) private var ink
 
     var body: some View {
-        let level = min(1, max(0, ctx.island?.level ?? ctx.level))
+        let level = ctx.loudness
         let orange = ink.color(.listening)
         Button { ctx.send(.stopHandsFree) } label: {
             Circle().fill(orange)

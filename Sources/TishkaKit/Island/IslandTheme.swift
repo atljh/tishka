@@ -34,6 +34,7 @@ struct Ink: Equatable {
 
     /// A project's colour: `hsl(hue, 70 %, 55 %)`, the same wherever that project shows.
     static func project(hue: Double) -> RGBA {
+        guard hue.isFinite else { return project(hue: 0) }   // no whole number to switch on below
         let h = (hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) / 60
         let s = 0.7, l = 0.55
         let chroma = (1 - abs(2 * l - 1)) * s

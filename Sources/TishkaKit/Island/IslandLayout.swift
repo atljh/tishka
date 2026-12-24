@@ -11,7 +11,9 @@ import TishkaCore
 enum IslandLayout {
     private static let sizer = NSHostingController(rootView: AnyView(EmptyView()))
 
-    static func place(_ snapshot: IslandSnapshot, ctx: IslandContext) -> IslandPlacement {
+    /// - Parameter current: the shape as it is on screen. As long as the tiles show it gets no narrower: the line can end, or
+    ///   give way to a card, while the pointer rests on its far end, and the island would fold under a pointer that never moved.
+    static func place(_ snapshot: IslandSnapshot, ctx: IslandContext, current: CGRect = .null) -> IslandPlacement {
         let m = ctx.metrics
         var quiet = ctx   // stand-ins only: measuring must not open the camera or take the keyboard
         quiet.live = false
@@ -27,12 +29,13 @@ enum IslandLayout {
 
         let faceInCard = snapshot.question != nil
         let header = m.layout == .notch || !faceInCard || hasTrailing
-        // The mirror alone needs no more than its picture; the bar keeps the width it had.
-        let content = snapshot.isOpen ? m.openWidth : max(IslandMetrics.compactWidth, closed.width - 2 * m.flare)
-        let sections = size(SectionsView(snapshot: snapshot, ctx: quiet, header: header).frame(width: content, alignment: .leading),
-                            in: CGSize(width: content, height: 10_000)).height.rounded(.up)
-        return IslandPlacement(rect: m.open(content: content, sections: sections, header: header), open: true, header: header,
-                               faceInCard: faceInCard, content: content, trailing: hasTrailing)
+        let bar = snapshot.revealed ? closed.union(current) : closed
+        // The mirror alone needs no more than its picture.
+        let rect = m.open(from: bar, content: snapshot.isOpen ? m.openWidth : IslandMetrics.compactWidth, header: header) { width in
+            size(SectionsView(snapshot: snapshot, ctx: quiet, header: header).frame(width: width, alignment: .leading),
+                 in: CGSize(width: width, height: 10_000)).height.rounded(.up)
+        }
+        return IslandPlacement(rect: rect, open: true, header: header, faceInCard: faceInCard, trailing: hasTrailing)
     }
 
     private static func size<Content: View>(_ view: Content, in proposal: CGSize) -> CGSize {

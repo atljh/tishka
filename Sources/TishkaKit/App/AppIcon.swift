@@ -31,10 +31,12 @@ enum Pictures {
         }
     }
 
-    /// The island in every state it can be in, round a notch and as a capsule: what a change of its looks is judged by.
+    /// The island in every state it can be in, round a notch and as a capsule, with the look the settings ask for: what a
+    /// change of its looks is judged by.
     @MainActor private static func states(_ folder: URL) throws {
+        var options = IslandRenderer.Options()
+        options.settings = SettingsStore().value
         for fixture in IslandFixtures.all() {
-            var options = IslandRenderer.Options()
             options.now = IslandFixtures.now; options.level = fixture.level; options.hoveredTile = fixture.hoveredTile
             for notch in [true, false] {
                 try IslandRenderer.png(fixture.snapshot, notch: notch, scale: 2, backdrop: true, options: options)?

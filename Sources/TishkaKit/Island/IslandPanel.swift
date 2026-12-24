@@ -6,13 +6,15 @@ import SwiftUI
 ///
 /// `ignoresMouseEvents` is deliberately never assigned: left alone, a click on a transparent pixel
 /// goes to whatever is under the panel, and assigning it (either way) switches that off for good.
-final class IslandPanel: NSPanel {
+class IslandPanel: NSPanel {
     /// The chat's text field is in use: only then may the panel become key.
     var wantsKeyboard = false
     /// A right click, or a click with Control, anywhere on the island.
     var onSecondaryClick: (() -> Void)?
     /// Esc while the panel has the keyboard but the text field does not.
     var onCancel: (() -> Void)?
+    /// Where the pointer is on the display. Asked, never followed.
+    var pointer: CGPoint { NSEvent.mouseLocation }
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)

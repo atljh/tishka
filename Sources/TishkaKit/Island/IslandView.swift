@@ -11,8 +11,6 @@ struct IslandPlacement: Equatable {
     /// The bar row shows. Always with a notch; a capsule drops it when the face has moved into a card.
     var header = true
     var faceInCard = false
-    /// Width of what hangs under the bar.
-    var content: CGFloat = 0
     /// The status line or dots have something to show.
     var trailing = false
 }
@@ -113,19 +111,19 @@ struct IslandView: View {
                 if place.header { barButton(head + (place.open ? SectionsView.topPad(header: true) : 0), rect) }
                 if place.open {
                     SectionsView(snapshot: snapshot, ctx: ctx, header: place.header, hoveredTile: hoveredTile)
-                        .frame(width: place.content, alignment: .leading)
-                        .offset(x: x(-place.content / 2), y: rect.minY + (place.header ? head : 0))
+                        .frame(width: rect.width - 2 * m.flare, alignment: .leading)
+                        .offset(x: x(rect.minX + m.flare), y: rect.minY + (place.header ? head : 0))
                         .transition(.content())
                 }
                 if place.header, place.trailing {
-                    TrailingView(snapshot: snapshot, ctx: ctx, maxWidth: trailingRoom(m))
+                    TrailingView(snapshot: snapshot, ctx: ctx, maxWidth: m.maxTrailing)
                         .frame(height: head)
                         .offset(x: x(trailingX(m, rect)), y: rect.minY)
                 }
                 Button { ctx.send(.tapBar) } label: {
-                    FaceView(snapshot: snapshot, ctx: ctx)
+                    FaceView(snapshot: snapshot, ctx: ctx, large: place.faceInCard)
                         .frame(width: frame.width, height: frame.height)
-                        .contentShape(Circle())
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(BareButtonStyle())
                 .offset(x: x(frame.minX), y: frame.minY)
@@ -139,7 +137,7 @@ struct IslandView: View {
         .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
         // Reduce Motion: sizes and places change at once. What arrives still fades in: those
         // transitions carry their own timing.
-        .transaction { if reduceMotion { $0.animation = nil } }
+        .transaction { if ctx.settings.reducesMotion(system: reduceMotion) { $0.animation = nil } }
     }
 
     /// Stage x (from the centre line) to canvas x.
@@ -185,21 +183,19 @@ struct IslandView: View {
         return [mood, line, dots].compactMap { $0 }.joined(separator: ". ")
     }
 
-    /// The mascot's circle, in stage coordinates.
+    /// The mascot's box, in stage coordinates.
     private func face(_ m: IslandMetrics, _ head: CGFloat) -> CGRect {
         let rect = place.rect
         if place.faceInCard {
             let y = rect.minY + (place.header ? head : 0) + SectionsView.topPad(header: place.header)
-            return CGRect(x: -place.content / 2 + Dim.pad, y: y, width: Dim.cardFace, height: Dim.cardFace)
+            return CGRect(origin: CGPoint(x: rect.minX + m.flare + Dim.pad, y: y), size: m.cardFace)
         }
-        let y = rect.minY + (head - m.face) / 2
+        let x: CGFloat
         switch m.layout {
-        case .notch:
-            return CGRect(x: -m.notch / 2 - m.ear + (m.ear - m.face) / 2, y: y, width: m.face, height: m.face)
-        case .capsule:
-            let inset = place.open ? Dim.pad - 2 : place.trailing ? m.lead : (rect.width - m.face) / 2
-            return CGRect(x: rect.minX + inset, y: y, width: m.face, height: m.face)
+        case .notch: x = -m.notch / 2 - (m.ear + m.face.width) / 2
+        case .capsule: x = rect.minX + (place.open ? Dim.pad - 2 : place.trailing ? m.lead : (rect.width - m.face.width) / 2)
         }
+        return CGRect(origin: CGPoint(x: x, y: rect.minY + (head - m.face.height) / 2), size: m.face)
     }
 
     private func trailingX(_ m: IslandMetrics, _ rect: CGRect) -> CGFloat {
@@ -207,15 +203,7 @@ struct IslandView: View {
         case .notch: return m.notch / 2 + m.gap
         case .capsule:
             let inset = place.open ? Dim.pad - 2 : m.lead
-            return rect.minX + inset + (place.faceInCard ? 2 : m.face + m.gap)
-        }
-    }
-
-    private func trailingRoom(_ m: IslandMetrics) -> CGFloat {
-        guard place.open else { return m.maxTrailing }
-        switch m.layout {
-        case .notch: return max(0, place.content / 2 - m.notch / 2 - m.gap - Dim.pad)
-        case .capsule: return max(0, place.content - 2 * Dim.pad - (place.faceInCard ? 0 : m.face + m.gap))
+            return rect.minX + inset + (place.faceInCard ? 2 : m.face.width + m.gap)
         }
     }
 
@@ -242,10 +230,30 @@ private extension View {
 private struct FaceView: View {
     var snapshot: IslandSnapshot
     var ctx: IslandContext
+    /// In a card, where every frame shows.
+    var large: Bool
+    @Held private var memory = MascotMemory()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        MascotView(input: MascotInput(mood: snapshot.mood, previous: snapshot.previousMood, moodSince: snapshot.moodSince,
-                                      stirredAt: ctx.island?.stirredAt ?? snapshot.moodSince),
-                   at: ctx.now, running: ctx.visible)
+        MascotView(input: MascotInput(trail: memory.trail(of: snapshot, stirredAt: ctx.island?.stirredAt ?? snapshot.moodSince),
+                                      look: ctx.settings.look, speaking: snapshot.speaking,
+                                      lively: ctx.settings.isLively(system: reduceMotion),
+                                      reducedMotion: ctx.settings.reducesMotion(system: reduceMotion)),
+                   rate: large ? 60 : 30, at: ctx.now, running: ctx.visible)
+    }
+}
+
+/// What he was up to before, so that every change starts from what is on screen. A plain object the view keeps:
+/// noting the same thing twice changes nothing, so drawing may do it, and nobody is told.
+@MainActor final class MascotMemory {
+    private var trail: MascotTrail?
+
+    func trail(of snapshot: IslandSnapshot, stirredAt: Date) -> MascotTrail {
+        let since = snapshot.moodSince.timeIntervalSinceReferenceDate
+        var trail = trail ?? MascotTrail(mood: snapshot.previousMood, at: since)
+        trail.note(mood: snapshot.mood, since: since, stirred: stirredAt.timeIntervalSinceReferenceDate)
+        self.trail = trail
+        return trail
     }
 }

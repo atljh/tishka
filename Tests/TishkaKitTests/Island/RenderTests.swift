@@ -11,7 +11,7 @@ import TishkaCore
 /// writes `<dir>/<language>/<layout>/<fixture>.png` (the island on the top of a screen, 2x) and
 /// contact sheets `<dir>/sheet-<language>-<layout>-<n>.png`. `TISHKA_RENDER_ONLY=a,b` keeps it to
 /// fixtures whose names contain one of those; `TISHKA_RENDER_SCALE=1` draws for a 1x display;
-/// `TISHKA_RENDER_CONTRAST=1` draws with Increase Contrast.
+/// `TISHKA_RENDER_FORM=gaze` draws another form of his; `TISHKA_RENDER_CONTRAST=1` draws with Increase Contrast.
 private let renderDirectory = ProcessInfo.processInfo.environment["TISHKA_RENDER"].map { URL(fileURLWithPath: $0, isDirectory: true) }
 
 @MainActor @Suite(.serialized) struct RenderTests {
@@ -37,8 +37,8 @@ private let renderDirectory = ProcessInfo.processInfo.environment["TISHKA_RENDER
                     options.level = fixture.level
                     options.hoveredTile = fixture.hoveredTile
                     options.strongContrast = environment["TISHKA_RENDER_CONTRAST"] != nil
-                    let image = try #require(IslandRenderer.image(fixture.snapshot, metrics: IslandRenderer.metrics(notch: notch), scale: scale,
-                                                                  backdrop: true, options: options))
+                    options.settings.form = environment["TISHKA_RENDER_FORM"] ?? options.settings.form
+                    let image = try #require(IslandRenderer.image(fixture.snapshot, notch: notch, scale: scale, backdrop: true, options: options))
                     try png(image).write(to: folder.appendingPathComponent("\(fixture.name).png"))
                     shots.append((fixture.name, image))
                 }

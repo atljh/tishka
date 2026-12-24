@@ -59,16 +59,28 @@ enum ChimeSynth {
 /// Plays the island's chimes. The sounds are synthesised once; the audio engine exists only
 /// while one is playing, so nothing holds the output device at rest. Whether sound effects are on
 /// is the island's decision: it asks for a chime only then.
-@MainActor
-public final class Chimes {
+///
+/// All of it happens on a queue of its own: opening the output device takes tens of milliseconds, over Bluetooth
+/// far more, and a chime comes at the very moment the card begins to move.
+public final class Chimes: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "tishka.chimes")
+    private let makeEngine: @Sendable () -> AVAudioEngine
+    // The rest is touched on the queue only.
     private var buffers: [Chime: AVAudioPCMBuffer] = [:]
     private var engine: AVAudioEngine?
     private var player: AVAudioPlayerNode?
     private var playing = 0
 
-    public init() {}
+    public convenience init() { self.init(engine: { AVAudioEngine() }) }
+
+    /// - Parameter engine: makes an engine that has not been started. Tests bring one that opens no device.
+    init(engine: @escaping @Sendable () -> AVAudioEngine) { makeEngine = engine }
 
     public func play(_ chime: Chime) {
+        queue.async { self.start(chime) }
+    }
+
+    private func start(_ chime: Chime) {
         guard let buffer = buffers[chime] ?? ChimeSynth.buffer(chime) else { return }
         buffers[chime] = buffer
         // An engine stopped under a chime (the output device changed) plays nothing more: start afresh.
@@ -77,7 +89,7 @@ public final class Chimes {
         let id = ObjectIdentifier(engine)
         playing += 1
         player.scheduleBuffer(buffer, at: nil, options: [], completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            Task { @MainActor in self?.finished(id) }
+            self?.queue.async { self?.finished(id) }
         }
         player.play()
     }
@@ -87,7 +99,7 @@ public final class Chimes {
     /// node, which would ask for the microphone.
     private func running(for format: AVAudioFormat) -> AVAudioPlayerNode? {
         if let player { return player }
-        let engine = AVAudioEngine(), player = AVAudioPlayerNode()
+        let engine = makeEngine(), player = AVAudioPlayerNode()
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
         do {

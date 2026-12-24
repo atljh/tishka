@@ -6,6 +6,7 @@ struct WorkView: View {
     var work: WorkStatus
     var ctx: IslandContext
     @Environment(\.ink) private var ink
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,7 +22,8 @@ struct WorkView: View {
                 .font(.island(11)).foregroundStyle(ink.secondary)
                 .lineLimit(1)
                 .padding(.top, 2)
-            ProgressLine(step: work.step, still: ctx.now != nil).padding(.top, 10)
+            ProgressLine(step: work.step, still: ctx.now != nil, reduceMotion: ctx.settings.reducesMotion(system: reduceMotion))
+                .padding(.top, 10)
         }
         .padding(.horizontal, Dim.pad)
         .accessibilityElement(children: .contain)
@@ -33,9 +35,9 @@ struct ProgressLine: View {
     var step: Int
     /// Offscreen: the stretch stands part of the way across.
     var still = false
+    var reduceMotion = false
     @Held private var appeared = false
     @Environment(\.ink) private var ink
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let stretch = 0.3
 

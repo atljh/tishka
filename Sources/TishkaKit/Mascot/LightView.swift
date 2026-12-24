@@ -27,7 +27,7 @@ struct LightView<Key: Equatable>: View {
     var body: some View {
         if let at {
             GeometryReader { box in
-                let room = box.size.height * bleed, size = CGSize(width: box.size.width + 2 * room, height: box.size.height + 2 * room)
+                let room = (box.size.height * bleed).rounded(.up), size = CGSize(width: box.size.width + 2 * room, height: box.size.height + 2 * room)
                 if let image = VectorPainter().image(picture.canvas(at, box.size.height), size: size, origin: CGPoint(x: room, y: room), scale: scale) {
                     Image(decorative: image, scale: scale).offset(x: -room, y: -room)
                 }
@@ -51,6 +51,7 @@ private struct LightLayer<Key: Equatable>: NSViewRepresentable {
     func makeNSView(context: Context) -> LightNSView { LightNSView(bleed: bleed, framesPerSecond: framesPerSecond) }
 
     func updateNSView(_ view: LightNSView, context: Context) {
+        view.framesPerSecond = framesPerSecond
         let last = context.coordinator
         guard last.key != key || last.running != running else { return }
         last.key = key; last.running = running
@@ -63,7 +64,9 @@ private struct LightLayer<Key: Equatable>: NSViewRepresentable {
 final class LightNSView: NSView {
     private let painter = VectorPainter()
     private let light = CALayer()
-    private let bleed: Double, framesPerSecond: Float
+    private let bleed: Double
+    /// The same view travels from the bar to a card, where there is more of him to see.
+    var framesPerSecond: Float { didSet { if framesPerSecond != oldValue { pace() } } }
     private var picture: MovingPicture?
     private var running = false
     private var link: CADisplayLink?
@@ -98,11 +101,15 @@ final class LightNSView: NSView {
         link = nil
         guard window != nil else { wake?.invalidate(); wake = nil; return }
         let link = displayLink(target: self, selector: #selector(beat))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: framesPerSecond / 2, maximum: framesPerSecond, preferred: framesPerSecond)
         link.isPaused = true
         link.add(to: .main, forMode: .common)
         self.link = link
+        pace()
         step(Date())
+    }
+
+    private func pace() {
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: framesPerSecond / 2, maximum: framesPerSecond, preferred: framesPerSecond)
     }
 
     override func viewDidChangeBackingProperties() {
