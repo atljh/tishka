@@ -173,7 +173,8 @@ final class StandInPanel: IslandPanel {
     }
 
     /// At work, and something is in front of him: the display's beat is not even asked for.
-    @Test func whereNobodySeesHimHeIsNotDrawn() async throws {
+    /// With Reduce Motion (GitHub's Macs have it on) he holds still in any case.
+    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) func whereNobodySeesHimHeIsNotDrawn() async throws {
         func light(_ view: NSView) -> LightNSView? { (view as? LightNSView) ?? view.subviews.lazy.compactMap(light).first }
         controller.show()
         var busy = IslandSnapshot()

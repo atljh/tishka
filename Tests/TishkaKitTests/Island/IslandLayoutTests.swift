@@ -364,7 +364,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             }).count
         }
         #expect(try pictures("reduced") == 1)
-        #expect(try pictures("calm") == 3)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { #expect(try pictures("calm") == 3) }
     }
 
     @Test func theBackdropIsTheTopOfAScreen() throws {
