@@ -23,8 +23,10 @@ import TishkaCore
     }
 
     @Test func increaseContrastMovesGreysTowardsWhite() {
-        #expect(Ink(strong: true) != Ink())
-        #expect(Tint.allCases.count == 10)   // a new tint needs a colour in `Ink.color`
+        for grey in [\Ink.secondary, \.tertiary, \.fill, \.pressed, \.hover, \.hairline] {
+            func opacity(_ ink: Ink) -> Float { ink[keyPath: grey].resolve(in: EnvironmentValues()).opacity }
+            #expect(opacity(Ink(strong: true)) > opacity(Ink()))
+        }
     }
 }
 
