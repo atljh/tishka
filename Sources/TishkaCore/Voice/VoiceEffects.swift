@@ -31,8 +31,10 @@ public struct VoiceEffects {
     public var reveal: @MainActor () -> Void = {}
     /// The chat is on the island (it has not been tucked away).
     public var chatOpen: @MainActor () -> Bool = { true }
-    /// Tishka's hands are asking Allow / Cancel right now.
-    public var confirmPending: @MainActor () -> Bool = { false }
+    /// He began to read a reply aloud, or he is done or was stopped: once each for a reply.
+    public var setSpeaking: @MainActor (Bool) -> Void = { _ in }
+    /// When Tishka's hands asked the Allow / Cancel that is up right now; nil when none is.
+    public var confirmAsked: @MainActor () -> Date? = { nil }
     /// Answer them: true allows, false cancels.
     public var answerConfirm: @MainActor (Bool) -> Void = { _ in }
 
@@ -40,6 +42,7 @@ public struct VoiceEffects {
     /// `ChatPort.isBusy`: a turn is running, and another cannot be sent.
     public var chatBusy: @MainActor () -> Bool = { false }
     /// `ChatPort.send`: `onText` gets the reply in pieces, `onEnd` runs once when the turn is over.
+    /// It shows the message by itself.
     public var send: @MainActor (_ text: String, _ onText: @escaping @MainActor (String) -> Void,
                                  _ onEnd: @escaping @MainActor () -> Void) -> Void = { _, _, onEnd in onEnd() }
 
@@ -52,13 +55,14 @@ public struct VoiceEffects {
     /// Close it. Never called while it is still opening.
     public var closeMic: @MainActor () -> Void = {}
     /// Start turning a recording into text. `onPartial` gets the text so far while it is being said.
+    /// The words count as somebody talking, also where they are too soft to stand out from the room.
     public var transcribe: @MainActor (_ onPartial: (@MainActor @Sendable (String) -> Void)?) -> any TranscriptSession = { _ in Deaf() }
     /// Read a sentence out loud, after the ones before it.
     public var say: @MainActor (String) -> Void = { _ in }
     /// Stop talking at once and forget what was queued.
     public var stopSpeaking: @MainActor () -> Void = {}
-    /// Type text at the caret. Returns why it could not, or nil when it is typed.
-    public var paste: @MainActor (String) async -> VoiceProblem? = { _ in nil }
+    /// Type text at the caret, in the app it was dictated into. Returns why it could not, or nil when it is typed.
+    public var paste: @MainActor (String, FrontApp?) async -> VoiceProblem? = { _, _ in nil }
     /// Watch (or stop watching) ordinary key presses; they arrive through `VoiceFlow.keyCancelled` and `typed`.
     public var watchKeys: @MainActor (Bool) -> Void = { _ in }
 

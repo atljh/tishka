@@ -2,12 +2,6 @@ import Foundation
 import Testing
 @testable import TishkaCore
 
-/// Keeps the log of anything these tests stir up out of the real `~/.tishka`.
-let voiceTestHome: Void = {
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-voice-tests-\(ProcessInfo.processInfo.processIdentifier)")
-    setenv("TISHKA_HOME", home.path, 0)
-}()
-
 /// A model that answers from a script and remembers what it was asked.
 final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     private let lock = NSLock()
@@ -81,10 +75,11 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     var notices: [String] = []
     var statuses: [String] = []
     var reveals = 0
+    var speaking: [Bool] = []
     var answers: [Bool] = []
     // The island and the chat, as the flow sees them.
     var chatOpen = true
-    var confirmPending = false
+    var confirmAsked: Date?
     var chatBusy = false
     var sent: [String] = []
     private var replies: [(onText: @MainActor (String) -> Void, onEnd: @MainActor () -> Void)] = []
@@ -104,13 +99,14 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     var said: [String] = []
     var stops = 0
     var pasted: [String] = []
+    /// The app each text was meant for.
+    var pastedInto: [String?] = []
     var pasteProblem: VoiceProblem?
     var watching = false
     var scheduled: Date?
 
     /// - Parameter modelTimesOut: the tidy-up's time limit is over the moment it starts.
     init(llm: VoiceTestLLM = VoiceTestLLM(saying: ""), modelTimesOut: Bool = false) {
-        _ = voiceTestHome
         self.llm = llm
         flow = VoiceFlow(settings: { [store] in store.value }, llm: llm)
         // The closures keep the rig alive on purpose: what the flow started may still be
@@ -125,7 +121,8 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
         fx.status = { [self] in statuses.append($0) }
         fx.reveal = { [self] in reveals += 1 }
         fx.chatOpen = { [self] in chatOpen }
-        fx.confirmPending = { [self] in confirmPending }
+        fx.setSpeaking = { [self] in speaking.append($0) }
+        fx.confirmAsked = { [self] in confirmAsked }
         fx.answerConfirm = { [self] in answers.append($0) }
         fx.chatBusy = { [self] in chatBusy }
         fx.send = { [self] text, onText, onEnd in
@@ -152,8 +149,9 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
         }
         fx.say = { [self] in said.append($0) }
         fx.stopSpeaking = { [self] in stops += 1 }
-        fx.paste = { [self] text in
+        fx.paste = { [self] text, app in
             if pasteProblem == nil { pasted.append(text) }
+            pastedInto.append(app?.bundleID)
             return pasteProblem
         }
         fx.watchKeys = { [self] in watching = $0 }
@@ -174,6 +172,17 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
 
     // MARK: Driving it
 
+    /// Tishka's hands ask "May I?".
+    func ask() {
+        confirmAsked = now
+        flow.refresh()
+    }
+    /// Their question is gone: answered, or given up.
+    func asked() {
+        confirmAsked = nil
+        flow.refresh()
+    }
+
     /// Let everything the flow started run its course.
     func settle() async { await flow.idle() }
 
@@ -185,9 +194,12 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
         await settle()
     }
 
-    /// Frames of 64 ms at one loudness.
+    /// Frames of 64 ms at one loudness, each arriving when it is over.
     func frames(_ count: Int, rms: Double) {
-        for _ in 0..<count { flow.frame([Float](repeating: Float(rms), count: Endpointer.frameSize), rms: rms) }
+        for _ in 0..<count {
+            advance(Endpointer.frameMs / 1000)
+            flow.frame([Float](repeating: Float(rms), count: Endpointer.frameSize), rms: rms)
+        }
     }
     /// Somebody talks for about this long.
     func speech(_ seconds: Double) { frames(Int(seconds * 1000 / Endpointer.frameMs), rms: 0.2) }
@@ -232,7 +244,6 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
         await untilMicOpens()
         quiet(0.3)
         speech(seconds)
-        advance(seconds)
         flow.keyUp(at: 100 + Dictation.holdThreshold + seconds)
     }
 

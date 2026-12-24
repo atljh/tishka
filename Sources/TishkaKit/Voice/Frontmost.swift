@@ -4,8 +4,10 @@ import TishkaCore
 
 /// What the user is writing in.
 enum Frontmost {
-    /// The app in front right now, and its process. Cheap: nothing is asked of the app itself.
+    /// The app the keyboard writes into right now, and its process. Tishka's own text field is his,
+    /// whatever app is in front behind his panel. Cheap: nothing is asked of the app itself.
     @MainActor static func app() -> (app: FrontApp, pid: pid_t)? {
+        if Paster.keyField() != nil { return (FrontApp(bundleID: AppInfo.bundleID, name: AppInfo.name), getpid()) }
         guard let running = NSWorkspace.shared.frontmostApplication else { return nil }
         return (FrontApp(bundleID: running.bundleIdentifier, name: running.localizedName), running.processIdentifier)
     }

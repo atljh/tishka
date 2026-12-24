@@ -7,6 +7,13 @@ import Testing
 /// Pasting, on a pasteboard of its own: the user's clipboard is never touched, and no key is pressed.
 @MainActor @Suite struct PasterTests {
     private static let custom = NSPasteboard.PasteboardType("dev.tishka.test.custom")
+    private let mail = FrontApp(bundleID: "com.apple.mail", name: "Mail")
+
+    /// A paster with Mail in front.
+    private func typist(_ pasteboard: NSPasteboard, front: FrontApp? = FrontApp(bundleID: "com.apple.mail", name: "Mail"),
+                        problem: VoiceProblem? = nil, field: NSTextView? = nil, press: @escaping @MainActor () -> Bool = { true }) -> Paster {
+        Paster(pasteboard: pasteboard, restoreAfter: 0.01, front: { front }, problem: { problem }, ownField: { field }, press: press)
+    }
 
     /// A private pasteboard holding what a user might have copied: text in two flavours.
     private func clipboard() -> NSPasteboard {
@@ -23,11 +30,11 @@ import Testing
         let pasteboard = clipboard()
         defer { pasteboard.releaseGlobally() }
         var seen: (text: String?, types: [NSPasteboard.PasteboardType])?
-        let paster = Paster(pasteboard: pasteboard, restoreAfter: 0.01, problem: { nil }, ownField: { nil }, press: {
+        let paster = typist(pasteboard) {
             seen = (pasteboard.string(forType: .string), pasteboard.types ?? [])   // what the front app would paste
             return true
-        })
-        #expect(await paster.paste("dictated text") == nil)
+        }
+        #expect(await paster.paste("dictated text", into: mail) == nil)
         #expect(seen?.text == "dictated text")
         // Marked so that clipboard managers keep it out of their history.
         #expect(seen?.types.contains(Paster.transient) == true)
@@ -41,12 +48,12 @@ import Testing
     @Test func somethingCopiedInTheMeantimeIsNotOverwritten() async {
         let pasteboard = clipboard()
         defer { pasteboard.releaseGlobally() }
-        let paster = Paster(pasteboard: pasteboard, restoreAfter: 0.01, problem: { nil }, ownField: { nil }, press: {
+        let paster = typist(pasteboard) {
             pasteboard.clearContents()
             pasteboard.setString("copied a moment later", forType: .string)
             return true
-        })
-        #expect(await paster.paste("dictated text") == nil)
+        }
+        #expect(await paster.paste("dictated text", into: mail) == nil)
         #expect(pasteboard.string(forType: .string) == "copied a moment later")
     }
 
@@ -54,8 +61,7 @@ import Testing
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }
         pasteboard.clearContents()
-        let paster = Paster(pasteboard: pasteboard, restoreAfter: 0.01, problem: { nil }, ownField: { nil }, press: { true })
-        #expect(await paster.paste("dictated text") == nil)
+        #expect(await typist(pasteboard).paste("dictated text", into: mail) == nil)
         #expect(pasteboard.string(forType: .string) == nil)
         #expect((pasteboard.pasteboardItems ?? []).isEmpty)
     }
@@ -66,11 +72,11 @@ import Testing
         defer { pasteboard.releaseGlobally() }
         let before = pasteboard.changeCount
         var pressed = false
-        let paster = Paster(pasteboard: pasteboard, problem: { problem }, ownField: { nil }, press: {
+        let paster = typist(pasteboard, problem: problem) {
             pressed = true
             return true
-        })
-        #expect(await paster.paste("dictated text") == problem)
+        }
+        #expect(await paster.paste("dictated text", into: mail) == problem)
         #expect(!pressed)
         #expect(pasteboard.changeCount == before)
     }
@@ -78,9 +84,36 @@ import Testing
     @Test func aKeyThatCouldNotBePressedLeavesTheClipboardAsItWas() async {
         let pasteboard = clipboard()
         defer { pasteboard.releaseGlobally() }
-        let paster = Paster(pasteboard: pasteboard, problem: { nil }, ownField: { nil }, press: { false })
-        #expect(await paster.paste("dictated text") == .failed)
+        #expect(await typist(pasteboard, press: { false }).paste("dictated text", into: mail) == .failed)
         #expect(pasteboard.string(forType: .string) == "what the user copied")
+    }
+
+    /// The user has gone elsewhere, a password field there included: nothing is typed, nothing is lost.
+    @Test(arguments: [nil, VoiceProblem.secureInput, .accessibility])
+    func inAnotherAppNoKeyIsPressedAndTheTextWaitsOnTheClipboard(problem: VoiceProblem?) async {
+        let pasteboard = clipboard()
+        defer { pasteboard.releaseGlobally() }
+        var pressed = false
+        let paster = typist(pasteboard, front: FrontApp(bundleID: "com.apple.Terminal", name: "Terminal"), problem: problem) {
+            pressed = true
+            return true
+        }
+        #expect(await paster.paste("rm nothing", into: mail) == .anotherApp)
+        #expect(!pressed)
+        #expect(pasteboard.string(forType: .string) == "rm nothing")
+        #expect(pasteboard.types?.contains(Paster.transient) == false)   // the user will want to find it again
+    }
+
+    @Test func theSamePlaceIsTheSameAppWhateverItsWindowIsCalledByNow() async {
+        let pasteboard = clipboard()
+        defer { pasteboard.releaseGlobally() }
+        let safari = FrontApp(bundleID: "com.apple.Safari", name: "Safari")
+        var before = safari
+        before.windowTitle = "Inbox (3) - Gmail"
+        #expect(await typist(pasteboard, front: safari).paste("dictated text", into: before) == nil)
+        // Apps without a bundle go by their name; no app at all is no place to type into.
+        #expect(await typist(pasteboard, front: FrontApp(name: "one")).paste("dictated text", into: FrontApp(name: "two")) == .anotherApp)
+        #expect(await typist(pasteboard, front: nil).paste("dictated text", into: mail) == .anotherApp)
     }
 
     @Test func hisOwnTextFieldIsTypedIntoDirectly() async {
@@ -93,19 +126,23 @@ import Testing
         let before = pasteboard.changeCount
         var pressed = false
         // No Accessibility is needed for his own field, and the clipboard stays out of it.
-        let paster = Paster(pasteboard: pasteboard, problem: { .accessibility }, ownField: { field }, press: {
+        let tishka = FrontApp(bundleID: AppInfo.bundleID, name: AppInfo.name)
+        let paster = typist(pasteboard, front: tishka, problem: .accessibility, field: field) {
             pressed = true
             return true
-        })
+        }
         #expect(paster.typesIntoOwnField)
-        #expect(await paster.paste(", dear") == nil)
+        #expect(await paster.paste(", dear", into: tishka) == nil)
         #expect(field.string == "Hello, dear world")
         #expect(!pressed)
         #expect(pasteboard.changeCount == before)
 
         // A password field of his own is still a password field.
-        let secure = Paster(pasteboard: pasteboard, problem: { .secureInput }, ownField: { field }, press: { true })
-        #expect(await secure.paste("secret") == .secureInput)
+        #expect(await typist(pasteboard, front: tishka, problem: .secureInput, field: field).paste("secret", into: tishka) == .secureInput)
+        #expect(field.string == "Hello, dear world")
+
+        // What was dictated into Mail does not land in his chat because that has been opened since.
+        #expect(await paster.paste("Dear Anna", into: mail) == .anotherApp)
         #expect(field.string == "Hello, dear world")
     }
 

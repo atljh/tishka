@@ -3,18 +3,23 @@ import Foundation
 // A turn of the conversation: what was heard goes to the chat (or answers Tishka's hands), and
 // the reply is read out loud as it arrives, one sentence after another.
 extension VoiceFlow {
-    /// A spoken yes or no answers Tishka's hands while they ask, instead of going to the chat.
-    func answered(_ text: String) -> Bool {
-        guard effects.confirmPending(), let yes = VoiceAnswer.parse(text) else { return false }
+    /// A spoken yes or no answers Tishka's hands while they ask, instead of going to the chat. A no
+    /// always counts: stopping is safe. A yes counts only if every sound of it came after the
+    /// question had been up for a moment, and nothing of it was cut off: words on their way out as
+    /// the question appeared were meant for somebody else, and approve nothing.
+    func answered(_ text: String, in current: Recording) -> Bool {
+        guard let from = yesCountsFrom, let yes = VoiceAnswer.parse(text), !yes || (current.since >= from && current.take.whole) else { return false }
         effects.answerConfirm(yes)
         return true
     }
 
-    /// False when the chat is busy with another turn.
+    /// The same moment at which the island begins to take Allow. nil: his hands ask nothing.
+    var yesCountsFrom: Date? { effects.confirmAsked()?.addingTimeInterval(Island.QuestionCard.armsAfter) }
+
+    /// False when the chat is busy with another turn. The chat echoes what it accepts by itself.
     @discardableResult func send(_ text: String) -> Bool {
         guard !effects.chatBusy() else { return false }
         let text = String(text.prefix(Self.chatLimit))
-        effects.chatHeard(text)
         turn += 1
         let turn = self.turn
         spoken = settings().speak
@@ -43,8 +48,11 @@ extension VoiceFlow {
     private func speak(_ sentence: String) {
         effects.say(sentence)
         voiced = true
-        guard !speaking else { return }
         speaking = true
+        // Longer than any voice takes. Bytes, because a script with a character for a syllable has
+        // more of them; and a second for whatever is no letter: numbers and addresses are read out in words.
+        let longest = 0.15 * Double(sentence.utf8.count) + Double(sentence.filter { !$0.isLetter }.count)
+        speechDue = (speechDue ?? effects.now().addingTimeInterval(5)).addingTimeInterval(longest)
         reconcile()   // nothing listens while he talks: the microphone would hear him
     }
 
@@ -52,6 +60,7 @@ extension VoiceFlow {
     public func speechEnded() {
         guard speaking else { return }
         speaking = false
+        speechDue = nil
         quietUntil = effects.now().addingTimeInterval(Self.afterSpeech)
         yourTurn()
         reconcile()
@@ -71,6 +80,7 @@ extension VoiceFlow {
         spoken = false
         splitter = SentenceSplitter()
         effects.stopSpeaking()
+        speechDue = nil
         if speaking {
             speaking = false
             quietUntil = effects.now().addingTimeInterval(Self.afterSpeech)

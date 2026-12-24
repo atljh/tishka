@@ -17,6 +17,13 @@ import Foundation
     /// The room still rings for a moment after he stops talking: hands-free starts listening
     /// only then, so he never takes his own last word for an answer.
     static let afterSpeech: TimeInterval = 0.3
+    /// The system hands over what the microphone hears in pieces of about this length, so that is
+    /// about how old a frame is when it arrives.
+    // ponytail: goes by when a frame arrives, not by when it was heard; what waits in the framer, a
+    // busy main actor or a Bluetooth headset can make it older by another tenth of a second or
+    // two. The tap is told the exact time (AVAudioTime): send it along with the frame if that
+    // ever matters.
+    static let frameAge: TimeInterval = 0.1
     /// The chat takes this many characters; a longer transcript is cut.
     static let chatLimit = 4000
 
@@ -43,17 +50,30 @@ import Foundation
     enum Mic { case closed, opening, open }
 
     struct Recording {
+        /// The words still coming in from a recording that is over are not the next one's.
+        var id: Int
         var owner: Owner
+        /// What is in it was said after this moment; long ago for one that is not in one piece.
+        var since: Date
         var take: Take<[Float]>
         /// Made when the first frame goes to be transcribed.
         var session: (any TranscriptSession)?
+        /// What the recogniser has read so far.
+        var words: [String] = []
     }
 
     var mic = Mic.closed
     var recording: Recording?
+    var recordings = 0
     /// The room's level, carried from one recording to the next while the microphone stays open.
     var roomNoise: Double?
-    var lostAt: Date?
+    /// Whether somebody was in the middle of a sentence as the last recording was let go of, for
+    /// one that follows it at once: the end of a dictation is not for hands-free. nil: nobody knows.
+    var amid: Bool?
+    /// The level the island was last told.
+    var level = 0.0
+    /// When the microphone was lost, lately.
+    var losses: [Date] = []
 
     /// A voice question is being recorded.
     var asking = false
@@ -75,6 +95,10 @@ import Foundation
     var replyDue: Date?
     /// He has sentences to say that are not said yet.
     var speaking = false
+    /// He must be done with them by then, whatever the synthesiser reports.
+    var speechDue: Date?
+    /// What the island was last told of his reading.
+    var reading = false
     var quietUntil: Date?
     var splitter = SentenceSplitter()
 
@@ -120,6 +144,14 @@ import Foundation
         silence()
     }
 
+    /// Nobody is at the Mac any more: it is locked, dark, asleep, or another user's. He lets go of
+    /// the microphone and falls silent, and nothing of it starts again by itself.
+    public func leave() {
+        endHold()
+        setHandsFree(false)
+        cancel()
+    }
+
     func startQuestion() {
         asking = true
         effects.chatListening(true)
@@ -132,11 +164,10 @@ import Foundation
     }
 
     func questionEnded(_ current: Recording, sendNow: Bool) {
-        let spoke = current.take.spoke
         release(current)
         endQuestion()
         // Six seconds without a word: the conversation is over, and there is nothing to say about it.
-        guard let session = current.session, spoke || sendNow else {
+        guard let session = current.session, current.take.spoke || sendNow else {
             current.session?.cancel()
             conversing = false
             return reconcile()
@@ -147,13 +178,13 @@ import Foundation
             let result = await session.finish()
             guard epoch == questionEpoch else { return }   // cancelled meanwhile: the button may already be on a newer question
             questionInFlight = nil
-            heardQuestion(result, spoke: spoke)
+            heardQuestion(result, in: current)
             reconcile()
         }
         reconcile()
     }
 
-    private func heardQuestion(_ result: Result<String, VoiceProblem>, spoke: Bool) {
+    private func heardQuestion(_ result: Result<String, VoiceProblem>, in current: Recording) {
         switch result {
         case .failure(let problem):
             conversing = false
@@ -162,8 +193,8 @@ import Foundation
             let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
             if NoiseFilter.isNoise(text) {
                 conversing = false
-                if spoke { effects.chatNotice(tr("I didn't catch that.", "Не расслышал.")) }
-            } else if !answered(text), !send(text) {
+                if current.take.spoke { effects.chatNotice(tr("I didn't catch that.", "Не расслышал.")) }
+            } else if !answered(text, in: current), !send(text) {
                 conversing = false
                 effects.chatNotice(tr("Still thinking about the last one…", "Ещё думаю над прошлым…"))
             }
@@ -194,7 +225,7 @@ import Foundation
 
     func handsFreeEnded(_ current: Recording) {
         release(current)
-        // Six quiet seconds, or a click of noise: nothing to transcribe, keep listening.
+        // A click of noise, or a minute of it: nothing to transcribe, keep listening.
         guard let session = current.session, current.take.spoke else {
             current.session?.cancel()
             return reconcile()
@@ -203,13 +234,13 @@ import Foundation
         let listening = listenRun
         run { [self] in
             let result = await session.finish()
-            if listening == listenRun { heardHandsFree(result) }
+            if listening == listenRun { heardHandsFree(result, in: current) }
             reconcile()
         }
         reconcile()
     }
 
-    private func heardHandsFree(_ result: Result<String, VoiceProblem>) {
+    private func heardHandsFree(_ result: Result<String, VoiceProblem>, in current: Recording) {
         switch result {
         case .failure(.failed):
             break   // one utterance that could not be read: keep listening
@@ -220,7 +251,7 @@ import Foundation
             let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
             // While he is still on the last one, only an answer to "May I?" counts. A chat busy
             // with someone else's turn drops the utterance without a word: nothing to wait for.
-            if !NoiseFilter.isNoise(text, overheard: true), !answered(text), !awaitingReply { send(text) }
+            if !NoiseFilter.isNoise(text, overheard: true), !answered(text, in: current), !awaitingReply { send(text) }
         }
     }
 

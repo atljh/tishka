@@ -74,6 +74,49 @@ import Testing
         #expect(!rig.watching)
     }
 
+    // MARK: The microphone changes in the middle of it
+
+    @Test func aHeadsetArrivingDoesNotCutADictationShort() async {
+        let rig = VoiceRig.raw()
+        rig.transcripts = [.success("one two three four"), .success("three four")]
+        rig.flow.keyDown(app: mail, at: 100)
+        rig.advance(Dictation.holdThreshold)
+        await rig.untilMicOpens()
+        rig.speech(1)
+        rig.micIsOpen = false                   // the sound goes elsewhere: the shell has closed it
+        rig.flow.micLost()
+        await rig.settle()
+        #expect(rig.micIsOpen)
+        rig.speech(1)
+        rig.flow.keyUp(at: 103)
+        await rig.settle()
+        #expect(rig.pasted == ["one two three four"])
+        #expect(rig.sessions.count == 1)
+        #expect(rig.sessions.first?.frames == 30)
+        #expect(rig.dictating == [true, false])
+        #expect(!rig.micIsOpen)
+    }
+
+    @Test func whenThereIsNoOtherMicrophoneWhatHeHeardSoFarIsTyped() async {
+        let rig = VoiceRig.raw()
+        rig.transcripts = [.success("as far as it goes")]
+        rig.flow.keyDown(app: mail, at: 100)
+        rig.advance(Dictation.holdThreshold)
+        await rig.untilMicOpens()
+        rig.speech(1)
+        rig.micIsOpen = false
+        rig.micProblem = .noMicrophone
+        rig.flow.micLost()
+        await rig.settle()
+        #expect(rig.pasted == ["as far as it goes"])
+        #expect(rig.notices == [VoiceProblem.noMicrophone.notice])
+        #expect(rig.dictating == [true, false])
+        rig.flow.keyUp(at: 103)                 // the hold was over already
+        await rig.settle()
+        #expect(rig.pasted.count == 1)
+        #expect(rig.scheduled == nil)
+    }
+
     // MARK: One microphone: dictation over a question over hands-free
 
     @Test func dictationTakesTheMicrophoneFromAQuestion() async {
@@ -88,7 +131,7 @@ import Testing
         #expect(rig.listening == [true])        // it may still be a tap: the question goes on
         rig.advance(0.15)
         #expect(rig.listening == [true, false])
-        #expect(rig.sessions[0].cancelled)
+        #expect(rig.sessions.first?.cancelled == true)
         rig.advance(0.15)
         rig.flow.talk()                         // the microphone button means nothing while the key is held
         #expect(rig.listening == [true, false])
@@ -112,7 +155,7 @@ import Testing
 
         rig.flow.keyDown(app: mail, at: 100)
         rig.advance(0.15)
-        #expect(rig.sessions[0].cancelled)
+        #expect(rig.sessions.first?.cancelled == true)
         rig.advance(0.15)
         rig.speech(1)
         rig.flow.keyUp(at: 101.3)
@@ -120,10 +163,55 @@ import Testing
         #expect(rig.pasted == ["typed, not sent"])
         #expect(rig.sent.isEmpty)
 
+        rig.quiet(0.5)
         await rig.utter()                       // and hands-free is listening again
         #expect(rig.sent == ["What time is it?"])
         #expect(rig.opens == 1)
         #expect(rig.closes == 0)
+    }
+
+    @Test func theTailOfADictationIsNotSentToTheChat() async {
+        let rig = VoiceRig.raw()
+        rig.transcripts = [.success("See you on Friday"), .success("What time is it?")]
+        rig.flow.toggleHandsFree()
+        await rig.settle()
+        rig.quiet(0.5)
+        rig.flow.keyDown(app: mail, at: 100)
+        rig.advance(Dictation.holdThreshold)
+        rig.speech(1.5)
+        rig.quiet(0.2)                          // between two words…
+        rig.flow.keyUp(at: 102)                 // …the key is let go of
+        rig.quiet(0.2)
+        rig.speech(0.5)                         // "morning at nine"
+        rig.quiet(0.3)
+        rig.speech(0.5)                         // "or so"
+        rig.quiet(1.1)
+        await rig.settle()
+        #expect(rig.pasted == ["See you on Friday"])
+        #expect(rig.sent.isEmpty)
+        #expect(rig.sessions.count == 1)        // nobody even transcribed it
+
+        await rig.utter()                       // what is said after a pause is for him
+        #expect(rig.sent == ["What time is it?"])
+    }
+
+    @Test func aFanThatStartsDuringADictationDoesNotDeafenHandsFreeForGood() async {
+        let rig = VoiceRig.raw()
+        rig.transcripts = [.success("See you on Friday"), .success("What time is it?")]
+        rig.flow.toggleHandsFree()
+        await rig.settle()
+        rig.quiet(2)                            // the room is known to be a quiet one
+        rig.flow.keyDown(app: mail, at: 100)
+        rig.advance(Dictation.holdThreshold)
+        rig.speech(1)
+        rig.frames(10, rms: 0.05)
+        rig.flow.keyUp(at: 102)
+        rig.frames(950, rms: 0.05)              // for a minute it passes for somebody who never pauses
+        rig.frames(5, rms: 0.05)                // then for the room
+        rig.frames(16, rms: 0.5)
+        rig.frames(18, rms: 0.05)
+        await rig.settle()
+        #expect(rig.sent == ["What time is it?"])
     }
 
     @Test func dictatingOverHimInterruptsHim() async {

@@ -22,7 +22,7 @@ public struct HoldKey: Sendable {
         case down, up
         /// Another key was pressed while it was held: a shortcut, not a dictation.
         case cancel
-        /// A key was pressed while nothing was held.
+        /// A key was pressed while nothing was held, or the mouse was: the caret may be anywhere now.
         case typed
     }
 
@@ -48,5 +48,12 @@ public struct HoldKey: Sendable {
         guard down else { return .typed }
         down = false
         return .cancel
+    }
+
+    /// Volume, brightness, play. On a keyboard set to plain function keys fn makes them, so they
+    /// end a hold like any other key; by themselves they type nothing.
+    public mutating func mediaKeyDown() -> Event? {
+        defer { down = false }
+        return down ? .cancel : nil
     }
 }

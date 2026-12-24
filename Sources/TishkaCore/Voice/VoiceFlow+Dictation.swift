@@ -62,7 +62,7 @@ extension VoiceFlow {
         reconcile()
     }
 
-    /// The user pressed a key: what is dictated next does not continue the last dictation.
+    /// The user pressed a key or clicked: what is dictated next does not continue the last dictation.
     public func typed() {
         lastTyped = nil
         watchKeys()
@@ -145,16 +145,19 @@ extension VoiceFlow {
         if let last = lastTyped, last.app == app?.bundleID, effects.now().timeIntervalSince(last.at) < Dictation.joinWindow {
             text = Dictation.joined(text, after: last.text)
         }
-        if let problem = await effects.paste(text) {
-            Log.error("dictation: not typed (\(problem))")
-            tell(problem)
-        } else {
+        switch await effects.paste(text, app) {
+        case nil:
             lastTyped = (text, app?.bundleID, effects.now())
             watchKeys()
+        case .anotherApp?:   // nothing is lost: a line will do, not a card over what the user is doing by now
+            effects.status(VoiceProblem.anotherApp.notice)
+        case let problem?:
+            Log.error("dictation: not typed (\(problem))")
+            tell(problem)
         }
     }
 
-    /// Ordinary keys matter only while the dictation key is down (a second key makes it a
-    /// shortcut) and right after a dictation (typing ends the run of dictations that join up).
+    /// Ordinary keys and clicks matter only while the dictation key is down (a second key makes it
+    /// a shortcut) and right after a dictation (typing or clicking ends the run of dictations that join up).
     private func watchKeys() { effects.watchKeys(hold != nil || lastTyped != nil) }
 }
