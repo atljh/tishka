@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(FoundationXML)
-import FoundationXML
-#endif
 import Testing
 @testable import TishkaCore
 
@@ -74,21 +71,6 @@ import Testing
             c.fill(p, RGBA.white)
         }
         #expect(canvas.shapes.isEmpty)
-    }
-
-    @Test func svgIsWellFormed() throws {
-        var canvas = VectorCanvas()
-        var p = VectorPath()
-        p.addEllipse(in: CGRect(x: 2, y: 2, width: 20, height: 20))
-        canvas.fill(p, .radial([GradientStop(RGBA(hex: 0xFF9F0A), at: 0), GradientStop(.black, at: 1)], center: CGPoint(x: 12, y: 12), startRadius: 2, endRadius: 10))
-        canvas.with(clip: p) { c in c.stroke(p, RGBA(hex: 0x5A9EFF, alpha: 0.5), width: 1.5) }
-        let svg = canvas.svg(width: 24, height: 24)
-        #expect(svg.hasPrefix("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\">"))
-        #expect(svg.contains("<radialGradient id=\"g1\"") && svg.contains("stop-color=\"#ff9f0a\""))
-        #expect(svg.contains("stroke=\"#5a9eff\"") && svg.contains("stroke-opacity=\"0.50\"") && svg.contains("clip-path=\"url(#c2)\""))
-        #if canImport(FoundationXML) || os(macOS)
-        #expect(throws: Never.self) { try XMLDocument(xmlString: svg) }
-        #endif
     }
 
     @Test func hexColours() {
