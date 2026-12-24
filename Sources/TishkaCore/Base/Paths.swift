@@ -10,6 +10,9 @@ public enum Paths {
         if let custom = env["TISHKA_HOME"], !custom.isEmpty { return URL(fileURLWithPath: custom, isDirectory: true) }
         return userHome.appendingPathComponent(".tishka", isDirectory: true)
     }
+    /// The Unix socket Claude Code's hooks post to. A socket, not a port: nothing to collide with,
+    /// and a web page cannot reach it.
+    public static var socket: URL { home.appendingPathComponent("hook.sock") }
     public static var settings: URL { home.appendingPathComponent("settings.json") }
     /// API keys, one `NAME=value` per line. The process environment wins over this file.
     public static var keys: URL { home.appendingPathComponent(".env") }

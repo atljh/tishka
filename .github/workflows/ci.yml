@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -22,13 +25,13 @@ jobs:
       - name: Test
         run: swift test
 
-  # The Mac shell. Mac runners are costly on a private repository, so this runs on main and on demand;
-  # pull requests are checked locally with the same two commands.
+  # The Mac shell: the app itself, built and tested without Xcode, exactly as the README says to.
   macos:
-    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Toolchain
+        run: swift --version && sw_vers
       - name: Build
         run: swift build
       - name: Test
