@@ -21,20 +21,14 @@ for arg in "$@"; do
   esac
 done
 
-build() {   # build <triple-arch>, prints the binary's path
-  swift build -c release --triple "$1-apple-macosx14.0" >&2
-  echo "$(swift build -c release --triple "$1-apple-macosx14.0" --show-bin-path)/tishka"
-}
+flags=(-c release)
+if $universal; then flags+=(--arch arm64 --arch x86_64); fi
+swift build "${flags[@]}"
 
 app=dist/Tishka.app
-rm -rf "$app"
+rm -rf dist/Tishka.app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-
-if $universal; then
-  lipo -create "$(build arm64)" "$(build x86_64)" -output "$app/Contents/MacOS/tishka"
-else
-  cp "$(build "$(uname -m)")" "$app/Contents/MacOS/tishka"
-fi
+cp "$(swift build "${flags[@]}" --show-bin-path)/tishka" "$app/Contents/MacOS/tishka"
 strip -x "$app/Contents/MacOS/tishka"
 
 version=$("$app/Contents/MacOS/tishka" version | awk '{print $NF}')
