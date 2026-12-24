@@ -173,12 +173,17 @@ import Testing
         // macOS speaks about automation only for a player that is running. No player: no row, rather than a guess.
         let silent = F.menu { $0.settings.music = true; $0.permissions = [.microphone: .granted] }
         #expect(silent.row(.allow(.automation)) == nil)
-        #expect(permissionRows(silent).rows.count == 5)                       // the four that always show, and the calendar
-        #expect(permissionRows(silent).parent?.sublabel == "1 of 5 allowed")
+        #expect(permissionRows(silent).rows.count == 4)
+        #expect(permissionRows(silent).parent?.sublabel == "1 of 4 allowed")
 
         let asked = F.menu { $0.settings.music = true; $0.permissions = [.automation: .notDetermined] }
         #expect(asked.row(.allow(.automation)) != nil)
-        #expect(permissionRows(asked).parent?.sublabel == "0 of 6 allowed")
+        #expect(permissionRows(asked).parent?.sublabel == "0 of 5 allowed")
+    }
+
+    @Test func aFreshInstallWantsNeitherTheCalendarNorTheCamera() {
+        let menu = F.menu { $0.settings = Settings(); $0.permissions = [:] }
+        #expect(menu.row(.allow(.calendar)) == nil && menu.row(.allow(.camera)) == nil)
     }
 
     @Test func theCounterCountsOnlyPermissionsThatCanBeAsked() {

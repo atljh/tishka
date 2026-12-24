@@ -136,6 +136,7 @@ import TishkaCore
         island.sounds = new.sounds
         if old?.hidden != new.hidden { new.hidden ? window.hide() : window.show() }
         if let old, old.language != new.language { island.tick() }   // what is on show, in the new language
+        if let old, new.meetings, !old.meetings { Task { await Permissions.allow(.calendar) } }
     }
 
     private func permissionsChanged() {

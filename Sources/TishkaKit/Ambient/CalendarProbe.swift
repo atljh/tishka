@@ -8,7 +8,6 @@ actor CalendarProbe {
     static let usageKey = "NSCalendarsFullAccessUsageDescription"
 
     private var store: EKEventStore?
-    private var asked = false
 
     /// Whether events can be read. Reading this prompts nothing.
     static var access: CalendarAccess {
@@ -25,12 +24,8 @@ actor CalendarProbe {
     }
 
     /// The timed events between two moments, reduced to what may be shown. nil: the calendar
-    /// cannot be read. Access is asked for the first time it is needed, once per launch.
-    func events(from start: Date, to end: Date) async -> [MeetingEvent]? {
-        if Self.access == .notDetermined, !asked {
-            asked = true
-            _ = try? await EKEventStore().requestFullAccessToEvents()
-        }
+    /// cannot be read. Never asks for access: only a click of the user's does (`Permissions.allow`).
+    func events(from start: Date, to end: Date) -> [MeetingEvent]? {
         guard Self.access == .granted else { return nil }
         // Kept, because it is the store that announces changes; made only once access is there,
         // because one made earlier sees no events.

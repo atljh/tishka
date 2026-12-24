@@ -70,7 +70,8 @@ does it on yours.</sub>
 
 ## Install
 
-You need macOS 14 or later and Apple's Command Line Tools (`xcode-select --install`). Xcode is not needed.
+You need macOS 14 or later and Swift 6.2 or later, which comes with Apple's Command Line Tools
+(`xcode-select --install`). Xcode is not needed.
 
 ```sh
 git clone https://github.com/atljh/tishka && cd tishka

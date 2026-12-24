@@ -56,7 +56,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var vocabulary: [String] = []
 
     // MARK: Ambient
-    public var meetings = true
+    /// The next meeting, from the user's calendar. Off until the user wants it: switching it on is what asks for the calendar.
+    public var meetings = false
     /// A camera preview shortly before a meeting that has a call link.
     public var cameraCheck = false
     public var music = true

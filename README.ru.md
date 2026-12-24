@@ -70,7 +70,8 @@
 
 ## Установка
 
-Нужны macOS 14 или новее и инструменты командной строки Apple (`xcode-select --install`). Xcode не нужен.
+Нужны macOS 14 или новее и Swift 6.2 или новее: он входит в инструменты командной строки Apple
+(`xcode-select --install`). Xcode не нужен.
 
 ```sh
 git clone https://github.com/atljh/tishka && cd tishka
