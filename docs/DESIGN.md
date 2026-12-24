@@ -381,16 +381,22 @@ them, those in the background included, by their names.
   Provider, model and endpoint are fixed for the length of a turn.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one
   tool at a time. History: 20 turns, in memory only. The claims check runs for providers that do not stream.
+  Of what a model declined only what his hands did is kept, or it would get the next messages declined too. What is
+  typed stays in the field until he takes it, also across Esc, hiding and a change of language.
 - **Voice.** Apple speech on device, streaming, in the user's language; `AVSpeechSynthesizer` for replies. One
   audio engine and one arbiter: dictation over a question over hands-free. Noise is "no letter or digit in any
   script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.
+  He listens only while somebody is at the Mac: when the screen locks or goes dark, the Mac sleeps or another user takes
+  over, he stops, and nothing starts again by itself. A question or a dictation outlives a change of microphone.
 - **Dictation.** Hold fn (or right ⌥). The front app is read at key-down by bundle id. Paste restores the
-  clipboard only if it is still ours, marks the item transient, and refuses while secure input is on.
+  clipboard only if it is still ours, marks the item transient, and refuses while secure input is on. Text for an app
+  the user has left by then waits on the clipboard.
 - **Hands.** Start on the strong model; needs a provider that sees images. One gate for every action: he points, looks
   afresh at what is really there, judges it by the rules, asks or has the fast model check it, looks again after any
   wait, and only then acts. What stands on the screen may be written to steer him, so a yes to the model's own question
-  never answers the gate's, and a question shows everything it covers or the action is refused. "Yes" by voice must be a
-  clear yes. The user comes first: another app in front, a locked or dark screen, Esc twice, and nothing more runs.
+  never answers the gate's, and a question shows everything it covers or the action is refused. "Yes" by voice counts when
+  all of it was said after the question had been up for a moment and it was nothing but a yes; a no counts at any time.
+  The user comes first: another app in front, a locked or dark screen, Esc twice, and nothing more runs.
   What no rule can see: a pixel that Accessibility has no name for, and words typed into a page, which may read them
   before they are sent.
 - **Ambient.** Native probes, event-driven where the system offers events (battery, thermal state, calendar
