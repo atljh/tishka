@@ -349,7 +349,7 @@ import Testing
         let second = chat.begin("second")
         #expect(island.snapshot.chat?.heard == "second")
         chat.brain.cancel()
-        island.closeChat()
+        island.handle(.closeChat)
         await chat.until { first.count > 0 && second.count > 0 }
         await chat.settle()
         #expect(first.count == 1 && second.count == 1 && island.snapshot.chat == nil)

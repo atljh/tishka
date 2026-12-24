@@ -171,13 +171,11 @@ public struct Tile: Sendable, Equatable, Identifiable {
     public var emphasized = false
     /// Has an ×. A question still waiting has none: putting it away would not answer it.
     public var dismissible = true
-    /// Music only.
-    public var playing: Bool?
 
     public init(id: String, kind: Kind, mark: Mark, tint: Tint, title: String, subtitle: String? = nil, status: String,
-                activity: String? = nil, emphasized: Bool = false, dismissible: Bool = true, playing: Bool? = nil) {
+                activity: String? = nil, emphasized: Bool = false, dismissible: Bool = true) {
         self.id = id; self.kind = kind; self.mark = mark; self.tint = tint; self.title = title; self.subtitle = subtitle
-        self.status = status; self.activity = activity; self.emphasized = emphasized; self.dismissible = dismissible; self.playing = playing
+        self.status = status; self.activity = activity; self.emphasized = emphasized; self.dismissible = dismissible
     }
 }
 

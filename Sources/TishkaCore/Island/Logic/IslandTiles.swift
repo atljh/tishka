@@ -155,7 +155,7 @@ extension Island {
                 let playing = card.playing != false
                 let state = playing ? tr("Playing", "Играет") : tr("Paused", "Пауза")
                 return (5.5, Tile(id: card.id, kind: .music, mark: .icon(playing ? .play : .pause), tint: playing ? .music : .neutral,
-                                  title: card.title, status: card.note.map { "\(state) · \($0)" } ?? state, playing: playing))
+                                  title: card.title, status: card.note.map { "\(state) · \($0)" } ?? state))
             }
         }
     }

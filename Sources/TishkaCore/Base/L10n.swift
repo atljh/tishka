@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Language: String, Codable, Sendable, CaseIterable { case en, ru }
+public enum Language: String, Sendable, CaseIterable { case en, ru }
 
 public enum L10n {
     /// Read everywhere, written by the main actor only: at start-up, and when the Language setting changes.

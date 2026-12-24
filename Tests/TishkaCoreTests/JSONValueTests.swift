@@ -52,7 +52,7 @@ import Testing
         #expect(v["f"]?.double == 1.5)
         #expect(v["whole"]?.int == 2)
         #expect(v["b"]?.bool == true)
-        #expect(v["n"]?.isNull == true)
+        #expect(v["n"] == .null)
         #expect(v["a"]?[1]?.int == 2)
         #expect(v["a"]?[5] == nil)
         #expect(v["missing"] == nil)

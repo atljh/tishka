@@ -211,7 +211,7 @@ struct IslandScheduleTests {
             case 10: rig.act { $0.chatReply(appending: "Standup in five. ") }
             case 11: rig.act { $0.chatReplyEnded() }
             case 12: rig.act { $0.chatNotice("I didn't catch that.") }
-            case 13: rig.act { $0.closeChat() }
+            case 13: rig.handle(.closeChat)
             case 14: rig.act { $0.showSessions = on }
             case 15: rig.act { $0.setSpeaking(on) }
             case 16: rig.act { $0.flush() }

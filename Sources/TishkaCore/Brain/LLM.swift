@@ -3,14 +3,14 @@ import Foundation
 // One neutral way to ask a model, whichever one the user picked. The chat, dictation and the
 // hands are written against these types once; each provider translates them to its own wire.
 
-public enum LLMProviderID: String, Sendable, Codable, CaseIterable {
+public enum LLMProviderID: String, Sendable, CaseIterable {
     case claude, gemini, local
     /// Apple's on-device model: no key, nothing leaves the Mac, text only, short context.
     case apple
 }
 
 /// Every provider names two models: a quick one for talk, a strong one for work.
-public enum LLMTier: String, Sendable, Codable { case fast, strong }
+public enum LLMTier: String, Sendable { case fast, strong }
 
 public struct LLMCapabilities: Sendable, Equatable {
     public var provider: LLMProviderID
@@ -187,8 +187,6 @@ public struct HandsReply: Sendable, Equatable {
 
 /// What the chat can ask of Tishka's hands. Implemented on macOS; the chat works without it.
 @MainActor public protocol HandsPort: AnyObject {
-    /// A task is running.
-    var isBusy: Bool { get }
     /// Things done at once, without a model: "lock the screen", "open Safari", "next tab",
     /// "what's on port 3000?". nil if `text` is not one of them.
     func instant(_ text: String) async -> HandsReply?

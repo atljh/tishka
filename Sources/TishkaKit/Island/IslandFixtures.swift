@@ -70,9 +70,9 @@ public enum IslandFixtures {
         let held = Tile(id: "held", kind: .heldBack, mark: .icon(.moon), tint: .focus, title: t("Held back", "Придержано"),
                         status: t("2 while focusing", "2 за время фокуса"), activity: t("Water break · Midnight City", "Перерыв на воду · Midnight City"))
         let music = Tile(id: "music", kind: .music, mark: .icon(.play), tint: .music, title: "Midnight City",
-                         status: t("Playing", "Играет"), activity: "M83", playing: true)
+                         status: t("Playing", "Играет"), activity: "M83")
         let paused = Tile(id: "music", kind: .music, mark: .icon(.pause), tint: .neutral, title: "Midnight City",
-                          status: t("Paused", "Пауза"), activity: "M83", playing: false)
+                          status: t("Paused", "Пауза"), activity: "M83")
 
         let confirmText = t("Send “On my way, see you at 6!” to Jev in Messages?", "Отправить «Уже еду, буду к шести!» Жене в Сообщениях?")
         let reply = t("Your next meeting is the design review at 3. Want me to start a focus block until then?",
