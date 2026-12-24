@@ -70,32 +70,60 @@ enum ProcessTable {
     }()
 
     static func arguments(of pid: pid_t, into buffer: UnsafeMutableRawBufferPointer) -> [String]? {
+        launch(of: pid, into: buffer).flatMap { parseArguments($0) }
+    }
+
+    /// What the process was started with, as the kernel keeps it.
+    private static func launch(of pid: pid_t, into buffer: UnsafeMutableRawBufferPointer) -> UnsafeRawBufferPointer? {
         var name = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = buffer.count
         guard sysctl(&name, 3, buffer.baseAddress, &size, nil, 0) == 0 else { return nil }
-        return parseArguments(UnsafeRawBufferPointer(rebasing: buffer[..<min(size, buffer.count)]))
+        return UnsafeRawBufferPointer(rebasing: buffer[..<min(size, buffer.count)])
     }
 
-    /// `KERN_PROCARGS2`: the argument count, the executable's path, padding, then the arguments,
-    /// each ending in a zero byte (the environment follows and is not read). Only the first
-    /// `limit` arguments are kept: enough to tell what the process is.
-    static func parseArguments<Bytes: RandomAccessCollection>(_ bytes: Bytes, limit: Int = 32) -> [String]? where Bytes.Element == UInt8, Bytes.Index == Int {
+    /// `KERN_PROCARGS2`: the argument count, the executable's path, padding, then the arguments and the environment,
+    /// each entry ending in a zero byte. Returns the count and where the arguments begin.
+    private static func head<Bytes: RandomAccessCollection>(_ bytes: Bytes) -> (count: Int, start: Int)? where Bytes.Element == UInt8, Bytes.Index == Int {
         let header = MemoryLayout<Int32>.size
         guard bytes.count > header else { return nil }
         let count = bytes.prefix(header).reversed().reduce(Int32(0)) { $0 << 8 | Int32($1) }   // little-endian
         guard count > 0 else { return nil }
         var index = bytes.startIndex + header
+        while index < bytes.endIndex, bytes[index] != 0 { index += 1 }
+        while index < bytes.endIndex, bytes[index] == 0 { index += 1 }
+        return (Int(count), index)
+    }
+
+    /// Only the first `limit` arguments: enough to tell what the process is.
+    static func parseArguments<Bytes: RandomAccessCollection>(_ bytes: Bytes, limit: Int = 32) -> [String]? where Bytes.Element == UInt8, Bytes.Index == Int {
+        guard case (let count, var index)? = head(bytes) else { return nil }
         let end = bytes.endIndex
-        while index < end, bytes[index] != 0 { index += 1 }
-        while index < end, bytes[index] == 0 { index += 1 }
         var argv: [String] = []
-        while argv.count < min(Int(count), limit), index < end {
+        while argv.count < min(count, limit), index < end {
             let start = index
             while index < end, bytes[index] != 0 { index += 1 }
             argv.append(String(decoding: bytes[start..<index], as: UTF8.self))
             index += 1
         }
         return argv.isEmpty ? nil : argv
+    }
+
+    /// One variable of the environment. The others hold keys and tokens: none of them is kept, or even made into a string.
+    static func parseEnvironment<Bytes: RandomAccessCollection>(_ bytes: Bytes, _ name: String) -> String? where Bytes.Element == UInt8, Bytes.Index == Int {
+        guard case (let arguments, var index)? = head(bytes) else { return nil }
+        let wanted = Array((name + "=").utf8)
+        var entry = 0
+        while index < bytes.endIndex {
+            let start = index
+            while index < bytes.endIndex, bytes[index] != 0 { index += 1 }
+            if entry >= arguments {
+                if index == start { return nil }   // an empty one ends it
+                if bytes[start..<index].starts(with: wanted) { return String(decoding: bytes[(start + wanted.count)..<index], as: UTF8.self) }
+            }
+            entry += 1
+            index += 1
+        }
+        return nil
     }
 
     /// The file the process runs, resolved (its arguments may name it any way they like).
@@ -132,16 +160,23 @@ enum ProcessTable {
         return Double(timebase.numer) / Double(max(1, timebase.denom)) / 1e9
     }()
 
+    /// The short form, which the kernel gives for any process. The long one is refused for another user's, and
+    /// between a shell and its terminal there often is one: `login`, which is root's.
     static func parent(of pid: pid_t) -> pid_t? {
-        var info = proc_bsdinfo()
-        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
-        return pid_t(info.pbi_ppid)
+        var info = proc_bsdshortinfo()
+        let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size) == size else { return nil }
+        return pid_t(info.pbsi_ppid)
     }
 
-    /// The app a process runs in: the first of its ancestors that is a regular app (a terminal,
-    /// an editor), by bundle id. nil when the chain ends elsewhere, as under tmux.
+    /// The app a process runs in (a terminal, an editor), by bundle id: the one the system wrote into its
+    /// environment, if that still runs (this reaches through tmux, and through terminals whose shells belong to a
+    /// helper), else the first of its ancestors that is a regular app.
     static func app(hosting pid: pid_t) -> String? {
+        let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: argumentsLimit, alignment: MemoryLayout<Int32>.alignment)
+        defer { buffer.deallocate() }
+        if let named = launch(of: pid, into: buffer).flatMap({ parseEnvironment($0, "__CFBundleIdentifier") }), AppFocus.isBundleID(named),
+           NSRunningApplication.runningApplications(withBundleIdentifier: named).contains(where: { $0.activationPolicy == .regular }) { return named }
         var current = pid
         for _ in 0..<32 {
             guard let next = parent(of: current), next > 1 else { return nil }

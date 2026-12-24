@@ -86,6 +86,26 @@ import TishkaCore
         #expect(ProcessTable.parent(of: pid) == getppid())
     }
 
+    /// Between a shell and its terminal there is `login`, which belongs to root.
+    @Test func theParentOfAnotherUsersProcessIsKnown() {
+        #expect(ProcessTable.parent(of: 1) == 0)
+        let others = ProcessTable.pids().filter { kill($0, 0) == -1 && errno == EPERM }
+        #expect(others.filter { ProcessTable.parent(of: $0) != nil }.count > others.count * 9 / 10, "some may have ended meanwhile")
+    }
+
+    @Test func oneVariableOfTheEnvironmentAndNoMore() {
+        func bytes(_ count: UInt8, _ entries: [String]) -> [UInt8] {
+            [count, 0, 0, 0] + "/bin/x".utf8 + [0, 0, 0, 0] + entries.flatMap { Array($0.utf8) + [0] }
+        }
+        let area = bytes(2, ["x", "NAME=argument", "TOKEN=secret", "NAME=value", "", "NAME=after the end"])
+        #expect(ProcessTable.parseEnvironment(area, "NAME") == "value", "an argument that looks like it is not it")
+        #expect(ProcessTable.parseEnvironment(area, "NAM") == nil && ProcessTable.parseEnvironment(area, "OTHER") == nil)
+        #expect(ProcessTable.parseEnvironment(bytes(1, ["x", "A=1", "", "NAME=after the end"]), "NAME") == nil)
+        #expect(ProcessTable.parseEnvironment(bytes(2, ["x", "", "NAME=value"]), "NAME") == "value", "an empty argument is one too")
+        #expect(ProcessTable.parseEnvironment([1, 0, 0], "NAME") == nil && ProcessTable.parseEnvironment(bytes(3, ["x"]), "NAME") == nil)
+        #expect(ProcessTable.parseArguments(area) == ["x", "NAME=argument"])
+    }
+
     @Test func aProcessThatDoesNotExistReadsAsNothing() {
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: ProcessTable.argumentsLimit, alignment: 4)
         defer { buffer.deallocate() }
