@@ -73,9 +73,10 @@ import TishkaCore
     /// The language a text is written in, as a code ("ru", "en"); nil when it cannot be told.
     static func language(of text: String) -> String? {
         let recognizer = NLLanguageRecognizer()
-        // The user's own languages are by far the likeliest: "OK." is English here, not Catalan.
-        let own = Locale.preferredLanguages.compactMap { Locale.Language(identifier: $0).languageCode?.identifier }
-        recognizer.languageHints = Dictionary(own.map { (NLLanguage($0), 1.0 / Double(own.count)) }, uniquingKeysWith: +)
+        // The user's languages and the two he speaks himself are by far the likeliest: "OK." is English here, not Catalan,
+        // and a short Russian sentence is not Kazakh (macOS 26 takes it for that, left alone).
+        let likely = Locale.preferredLanguages.compactMap { Locale.Language(identifier: $0).languageCode?.identifier } + ["en", "ru"]
+        recognizer.languageHints = Dictionary(likely.map { (NLLanguage($0), 1.0 / Double(likely.count)) }, uniquingKeysWith: +)
         recognizer.processString(text)
         return recognizer.dominantLanguage.flatMap { $0 == .undetermined ? nil : $0.rawValue }
     }

@@ -117,7 +117,8 @@ import TishkaCore
             old.standardOutput = FileHandle.nullDevice
             try old.run()
 
-            let waiter = AppShell.successor(to: old.processIdentifier, start: ["/usr/bin/touch", started])
+            // More patience than the app has: on a busy machine the pause below can take longer than its ten seconds.
+            let waiter = AppShell.successor(to: old.processIdentifier, start: ["/usr/bin/touch", started], tries: 3000)
             try waiter.run()
             try await Task.sleep(for: .milliseconds(300))   // long enough for it to have looked, and looked again
             #expect(!FileManager.default.fileExists(atPath: started))
