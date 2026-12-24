@@ -208,7 +208,11 @@ import Testing
         tree.add("AXButton", "Half off", frame: CGRect(x: -30, y: 100, width: 50, height: 20), under: root)
         tree.add("AXButton", "A sliver", frame: CGRect(x: 1438, y: 100, width: 50, height: 20), under: root)
         let (screen, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "App", display: display, read: tree.read)
-        #expect(screen.elements.contains { $0.name == "Endless" } && !screen.elements.contains { $0.name == "A sliver" })
+        #expect(screen.elements.map(\.name) == ["Endless", "Infinite", "Half off"])
+        let odd = [CGRect(x: 0, y: 0, width: CGFloat.nan, height: 500), CGRect(x: -CGFloat.infinity, y: 0, width: CGFloat.infinity, height: 500), CGRect.null, CGRect.zero]
+        for frame in odd {   // a window like that is not on the display either
+            #expect(AccessibilityWalk.list(windows: [AccessibilityWalk.Window(root: root, title: "", frame: frame)], app: "App", display: display, read: tree.read).nodes.isEmpty)
+        }
         #expect(screen.elements.allSatisfy { display.contains($0.frame) }, "whatever an app says")
         #expect(screen.elements.last?.name == "Half off" && screen.elements.last?.center == CGPoint(x: 10, y: 110), "the middle of the part that shows")
         #expect(HandsStepText.table(screen, scale: 0.01).contains("\"Endless\" @77000,11000"))

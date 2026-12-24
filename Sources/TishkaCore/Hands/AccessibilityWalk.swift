@@ -54,7 +54,7 @@ public enum AccessibilityWalk {
                                   read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node]) {
         var screen = HandsScreen()
         var nodes: [Node] = []
-        let shown = windows.filter { !$0.minimized && ($0.frame.map { $0.intersects(display) && $0.width > 40 } ?? false) }
+        let shown = windows.filter { !$0.minimized && ($0.frame.map { visible($0, on: display) != nil && $0.width > 40 } ?? false) }
         for (index, window) in shown.prefix(windowLimit).enumerated() {
             let cap = caps(front: index == 0)
             screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == 0))
@@ -65,8 +65,7 @@ public enum AccessibilityWalk {
                 let info = read(node)
                 // A password field is not listed, and neither is anything inside it.
                 if info.subrole == secureField { continue }
-                // Only the part on the display counts, and an app can report any numbers at all.
-                if let role = tidy(info.role), let frame = info.frame?.intersection(display), frame.width >= 4, frame.height >= 4 {
+                if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: display) }), frame.width >= 4, frame.height >= 4 {
                     let name = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
                     let value = RiskRules.isSecret(HandsTarget(name: ownName(info))) ? nil : tidy(info.value)
@@ -85,6 +84,16 @@ public enum AccessibilityWalk {
             }
         }
         return (screen, nodes)
+    }
+
+    /// The part of a frame that is on the display, nil when there is none. An app can report any numbers at all, and
+    /// `CGRect.intersection` is not for them: outside the Mac it stops the program on one that is no number.
+    static func visible(_ frame: CGRect, on display: CGRect) -> CGRect? {
+        let sides = [frame.origin.x, frame.origin.y, frame.size.width, frame.size.height].map { Double($0) }
+        guard sides.allSatisfy({ !$0.isNaN }), sides[0].isFinite, sides[1].isFinite, sides[2] > 0, sides[3] > 0 else { return nil }
+        let left = max(sides[0], Double(display.minX)), right = min(sides[0] + sides[2], Double(display.maxX))
+        let top = max(sides[1], Double(display.minY)), bottom = min(sides[1] + sides[3], Double(display.maxY))
+        return right > left && bottom > top ? CGRect(x: left, y: top, width: right - left, height: bottom - top) : nil
     }
 
     /// What an action lands on, from the element under the pointer or the one with the keyboard. A
