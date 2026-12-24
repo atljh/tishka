@@ -121,12 +121,13 @@ extension Island {
             if session.isHands {   // only Tishka's own hands may put up Allow / Cancel or the checklist
                 kind = event.confirm.map(Asked.Kind.confirm) ?? event.setup.map(Asked.Kind.setup) ?? .notice
                 // Allow is only for what is shown to its last word: the end of a line is where a second command hides.
-                // ponytail: whole as counted, not as drawn. Hundreds of the few glyphs wider than an emoji (⸻, ﷽)
-                // still push the end off the card; it would have to scroll.
-                if event.confirm != nil, let shown = text, let asks = event.text?.trimmingCharacters(in: .whitespacesAndNewlines), shown != asks {
-                    kind = .notice   // no answer is a no
-                    text = Text.clamp(tr("Too long to show you whole, so I won't do it: \(asks)",
-                                         "Слишком длинно, чтобы показать целиком, поэтому делать не буду: \(asks)"), Text.question)
+                if event.confirm != nil, text != nil, let asks = event.text?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                    text = asks
+                    if asks.unicodeScalars.count > Text.confirm {
+                        kind = .notice   // no answer is a no
+                        text = Text.clamp(tr("Too long to show you whole, so I won't do it: \(asks)",
+                                             "Слишком длинно, чтобы показать целиком, поэтому делать не буду: \(asks)"), Text.question)
+                    }
                 }
             }
             if var asked = session.asked {
