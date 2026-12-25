@@ -81,12 +81,12 @@ import Testing
     }
 
     @Test func automaticSaysWhoAnswersRightNowOrThatNobodyCan() {
-        let claude = F.menu { $0.settings.provider = "auto"; $0.brain = .claude }.parent(of: .openKeys)
+        let claude = F.menu { $0.settings.provider = "auto"; $0.brains = [LLMCapabilities(provider: .claude, images: true, tools: true)] }.parent(of: .openKeys)
         #expect(claude?.label == "Brain: automatic")
         #expect(claude?.sublabel == "Claude answers now")
 
         let nobody = F.menu {
-            $0.settings.provider = "auto"; $0.brain = nil
+            $0.settings.provider = "auto"
             $0.brains = [LLMCapabilities(provider: .claude, images: false, tools: false, problem: "Nothing to think with yet")]
         }.parent(of: .openKeys)
         #expect(nobody?.sublabel == "Nobody can answer yet")
@@ -127,7 +127,7 @@ import Testing
 
     @Test func beforeAnybodyHasReportedAutomaticMakesNoClaim() {
         // The wiring asks the brains in the background. Until it has heard, "nobody can answer" would be a guess.
-        let unknown = F.menu { $0.settings.provider = "auto"; $0.brain = nil; $0.brains = [] }.parent(of: .openKeys)
+        let unknown = F.menu { $0.settings.provider = "auto"; $0.brains = [] }.parent(of: .openKeys)
         #expect(unknown?.label == "Brain: automatic")
         #expect(unknown?.sublabel == nil)
     }

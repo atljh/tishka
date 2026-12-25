@@ -2,7 +2,7 @@ import Foundation
 import TishkaCore
 
 /// Named snapshots covering every state the island can be in, in English and Russian. They stand
-/// in for the live model: the README's pictures, a debug menu and the render test all draw these.
+/// in for the live model: `tishka snapshot` draws these, and the layout is tested on them.
 public enum IslandFixtures {
     public struct Fixture: Sendable {
         public var name: String
@@ -31,11 +31,11 @@ public enum IslandFixtures {
             return Fixture(name: name, snapshot: snapshot, level: level, hoveredTile: hover)
         }
         func dot(_ project: String, _ state: SessionDot.State) -> SessionDot {
-            SessionDot(id: project, hue: hue(of: project), state: state)
+            SessionDot(id: project, hue: Island.Text.hue(project), state: state)
         }
         func session(_ project: String, _ kind: Tile.Kind, tint: Tint = .neutral, icon: TileIcon? = nil, title: String, status: String,
                      activity: String? = nil, emphasized: Bool = false, dismissible: Bool = true) -> Tile {
-            Tile(id: project, kind: kind, mark: icon.map { .icon($0) } ?? .dot(hue: hue(of: project)), tint: tint, title: title,
+            Tile(id: project, kind: kind, mark: icon.map { .icon($0) } ?? .dot(hue: Island.Text.hue(project)), tint: tint, title: title,
                  subtitle: title == project ? nil : project, status: status, activity: activity, emphasized: emphasized, dismissible: dismissible)
         }
 
@@ -70,9 +70,9 @@ public enum IslandFixtures {
         let held = Tile(id: "held", kind: .heldBack, mark: .icon(.moon), tint: .focus, title: t("Held back", "Придержано"),
                         status: t("2 while focusing", "2 за время фокуса"), activity: t("Water break · Midnight City", "Перерыв на воду · Midnight City"))
         let music = Tile(id: "music", kind: .music, mark: .icon(.play), tint: .music, title: "Midnight City",
-                         status: t("Playing", "Играет"), activity: "M83", playing: true)
+                         status: t("Playing", "Играет"), activity: "M83")
         let paused = Tile(id: "music", kind: .music, mark: .icon(.pause), tint: .neutral, title: "Midnight City",
-                          status: t("Paused", "Пауза"), activity: "M83", playing: false)
+                          status: t("Paused", "Пауза"), activity: "M83")
 
         let confirmText = t("Send “On my way, see you at 6!” to Jev in Messages?", "Отправить «Уже еду, буду к шести!» Жене в Сообщениях?")
         let reply = t("Your next meeting is the design review at 3. Want me to start a focus block until then?",
@@ -218,11 +218,5 @@ public enum IslandFixtures {
             },
             make("mirror") { $0.mirror = true },
         ]
-    }
-
-    /// A project's hue, as the island's logic computes it: `hash = hash * 31 + unit` over the name, times 137.5.
-    static func hue(of project: String) -> Double {
-        let hash = project.utf16.reduce(UInt32(0)) { $0 &* 31 &+ UInt32($1) }
-        return (Double(hash) * 137.5).truncatingRemainder(dividingBy: 360)
     }
 }

@@ -9,7 +9,6 @@ import CoreGraphics
 /// much of it shows. So nothing jumps when moods change, and when its weight is zero the picture is still.
 enum PulseForm {
     static let own = RGBA(hex: 0x5EA2FF)
-    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x14275C), RGBA(hex: 0x060B1E))
     /// How long one mood takes to give way to the next.
     static let blendTime = 0.45
 
@@ -212,10 +211,10 @@ enum PulseForm {
     /// Where the ring is brightest when it is lit from one side, and where it breaks.
     private static let glint = -2.36, breach = -0.87
 
-    static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
+    static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
-        let rich = style == .full && size >= 48
+        let rich = size >= 48
         let half = size / 2, c = CGPoint(x: half, y: half), time = frame.time
         // At rest the outer edge lies on a whole point and the line is whole halves wide: a crisp circle on a 1x display.
         let rest = (size * 0.864).rounded() - half
@@ -382,9 +381,5 @@ enum PulseForm {
             }
         }
         return canvas
-    }
-
-    static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        draw(MascotFrame(time: 0.62, mood: .working, moodStart: -30, stirred: 0.3, look: MascotLook(form: .pulse, accent: accent)), style: .full, size: size)
     }
 }

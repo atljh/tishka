@@ -1,7 +1,7 @@
 import Foundation
 
 /// What Tishka is doing. Drives the mascot and the tint of the status line.
-public enum Mood: String, Codable, Sendable, CaseIterable {
+public enum Mood: String, Sendable, CaseIterable {
     case idle, listening, working, needsYou, done, failed, sleep, dance
 }
 
@@ -18,13 +18,13 @@ public enum SessionID {
 }
 
 /// The small glyph that leads a status line.
-public enum LineIcon: String, Sendable, Codable, CaseIterable {
+public enum LineIcon: String, Sendable, CaseIterable {
     case dot, bolt, clock, glass, figure, moon, note, timer, mic
-    case search, terminal, sparkles, pencil, ellipsis, check, exclamation, xmark
+    case search, pencil, check, exclamation, xmark
 }
 
 /// Colours by meaning. The shell owns the actual values.
-public enum Tint: String, Sendable, Codable, CaseIterable {
+public enum Tint: String, Sendable, CaseIterable {
     case neutral      // grey: idle, asleep, secondary
     case accent       // blue: default
     case working      // cyan
@@ -54,11 +54,10 @@ public enum BadgeChange: Sendable, Equatable {
 }
 
 /// Which permissions Tishka's hands still need.
-public struct SetupState: Sendable, Equatable, Codable {
+public struct SetupState: Sendable, Equatable {
     public var accessibility: Bool
     public var screen: Bool
     public init(accessibility: Bool, screen: Bool) { self.accessibility = accessibility; self.screen = screen }
-    public var complete: Bool { accessibility && screen }
 }
 
 /// "May I?" from Tishka's hands.

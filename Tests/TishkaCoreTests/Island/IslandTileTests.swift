@@ -56,7 +56,7 @@ struct IslandTileTests {
         #expect(tile("ask", in: rig) == Tile(id: "ask", kind: .waiting, mark: .icon(.question), tint: .attention, title: "ask",
                                              status: "Needs you", activity: "needs your OK: git push", emphasized: true, dismissible: false))
         #expect(tile("music", in: rig) == Tile(id: "music", kind: .music, mark: .icon(.pause), tint: .neutral, title: "Midnight City",
-                                               status: "Paused · M83", playing: false))
+                                               status: "Paused · M83"))
         #expect(tile("focus", in: rig) == Tile(id: "focus", kind: .focus, mark: .icon(.moon), tint: .focus, title: "Focus",
                                                status: "12 min left · 1 held"))
 
@@ -67,7 +67,7 @@ struct IslandTileTests {
         #expect(tile("web", in: rig)?.emphasized == false)
         rig.act { $0.setCard(Card(id: "music", kind: .music, title: "Midnight City", note: "M83", playing: true)) }
         #expect(tile("music", in: rig) == Tile(id: "music", kind: .music, mark: .icon(.play), tint: .music, title: "Midnight City",
-                                               status: "Playing · M83", playing: true))
+                                               status: "Playing · M83"))
     }
 
     @Test func handsApprovalHasItsOwnTile() {
@@ -195,7 +195,7 @@ struct IslandTileTests {
         rig.handle(.hover(true))
         rig.handle(.openTile("music"))
         #expect(rig.take() == [.toggleMusic])
-        #expect(tile("music", in: rig)?.playing == true, "the player says when it has paused")
+        #expect(tile("music", in: rig)?.status == "Playing · M83", "the player says when it has paused")
 
         rig.handle(.dismissTile("music"))
         #expect(rig.snapshot.tiles.isEmpty)

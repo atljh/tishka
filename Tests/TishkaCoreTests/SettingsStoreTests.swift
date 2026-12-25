@@ -27,6 +27,12 @@ import Testing
         #expect(SettingsStore(file: file).value == store.value)
     }
 
+    @Test func aKeyOfTheWrongTypeCostsOnlyItself() throws {
+        try write(#"{"form": "gaze", "sounds": "yes", "language": "ru", "unknown": [1]}"#)
+        let read = SettingsStore(file: file).value
+        #expect(read.form == "gaze" && read.language == "ru" && read.sounds == Settings().sounds)
+    }
+
     @Test func whatTheUserWroteStaysAsItWasWritten() throws {
         try write("{\n    \"form\": \"wave\",\n    \"fromLater\": [1, 2]\n}\n")
         let store = SettingsStore(file: file)

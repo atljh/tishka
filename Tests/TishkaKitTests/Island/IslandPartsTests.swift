@@ -7,15 +7,11 @@ import TishkaCore
 @testable import TishkaKit
 
 @Suite struct IslandThemeTests {
-    @Test(arguments: [(335.0, 0xDD3C7F), (162.5, 0x3CDDAE), (245.0, 0x493CDD), (310.0, 0xDD3CC2), (0.0, 0xDD3C3C), (360.0, 0xDD3C3C), (-50.0, 0xDD3CC2)])
+    @Test(arguments: [(335.0, 0xDD3C7F), (162.5, 0x3CDDAE), (245.0, 0x493CDD), (310.0, 0xDD3CC2), (0.0, 0xDD3C3C)])
     func aProjectColourIsHSL70And55(hue: Double, hex: Int) {
-        let colour = Ink.project(hue: hue)
-        let got = (Int((colour.r * 255).rounded()) << 16) | (Int((colour.g * 255).rounded()) << 8) | Int((colour.b * 255).rounded())
+        let colour = Ink.project(hue: hue).resolve(in: EnvironmentValues())
+        let got = (Int((colour.red * 255).rounded()) << 16) | (Int((colour.green * 255).rounded()) << 8) | Int((colour.blue * 255).rounded())
         #expect(got == hex, "hue \(hue): #\(String(got, radix: 16))")
-    }
-
-    @Test func aHueThatIsNoNumberIsAColourAllTheSame() {
-        for hue in [Double.nan, .infinity, -.infinity] { #expect(Ink.project(hue: hue) == Ink.project(hue: 0)) }
     }
 
     @Test func everyIconNamesASymbolThisSystemHas() {
@@ -27,8 +23,10 @@ import TishkaCore
     }
 
     @Test func increaseContrastMovesGreysTowardsWhite() {
-        #expect(Ink(strong: true) != Ink())
-        #expect(Tint.allCases.count == 10)   // a new tint needs a colour in `Ink.color`
+        for grey in [\Ink.secondary, \.tertiary, \.fill, \.pressed, \.hover, \.hairline] {
+            func opacity(_ ink: Ink) -> Float { ink[keyPath: grey].resolve(in: EnvironmentValues()).opacity }
+            #expect(opacity(Ink(strong: true)) > opacity(Ink()))
+        }
     }
 }
 
@@ -98,30 +96,15 @@ import TishkaCore
 }
 
 @Suite struct MirrorTests {
-    @Test func theCameraIsOpenedOnlyWithAUsageStringAndPermission() {
-        #expect(MirrorAvailability.check(hasUsageString: true, status: .authorized) == .ready)
-        for status in [AVAuthorizationStatus.notDetermined, .denied, .restricted] {
-            #expect(MirrorAvailability.check(hasUsageString: true, status: status) == .notAllowed)
-        }
-        // Without the string the answer does not depend on the status, which is then never asked for.
-        #expect(MirrorAvailability.check(hasUsageString: false, status: .authorized) == .needsBundle)
-    }
-
     @Test func theCameraIsLetGoWhileNobodySeesTheIsland() {
         var ctx = IslandContext(metrics: IslandRenderer.metrics(notch: false))
         ctx.live = true
-        #expect(MirrorView.availability(ctx) == .current)
+        #expect(MirrorView.access(ctx) == .unavailable, "the test runner has no usage text for the camera, like `swift run tishka`")
         ctx.visible = false   // hidden, or covered
-        #expect(MirrorView.availability(ctx) == nil)
+        #expect(MirrorView.access(ctx) == nil)
         ctx.visible = true
         ctx.live = false      // measuring, and pictures
-        #expect(MirrorView.availability(ctx) == nil)
-    }
-
-    @Test func aBareBinaryNeedsTheBundle() {
-        // The test runner has no NSCameraUsageDescription, like `swift run tishka`.
-        #expect(Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") == nil)
-        #expect(MirrorAvailability.current == .needsBundle)
+        #expect(MirrorView.access(ctx) == nil)
     }
 }
 
@@ -164,7 +147,7 @@ import TishkaCore
             let trail = MascotMemory().trail(of: snapshot(mood, after: .idle, since: 0), stirredAt: start)
             let input = MascotInput(trail: trail, look: MascotLook(form: form)), moment = start.addingTimeInterval(0.87)
             let whole = try light(Image(decorative: #require(VectorPainter().image(
-                Mascot.draw(input.frame(at: moment), style: .full, size: height), size: CGSize(width: width + 2 * room, height: height + 2 * room),
+                Mascot.draw(input.frame(at: moment), size: height), size: CGSize(width: width + 2 * room, height: height + 2 * room),
                 origin: CGPoint(x: room, y: room), scale: 1)), scale: 1))
             let shown = try light(MascotView(input: input, at: moment).frame(width: width, height: height).padding(room))
             #expect(whole > 0 && abs(shown - whole) < 0.001 * whole, "\(mood): \(shown) of \(whole)")
@@ -233,17 +216,6 @@ import TishkaCore
             island.setLevel(level)
             #expect(island.level == level && redrawn == visible && ctx.loudness == (visible ? level : 0))
         }
-    }
-
-    @Test func aChatMessageIsTrimmedAndCapped() {
-        #expect(ChatField.message("  hello \n") == "hello")
-        #expect(ChatField.message(" \n\t ") == nil)
-        #expect(ChatField.message("") == nil)
-        // Capped by character, so a flag or an accented letter is never cut in half.
-        let long = String(repeating: "🇺🇦é", count: 3000)
-        let sent = ChatField.message(long)
-        #expect(sent?.count == ChatField.limit)
-        #expect(sent.map { long.hasPrefix($0) } == true)
     }
 
     /// A key is known by what it says with Command held: on most layouts that are not Latin, the Latin letter.

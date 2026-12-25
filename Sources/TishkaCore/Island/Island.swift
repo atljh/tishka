@@ -161,7 +161,6 @@ public final class Island {
         guard let text = Text.clamp(text, Text.question) else { return }
         change(stir: true) { core.chat.notice(text, now: $0) }
     }
-    public func closeChat() { change { _ in core.chat.close() } }
 
     // MARK: - From the shell
 

@@ -46,18 +46,18 @@ enum Pictures {
     }
 }
 
-/// The app's icon, drawn by the code that draws him.
+/// The app's icon, drawn by the code that draws him: at work, in the look he has until the user picks one.
 enum AppIcon {
-    @MainActor static func png(_ pixels: Int, look: MascotLook = MascotLook()) -> Data? {
+    @MainActor static func png(_ pixels: Int) -> Data? {
         // Apple's grid for a 1024 icon: a plate of 824 with corners of 185, and the shadow in the margin.
         let unit = Double(pixels) / 1024, plate = 824 * unit, art = 700 * unit
-        let gradient = Mascot.iconGradient(for: look.form)
         let shape = RoundedRectangle(cornerRadius: 185 * unit, style: .continuous)
         let renderer = ImageRenderer(content: ZStack {
-            shape.fill(LinearGradient(colors: [gradient.top.color, gradient.bottom.color], startPoint: .top, endPoint: .bottom))
+            shape.fill(LinearGradient(colors: [RGBA(hex: 0x15234E).color, RGBA(hex: 0x05070F).color], startPoint: .top, endPoint: .bottom))
                 .shadow(color: .black.opacity(0.35), radius: 14 * unit, y: 10 * unit)
-            LightView(picture: MovingPicture { Mascot.icon(size: $1, look: look) }, key: look, bleed: 0.2, at: .now)
-                .frame(width: art * look.form.aspect, height: art)
+            LightView(picture: MovingPicture { Mascot.draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2), size: $1) },
+                      key: 0, bleed: 0.2, at: .now)
+                .frame(width: art, height: art)
                 .frame(width: plate, height: plate)
                 .clipShape(shape)
             shape.strokeBorder(.white.opacity(0.09), lineWidth: max(2 * unit, 0.5))

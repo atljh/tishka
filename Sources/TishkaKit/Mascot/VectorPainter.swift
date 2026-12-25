@@ -53,25 +53,25 @@ import TishkaCore
         context.saveGState()
         defer { context.restoreGState() }
         if let clip { context.addPath(clip.cgPath); context.clip() }
-        context.setBlendMode(blend == .normal ? .normal : blend == .screen ? .screen : .plusLighter)
+        context.setBlendMode(blend.cgBlendMode)
         context.addPath(shape.path.cgPath)
         if let stroke = shape.stroke {
             context.setLineWidth(stroke.width)
-            context.setLineCap(stroke.cap == .round ? .round : stroke.cap == .square ? .square : .butt)
-            context.setLineJoin(stroke.join == .round ? .round : stroke.join == .bevel ? .bevel : .miter)
+            context.setLineCap(stroke.cap == .round ? .round : .butt)
+            context.setLineJoin(.round)
         }
-        let rule: CGPathFillRule = shape.evenOdd ? .evenOdd : .winding
         if case .color(let c) = shape.paint {
             if shape.stroke == nil {
                 context.setFillColor(red: c.r, green: c.g, blue: c.b, alpha: c.a)
-                context.fillPath(using: rule)
+                context.fillPath()
             } else {
                 context.setStrokeColor(red: c.r, green: c.g, blue: c.b, alpha: c.a)
                 context.strokePath()
             }
             return
         }
-        if shape.stroke == nil { context.clip(using: rule) } else { context.replacePathWithStrokedPath(); context.clip() }
+        if shape.stroke != nil { context.replacePathWithStrokedPath() }
+        context.clip()
         let everywhere: CGGradientDrawingOptions = [.drawsBeforeStartLocation, .drawsAfterEndLocation]
         switch shape.paint {
         case .color: break
@@ -102,7 +102,7 @@ import TishkaCore
         let kernel = Self.kernel(sigma: sigma), reach = CGFloat(kernel.count / 2 + 1)
         var touched = CGRect.null
         for shape in shapes {
-            let half = (shape.stroke?.width ?? 0) * (shape.stroke?.join == .miter ? 5 : 0.5)
+            let half = (shape.stroke?.width ?? 0) / 2
             touched = touched.union(shape.path.cgPath.boundingBoxOfPath.insetBy(dx: -half, dy: -half))
         }
         let whole = CGRect(x: 0, y: 0, width: sheet.width, height: sheet.height)
@@ -121,7 +121,7 @@ import TishkaCore
         context.saveGState()
         if let clip = first.clip { context.addPath(clip.cgPath); context.clip() }
         context.concatenate(plane.inverted())
-        context.setBlendMode(first.blend == .normal ? .normal : first.blend == .screen ? .screen : .plusLighter)
+        context.setBlendMode(first.blend.cgBlendMode)
         context.interpolationQuality = .none
         context.draw(picture, in: box)
         context.restoreGState()
@@ -175,6 +175,16 @@ import TishkaCore
               let space = context.colorSpace else { return nil }
         return CGImage(width: Int(part.width), height: Int(part.height), bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: part.rowBytes, space: space,
                        bitmapInfo: CGBitmapInfo(rawValue: Self.layout), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+}
+
+private extension BlendMode {
+    var cgBlendMode: CGBlendMode {
+        switch self {
+        case .normal: .normal
+        case .plusLighter: .plusLighter
+        case .screen: .screen
+        }
     }
 }
 

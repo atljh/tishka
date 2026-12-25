@@ -227,14 +227,6 @@ enum PatternedGaze {
         return canvas
     }
 
-    static func icon(size: Double, accent: RGBA?, _ pattern: IrisPattern) -> VectorCanvas {
-        var canvas = VectorCanvas(), pose = Pose()
-        let tint = accent ?? own
-        pose.awake = 1; pose.heat = 1.2; pose.flare = 0.5; pose.aura = RGBA(tint.r, tint.g, tint.b)
-        canvas.with(transform: Affine.scale(size, size).then(.translation(0.5 * size, 0.5 * size))) { eye(&$0, pose, pattern, tint, side: 1, size: 24) }
-        return canvas
-    }
-
     /// The opening between the lids: `roomy` 0 in the island, where nothing but the iris fits, and 1 where there is room for
     /// a whole eye. `side` is -1 for the one whose nose is to its right.
     private static func opening(_ open: Double, _ roomy: Double, side: Double) -> VectorPath {

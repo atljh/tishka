@@ -39,9 +39,16 @@ public struct AgentTracker {
     private let home: String
     private var sessions: [String: Session] = [:]
     private var samples: [Int32: (cpuTime: TimeInterval, at: Date)] = [:]
+    /// Those the island remembers from before he was closed, until the first scan has shown who is still there.
+    private var remembered: [String]
 
-    /// - Parameter home: the user's home directory; an agent started there is shown as "~".
-    public init(home: String) { self.home = home }
+    /// - Parameters:
+    ///   - home: the user's home directory; an agent started there is shown as "~".
+    ///   - tiles: where the island keeps its sessions from one launch to the next.
+    public init(home: String, tiles: URL? = nil) {
+        self.home = home
+        remembered = tiles.map { Island.StateFile.load($0, now: Date()).sessions.map(\.id).filter(SessionID.isAgent) } ?? []
+    }
 
     /// - Parameters:
     ///   - processes: every agent process alive right now.
@@ -96,6 +103,8 @@ public struct AgentTracker {
             sessions[id] = nil
             events += Self.ended(id, session)
         }
+        events += remembered.filter { loads[$0] == nil }.map { IslandEvent(session: $0, sessionEnded: true) }
+        remembered = []
         return events
     }
 

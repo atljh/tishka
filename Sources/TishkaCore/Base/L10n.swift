@@ -1,6 +1,6 @@
 import Foundation
 
-public enum Language: String, Codable, Sendable, CaseIterable { case en, ru }
+public enum Language: String, Sendable, CaseIterable { case en, ru }
 
 public enum L10n {
     /// Read everywhere, written by the main actor only: at start-up, and when the Language setting changes.
@@ -8,9 +8,9 @@ public enum L10n {
     nonisolated(unsafe) public static var language: Language = .en
 
     /// "en" / "ru" as chosen, anything else ("auto") follows the system's first preferred language.
-    public static func resolve(_ setting: String?, preferred: [String] = Locale.preferredLanguages) -> Language {
+    public static func resolve(_ setting: String?) -> Language {
         if let setting, let chosen = Language(rawValue: setting) { return chosen }
-        return preferred.first?.lowercased().hasPrefix("ru") == true ? .ru : .en
+        return Locale.preferredLanguages.first?.lowercased().hasPrefix("ru") == true ? .ru : .en
     }
 
     /// Russian plural: `plural(5, "минута", "минуты", "минут")` -> "минут".

@@ -66,7 +66,8 @@ colours mean never changes: yellow needs you, green is done, red went wrong. Men
 | **Processes** | one, native, with no dependencies |
 
 <sub>Measured on an Apple M5 Pro with macOS 27, over half an hour beside real Claude Code sessions. `scripts/measure.sh`
-does it on yours. Not counted: Claude Code's own command that lists its sessions, some 70 ms each time he asks.</sub>
+does it on yours. Not counted, for it runs outside of him: the `curl` in each of his hooks, some 5 ms, and Claude Code's own
+command that lists its sessions, some 70 ms each time he asks.</sub>
 
 ## Install
 

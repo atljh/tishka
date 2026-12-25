@@ -7,7 +7,7 @@ extension Island {
         static let dotCap = 5
 
         /// The rows, most pressing first, and the moment one of their minute counters next changes.
-        /// `sessions`: least recently active first, as the store keeps them.
+        /// `sessions`: as `Sessions.shown` has them, the newest last.
         static func rows(sessions: [Session], cards: [Card], now: Date) -> (tiles: [Tile], next: Date?) {
             var soon = Soonest(now: now)
             var ranked: [(rank: Double, tile: Tile)] = []
@@ -131,7 +131,7 @@ extension Island {
             switch card.kind {
             case .meeting:
                 let start = card.at ?? now
-                let (minutes, next) = Clockwork.countdown(to: start, unit: 60, now: now)
+                let (minutes, next) = Clockwork.minutes(until: start, now: now)
                 soon.add(next)
                 let near = start.addingTimeInterval(-Cards.meetingNear)
                 if now < near { soon.add(near) }
@@ -146,7 +146,7 @@ extension Island {
                                     status: tr("Held back · \(held)", "Отложено · \(held)"),
                                     activity: Text.clamp(card.held.joined(separator: " · "), Text.line)))
                 }
-                let (minutes, next) = Clockwork.countdown(to: end, unit: 60, now: now)
+                let (minutes, next) = Clockwork.minutes(until: end, now: now)
                 soon.add(next)
                 var status = tr("\(minutes) min left", "Осталось \(minutes) мин")
                 if held > 0 { status += tr(" · \(held) held", " · отложено \(held)") }
@@ -155,7 +155,7 @@ extension Island {
                 let playing = card.playing != false
                 let state = playing ? tr("Playing", "Играет") : tr("Paused", "Пауза")
                 return (5.5, Tile(id: card.id, kind: .music, mark: .icon(playing ? .play : .pause), tint: playing ? .music : .neutral,
-                                  title: card.title, status: card.note.map { "\(state) · \($0)" } ?? state, playing: playing))
+                                  title: card.title, status: card.note.map { "\(state) · \($0)" } ?? state))
             }
         }
     }

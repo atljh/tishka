@@ -25,7 +25,7 @@ import Testing
         #expect(reads("idle", "blocked", .waiting, live: false))
         #expect(reads("idle", "working", .working, live: false), "between two steps of its own")
         #expect(reads(nil, "blocked", .waiting, live: false), "its process is gone, its question is not")
-        #expect(reads(nil, "working", .unknown, live: false), "its process is gone: nobody is at work")
+        #expect(reads(nil, "working", .died, live: false), "its process is gone: nobody is at work")
         #expect(reads("idle", "done", .done, live: false))
         #expect(reads("idle", nil, .idle, live: true))
         #expect(reads("pondering", "adrift", .unknown, live: false), "words of a later version")
@@ -102,11 +102,14 @@ import Testing
         #expect(tracker.ingest(list, at: at(20)).isEmpty, "the same list says nothing new")
     }
 
-    /// He was closed while it worked, and it finished meanwhile.
-    @Test mutating func whatHeRemembersAtWorkMayBeOver() {
-        let rig = IslandRig()
-        #expect(tiles(rig, [IslandEvent(session: "s", mood: .working, project: "api")]).map(\.kind) == [.working])
-        #expect(tiles(rig, tracker.ingest([session(.done)], at: at(0))).map(\.kind) == [.idle])
+    /// He was closed while it worked, and it finished meanwhile, or the Mac was restarted.
+    @Test func whatHeRemembersAtWorkMayBeOver() {
+        for phase in [ClaudeSession.Phase.done, .died] {
+            let rig = IslandRig()
+            var tracker = ClaudeSessionTracker(home: "/Users/me")
+            #expect(tiles(rig, [IslandEvent(session: "s", mood: .working, project: "api")]).map(\.kind) == [.working])
+            #expect(tiles(rig, tracker.ingest([session(phase)], at: at(0))).map(\.kind) == [.idle], "\(phase)")
+        }
     }
 
     @Test mutating func aTurnWithoutHooks() throws {
@@ -176,8 +179,17 @@ import Testing
         _ = tracker.heard(IslandEvent(session: "c", mood: .working), at: at(5))
         _ = tracker.heard(IslandEvent(session: "new", mood: .working), at: at(5))
         #expect(tracker.ingest([], at: at(7)).isEmpty && tracker.ingest([], at: at(10)).map(\.session) == ["a", "b"], "c spoke after the first of these")
-        #expect(tracker.ingest([], at: at(13)) == [IslandEvent(session: "c", sessionEnded: true)], "one that no list had yet stays")
+        #expect(tracker.ingest([], at: at(13)) == [IslandEvent(session: "c", interrupted: true, sessionEnded: true)], "one that no list had yet stays")
         #expect(tracker.ingest([], at: at(40)).isEmpty && !tracker.unsure)
+    }
+
+    /// Whoever closes its terminal, or removes it from the list, has seen what it had to show.
+    @Test mutating func whatTheUserHasClosedLeavesNoTile() {
+        let rig = IslandRig()
+        #expect(tiles(rig, tracker.ingest([session(.working)], at: at(0))).map(\.kind) == [.working])
+        #expect(tiles(rig, tracker.ingest([session(.done)], at: at(20))).map(\.kind) == [.done])
+        #expect(tiles(rig, tracker.ingest([], at: at(40))).map(\.kind) == [.done])
+        #expect(tiles(rig, tracker.ingest([], at: at(45))).isEmpty)
     }
 
     /// Claude Code may be replacing itself just then.
@@ -286,11 +298,16 @@ import Testing
 
     /// Its process died, and it is still marked as working. Said again and again, that would keep the Mac awake for good.
     @Test mutating func withoutAProcessNobodyWorks() {
-        let rig = IslandRig(), dead = session(.unknown, live: false)
-        #expect(tiles(rig, tracker.ingest([session(.working), session(.unknown, live: false, id: "old")], at: at(0))).map(\.id) == ["s"])
-        for second in stride(from: 15.0, to: 1_900, by: 15) { #expect(tiles(rig, tracker.ingest([dead], at: at(second))).count <= 1) }
-        rig.to(1_900)
-        #expect(!rig.island.anySessionWorking, "he lets go of it as of any that says nothing")
+        let rig = IslandRig()
+        #expect(tiles(rig, tracker.ingest([session(.working), session(.died, id: "old")], at: at(0))).map(\.id) == ["s"])
+        #expect(tiles(rig, tracker.ingest([session(.died)], at: at(15))).map(\.kind) == [.working] && tracker.unsure, "it may only be starting again")
+        rig.take()
+        #expect(tiles(rig, tracker.ingest([session(.died)], at: at(20))).map(\.kind) == [.idle] && !rig.take().contains { if case .chime = $0 { true } else { false } })
+        #expect(tracker.ingest([session(.working)], at: at(60)).map(\.newTurn) == [true], "and there it is again")
+        _ = tracker.heard(IslandEvent(session: "s", mood: .working), at: at(70))
+        #expect([90.0, 100, 240].allSatisfy { tracker.ingest([session(.died)], at: at($0)).isEmpty }, "its hooks say that it works")
+        #expect([260.0, 265].flatMap { tracker.ingest([session(.died)], at: at($0)) }.map(\.interrupted) == [true], "until they fall silent")
+        #expect([280.0, 285, 290].flatMap { tracker.ingest([session(.failed)], at: at($0)) }.map(\.mood) == [.failed], "he was there, so that is news")
     }
 
     /// "Working · 3h" is still three hours after he was closed and opened again.
@@ -299,6 +316,49 @@ import Testing
         #expect(tiles(rig, [IslandEvent(session: "s", mood: .working, project: "api")]).map(\.status) == ["Working"])
         rig.pass(600)
         #expect(tiles(rig, tracker.ingest([session(.working)], at: at(600))).map(\.status) == ["Working · 10m"])
+    }
+
+    /// With a menu open, `/model` say, there is no telling. Then it is closed, and nothing goes on.
+    @Test mutating func firstSeenWithAMenuOpen() {
+        let rig = IslandRig(), menu = session(.unknown, live: false, job: nil), word = IslandEvent(session: "s", project: "api")
+        var lookedUp = 0
+        #expect(tiles(rig, [IslandEvent(session: "s", mood: .working, project: "api")]).map(\.kind) == [.working], "he remembers it at work")
+        for second in [0.0, 15] { _ = tiles(rig, tracker.ingest([menu], at: at(second)) { _ in lookedUp += 1; return nil }) }
+        #expect(lookedUp == 1 && tracker.heard(word, at: at(16)) == word)
+        #expect(tiles(rig, tracker.ingest([session(.idle, job: nil)], at: at(30))).map(\.kind) == [.idle])
+    }
+
+    /// The Mac was restarted: its process is gone, and the mark is brought up to date a while after he has looked.
+    @Test func whatEndedBeforeHeCameIsNotAnnounced() {
+        for mark in [ClaudeSession.Phase.failed, .stopped, .done] {
+            var tracker = ClaudeSessionTracker(home: "/Users/me")
+            #expect(tracker.ingest([session(.died)], at: at(0)).map(\.mood) == [.idle])
+            let news = [5.0, 10, 15].flatMap { tracker.ingest([session(mark)], at: at($0)) }
+            #expect(news.map(\.sessionEnded) == (mark == .stopped ? [true] : []), "\(mark)")
+        }
+    }
+
+    /// Its terminal was closed while he was. The island remembers it at work, and nobody but the list can tell.
+    @Test func whoeverLeftWhileHeWasClosed() {
+        let file = stateFile(atWork: ["left": HookMapper.agent, "stayed": HookMapper.agent, "elsewhere": HookMapper.agent, "agent:codex": "Codex"])
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let rig = IslandRig(stateFile: file, after: 60)
+        var tracker = ClaudeSessionTracker(home: "/Users/me", tiles: file)
+        rig.post(tracker.heard(IslandEvent(session: "elsewhere", mood: .working), at: at(60)))   // of another folder than ~/.claude: no list has it
+        #expect(tiles(rig, tracker.ingest([session(.working, id: "stayed")], at: at(65))).count == 4 && tracker.unsure)
+        for second in [70.0, 75, 80] { _ = tiles(rig, tracker.ingest([session(.working, id: "stayed")], at: at(second))) }
+        #expect(Set(tiles(rig, []).map(\.id)) == ["stayed", "elsewhere", "agent:codex"])
+    }
+
+    /// Whether the list still has it or not: what finished while he was closed still waits for the user.
+    @Test func whatFinishedUnseenIsStillThereToSee() {
+        let file = stateFile(atWork: ["left": HookMapper.agent, "listed": HookMapper.agent], done: ["left", "listed"])
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let rig = IslandRig(stateFile: file, after: 60)
+        var tracker = ClaudeSessionTracker(home: "/Users/me", tiles: file)
+        let news = [65.0, 70, 75].flatMap { tracker.ingest([session(.done, id: "listed")], at: at($0)) }
+        #expect(news.filter(\.sessionEnded).map(\.session) == ["left"])
+        #expect(tiles(rig, news).map(\.kind) == [.done, .done])
     }
 
     /// The first thing heard of a session may be the end of a tool call, which says nothing.
@@ -315,6 +375,16 @@ import Testing
     }
 
     // MARK: The rest
+
+    /// By an hour, while its hooks have just spoken and a question has yet to stand.
+    @Test mutating func theClockIsSetBack() {
+        _ = tracker.heard(IslandEvent(session: "s", mood: .working), at: at(0))
+        #expect(tracker.ingest([session(.waiting)], at: at(10)).allSatisfy { $0.mood == nil } && tracker.unsure)
+        #expect(tracker.ingest([session(.waiting)], at: at(-3_600)).isEmpty)
+        #expect(tracker.ingest([session(.waiting)], at: at(-3_595)).map(\.mood) == [.needsYou])
+        _ = tracker.heard(IslandEvent(session: "s", mood: .working), at: at(-3_590))
+        #expect([-7_200.0, -7_195, -7_190].flatMap { tracker.ingest([], at: at($0)) }.map(\.sessionEnded) == [true], "and once more, and it is gone")
+    }
 
     @Test mutating func aLongTurnIsStillATurn() {
         _ = tracker.ingest([session(.working)], at: at(0))

@@ -25,7 +25,11 @@ jobs:
           fetch-depth: 0 # the build number counts commits
       - run: swift --version && sw_vers
       - run: swift build --build-tests
-      - run: swift test --skip-build
+      # A test process that ends too early ends with status 0. Only its verdict says that every test was run, one for each bundle.
+      - run: |
+          swift test --skip-build 2>&1 | tee "$RUNNER_TEMP/test.log"
+          test "$(grep -c 'Test run with .* passed' "$RUNNER_TEMP/test.log")" -eq "$(ls -d .build/debug/*.xctest | wc -l)"
+        shell: bash
       - run: scripts/build-app.sh --universal --dmg
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v7

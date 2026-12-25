@@ -48,7 +48,7 @@ import Testing
             var want = expected
             if fn == "mapHook" {
                 if rules.contains(.sessionRequired), HookMapper.session(input["session_id"]) == nil { actual["session"] = nil }
-                if rules.contains(.postToolUseTouch), input["hook_event_name"]?.string == "PostToolUse", want.isNull {
+                if rules.contains(.postToolUseTouch), input["hook_event_name"]?.string == "PostToolUse", want == .null {
                     want = actual        // a bare event: checked just below to carry nothing else
                     #expect(actual.members?.allSatisfy { $0.key == "session" || $0.key == "project" } == true, "\(input.serialized())")
                 }

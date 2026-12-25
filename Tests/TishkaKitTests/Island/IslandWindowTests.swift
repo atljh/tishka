@@ -10,9 +10,12 @@ final class StandInPanel: IslandPanel {
     private(set) var log: [String] = []
     private var shown = false, key = false
     var place = CGPoint(x: -10_000, y: -10_000)
+    /// Something else is in front of all of it: a full-screen app, a locked or a dark display.
+    var covered = false { didSet { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self) } }
 
     override var pointer: CGPoint { place }
     override var isVisible: Bool { shown }
+    override var occlusionState: NSWindow.OcclusionState { shown && !covered ? [.visible] : [] }
     override var isKeyWindow: Bool { key }
     override func orderFrontRegardless() { shown = true; log.append("front") }
     override func orderOut(_ sender: Any?) { shown = false; key = false; log.append("out") }
@@ -167,6 +170,65 @@ final class StandInPanel: IslandPanel {
         controller.apply(try snapshot("chat-typing"), animated: false)
         controller.apply(try snapshot("rest"), animated: false)
         #expect(!panel.isKeyWindow && panel.isVisible && panel.log == ["front", "key", "out", "front"])
+    }
+
+    /// At work, and something is in front of him: the display's beat is not even asked for.
+    /// With Reduce Motion (GitHub's Macs have it on) he holds still in any case.
+    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) func whereNobodySeesHimHeIsNotDrawn() async throws {
+        func light(_ view: NSView) -> LightNSView? { (view as? LightNSView) ?? view.subviews.lazy.compactMap(light).first }
+        controller.show()
+        var busy = IslandSnapshot()
+        (busy.mood, busy.moodSince) = (.working, Date())
+        controller.apply(busy, animated: false)
+        let content = try #require(panel.contentView)
+        #expect(await eventually { light(content)?.isResting == false })
+        panel.covered = true
+        #expect(await eventually { light(content)?.isResting == true })
+        panel.covered = false
+        #expect(await eventually { light(content)?.isResting == false })
+    }
+
+    @Test func escFoldsTheChatAndARightClickOpensTheMenu() throws {
+        var menus = 0
+        island.effects.showMenu = { menus += 1 }
+        controller.show()
+        island.openChat(typing: true)
+        panel.cancelOperation(nil)
+        #expect(island.snapshot.chat == nil)
+        panel.sendEvent(try click(.rightMouseDown))
+        panel.sendEvent(try click(.leftMouseDown, .control))
+        #expect(menus == 2)
+    }
+
+    /// Another app has taken the keyboard while the chat was open: a click on the island asks for it again, and the first counts.
+    @Test func aClickOnTheOpenChatTakesTheKeyboardBack() throws {
+        panel.wantsKeyboard = true
+        panel.sendEvent(try click(.leftMouseDown))
+        #expect(panel.log == ["key"])
+        #expect(StageHostingView(rootView: EmptyView()).acceptsFirstMouse(for: nil))
+    }
+
+    private func click(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+
+    /// In a process of its own: every other suite here would hear that the Mac woke up, too.
+    @Test func onAnotherSpaceAfterSleepAndOnAnotherDisplayHeIsInHisPlace() async {
+        await #expect(processExitsWith: .success) { try await IslandPanelAtWorkTests().everythingMoves() }
+    }
+
+    private func everythingMoves() async throws {
+        controller.show()
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didWakeNotification] {
+            let before = panel.log.count
+            NSWorkspace.shared.notificationCenter.post(name: name, object: nil)
+            #expect(await eventually { panel.log.count > before && panel.log.last == "front" }, "\(name.rawValue)")
+        }
+        let right = controller.model.ctx.metrics
+        controller.model.ctx.metrics.bar += 11
+        NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        #expect(await eventually { controller.model.ctx.metrics == right })
     }
 
     /// For those who hear the island instead of seeing it: a question at once, a reply when it is all there, and each only once.
@@ -358,7 +420,7 @@ private let onScreenDirectory = ProcessInfo.processInfo.environment["TISHKA_ONSC
         let frontBefore = NSWorkspace.shared.frontmostApplication?.processIdentifier
         let screen = try #require(NSScreen.island("primary"))
         let metrics = screen.islandMetrics(), settings = SettingsStore(file: nil)
-        let controller = IslandWindowController(island: Island(stateFile: nil), settings: settings)
+        let controller = IslandWindowController(island: Island(stateFile: nil), settings: settings, panel: IslandPanel())
         let panel = controller.window
         defer { controller.hide() }
         let canShoot = CGPreflightScreenCaptureAccess()

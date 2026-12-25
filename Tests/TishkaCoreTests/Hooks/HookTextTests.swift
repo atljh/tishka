@@ -169,11 +169,11 @@ import Testing
         for _ in 0..<6_000 {
             _ = HookText.redact((0..<Int.random(in: 0...12, using: &random)).map { _ in parts.randomElement(using: &random)! }.joined())
         }
-        let started = Date()
+        let started = threadSeconds()
         for part in parts { _ = HookText.redact(String(repeating: part, count: 20_000)) }
         for pair in ["key=\"", "\"key\":\"x\",", "key:x ", "-H\"key:", "key: ", ",a:b", "a:b@c ", "\"key=\",", "\"key=\"\"\"", "key = \""] { _ = HookText.redact(String(repeating: pair, count: 20_000)) }
         _ = HookText.redact("key " + String(repeating: "= ", count: 100_000) + "x")
-        #expect(Date().timeIntervalSince(started) < 60, "something here is no longer linear")
+        #expect(threadSeconds() - started < 60, "something here is no longer linear")
     }
 
     @Test func redactingTwiceChangesNothing() throws {
@@ -252,12 +252,12 @@ import Testing
     /// A block that opens early and closes megabytes later still goes whole: the title is what was typed.
     @Test func longPromptsStayCheap() {
         let paste = String(repeating: "log line with <b>tags</b> and <unclosed stuff\n", count: 60_000)       // about 2.8 MB
-        let started = Date()
+        let started = threadSeconds()
         #expect(HookText.title(prompt: "<pasted_content id=\"7\">\n\(paste)</pasted_content id=\"7\">\nwhat went wrong here?") == "what went wrong here?")
         #expect(HookText.title(prompt: String(repeating: "<a>", count: 400_000) + " tail") == "tail")
         #expect(HookText.title(prompt: String(repeating: "<", count: 1_000_000)).count == 60)
         #expect(HookText.redact(String(repeating: "key", count: 300_000)).count == 900_000)
         #expect(HookText.redact(String(repeating: "a=", count: 300_000) + " token=x").hasSuffix("token=***"))
-        #expect(Date().timeIntervalSince(started) < 20, "something here is no longer linear")
+        #expect(threadSeconds() - started < 20, "something here is no longer linear")
     }
 }

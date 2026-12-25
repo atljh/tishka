@@ -336,8 +336,6 @@ struct IslandChatTests {
         rig.act { $0.chatReply(appending: " that goes on"); $0.chatReplyEnded() }
         #expect(rig.snapshot.chat == nil, "a reply does not open the chat again halfway")
         #expect(rig.island.stirredAt == stirred, "and he does not go on talking to nobody")
-        rig.act { $0.closeChat() }
-        #expect(rig.take() == [], "closed by a feature, there is no voice to cancel")
     }
 
     @Test func whatIsTypedIsTrimmedCappedAndNeverEmpty() {

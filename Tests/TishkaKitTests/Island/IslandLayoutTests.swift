@@ -125,7 +125,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
     }
 
     /// What is about to be allowed is on the card to its last word, with Allow on the display under it. The island hands
-    /// on 240 characters today; 500 fit on the smallest display, in the widest letters, beside the widest form.
+    /// on 500 code points at most: they fit on the smallest display, in the widest letters, beside the widest form.
     @Test(arguments: [1, 2]) func aRequestIsShownWhole(_ aspect: Int) {
         let small = NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1280, height: 720), menuBar: 24), aspect: CGFloat(aspect))
         func height(_ text: String) -> CGFloat {
@@ -149,7 +149,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
     }
 
     /// As much of something wider than any letter is written smaller: its end is still there, and so are the buttons and
-    /// the time left under it. As much is 240 characters of eight code points at most, or 500 code points.
+    /// the time left under it.
     @Test(arguments: [1, 2]) func aRequestKeepsItsButtonsWhateverItIsMadeOf(_ aspect: Int) throws {
         let small = NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1280, height: 720), menuBar: 24), aspect: CGFloat(aspect))
         func card(_ text: String) throws -> (picture: NSBitmapImageRep, shape: CGRect) {
@@ -165,10 +165,12 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             renderer.scale = 1
             return (NSBitmapImageRep(cgImage: try #require(renderer.cgImage)), place.rect.offsetBy(dx: small.stage.width / 2, dy: 0))
         }
-        // The longest dash, a whole sentence in one sign, a cuneiform number, a tab, words a line long, a digit with seven signs before it.
-        let letters = ["\u{2E3B}", "\u{FDFD}", "\u{1242B}", "\t", "WWWWWWWWWWWWWWW ", String(repeating: "\u{600}", count: 7) + "\u{661}"]
+        // The longest dash, a whole sentence in one sign, a cuneiform number, a tab, words a line long, a digit with seven signs before it,
+        // a letter with seven vowel signs under it.
+        let letters = ["\u{2E3B}", "\u{FDFD}", "\u{1242B}", "\t", "WWWWWWWWWWWWWWW ", String(repeating: "\u{600}", count: 7) + "\u{661}",
+                       "\u{F40}" + String(repeating: "\u{F74}", count: 7)]
         for letter in letters {
-            let text = String(repeating: letter, count: max(239 / letter.count, 499 / letter.unicodeScalars.count))
+            let text = String(repeating: letter, count: 499 / letter.unicodeScalars.count)
             let (picture, shape) = try card(text + "A")
             // Allow is the only blue on the right; the bar under it needs 28 points more.
             var blue: [Int] = []
@@ -323,6 +325,46 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
         }
         let idle = try light(.idle), done = try light(.done)
         #expect(idle > 0 && idle < 0.7 * done, "\(idle) of \(done)")
+    }
+
+    /// Text from outside is drawn as it is. In Markdown `\*` is a star: the command on the card would not be the one that runs.
+    @Test(arguments: ["question title", "question", "confirm", "tile title", "tile activity", "tile status", "heard", "reply", "line"])
+    func nothingFromOutsideIsMarkdown(_ place: String) throws {
+        func shown(_ text: String) throws -> Data? {
+            var snapshot = IslandSnapshot(), chat = ChatSnapshot()
+            var tile = Tile(id: "a", kind: .working, mark: .icon(.question), tint: .working, title: "a", subtitle: "b", status: "c")
+            let now = IslandFixtures.now
+            switch place {
+            case "question title": snapshot.question = Question(session: "a", title: text, text: "b", kind: .open)
+            case "question": snapshot.question = Question(session: "a", title: "a", text: text, kind: .open)
+            case "confirm": snapshot.question = Question(session: "a", title: "a", text: text, kind: .confirm(asked: now, deadline: now + 60, answered: false))
+            case "tile title": tile.title = text
+            case "tile activity": tile.activity = text
+            case "tile status": tile.status = text
+            case "heard": chat.heard = text; snapshot.chat = chat
+            case "reply": chat.reply = text; snapshot.chat = chat
+            default: snapshot.line = StatusLine(kind: .message, icon: .check, tint: .done, text: text)
+            }
+            if place.hasPrefix("tile") { snapshot.revealed = true; snapshot.tiles = [tile] }
+            return try bitmap(snapshot, notch: true, scale: 1).tiffRepresentation
+        }
+        #expect(try shown("2*3") == shown("2*3"))
+        #expect(try shown("2\\*3") != shown("2*3"))
+    }
+
+    /// Motion "reduced", as with the system's Reduce Motion: once one mood has given way to the next, he holds still.
+    @Test func withReducedMotionHeHoldsStillAtWork() throws {
+        func pictures(_ motion: String) throws -> Int {
+            var snapshot = IslandSnapshot(), options = IslandRenderer.Options()
+            (snapshot.mood, snapshot.moodSince) = (.working, IslandFixtures.now)
+            options.settings.motion = motion
+            return Set([5.0, 5.4, 6.1].map { second -> Data? in
+                options.now = IslandFixtures.now + second
+                return IslandRenderer.png(snapshot, notch: true, scale: 1, options: options)
+            }).count
+        }
+        #expect(try pictures("reduced") == 1)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { #expect(try pictures("calm") == 3) }
     }
 
     @Test func theBackdropIsTheTopOfAScreen() throws {

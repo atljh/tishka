@@ -1,11 +1,14 @@
 import Foundation
 
 /// The little this feature remembers across launches. One small file beside the settings.
+/// Every field is optional: the file of a version before lacks the later ones, and is to be read all the same.
 public struct AmbientMemory: Codable, Equatable, Sendable {
     /// The local day of the last "disk almost full", so a relaunch does not repeat it.
     public var diskWarnedDay: String?
     /// The microphones he has muted, by the system's id for each, and the level each had, 0…1.
-    public var mutedMics: [String: Double] = [:]
+    public var mutedMics: [String: Double]?
+    /// The user is still muted. If not, those above are only waiting to be plugged in again.
+    public var micMuted: Bool?
 
     public init() {}
 

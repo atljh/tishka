@@ -145,7 +145,7 @@ import Testing
             let truth = (gone: gone, rests: rests, works: status == .busy || last == .helped || mark == "working" && !saidDone)
             after(seconds(0...1.5)) { [self] in
                 for event in take(printed, asked: asked) {
-                    let rests = event.interrupted || event.mood == .done
+                    let rests = !event.sessionEnded && (event.interrupted || event.mood == .done)
                     if event.sessionEnded && !truth.gone || rests && !truth.rests && hooked || event.mood == .working && !truth.works {
                         lie = lie ?? "at \(Int(now)) the list told of what was not so"
                     }

@@ -61,6 +61,19 @@ struct IslandSessionTests {
         #expect(known(rig) == [], "for a day")
     }
 
+    /// What the pointer is on its way to must not step aside for the next tool of another session.
+    @Test func thoseAtWorkKeepTheirPlaces() {
+        let rig = IslandRig()
+        rig.handle(.hover(true))
+        for id in ["api", "web", "docs"] { rig.post(.session(id, .working, newTurn: true)); rig.pass(1) }
+        #expect(rig.snapshot.tiles.map(\.id) == ["docs", "web", "api"] && rig.snapshot.dots.map(\.id) == ["docs", "web", "api"], "the newest turn first")
+        rig.post(.session("api", .working, "running npm test"))
+        #expect(rig.snapshot.tiles.map(\.id) == ["docs", "web", "api"], "the rows")
+        #expect(rig.snapshot.dots.map(\.id) == ["docs", "web", "api"], "and the dots at the notch")
+        rig.post(.session("api", .working, newTurn: true))
+        #expect(rig.snapshot.tiles.map(\.id) == ["api", "docs", "web"])
+    }
+
     /// A build that takes more than half an hour, or a Mac that slept: silence is nothing the session said.
     @Test func aTurnThatGoesOnAfterALongSilenceIsStillTheSameTurn() {
         let rig = IslandRig()

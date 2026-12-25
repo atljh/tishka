@@ -2,25 +2,6 @@ import AVFoundation
 import SwiftUI
 import TishkaCore
 
-/// Whether the camera may be opened right now. This never asks for permission: the shell does that.
-enum MirrorAvailability: Equatable {
-    case ready
-    /// No `NSCameraUsageDescription`: an unbundled binary that touches the camera is killed.
-    case needsBundle
-    case notAllowed
-
-    static func check(hasUsageString: Bool, status: AVAuthorizationStatus) -> MirrorAvailability {
-        guard hasUsageString else { return .needsBundle }
-        return status == .authorized ? .ready : .notAllowed
-    }
-
-    static var current: MirrorAvailability {
-        // Without the usage string not even the status is asked for.
-        guard Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil else { return .needsBundle }
-        return check(hasUsageString: true, status: AVCaptureDevice.authorizationStatus(for: .video))
-    }
-}
-
 /// The camera check before a call: yourself, mirrored, for as long as the snapshot says.
 struct MirrorView: View {
     var ctx: IslandContext
@@ -28,20 +9,21 @@ struct MirrorView: View {
 
     static let size = CGSize(width: 220, height: 138)
 
-    /// nil: a stand-in, with nothing to say. With nobody to see it, on a hidden or covered panel, the camera is let go too.
-    static func availability(_ ctx: IslandContext) -> MirrorAvailability? { ctx.live && ctx.visible ? .current : nil }
+    /// Whether the camera may be opened: read, never asked for from here. nil: a stand-in, with nothing to say. With nobody
+    /// to see it, on a hidden or covered panel, the camera is let go too.
+    static func access(_ ctx: IslandContext) -> PermissionStatus? { ctx.live && ctx.visible ? Permissions.status(.camera) : nil }
 
     var body: some View {
-        let availability = Self.availability(ctx)
+        let access = Self.access(ctx)
         Group {
-            if availability == .ready {
+            if access == .granted {
                 CameraPreview()
             } else {
                 VStack(spacing: 6) {
-                    Image(systemName: availability == nil ? "video.fill" : "video.slash.fill").font(.system(size: 18))
+                    Image(systemName: access == nil ? "video.fill" : "video.slash.fill").font(.system(size: 18))
                         .foregroundStyle(ink.tertiary)
-                    if let availability {
-                        Text(verbatim: availability == .needsBundle
+                    if let access {
+                        Text(verbatim: access == .unavailable
                              ? tr("The camera works only from the Tishka app", "Камера работает только из приложения Tishka")
                              : tr("To see yourself here, allow the camera in his menu, under Permissions",
                                   "Чтобы видеть здесь себя, разрешите камеру в его меню, в разделе «Разрешения»"))

@@ -32,7 +32,7 @@ enum MenuFixture {
         let busy = state {
             $0.handsFree = true
             $0.mic = .muted
-            $0.track = .init(name: "Midnight City", artist: "M83", playing: true)
+            $0.track = .init(player: "Music", name: "Midnight City", artist: "M83", playing: true)
             $0.focus = .work(until: now.addingTimeInterval(720))
             $0.sessions = [Tile(id: "s1", kind: .working, mark: .dot(hue: 200), tint: .working, title: "api", status: "Working")]
             $0.summary = "1 working"
@@ -43,7 +43,6 @@ enum MenuFixture {
             $0.settings.dictationKey = "rightOption"
             $0.displayCount = 2
             $0.loginItem = .on
-            $0.brain = .gemini
             $0.brains = [LLMCapabilities(provider: .claude, images: true, tools: true, problem: "No key yet"),
                          LLMCapabilities(provider: .gemini, images: true, tools: true)]
             $0.permissions = [.microphone: .granted, .speech: .denied, .accessibility: .notDetermined, .screen: .unavailable,
@@ -52,7 +51,7 @@ enum MenuFixture {
         }
         let quiet = state {
             $0.settings = Settings.decode(Data(#"{"sessions":false,"meetings":false,"music":false,"dictation":false}"#.utf8))
-            $0.mic = .cannotMute
+            $0.mic = .unavailable
             $0.islandVisible = false
             $0.focus = .rest(until: now.addingTimeInterval(60))
             $0.loginItem = .needsApproval

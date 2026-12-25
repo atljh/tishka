@@ -12,8 +12,8 @@ public enum Log {
     /// From here on lines go to `file`.
     public static func open(_ file: URL = Paths.log) { queue.async { self.file = file } }
     private static let maxBytes = 1_000_000
-    /// Also print to stderr (set by `TISHKA_DEBUG=1`, or by the CLI).
-    nonisolated(unsafe) public static var echo = ProcessInfo.processInfo.environment["TISHKA_DEBUG"] != nil
+    /// Also print to stderr.
+    private static let echo = ProcessInfo.processInfo.environment["TISHKA_DEBUG"] != nil
 
     public static func info(_ message: @autoclosure () -> String) { write("info", message()) }
     public static func error(_ message: @autoclosure () -> String) { write("error", message()) }

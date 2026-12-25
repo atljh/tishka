@@ -52,7 +52,7 @@ import Testing
         #expect(v["f"]?.double == 1.5)
         #expect(v["whole"]?.int == 2)
         #expect(v["b"]?.bool == true)
-        #expect(v["n"]?.isNull == true)
+        #expect(v["n"] == .null)
         #expect(v["a"]?[1]?.int == 2)
         #expect(v["a"]?[5] == nil)
         #expect(v["missing"] == nil)
@@ -103,10 +103,10 @@ import Testing
         // A hook payload carrying a whole file: about 2 MB of string with escapes.
         let body = String(repeating: "let x = \\\"value\\\"\\n", count: 100_000)
         let text = "{\"tool_input\":{\"content\":\"\(body)\"},\"hook_event_name\":\"PreToolUse\"}"
-        let start = Date()
+        let start = threadSeconds()
         let v = try JSONValue.parse(text)
         #expect(v["hook_event_name"]?.string == "PreToolUse")
         #expect((v["tool_input"]?["content"]?.string?.count ?? 0) > 1_000_000)
-        #expect(Date().timeIntervalSince(start) < 2)
+        #expect(threadSeconds() - start < 2)
     }
 }

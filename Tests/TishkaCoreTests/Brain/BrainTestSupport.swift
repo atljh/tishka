@@ -22,6 +22,13 @@ func fixture(_ name: String) throws -> Data {
     return try Data(contentsOf: fixtures.appendingPathComponent("brain/\(name)"))
 }
 
+/// Seconds this thread has worked. A busy machine makes a test wait, and waiting is not what a limit on work is about.
+func threadSeconds() -> Double {
+    var time = timespec()
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+    return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
+}
+
 /// A JSON value written as JSON: expectations read like the providers' documentation, key order included.
 func json(_ text: String) throws -> JSONValue { try JSONValue.parse(text) }
 

@@ -25,7 +25,4 @@ public enum CallLink {
         }
         return nil
     }
-
-    /// `text` is exactly one call link, nothing more: what may be opened from a meeting's tile.
-    public static func isCallLink(_ text: String) -> Bool { find(in: text) == text }
 }

@@ -62,6 +62,21 @@ private struct Scans {
         #expect(scans.scan([(101, "Codex", api, 2.1)]) == [working(apiSession, newTurn: true)], "above 2% of a core: working again at once")
     }
 
+    /// The island remembers them, and two were quit while he was closed: one at work, and one that had finished, which nobody has seen.
+    @Test @MainActor func whoeverLeftWhileHeWasClosed() {
+        let web = SessionID.agent("Codex", key: "web"), over = SessionID.agent("Codex", key: "over")
+        let file = stateFile(atWork: [apiSession: "Codex", web: "Codex", over: "Codex", "s": HookMapper.agent], done: [over])
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let rig = IslandRig(stateFile: file, after: 60)
+        var scans = Scans(tracker: AgentTracker(home: "/Users/me", tiles: file))
+        let news = scans.scan([(101, "Codex", api, 40)])
+        #expect(news == [web, over].map { IslandEvent(session: $0, sessionEnded: true) }, "he did not see how, so there is nothing to announce")
+        news.forEach(rig.post)
+        rig.handle(.hover(true))
+        #expect(Set(rig.snapshot.tiles.map(\.id)) == [apiSession, over, "s"])
+        #expect(scans.scan([(101, "Codex", api, 40)]) == [working(apiSession, newTurn: true)])
+    }
+
     @Test func aPauseShorterThanThreeScansIsNotRest() {
         var scans = Scans()
         _ = scans.scan([(101, "Codex", api, 30)])

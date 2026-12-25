@@ -10,7 +10,6 @@ import CoreGraphics
 /// it stands perfectly still, like a candle in a room with no draught.
 enum EmberForm {
     static let own = RGBA(hex: 0xFF6E1C)
-    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x5C2A14), RGBA(hex: 0x1E0C06))
     /// How long one mood takes to give way to the next.
     static let blendTime = 0.45
 
@@ -174,11 +173,11 @@ enum EmberForm {
 
     // MARK: Drawing
 
-    static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
+    static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
         let pose = Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) })
-        let rich = style == .full && size >= 48
+        let rich = size >= 48
         let s = size, t = frame.time, cx = s / 2, floor = s * 0.86
         let tint = pose.tint, light = pose.light, glow = min(light, 1.3), bloom = min(light, 1.6)
         // One colour gives three: a paler heart and a deeper tip. Yellows and oranges go hotter towards yellow
@@ -405,9 +404,5 @@ enum EmberForm {
             right.append(CGPoint(x: Double(line[i].x) + ty * half[i], y: Double(line[i].y) - tx * half[i]))
         }
         return smooth(left + right.reversed(), corner: false)
-    }
-
-    static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .ember, accent: accent)), style: .full, size: size)
     }
 }

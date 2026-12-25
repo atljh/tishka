@@ -10,6 +10,8 @@ import Testing
     /// What `run` returns, one per call; then "done" with no actions.
     var outcomes: [HandsOutcome] = []
     var picture: Data? = Data([0xFF, 0xD8, 0xFF, 0xE0])
+    /// What happens in the middle of a task.
+    var whileRunning: () -> Void = {}
     /// `run` and `instant` wait for `stop()`, as a task waiting on the user does.
     var waitsForStop = false
     /// Told to stop, they take their time: until `comeBack()`.
@@ -30,6 +32,7 @@ import Testing
 
     func run(task: String) async -> HandsOutcome {
         tasks.append(task)
+        whileRunning()
         await pause()
         if stops > 0, waitsForStop { return HandsOutcome(state: .stopped, actions: ["Opening Mail"]) }
         return outcomes.isEmpty ? HandsOutcome(state: .done) : outcomes.removeFirst()
@@ -92,11 +95,13 @@ import Testing
     let hands: FakeHands?
     let spoken = Heard()
 
-    /// - Parameter hands: false for a Mac without them (he only talks).
-    init(_ llm: ScriptedLLM, hands: Bool = true) throws {
+    /// - Parameters:
+    ///   - router: what stands between him and the model, if anything does.
+    ///   - hands: false for a Mac without them (he only talks).
+    init(_ llm: ScriptedLLM, through router: LLMClient? = nil, hands: Bool = true) throws {
         self.llm = llm
         self.hands = hands ? FakeHands() : nil
-        brain = Brain(llm: llm, island: Island())
+        brain = Brain(llm: router ?? llm, island: Island())
         brain.surface = screen.surface
         brain.hands = self.hands
         let folder = try scratchDirectory()

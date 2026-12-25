@@ -26,7 +26,7 @@ struct MascotView: View {
     var running = true
 
     var body: some View {
-        LightView(picture: MovingPicture { [input] in Mascot.draw(input.frame(at: $0), style: .full, size: $1) } stillFor: { [input] in Mascot.stillFor(input.frame(at: $0)) },
+        LightView(picture: MovingPicture { [input] in Mascot.draw(input.frame(at: $0), size: $1) } stillFor: { [input] in Mascot.stillFor(input.frame(at: $0)) },
                   key: input, bleed: 0.25, framesPerSecond: Float(rate), running: running, at: at)
             .accessibilityHidden(true)
     }

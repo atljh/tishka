@@ -30,8 +30,6 @@ public struct JSONError: Error, Equatable, CustomStringConvertible {
 // MARK: - Reading values
 
 public extension JSONValue {
-    init(_ value: String) { self = .string(value) }
-    init(_ value: Bool) { self = .bool(value) }
     init(_ value: Int) { self = .number(String(value)) }
     /// Not-a-number and infinities have no JSON form: they become `null`.
     init(_ value: Double) {
@@ -52,7 +50,6 @@ public extension JSONValue {
     }
     var array: [JSONValue]? { if case .array(let a) = self { return a }; return nil }
     var members: [Member]? { if case .object(let m) = self { return m }; return nil }
-    var isNull: Bool { self == .null }
 
     /// Object member by key. A repeated key resolves to its last occurrence, as `JSON.parse` does.
     /// Setting keeps the key's position, appends a new key, and removes it when set to nil.

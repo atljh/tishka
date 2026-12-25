@@ -64,7 +64,7 @@ extension MenuBuilder {
         } else {
             title = tr("automatic", "автоматически")
             // The brains are asked in the background. Until one has reported, "nobody" would be a guess.
-            note = state.brain.map { tr("\(name($0)) answers now", "Сейчас отвечает: \(name($0))") }
+            note = state.brains.first { $0.problem == nil }.map { tr("\(name($0.provider)) answers now", "Сейчас отвечает: \(name($0.provider))") }
                 ?? (state.brains.isEmpty ? nil : tr("Nobody can answer yet", "Пока ответить некому"))
         }
         let automatic = radio(tr("Automatic", "Автоматически"), .provider("auto"), checked: chosen == nil,
@@ -177,7 +177,7 @@ extension MenuBuilder {
         return MenuItem(tr("Settings", "Настройки"), children: rows)
     }
 
-    /// The login item's real state, not the wish kept in the settings: the user can remove it in System Settings.
+    /// The login item's real state: the user can remove it in System Settings.
     private var loginRow: MenuItem {
         let label = tr("Launch at login", "Запускать при входе в систему")
         switch state.loginItem {

@@ -7,17 +7,18 @@ import TishkaCore
 @MainActor @Suite(.serialized, .timeLimit(.minutes(1))) struct ClaudeWatchTests {
     /// A folder like the one Claude Code keeps, a list that can be changed, and what the island was told.
     @MainActor private final class Stage {
-        let folder: URL
+        let folder: URL, tiles: URL
         let settings: SettingsStore
         let answers = Answers()
         var told: [IslandEvent] = []
-        lazy var watch = ClaudeWatch(settings: settings, folder: folder, list: { [answers] in answers.next() }) { [unowned self] in told.append($0) }
+        lazy var watch = ClaudeWatch(settings: settings, folder: folder, tiles: tiles, list: { [answers] in answers.next() }) { [unowned self] in told.append($0) }
 
         init() throws {
             let home = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-watch-\(UUID().uuidString)")
             folder = home.appendingPathComponent("sessions")
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data("one".utf8).write(to: folder.appendingPathComponent("1.json"))
+            tiles = home.appendingPathComponent("state.json")
             settings = SettingsStore(file: home.appendingPathComponent("settings.json"))
         }
         deinit { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
@@ -102,6 +103,16 @@ import TishkaCore
         try await stage.wait { !stage.told.isEmpty }
         #expect(stage.told.map(\.mood) == [.working])
         #expect(stage.watch.heard(working).project == "api", "and from here on he listens")
+    }
+
+    /// The island remembers it at work from before he was closed.
+    @Test func whoeverIsInNoListHasLeft() async throws {
+        let stage = try Stage()
+        let tile = #"{"id":"left","agent":"Claude Code","state":"working","turnSince":1800000000,"last":1800000000,"unseen":false}"#
+        try Data(#"{"version":1,"sessions":[\#(tile)]}"#.utf8).write(to: stage.tiles)
+        stage.watch.start()
+        try await stage.wait { !stage.told.isEmpty }
+        #expect(stage.told == [IslandEvent(session: "left", sessionEnded: true)] && stage.answers.asked == 2)
     }
 
     @Test func aStormOfBellsIsAnsweredOnce() async throws {

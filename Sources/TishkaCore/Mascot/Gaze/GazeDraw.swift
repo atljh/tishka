@@ -4,7 +4,7 @@ import CoreGraphics
 #endif
 
 extension GazeForm {
-    static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
+    static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
         if let pattern = frame.look.iris { return PatternedGaze.draw(frame, pattern, size: size) }
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
@@ -15,15 +15,6 @@ extension GazeForm {
             let place = Affine.translation((size * (1 + side * 0.5)).rounded(), (size * 0.5).rounded())
             canvas.with(transform: Affine.scale(side * size, size).then(place)) { eye.draw(&$0) }
         }
-        return canvas
-    }
-
-    /// One eye is enough for an icon: it fills the square, where two would be a strip across its middle.
-    static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        var canvas = VectorCanvas()
-        let frame = MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .gaze, accent: accent))
-        let eye = GazeEye(pose(in: frame), time: frame.time, size: size)
-        canvas.with(transform: Affine.scale(size, size).then(.translation(0.476 * size, 0.5 * size))) { eye.draw(&$0) }
         return canvas
     }
 }

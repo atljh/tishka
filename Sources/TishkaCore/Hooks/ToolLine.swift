@@ -111,24 +111,21 @@ extension ToolLine {
         stripWords(stripQuoted(command))
     }
 
-    private static func isQuote(_ c: Character) -> Bool { c == "\"" || c == "'" }
-    private static func endsRun(_ c: Character) -> Bool { c == "=" || c == "\"" || c == "'" || c == "`" }
+    private static func endsRun(_ c: Character) -> Bool { c == "=" || c == "`" || HookText.isQuote(c) }
 
     /// The last part of a path; the path itself when there is none ("/", "//").
     private static func lastPart(_ path: Substring) -> Substring {
-        guard let end = path.lastIndex(where: { !HookText.isSeparator($0) }) else { return path }
-        let trimmed = path[...end]
-        let start = trimmed.lastIndex(where: HookText.isSeparator).map(trimmed.index(after:)) ?? trimmed.startIndex
-        return trimmed[start...]
+        let name = HookText.basename(String(path))
+        return name.isEmpty ? path : name[...]
     }
 
     /// "a b/c.txt" -> "c.txt": a quoted string with a slash in it, closed by the quote that opened it.
     private static func stripQuoted(_ text: String) -> String {
         var out = ""
         var rest = text[...]
-        while let open = rest.firstIndex(where: isQuote) {
+        while let open = rest.firstIndex(where: HookText.isQuote) {
             let inner = rest[rest.index(after: open)...]
-            guard let close = inner.firstIndex(where: isQuote) else { break }
+            guard let close = inner.firstIndex(where: HookText.isQuote) else { break }
             let body = inner[..<close]
             if inner[close] == rest[open], body.contains(where: HookText.isSeparator) {
                 out += rest[...open]

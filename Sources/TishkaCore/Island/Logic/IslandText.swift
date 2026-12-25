@@ -2,7 +2,7 @@ import Foundation
 
 extension Island {
     /// How the island treats words that came from outside, and the few facts it derives from them.
-    enum Text {
+    public enum Text {
         /// The longest a line, a title, a question and a line's grey suffix may be, in Characters.
         /// Events are trusted to be redacted, not to be short.
         static let line = 80, title = 60, question = 240, meta = 40
@@ -27,7 +27,7 @@ extension Island {
 
         /// A project's colour, 0…360: the same in every session of that project
         /// (docs/DESIGN.md, "Tokens": `hash * 31 + unit` over the UTF-16 units, then the golden angle).
-        static func hue(_ key: String) -> Double {
+        public static func hue(_ key: String) -> Double {
             var hash: UInt32 = 0
             for unit in key.utf16 { hash = hash &* 31 &+ UInt32(unit) }
             return (Double(hash) * 137.5).truncatingRemainder(dividingBy: 360)
@@ -53,23 +53,13 @@ extension Island {
             }
         }
 
-        /// The glyph a mood gives a line. Work is told apart by its first word, as the hooks write it.
-        static func icon(_ mood: Mood?, text: String) -> LineIcon {
+        /// The glyph a message gets from its mood: only the end of a turn and a dance have a line to say.
+        static func icon(_ mood: Mood?) -> LineIcon {
             switch mood {
-            case .working:
-                switch text.prefix(while: { $0.isLetter || $0.isNumber || $0 == "_" }) {
-                case "reading", "searching": .search
-                case "running": .terminal
-                case "calling": .sparkles
-                default: .pencil
-                }
-            case .listening: .ellipsis
             case .done: .check
-            case .needsYou: .exclamation
             case .failed: .xmark
-            case .sleep: .moon
             case .dance: .note
-            case .idle, nil: .dot
+            default: .dot
             }
         }
     }

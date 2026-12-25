@@ -19,8 +19,8 @@ import CoreGraphics
     /// Every form, and the Gaze in a pattern of the user's own.
     static let looks = MascotForm.allCases.map { MascotLook(form: $0) } + [MascotLook(form: .gaze, iris: IrisPattern(rest: PatternedGazeTests.wedge, awake: PatternedGazeTests.fang))]
 
-    static func shapes(_ frame: MascotFrame, _ style: MascotStyle = .face, _ size: Double = 26) -> [VectorShape] {
-        Mascot.draw(frame, style: style, size: size).shapes
+    static func shapes(_ frame: MascotFrame, _ size: Double = 26) -> [VectorShape] {
+        Mascot.draw(frame, size: size).shapes
     }
 
     @Test(arguments: looks) func sameFrameSamePicture(look: MascotLook) {
@@ -76,12 +76,12 @@ import CoreGraphics
 
     /// Glow included: a blurred shape reaches about two radii past its outline.
     @Test(arguments: looks) func staysInsideTheBox(look: MascotLook) {
-        for (style, size) in [(MascotStyle.face, 22.0), (.face, 26), (.face, 30), (.full, 52), (.full, 128)] {
+        for size in [22.0, 26, 30, 52, 128] {
             let slack = size * 0.02 + 0.5
             for mood in Mood.allCases {
                 for seconds in [0.1, 0.3, 0.6, 1.0, 1.6, 2.4, 4, 30] {
                     for quiet in [nil, 0.4] as [Double?] {
-                        for shape in Self.shapes(Self.frame(look, mood, after: seconds, quietFor: quiet), style, size) {
+                        for shape in Self.shapes(Self.frame(look, mood, after: seconds, quietFor: quiet), size) {
                             let reach = (shape.stroke?.width ?? 0) / 2 + shape.blur * 2
                             // Measured as if the box were square: x is brought back by the extra width.
                             let extra = size * (look.form.aspect - 1)
@@ -111,7 +111,7 @@ import CoreGraphics
     @Test(arguments: looks) func modestNumberOfShapes(look: MascotLook) {
         for mood in Mood.allCases {
             for seconds in [0.3, 1.0, 2.0] {
-                #expect(Self.shapes(Self.frame(look, mood, after: seconds, quietFor: 0.3), .full, 128).count <= 80, "\(look.form) \(mood)")
+                #expect(Self.shapes(Self.frame(look, mood, after: seconds, quietFor: 0.3), 128).count <= 80, "\(look.form) \(mood)")
             }
         }
     }

@@ -62,11 +62,11 @@ public enum CLI {
 
     static func shown(_ url: URL) -> String { Paths.shown(url.path) }
 
-    /// Words with commas between them, on as many lines as it takes; every line after the first starts at column `indent`.
-    static func wrapped(_ words: [String], indent: Int, width: Int = 80) -> String {
+    /// Words with commas between them, on as many lines of 80 characters as it takes; every line after the first starts at column `indent`.
+    static func wrapped(_ words: [String], indent: Int) -> String {
         var lines: [String] = []
         for word in words {
-            if let last = lines.last, last.count + word.count + 2 <= width - indent { lines[lines.count - 1] = last + ", " + word } else { lines.append(word) }
+            if let last = lines.last, last.count + word.count + 2 <= 80 - indent { lines[lines.count - 1] = last + ", " + word } else { lines.append(word) }
         }
         return lines.joined(separator: ",\n" + String(repeating: " ", count: indent))
     }

@@ -110,7 +110,7 @@ struct MenuBuilder {
 
     private var micRow: MenuItem {
         let mute = tr("Mute my mic", "Выключить микрофон")
-        if state.mic == .cannotMute {
+        if state.mic == .unavailable {
             return MenuItem(mute, sublabel: tr("This mic can't be muted", "Этот микрофон нельзя выключить"), enabled: false)
         }
         let muted = state.mic == .muted, refused = state.refusedHotKeys.contains(.micMute)

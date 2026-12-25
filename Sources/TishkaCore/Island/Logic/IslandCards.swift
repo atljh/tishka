@@ -52,12 +52,12 @@ extension Island {
         func lasting(now: Date) -> (line: StatusLine, next: Date?)? {
             let meetings = all.filter { $0.kind == .meeting }
             if let meeting = meetings.min(by: { ($0.at ?? .distantFuture) < ($1.at ?? .distantFuture) }), let start = meeting.at {
-                let (minutes, next) = Clockwork.countdown(to: start, unit: 60, now: now)
+                let (minutes, next) = Clockwork.minutes(until: start, now: now)
                 let meta = minutes > 0 ? tr("in \(minutes)m", "через \(minutes) мин") : tr("now", "сейчас")
                 return (StatusLine(kind: .lasting, icon: .clock, tint: .meeting, text: meeting.title, meta: meta), next)
             }
             if let focus = all.first(where: { $0.kind == .focus && $0.at != nil }), let end = focus.at {
-                let (minutes, next) = Clockwork.countdown(to: end, unit: 60, now: now)
+                let (minutes, next) = Clockwork.minutes(until: end, now: now)
                 let meta = tr("\(minutes)m left", "ещё \(minutes) мин")
                 return (StatusLine(kind: .lasting, icon: .timer, tint: .focus, text: focus.title, meta: meta), next)
             }

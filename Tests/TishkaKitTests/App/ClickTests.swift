@@ -36,6 +36,7 @@ import TishkaCore
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
                 try await Task.sleep(for: .milliseconds(12))
             }
+            for _ in 0..<1_000 where sent.actions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }   // a busy Mac answers late
             found.append((y, sent.actions))
         }
         return found

@@ -32,7 +32,8 @@ One Swift package, no third-party code, three targets.
 Rules for `TishkaCore` (the Linux CI job enforces them):
 
 - `import Foundation` only, plus `Observation`, and `FoundationNetworking` / `FoundationXML` behind `#if canImport`.
-  `CGPoint`, `CGRect` need `#if canImport(CoreGraphics) import CoreGraphics #endif` on Apple platforms.
+  What CoreGraphics adds to `CGPoint` and `CGRect` (`==`, `.zero`, `contains`…) needs
+  `#if canImport(CoreGraphics) import CoreGraphics #endif` in that file on Apple platforms; a point and its `x` do not.
 - No `URLSession.bytes(for:)` (not on Linux): stream with a `URLSessionDataDelegate`.
 - No `os` module, no `OSAllocatedUnfairLock` (use `NSLock`), no AppKit, no SwiftUI. `Process` belongs in Kit; the one
   exception is `Sources/TishkaCore/CLI`, which asks `claude --version` on every platform.
@@ -157,7 +158,7 @@ next, and one the user has opened goes last. `waitingCount` counts them all.
 
 ### Mood
 
-One-shots and the queue are the reference's: fade 0.25 s, minimum show 1.2 s, at most 2 queued; priority idle and
+One-shots and the queue are the reference's: minimum show 1.2 s, at most 2 queued; priority idle and
 sleep 0, listening and working 1, done and dance 2, failed 3, needsYou 4; done lasts 2.6 s, failed 2.8 s, dance 8 s.
 
 **[ours]** The mood underneath comes from state, not from the last event:
@@ -199,8 +200,9 @@ does anything need me" without the pointer.
   arrived, even if it is still there]**. `reveal(for:)` shows for that long without the pointer. While revealed
   the snapshot is refreshed when a minute counter would change, not every second.
 - Tiles: live sessions and cards, ranked as the reference (waiting 0; meeting starting within 2 min 0.5; failure
-  badge 1; PR badge 2; working 3; later meeting 4; done, idle, failed 5; music 5.5; focus 6), newest first within
-  a rank, at most 8. `openTile`: a session is marked seen and focused (a PR tile opens the PR); a meeting opens
+  badge 1; PR badge 2; working 3; later meeting 4; done, idle, failed 5; music 5.5; focus 6), at most 8. Within a rank
+  the latest to begin its turn, or to come to rest, is first **[ours: the reference goes by the last event, so rows and
+  dots trade places with every tool]**. `openTile`: a session is marked seen and focused (a PR tile opens the PR); a meeting opens
   its link; music toggles play; "Held back" shows what was held, then goes. `dismissTile` removes a session (it
   returns with its next event) or hides a card until it changes.
 - `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, or Esc,
@@ -240,9 +242,10 @@ first, then dots or the line. Geometry comes from `NSScreen` (`safeAreaInsets`, 
 **Open.** 420 pt wide (wider only if the notch demands it), bottom corners 24, content padding 14, sections in
 this order, each present only when its data is:
 
-1. Question: face 52 on the left; title (grey, 12, semibold), text (white, 15, semibold, up to 3 lines); button
-   at the bottom right: "Open", or "Cancel ⌘⎋" and "Allow ⌘↩" over a 2 pt countdown bar that tracks the real
-   `deadline`; for setup a two-row checklist and "Open Settings". A thin yellow outline on the whole shape.
+1. Question: face 52 on the left; title (grey, 12, semibold), text (white, 15, semibold, up to 3 lines; what Allow is
+   for is there to its last word, in smaller letters if it must); button at the bottom right: "Open", or "Cancel ⌘⎋"
+   and "Allow ⌘↩" over a 2 pt countdown bar that tracks the real `deadline`; for setup a two-row checklist and "Open
+   Settings". A thin yellow outline on the whole shape.
 2. Work: what he is doing (15, semibold), "Stop" on the right, "Step 3 · task" in grey 11 below, a quiet progress line.
 3. Chat: what was heard (grey 12), the reply (white 14, grows to 6 lines then scrolls), then the input row: text
    field, microphone button (while he answers, a Stop in its place **[ours]**), a chevron to close.
@@ -267,8 +270,8 @@ shows him for as long as it is up. Hiding him ends hands-free listening: a light
 microphone is on.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
-draws it into a plain layer, in a box as high as the bar minus 8 (52 in a card) and `MascotForm.aspect` times as wide:
-a square, or two squares for a pair of eyes. A display link runs only while he moves: the view asks `Mascot.stillFor`
+draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times
+as wide: a square, or two squares for a pair of eyes. A display link runs only while he moves: the view asks `Mascot.stillFor`
 and stops it while the answer is not zero. It keeps a `MascotTrail`, the last few moods and stirs with their times,
 handed to the frame as `before`, so a change of mood or a stir in the middle of one starts from exactly what was
 showing.
@@ -292,7 +295,7 @@ no mouth, no sparkle. A form says everything with motion, size, brightness and c
 | sleep | Small and dim. |
 | dance | Play, on a beat. |
 
-Rules for every form, checked by `MascotContractTests` and the render harness:
+Rules for every form, checked by `MascotContractTests`, and by eye in what `tishka snapshot <dir>` draws:
 
 - **Pure.** The picture is a function of the `MascotFrame` alone: no state, no randomness (`Motion.hash`, `Motion.noise`).
 - **Seamless.** A form computes a pose (numbers that mix) for each mood span and mixes them by `frame.blend(over:)`.
@@ -349,8 +352,11 @@ them, those in the background included, by their names.
   cannot tell or missed, and nothing in the 3 s after a hook spoke: a list is a look at a moment that has passed.
   Against a hook's "working" it is believed only when no hook has spoken for three minutes: helpers may still be at it
   while the session itself looks idle.
-- What only `state` says, and a question no hook has told of, has to stand for 5 s. A session is gone when two lists
-  in a row have not had it, and leaves without a chime: nobody knows how it ended.
+- What only `state` says, and a question no hook has told of, has to stand for 5 s. One marked `working` that has no
+  process has died: Claude Code keeps the process for as long as there is work.
+- A session is gone when two lists in a row have not had it. It leaves without a chime and without a tile: the user has
+  closed it. The same goes for one the island remembers from before he was started, except that a finished one nobody has
+  seen stays to be seen. The agent scan does likewise.
 - "Open": a background session opens in a new tab of the terminal Claude Code is open in (`claude attach`, by way of
   a small `.command` file: no permission needed), any other by bringing its app forward.
 
@@ -411,15 +417,17 @@ them, those in the background included, by their names.
 - **Hands.** Start on the strong model; needs a provider that sees images. One gate for every action: he points, looks
   afresh at what is really there, judges it by the rules, asks or has the fast model check it, looks again after any
   wait, and only then acts. What stands on the screen may be written to steer him, so a yes to the model's own question
-  never answers the gate's, and a question shows everything it covers or the action is refused. "Yes" by voice counts when
-  all of it was said after the question had been up for a moment and it was nothing but a yes; a no counts at any time.
+  never answers the gate's, and a question shows everything it covers or the action is refused. A voice can stop him, never
+  let him go on: a sound does not say whose it is, so Allow takes a click or ⌘↩, and a spoken no counts at any time.
   The user comes first: another app in front, a locked or dark screen, Esc twice, and nothing more runs.
   What no rule can see: a pixel that Accessibility has no name for, and words typed into a page, which may read them
   before they are sent.
-- **Ambient.** Native probes, event-driven where the system offers events (battery, thermal state, calendar
-  changes, player notifications); no process spawned but the command that lists the sessions. Meeting reminders only for events that have not started;
-  the camera check is opt-in and only for meetings with a call link. Focus is an explicit state machine.
-  The agent scan reads processes with libproc and keeps working folders out of ids and off disk.
+- **Ambient.** Native probes, event-driven where the system offers events (battery, calendar changes, player
+  notifications, the microphone's switch); no process spawned but the command that lists the sessions. Meeting reminders
+  only for events that have not started; the camera check is opt-in and only for meetings with a call link. Focus is an
+  explicit state machine. The agent scan reads processes with libproc and keeps working folders out of ids and off disk.
+  A mute goes with the user from one microphone to the next and through a restart. One that he only finds muted says
+  nothing of the next, and what another hand does with the switch he says only where it undoes the user's mute.
 - **Not in v0.1.** Update check and news (nothing phones home), neural voices, Whisper, tab-precise terminal
   focus, approving a Claude Code permission from the notch, Windows and Linux shells.
 
@@ -444,10 +452,11 @@ open him again. For LM Studio:
   picture where that is not enough. A picture leaves out the windows of password managers.
 - The island shows a folder name, a redacted first line of the prompt and short tool lines. No file contents, no
   command output, no transcripts.
-- On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the muted
-  microphones and the day of the last disk warning, and the two files the user may write, `me.md` and `soul.md`. Of the
-  settings he writes only what was changed, over what the file holds, and keeps what he does not know; a file that is not
-  JSON is put aside as `settings.json.broken`. What is edited there by hand counts from the next start.
+- On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the
+  microphones he has muted with the level of each, the day of the last disk warning, and the two files the user may
+  write, `me.md` and `soul.md`. Of the settings he writes only what was changed, over what the file holds, and keeps what
+  he does not know; a file that is not JSON is put aside as `settings.json.broken`. What is edited there by hand counts
+  from the next start.
 - The hook socket accepts JSON events only; it cannot be used to drive the app.
 - A link that came from outside (a pull request, a calendar event) is opened only if it is http(s). What his hands open
   goes through their gate.

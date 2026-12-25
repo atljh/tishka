@@ -13,7 +13,6 @@ import CoreGraphics
 /// is a number with a resting place. So nothing ever jumps.
 enum GazeForm {
     static let own = RGBA(hex: 0xE5283C)
-    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x4A1220), RGBA(hex: 0x0F0407))
     /// How long the lids and the colour take from one mood to the next, and how long the pupil does: it is the quicker.
     static let blendTime = 0.45, quickTime = 0.24
     /// Now and then the lids close and open: slowly, with a breath of light, when he rests; quickly when he is at work.

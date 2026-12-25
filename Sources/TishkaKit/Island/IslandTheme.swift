@@ -22,35 +22,18 @@ struct Ink: Equatable {
         switch tint {
         case .neutral: return secondary
         case .accent: return RGBA(hex: 0x0A84FF).color
-        case .working, .meeting: return RGBA(hex: 0x64D2FF).color
-        case .listening: return RGBA(hex: 0xFF9F0A).color
-        case .done: return RGBA(hex: 0x30D158).color
-        case .attention: return RGBA(hex: 0xFFD60A).color
-        case .failed: return RGBA(hex: 0xFF453A).color
+        case .working, .meeting: return MoodColor.working.color
+        case .listening: return MoodColor.listening.color
+        case .done: return MoodColor.done.color
+        case .attention: return MoodColor.needsYou.color
+        case .failed: return MoodColor.failed.color
         case .focus: return RGBA(hex: 0xBF5AF2).color
         case .music: return RGBA(hex: 0xFF375F).color
         }
     }
 
-    /// A project's colour: `hsl(hue, 70 %, 55 %)`, the same wherever that project shows.
-    static func project(hue: Double) -> RGBA {
-        guard hue.isFinite else { return project(hue: 0) }   // no whole number to switch on below
-        let h = (hue.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) / 60
-        let s = 0.7, l = 0.55
-        let chroma = (1 - abs(2 * l - 1)) * s
-        let x = chroma * (1 - abs(h.truncatingRemainder(dividingBy: 2) - 1))
-        let m = l - chroma / 2
-        let (r, g, b): (Double, Double, Double)
-        switch Int(h) {
-        case 0: (r, g, b) = (chroma, x, 0)
-        case 1: (r, g, b) = (x, chroma, 0)
-        case 2: (r, g, b) = (0, chroma, x)
-        case 3: (r, g, b) = (0, x, chroma)
-        case 4: (r, g, b) = (x, 0, chroma)
-        default: (r, g, b) = (chroma, 0, x)
-        }
-        return RGBA(r + m, g + m, b + m)
-    }
+    /// A project's colour: `hsl(hue, 70 %, 55 %)`, the same wherever that project shows. `hue` is what `Island.Text.hue` gives: 0..<360.
+    static func project(hue: Double) -> Color { Color(hue: hue / 360, saturation: 0.63 / 0.865, brightness: 0.865) }
 }
 
 private struct InkKey: EnvironmentKey { static let defaultValue = Ink() }
@@ -110,10 +93,7 @@ extension LineIcon {
         case .timer: return "timer"
         case .mic: return "mic.fill"
         case .search: return "magnifyingglass"
-        case .terminal: return "terminal"
-        case .sparkles: return "sparkles"
         case .pencil: return "pencil"
-        case .ellipsis: return "ellipsis"
         case .check: return "checkmark"
         case .exclamation: return "exclamationmark"
         case .xmark: return "xmark"

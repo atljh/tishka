@@ -101,33 +101,33 @@ import Testing
     }
 
     @Test func aSongGetsItsOwnControls() {
-        let menu = F.menu { $0.track = .init(name: "Midnight City", artist: "M83", playing: true) }
+        let menu = F.menu { $0.track = .init(player: "Music", name: "Midnight City", artist: "M83", playing: true) }
         let song = menu.parent(of: .music(.playPause))
         #expect(song?.label == "Midnight City · M83")
         #expect(song?.children.map(\.action) == [.music(.playPause), .music(.next), .music(.previous)])
         #expect(song?.children.first?.label == "Pause")
 
-        let paused = F.menu { $0.track = .init(name: "Midnight City", artist: "M83", playing: false) }
+        let paused = F.menu { $0.track = .init(player: "Music", name: "Midnight City", artist: "M83", playing: false) }
         #expect(paused.row(.music(.playPause))?.label == "Play")
     }
 
     @Test func withoutASongOrWithMusicSwitchedOffThereAreNoControls() {
         #expect(F.menu { $0.track = nil }.row(.music(.playPause)) == nil)
         let off = F.menu {
-            $0.track = .init(name: "Midnight City", artist: "M83", playing: true)
+            $0.track = .init(player: "Music", name: "Midnight City", artist: "M83", playing: true)
             $0.settings.music = false
         }
         #expect(off.row(.music(.playPause)) == nil)
     }
 
     @Test func aSongWithoutAnArtistHasNoDanglingDot() {
-        let menu = F.menu { $0.track = .init(name: "Midnight City", artist: "  ", playing: true) }
+        let menu = F.menu { $0.track = .init(player: "Music", name: "Midnight City", artist: "  ", playing: true) }
         #expect(menu.parent(of: .music(.next))?.label == "Midnight City")
     }
 
     @Test func aSongNameFromOutsideIsFlattenedAndCutByCharacter() {
         let family = "👨‍👩‍👧‍👦"   // one Character, seven scalars: cutting by anything smaller would break it
-        let menu = F.menu { $0.track = .init(name: "one\ntwo\t" + String(repeating: family, count: 200), artist: "", playing: true) }
+        let menu = F.menu { $0.track = .init(player: "Music", name: "one\ntwo\t" + String(repeating: family, count: 200), artist: "", playing: true) }
         let label = menu.parent(of: .music(.next))?.label ?? ""
         #expect(label.hasPrefix("one two "))
         #expect(label.hasSuffix(family + "…"))
@@ -138,7 +138,7 @@ import Testing
         // Zero-width space, joiner, byte-order mark, left-to-right mark, word joiner: not control, not white space, and not ink.
         let invisible = "\u{200B}\u{200D}\u{FEFF}\u{200E}\u{2060}"
         func title(_ name: String, _ artist: String) -> String? {
-            F.menu { $0.track = .init(name: name, artist: artist, playing: true) }.parent(of: .music(.next))?.label
+            F.menu { $0.track = .init(player: "Music", name: name, artist: artist, playing: true) }.parent(of: .music(.next))?.label
         }
         #expect(title(invisible, "") == "Now playing")
         #expect(title(invisible, "M83") == "M83")
@@ -151,7 +151,7 @@ import Testing
         // One Character: a letter under 200 000 accents. Sixty of those would still count as sixty characters.
         let pile = "a" + String(repeating: "\u{0301}", count: 200_000)
         func title(_ name: String, _ artist: String) -> String {
-            F.menu { $0.track = .init(name: name, artist: artist, playing: true) }.parent(of: .music(.next))?.label ?? ""
+            F.menu { $0.track = .init(player: "Music", name: name, artist: artist, playing: true) }.parent(of: .music(.next))?.label ?? ""
         }
         let cut = title("Midnight City " + pile + " tail", "")
         #expect(cut == "Midnight City…")   // what fits whole, and a sign that there was more
@@ -161,7 +161,7 @@ import Testing
     }
 
     @Test func theMicRowSaysWhatAClickWouldDo() {
-        let live = F.menu { $0.mic = .live }.row(.toggleMic)
+        let live = F.menu { $0.mic = .on }.row(.toggleMic)
         #expect(live?.label == "Mute my mic")
         #expect(live?.hotKey == .micMute)
         #expect(live?.sublabel == nil)
@@ -172,7 +172,7 @@ import Testing
     }
 
     @Test func aMicThatCannotBeMutedIsADisabledRowThatSaysSo() {
-        let menu = F.menu { $0.mic = .cannotMute }
+        let menu = F.menu { $0.mic = .unavailable }
         #expect(menu.row(.toggleMic) == nil)
         let row = menu.first { $0.label == "Mute my mic" }
         #expect(row?.enabled == false)

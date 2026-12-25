@@ -14,9 +14,7 @@ public enum AppShell {
             // It changes before the settings' observers are told: what they redraw must already be in it.
             if case .language(let id) = change { L10n.language = L10n.resolve(id) }
             settings.update { change.apply(to: &$0) }
-        case .launchAtLogin(let on):
-            let now = LoginItem.set(on)
-            if now != .unavailable { settings.update { $0.launchAtLogin = now != .off } }
+        case .launchAtLogin(let on): LoginItem.set(on)
         case .openKeys:
             do { KeysFile.open(try KeysFile.ensure()) } catch { Log.error("keys file: \(error.localizedDescription)") }
         case .allow(let permission):
@@ -116,8 +114,6 @@ extension MenuState {
         for permission in Permission.allCases { permissions[permission] = Permissions.read(permission) }
         loginItem = LoginItem.status
         displayCount = NSScreen.screens.count
-        hasBuiltInDisplay = NSScreen.screens.contains { screen in
-            (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID).map { CGDisplayIsBuiltin($0) != 0 } ?? false
-        }
+        hasBuiltInDisplay = NSScreen.screens.contains(where: \.isBuiltIn)
     }
 }

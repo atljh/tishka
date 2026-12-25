@@ -9,7 +9,6 @@ import CoreGraphics
 /// So nothing ever jumps when moods change, and when the moving kinds stand at zero the picture is still.
 enum WaveForm {
     static let own = RGBA(hex: 0x5AD8D0)
-    static let iconGradient: (top: RGBA, bottom: RGBA) = (RGBA(hex: 0x143D4A), RGBA(hex: 0x06141A))
     /// How long one mood takes to give way to the next.
     static let blendTime = 0.45
 
@@ -187,11 +186,11 @@ enum WaveForm {
 
     // MARK: Drawing
 
-    static func draw(_ frame: MascotFrame, style: MascotStyle, size: Double) -> VectorCanvas {
+    static func draw(_ frame: MascotFrame, size: Double) -> VectorCanvas {
         var canvas = VectorCanvas()
         guard size > 1 else { return canvas }
         let pose = Pose.mix(frame.blend(over: blendTime).map { (Self.pose($0.span, frame), $0.weight) })
-        let rich = style == .full && size >= 48
+        let rich = size >= 48
         let t = frame.time, cx = size / 2, cy = size / 2, c = CGPoint(x: cx, y: cy)
         let count = rich ? 4 : 3, steps = rich ? 32 : 20
         let reach = size * 0.455 * pose.reach, lift = size * 0.4
@@ -320,9 +319,5 @@ enum WaveForm {
         curve(&path, right.reversed())
         path.closeSubpath()
         return path
-    }
-
-    static func icon(size: Double, accent: RGBA?) -> VectorCanvas {
-        draw(MascotFrame(time: 2.35, mood: .working, moodStart: -30, stirred: 2, look: MascotLook(form: .wave, accent: accent)), style: .full, size: size)
     }
 }
