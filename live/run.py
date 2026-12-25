@@ -1642,8 +1642,9 @@ def yes_under_his_card():
         yield [wait(2)]
         return "It is open."
     opened = lambda: any("one.txt" in w.name for w in windows("TextEdit"))
-    asked = in_the_finder("yes under", script, "open the first one", asks=1, fine=lambda question: True, at=UNDER)
+    asked = in_the_finder("yes under", script, "open the first one", asks=None, fine=lambda question: True, at=UNDER)
     check("yes under: he asks about the file", asked and "one.txt" in asked[0] and "×2" in asked[0], asked)
+    check("yes under: and about nothing else", len(asked) == 1, asked[1:])   # should TextEdit take its time, he may ask whether to go back to the Finder
     check("yes under: after the yes the file is open", until(opened, 10), (seen.get("line"), listed(windows("TextEdit"))))
     if watch := seen.get("watch"):
         watch.end()
