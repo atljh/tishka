@@ -48,7 +48,8 @@ import Testing
         // Whatever the thing with the keyboard says it is: Terminal's New Command box is Terminal, and Ghostty shares nothing at all.
         for (role, name) in [("AXTextArea", "shell"), ("AXTextField", "search"), ("AXComboBox", "Command:"), ("AXButton", nil), ("AXMenuItem", "Copy"), ("AXSearchField", "Close"), (nil, nil)] {
             let target = HandsTarget(role: role, name: name, app: app, appID: id)
-            for action in everything {
+            let shows = RiskRules.place(target) == .lists && role != "AXMenuItem" ? [key("cmd+1"), key("cmd+t")] : []   // another folder, and nothing more
+            for action in everything where !shows.contains(action) {
                 #expect(question(check(action, target)) != nil, "\(action) on \(role ?? "nothing") in \(app)")
                 #expect(question(check(action, HandsTarget(role: role, name: name), app: place)) != nil, "known by the app the task works in")
             }
@@ -90,6 +91,22 @@ import Testing
         }
         #expect(question(check(click(), named("Network", "AXRow", app: "Raycast"))) != nil, "elsewhere a row is a result, and a click starts it")
         #expect(question(check(click(), named("Terminal", "AXMenuItem", app: "Finder", id: "com.apple.finder"))) != nil, "in Finder's Open With, reached by hovering")
+    }
+
+    /// "Make a folder called Invoices" asked twice: for the folder, which is empty, and for its name.
+    @Test func aKeyThatOnlyShowsAnotherFolderIsFreeThereAndNoOtherIs() {
+        for id in ["com.apple.finder", "com.apple.appkit.xpc.openAndSavePanelService"] {
+            for role in ["AXOutline", "AXTextField", nil] {
+                let there = HandsTarget(role: role, name: "report.app", app: "Finder", appID: id)
+                for written in ["cmd+shift+n", "cmd+n", "cmd+t", "cmd+w", "cmd+[", "cmd+]", "cmd+Up", "cmd+1", "cmd+4"] { #expect(check(key(written), there) == .allow, "\(written)") }
+                for written in ["cmd+o", "cmd+Down", "cmd+shift+o", "cmd+alt+n", "cmd+ctrl+n", "cmd+d", "cmd+k", "cmd+e", "cmd+r", "cmd+shift+g", "cmd+Delete", "Return", "space", "Up", "n"] {
+                    #expect(question(check(key(written), there)) != nil, "\(written)")
+                }
+                #expect(question(check(key("cmd+shift+n", times: 2), there)) != nil)
+            }
+            #expect(question(check(key("cmd+t"), HandsTarget(role: "AXMenuItem", app: "Finder", appID: id))) != nil, "with a menu open it goes there")
+        }
+        #expect(question(check(key("cmd+t"), named("shell", "AXTextArea", app: "Terminal"))) != nil, "a new tab of a terminal runs a shell")
     }
 
     @Test func aQuestionAboutAPromptTellsTheUserToLookAtTheLine() {

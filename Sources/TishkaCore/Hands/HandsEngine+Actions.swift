@@ -73,7 +73,7 @@ extension HandsEngine {
                 let push = (acts: desktop.user.acts, running: desktop.runningApps(), fresh: true)
                 if !action.isLook { (run.push, run.clicks) = (nil, desktop.user.clicks) }
                 try await execute(action, run, &did)
-                if run.allowed { did.line += " (the user was asked first and allowed it)" }
+                if run.allowed { did.line += " (asked first: the user said yes)" }
                 if action.bringsForward { run.push = push }
                 if let before {
                     try? await pause(pauses.settle)   // it is copied, whoever stops him now
@@ -98,7 +98,7 @@ extension HandsEngine {
     /// he confesses to having sent something without a word.
     private func acted(_ action: HandsAction, _ run: HandsRun, partly: Bool = false) {
         run.acted.append(HandsDoing.phrase(action, element: element(of: action, run)) + (run.hit.map { " " + $0.clipped(40).named } ?? "")
-            + (run.allowed ? tr(" (allowed)", " (с разрешения)") : "") + (partly ? tr(" (cut short)", " (не до конца)") : ""))
+            + (run.allowed ? tr(" (asked first: the user said yes)", " (сначала спросил: пользователь ответил «да»)") : "") + (partly ? tr(" (cut short)", " (не до конца)") : ""))
     }
 
     private func execute(_ action: HandsAction, _ run: HandsRun, _ did: inout Did) async throws {

@@ -30,6 +30,10 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
         ("покажи, где выключить уведомления", "show"), ("где тут поменять шрифт?", "show"),
         ("what does this error on my screen mean?", "look"), ("что у меня сейчас на экране?", "look"),
         ("what is the capital of Australia?", ""), ("спасибо, ты молодец", ""),
+        // What is in front of the user, which no message shows.
+        ("допиши в этот список хлеб, сыр и яблоки, каждый с новой строки", "do"), ("add a short thank-you note at the end of this text", "do"),
+        ("закрой это окно", "do"), ("fix the typo in this sentence", "do"), ("о чём это письмо?", "look"), ("what does this say?", "look"),
+        ("привет!", ""), ("сколько будет 15 процентов от 240?", ""),
     ])
     func heReachesForTheRightHand(words: String, wanted: String) async throws {
         let chat = try Chat(ScriptedLLM(), through: llm), hands = try #require(chat.hands)

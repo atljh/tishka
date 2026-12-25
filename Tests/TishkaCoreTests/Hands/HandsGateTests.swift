@@ -35,8 +35,8 @@ import Testing
         #expect(rig.desktop.inputs == [.pressElement(1), .pressElement(2)])
         #expect(rig.statuses.contains("Thanks, going ahead"))
         // That he asked is on the record. A real model that did not find it there owned up to having sent it without a word.
-        #expect(outcome.actions == ["Pressing “Send” (allowed)", "Pressing “Item 2”"])
-        #expect(history(2).contains("1. pressed button \"Send\" (the user was asked first and allowed it)\n1. pressed link \"Item 2\"\n"))
+        #expect(outcome.actions == ["Pressing “Send” (asked first: the user said yes)", "Pressing “Item 2”"])
+        #expect(history(2).contains("1. pressed button \"Send\" (asked first: the user said yes)\n1. pressed link \"Item 2\"\n"))
     }
 
     @Test func aClickIsJudgedByWhatIsUnderIt() async {
@@ -49,7 +49,7 @@ import Testing
         #expect(rig.questions == ["Click “Place order” ×2 in Safari, holding shift?"], "the check found nothing wrong with the other")
         #expect(rig.desktop.inputs == [.click(at: CGPoint(x: 200, y: 100), button: .left, count: 2, modifiers: .shift),
                                        .click(at: CGPoint(x: 2, y: 2), button: .left, count: 1, modifiers: [])])
-        #expect(outcome.actions == ["Clicking “Place order” (allowed)", "Clicking “Sender details”"], "a click on a titled control is recorded with its title")
+        #expect(outcome.actions == ["Clicking “Place order” (asked first: the user said yes)", "Clicking “Sender details”"], "a click on a titled control is recorded with its title")
     }
 
     @Test func aDragIsJudgedByBothItsEnds() async {
@@ -147,7 +147,7 @@ import Testing
         rig.show([button(1, "Delete")] + fiveLinks.dropFirst())
         rig.answers = [true, true]
         await task([Tool.ask("Tidy up?"), Tool.press(2), Tool.press(1)])
-        #expect(history(2).contains("1. asked \"Tidy up?\": the user allowed it\n1. pressed link \"Item 2\"\n1. pressed button \"Delete\" (the user was asked first and allowed it)\n"))
+        #expect(history(2).contains("1. asked \"Tidy up?\": the user allowed it\n1. pressed link \"Item 2\"\n1. pressed button \"Delete\" (asked first: the user said yes)\n"))
         #expect(rig.desktop.inputs == [.pressElement(2), .pressElement(1)])
     }
 

@@ -262,7 +262,9 @@ unit` over the project name. System fonts only.
 
 **Motion.** Size changes follow `timingCurve(0.32, 0.72, 0, 1)` over 0.5 s; content fades in 0.2 s once the shape
 has room for it; rows arrive 30 ms apart. What leaves is gone in 0.1 s, before anything arrives, and words that change
-do so at once: no two texts are ever read through each other. With Reduce Motion: cross-fades only. Nothing loops at rest.
+do so at once, with the lines under them making room at once: no two texts are ever read through each other. Another
+question is another card, which fades out and in, so that whoever is about to press "Allow" sees that it is a new one.
+With Reduce Motion: cross-fades only. Nothing loops at rest.
 
 **Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps, never
 in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it, with
@@ -506,10 +508,11 @@ them, those in the background included, by their names.
   - *Where a key can run something*, every key, text, paste, click and drag asks: terminals (also one inside a page),
     launchers, script apps, code editors, the apps of other agents, which carry out what is written to them, the
     screens of other computers, the system's own dialogs, System Settings, Control Center, Finder and the file panels.
-    One thing is free in the last four: a plain click on a row, a cell, a text or a field, which selects it or turns a
-    page. A question about a prompt sends the user to the line itself, and in a question the system's dialogs are
-    "macOS": nobody knows the helpers behind them by name. An app missing from this list loses the lock and is treated
-    like any other: what follows still holds there.
+    Two things are free in the last four, since neither opens a file or touches what is selected: a plain click on a
+    row, a cell, a text or a field, which selects it or turns a page, and the keys for a new folder, window or tab, for
+    back, forward and up, and for the ways to list the files. A question about a prompt sends the user to the line
+    itself, and in a question the system's dialogs are "macOS": nobody knows the helpers behind them by name. An app
+    missing from this list loses the lock and is treated like any other: what follows still holds there.
   - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing.
   - *Everywhere else he asks before* pressing anything whose name says that it sends, pays, deletes, installs, signs in,
     runs or quits something, or that is a program; a shortcut that quits, logs out or deletes; a Return, also one inside
