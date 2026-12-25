@@ -720,7 +720,7 @@ import Testing
                    [("type", "not an object")])
         #expect(rig.desktop.inputs.isEmpty && rig.desktop.opened.isEmpty)
         #expect(history(2).contains("1. an unknown tool {\"path\":\"/\"}: failed (I don't know how to rm_rf.)"))
-        #expect(history(3).contains("failed (5000,20 is off the screen, which is 1024x576 pixels)"))
+        #expect(history(3).contains("failed (5000,20 is off the screen, which is 1000x576 pixels)"))
         #expect(history(5).contains("failed (text is too long (4001 characters; at most 4000 per action))"))
         #expect(history(6).contains("failed (x must be a number)"))
         #expect(history(7).contains("failed (y is missing)"))

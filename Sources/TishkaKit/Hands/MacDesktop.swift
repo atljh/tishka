@@ -230,8 +230,8 @@ import UniformTypeIdentifiers
     func hasKeyboard(element id: Int) async -> Bool { await reader.hasKeyboard(id) }
     func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
-    func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot {
-        try await ScreenCapture.jpeg(region: region, longEdge: longEdge)
+    func screenshot(region: CGRect?, side: Int) async throws -> HandsShot {
+        try await ScreenCapture.jpeg(region: region, side: side)
     }
 
     // MARK: - Showing
