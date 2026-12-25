@@ -148,17 +148,48 @@ import Testing
     }
 }
 
-@Suite struct EscMonitorTests {
-    @Test func onlyAPlainEscByTheUserCounts() {
-        func counts(_ keyCode: UInt16 = 53, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false, tag: Int64 = 0) -> Bool {
-            EscMonitor.counts(keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat, tag: tag)
+/// The events are handed to it, never posted, and it listens to nothing here.
+@MainActor @Suite struct UserMonitorTests {
+    private let monitor = UserMonitor()
+
+    private func event(_ type: CGEventType, moved: Int64 = 0, his: Bool = false) throws -> NSEvent {
+        let event = try #require(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: .zero, mouseButton: .left))
+        event.setIntegerValueField(.mouseEventDeltaX, value: moved)
+        if his { event.setIntegerValueField(.eventSourceUserData, value: NativeInput.tag) }
+        return try #require(NSEvent(cgEvent: event))
+    }
+
+    private func key(_ code: CGKeyCode, his: Bool = false) throws -> NSEvent {
+        let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true))
+        if his { event.setIntegerValueField(.eventSourceUserData, value: NativeInput.tag) }
+        return try #require(NSEvent(cgEvent: event))
+    }
+
+    @Test func whatTheUserDoesIsToldFromWhatHeDoesHimself() throws {
+        for event in [try event(.leftMouseDown, his: true), try event(.mouseMoved, moved: 90, his: true), try key(0, his: true)] { monitor.saw(event, elsewhere: true) }
+        #expect(monitor.user == HandsUser())
+        monitor.saw(try event(.mouseMoved, moved: 1), elsewhere: true)
+        #expect(monitor.user.last == nil, "a mouse that only trembles")
+
+        monitor.saw(try event(.mouseMoved, moved: -9), elsewhere: true)
+        #expect(abs(monitor.user.last?.timeIntervalSinceNow ?? 9) < 5 && monitor.user.acts == 0, "a pointer on its way changes nothing on the screen")
+        monitor.saw(try event(.leftMouseDragged, moved: 9), elsewhere: true)
+        #expect(monitor.user.acts == 0)
+        for event in [try event(.leftMouseDown), try event(.rightMouseDown), try key(0)] { monitor.saw(event, elsewhere: true) }
+        #expect(monitor.user.acts == 3)
+        monitor.saw(try event(.leftMouseDown), elsewhere: false)
+        #expect(monitor.user.acts == 3, "a click on the island is an answer to him")
+    }
+
+    @Test func onlyAPlainEscCounts() {
+        func counts(_ keyCode: UInt16 = 53, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false) -> Bool {
+            UserMonitor.counts(keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat)
         }
         #expect(counts())
         #expect(counts(53, [.capsLock, .function, .numericPad]), "Caps Lock being on changes nothing")
         #expect(!counts(53, .command), "⌘⎋ answers a question; it does not stop the task")
         #expect(!counts(53, .shift) && !counts(53, .option) && !counts(53, .control))
         #expect(!counts(isRepeat: true), "a held key is one press")
-        #expect(!counts(tag: NativeInput.tag), "an Esc he pressed himself never stops him")
         #expect(!counts(36) && !counts(49))
     }
 }

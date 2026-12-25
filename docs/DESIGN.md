@@ -433,6 +433,12 @@ them, those in the background included, by their names.
   nothing else said while he asks goes anywhere. The user comes first: another app in front, a locked or dark screen, Esc
   twice, and nothing more runs; while the screen is locked or dark, no task begins.
 
+  He yields to the user's hands. While they are at the mouse or the keyboard, and while words stand in the chat's field,
+  he presses nothing: he waits until they have been still for a second. Whatever they click, scroll or type outside his
+  own windows drops the rest of the reply, and he looks again; a yes holds for what it was asked about, whatever they did
+  to make sure of it first. When they have gone to another app he asks before he takes them back to the task's; coming
+  back is a yes, and no answer ends the task.
+
   He can be corrected as he goes ("no, not that one, the next"), by voice or in the chat's field. The words count from
   that moment: the request to the model is dropped, so is whatever was left to do of its last reply, and a question that
   was up is taken back; the next step sees them under the task. They permit nothing, like everything a model reads.

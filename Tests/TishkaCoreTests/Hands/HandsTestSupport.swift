@@ -134,10 +134,15 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     var requested: [SetupState] = []
     /// 2 pt per px: a 1024 x 576 screenshot.
     var screenSize = CGSize(width: 2048, height: 1152)
-    var front: HandsApp? = HandsApp(name: "TextEdit", bundleID: "com.apple.TextEdit", pid: 10)
+    private static let textEdit = HandsApp(name: "TextEdit", bundleID: "com.apple.TextEdit", pid: 10)
+    var front: HandsApp? = textEdit { didSet { if let front { seen.append(front) } } }
+    private var seen = [textEdit]
+    /// The user at the mouse and the keyboard.
+    var user = HandsUser()
     var active: HandsApp?
     /// How many times an app that runs does not come forward when it is told to.
     var slowToCome = 0
+    /// Empty: every app that has been in front, unless he quit it.
     var running: [HandsApp] = []
     /// What each app shows, by name.
     var lists: [String: HandsScreen] = [:]
@@ -256,7 +261,7 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     func locateApp(_ name: String) async -> String? {
         AppMatch.pick(name.hasSuffix(".app") ? String(name.dropLast(4)) : name, among: installed.map { ($0.key, $0.value) })
     }
-    func runningApps() -> [HandsApp] { running }
+    func runningApps() -> [HandsApp] { running.isEmpty ? seen.filter { !quitted.contains($0.name) } : running }
     func quit(_ app: HandsApp) -> Bool {
         quitted.append(app.name)
         running.removeAll { $0.isSame(as: app) }

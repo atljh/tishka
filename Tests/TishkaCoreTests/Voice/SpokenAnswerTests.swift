@@ -97,7 +97,7 @@ import Testing
         rig.quiet(1.1)
         await rig.settle()
         #expect(rig.listening == [true, false])
-        #expect(rig.heard + rig.notices + rig.sent + rig.interjected == [])
+        #expect([rig.heard, rig.notices, rig.sent, rig.interjected].joined().isEmpty)
         #expect(rig.cancels == 0)
     }
 

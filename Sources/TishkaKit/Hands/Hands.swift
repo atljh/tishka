@@ -13,9 +13,10 @@ import TishkaCore
     ///   - llm: the user's model. A task needs one that takes images and tools.
     ///   - willAct: called right before keys go to another app. A window of Tishka's own that has the keyboard
     ///     gives it back then; one that still has it half a second later fails that step.
-    public init(island: Island, llm: any LLMClient, willAct: @escaping @MainActor () -> Void = {}) {
+    ///   - isWriting: the user is in the middle of writing to Tishka; he sends no key until they are done.
+    public init(island: Island, llm: any LLMClient, willAct: @escaping @MainActor () -> Void = {}, isWriting: @escaping @MainActor () -> Bool = { false }) {
         let input = NativeInput()
-        engine = HandsEngine(llm: llm, desktop: MacDesktop(input: input, willAct: willAct), mac: MacCommands(input: input),
+        engine = HandsEngine(llm: llm, desktop: MacDesktop(input: input, willAct: willAct, isWriting: isWriting), mac: MacCommands(input: input),
                              work: { island.setWork($0) }, post: { island.post($0) })
         // A locked or dark screen, sleep, another user: nobody is there to see what he does, or to answer him.
         presence.start { [weak engine] why, away in engine?.absence(why, away) }

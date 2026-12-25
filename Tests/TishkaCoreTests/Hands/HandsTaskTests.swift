@@ -225,6 +225,7 @@ import Testing
         rig.show(fiveLinks, app: "Notes")
         rig.show(fiveLinks, app: "Mail")
         rig.llm.then(.calls(Tool.wait(1)), .calls(Tool.press(1)), .says("Done."))
+        rig.answers = [true]
         rig.desktop.during = { [rig] _ in rig.desktop.front = notes }   // what he presses in step 2 opens Notes
         async let running = rig.engine.run(task: "stay")
         await rig.eventually("waiting") { rig.clock.waits.contains(1) }
@@ -283,6 +284,7 @@ import Testing
         rig.show(fiveLinks, app: "Mail")
         rig.llm.then(.calls(Tool.press(1)), .calls(Tool.screenshot), .calls(Tool.press(2)), .calls(Tool.press(3)), .calls(Tool.press(4)))
         rig.llm.before { [rig] n in await MainActor.run { if n == 3 { (rig.desktop.front, rig.desktop.slowToCome) = (mail, 1) } } }
+        rig.answers = [true]   // once is enough
         let outcome = await rig.engine.run(task: "stay")
         #expect(rig.desktop.inputs == [.pressElement(1), .pressElement(4)], "nothing is pressed while it is not in front")
         #expect(!rig.desktop.reads.contains("Mail") && outcome.app == "TextEdit" && outcome.state == .done)

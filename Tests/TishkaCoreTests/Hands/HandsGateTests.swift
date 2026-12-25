@@ -516,6 +516,7 @@ import Testing
     @Test func aSwitchWhileTheDropIsOnItsWayStopsThePress() async {
         rig.show(fiveLinks)
         let textEdit = rig.desktop.front
+        rig.answers = [true, true]
         rig.desktop.whilePointing = { [rig] in rig.desktop.front = mail }
         await task([Tool.click(5, 5)])
         rig.desktop.front = textEdit
@@ -531,6 +532,7 @@ import Testing
             rig.show(fiveLinks)
             rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body")
             rig.desktop.whileInspecting = { [rig] in rig.desktop.front = mail }
+            rig.answers = [true]
             rig.llm.then(.calls(action))
             _ = await rig.engine.run(task: "do it")
             #expect(rig.desktop.inputs.isEmpty && rig.llm.text(2).contains("failed (Mail is in front now, not TextEdit; look again first)"), "\(action.0)")
@@ -547,8 +549,10 @@ import Testing
         rig.desktop.running = [rig.desktop.front!, mail]
         rig.show(fiveLinks)
         rig.llm.before { [rig] n in await MainActor.run { if n == 1 { rig.desktop.front = mail } } }
+        rig.answers = [true]
         let outcome = await task([Tool.ask("Send it?"), Tool.open("Safari"), Tool.type("hello")], [Tool.press(1)])
-        #expect(rig.questions.isEmpty && rig.desktop.opened.isEmpty && rig.desktop.inputs == [.pressElement(1)])
+        #expect(rig.questions == ["You are in Mail now. Go back to TextEdit and carry on?"], "his own, and never the model's")
+        #expect(rig.desktop.opened.isEmpty && rig.desktop.inputs == [.pressElement(1)])
         #expect(history(2).contains("1. Mail is in front now, not TextEdit, so nothing more of your reply ran: look again first\n"))
         #expect(rig.llm.images(2) == 1, "and it does look: with a fresh screenshot")
         #expect(rig.desktop.reads == ["TextEdit", "TextEdit", "TextEdit"] && outcome.app == "TextEdit", "Mail is the user's: the task does not move there")

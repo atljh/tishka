@@ -23,7 +23,7 @@ import CoreGraphics
     /// Why nobody is at the Mac right now.
     private var absences: Set<Absence> = []
     /// He was told to stop since the last task was asked for, whatever he was at: the task, or a question of a Mac command.
-    private var stopped = false
+    var stopped = false
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
@@ -167,6 +167,7 @@ import CoreGraphics
             case .time: return ended(run, .stopped, tr("I stopped after 5 minutes.", "Я остановился через 5 минут."))
             case .user: return ended(run, .stopped, tr("You stopped me.", "Вы меня остановили."))
             case .away: return ended(run, .stopped, tr("I stopped because the screen locked or went dark.", "Я остановился: экран заблокировался или погас."))
+            case .left: return ended(run, .stopped, tr("I stopped because you went to another app.", "Я остановился: вы перешли в другое приложение."))
             case nil: break
             }
             let why = (error as? HandsError)?.message ?? (error as? LLMError)?.message
@@ -217,7 +218,7 @@ import CoreGraphics
         if outcome.state == .done {
             event.mood = .done
             if run.instant { event.icon = .bolt }
-        } else if run.stop == .user || run.stop == .away || (run.instant && outcome.state == .stopped) {
+        } else if [.user, .away, .left].contains(run.stop) || (run.instant && outcome.state == .stopped) {
             event.interrupted = true   // the user's own doing: nothing failed
         } else {
             event.mood = .failed
@@ -228,6 +229,7 @@ import CoreGraphics
 
     /// What he is doing right now, for the working view.
     func doing(_ what: String, _ run: HandsRun) {
+        run.line = what
         if !run.own { work(WorkStatus(doing: what, task: run.task, step: run.step)) }
     }
 
@@ -258,7 +260,7 @@ import CoreGraphics
 
 /// What one task remembers while it runs.
 @MainActor final class HandsRun {
-    enum Stop { case user, time, away }
+    enum Stop { case user, time, away, left }
 
     let task: String
     /// What the user said, in their own words.
@@ -294,7 +296,15 @@ import CoreGraphics
     var screen = CGSize.zero
     var list = HandsScreen()
 
+    /// How much the user had done when he last looked, which is how old his view of the screen is; and when they last said
+    /// yes: they may have gone through the letter first that is about to be sent.
+    var acts = 0, agreed = 0
+    /// The app the user is in and has agreed to leave.
+    var leaving: HandsApp?
+
     var step = 0
+    /// What the working view says.
+    var line = ""
     var plan = ""
     var history = HandsHistory()
     var notes: [String] = []

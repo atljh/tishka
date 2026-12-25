@@ -17,7 +17,7 @@ extension HandsEngine {
         for raw in calls {
             try checkpoint(run)
             // The user comes first. The model wrote this without knowing what they have said or done since.
-            if let astray = self.astray(run) {
+            if let astray = self.astray(run, since: run.acts) {
                 note(Did(line: "\(astray), so nothing more of your reply ran: look again first", failed: true), "the user said or did something: nothing ran")
                 break
             }

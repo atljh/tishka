@@ -26,6 +26,9 @@ public enum HandsLimits {
     /// How long a question waits. No answer is a no.
     public static let answerSeconds: TimeInterval = 120
     public static let permissionPoll: TimeInterval = 1.5
+    /// He keeps still until the user's own hands have been for this long.
+    public static let userPause: TimeInterval = 1
+    public static let frontPoll: TimeInterval = 0.5
     /// Screenshots are this many pixels on their long edge; the model's coordinates live in that space.
     public static let screenshotLongEdge = 1024
     public static let replyTokens = 2048
@@ -75,6 +78,17 @@ public struct HandsApp: Sendable, Equatable {
         if let a = bundleID, let b = other.bundleID, !a.isEmpty, !b.isEmpty { return a == b }
         return name == other.name
     }
+}
+
+/// The user at the mouse and the keyboard while a task runs, his own input aside.
+public struct HandsUser: Sendable, Equatable {
+    /// When they last did anything there.
+    public var last: Date?
+    /// How many times they clicked, typed or scrolled outside Tishka's own windows: each can have changed what is on the screen.
+    public var acts = 0
+    /// They are writing to him: a window of his own has the keyboard for that.
+    public var writing = false
+    public init() {}
 }
 
 /// One line of the accessibility list: a control or a label of the task app.

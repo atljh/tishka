@@ -68,25 +68,61 @@ extension HandsEngine {
         let size = desktop.screenSize
         run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotLongEdge), 0.01)
         run.screen = CGSize(width: (Double(size.width) / run.scale).rounded(), height: (Double(size.height) / run.scale).rounded())
+        run.acts = desktop.user.acts
         try await retarget(run)
     }
 
-    /// Which app this step works in. The task's app stays the task's app: if the user wanders off
-    /// it is brought back, and another one is followed only when his own last step brought it forward.
+    /// While the user's hands are at the mouse or the keyboard his own are still, and for a moment after. So they are while
+    /// the user writes to him: the next key he sends would take the keyboard from them.
+    func yield(_ run: HandsRun) async throws {
+        func left() -> TimeInterval? {
+            let user = desktop.user
+            if user.writing { return HandsLimits.userPause }
+            guard let last = user.last else { return nil }
+            let left = HandsLimits.userPause - clock.now.timeIntervalSince(last)
+            return left > 0 && left <= HandsLimits.userPause ? left : nil   // more than that: the clock was set back
+        }
+        guard !run.own, left() != nil else { return }
+        let line = run.line
+        doing(tr("Waiting for you to finish", "Жду, пока вы закончите"), run)
+        while let seconds = left() {
+            try await pause(seconds)
+            try checkpoint(run)
+        }
+        doing(line, run)
+    }
+
+    /// Which app this step works in. The task's app stays the task's app: another one is followed only when his own last
+    /// step brought it forward, and the user's hands were still. If they have gone elsewhere they are asked before he takes
+    /// them back.
     private func retarget(_ run: HandsRun) async throws {
         let front = desktop.frontApp()
         // Still the app he opened the new one from: that one is on its way, and `activate` waits for it.
         let slow = run.left.map { front?.isSame(as: $0) ?? true } ?? false
-        if let front, run.mayHaveSwitched, !slow { run.app = front }
+        if let front, run.mayHaveSwitched, !slow, desktop.user.acts == run.acts { run.app = front }
         if run.app == nil { run.app = front }
         run.left = nil
-        guard let app = run.app, await !desktop.activate(app) else { return }
-        // What is in front now is the user's. An app that only would not come forward gets another try in the next step, and
-        // until then nothing is pressed.
-        guard let there = desktop.runningApps().first(where: app.isSame) else {
-            throw HandsError(tr("\(app.name) closed, so I stopped.", "Приложение \(app.name) закрылось, поэтому я остановился."))
+        guard let app = run.app else { return }
+        func open() throws -> HandsApp {
+            guard let there = desktop.runningApps().first(where: app.isSame) else {
+                throw HandsError(tr("\(app.name) closed, so I stopped.", "Приложение \(app.name) закрылось, поэтому я остановился."))
+            }
+            return there
         }
-        run.app = there   // it may have been started anew
+        if let front, !slow, ![app, run.leaving].contains(where: { $0?.isSame(as: front) == true }) {
+            _ = try open()
+            let question = tr("You are in \(front.name) now. Go back to \(app.name) and carry on?",
+                              "Вы сейчас в \(front.name). Вернуться в \(app.name) и продолжить?")
+            guard try await ask(question, run, unless: { [desktop] in desktop.frontApp()?.isSame(as: app) == true }) else {
+                stopped = true
+                halt(run, .left)
+                throw CancellationError()
+            }
+            run.leaving = front
+        }
+        // An app that only would not come forward gets another try in the next step, and until then nothing is pressed: what
+        // is in front is the user's.
+        if await desktop.activate(app) { run.leaving = nil } else { run.app = try open() }   // it may have been started anew
     }
 
     // MARK: - The loop
@@ -98,8 +134,10 @@ extension HandsEngine {
         for step in 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
+            try await yield(run)
             try await retarget(run)
             try checkpoint(run)
+            run.acts = desktop.user.acts
             if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app) } else { run.list = HandsScreen() }
             if run.list.elements.count < HandsLimits.fewElements { needShot = true }
             let app = run.app?.name ?? "none"

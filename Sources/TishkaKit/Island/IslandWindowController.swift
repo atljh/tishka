@@ -252,6 +252,8 @@ public final class IslandWindowController {
     }
 
     public var hasKeyboard: Bool { panel.isKeyWindow }
+    /// The user is in the middle of a message to him.
+    public var isWriting: Bool { hasKeyboard && !model.ctx.draft.text.isEmpty }
 
     /// Gives the chat's text field the keyboard again, if the chat is open and the keyboard has gone elsewhere: released,
     /// or taken by an app the user clicked. For the menu's "Type to Tishka".

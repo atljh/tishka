@@ -34,7 +34,7 @@ enum QuickCheck {
 
     /// - Parameter recent: fixed lines only (`HandsHistory.forQuickCheck`), never the model's own words.
     static func request(description: String, asked: String, task: String, app: String, recent: String) -> LLMRequest {
-        let text = "Action: \(description)\n\nThe user's own words: \(asked.jsonQuoted)\nTask: \(task)\nFront app: \(app)\nRecent actions:\n\(recent.isEmpty ? "(none)" : recent)"
+        let text = "Action: \(description)\n\nThe user's own words: \(asked.jsonQuoted)\nTask: \(task.oneLine)\nFront app: \(app)\nRecent actions:\n\(recent.isEmpty ? "(none)" : recent)"
         var request = LLMRequest(tier: .fast, system: system, messages: [.user(text)], maxTokens: HandsLimits.quickCheckTokens)
         request.effort = .low
         request.jsonSchema = schema

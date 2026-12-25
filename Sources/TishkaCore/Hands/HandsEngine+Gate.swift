@@ -43,6 +43,7 @@ extension HandsEngine {
     func gate(_ action: HandsAction, _ run: HandsRun) async throws -> Bool {
         // He points first. Then a question is about what the drop shows, and nothing lies between the last look and the press.
         if let spot = self.spot(of: action, run) { await desktop.point(at: spot) }
+        if !action.isLook { try await yield(run) }
         let scene = try await look(action, run)
         if case .click(_, .left, _, _) = action { run.hit = RiskRules.pressedTitle(scene.target) } else { run.hit = nil }
 
@@ -59,7 +60,10 @@ extension HandsEngine {
             waited = true
         }
         // Thinking and answering take time. What was judged must still be what is there.
-        if waited, try await look(action, run) != scene { throw HandsError("the screen changed meanwhile; look again first") }
+        if waited {
+            try await yield(run)   // the hand that pressed Allow is still on the mouse
+            if try await look(action, run) != scene { throw HandsError("the screen changed meanwhile; look again first") }
+        }
 
         if case .typeInto(let id, let text) = action {
             // An app can say that it moved the keyboard and not do it, and then the text goes wherever the keyboard was.
@@ -151,7 +155,7 @@ extension HandsEngine {
     /// or has said something more.
     private func inFront(_ run: HandsRun) throws {
         try checkpoint(run)
-        if let astray = self.astray(run) { throw HandsError("\(astray); look again first") }
+        if let astray = self.astray(run, since: max(run.acts, run.agreed)) { throw HandsError("\(astray); look again first") }
     }
 
     /// Where on the screen it happens, in pt. nil: nowhere, or wherever the pointer already is.
@@ -163,9 +167,12 @@ extension HandsEngine {
         }
     }
 
-    /// The user has said something more, or another app than the task's own is in front, which is their doing too.
-    func astray(_ run: HandsRun) -> String? {
+    /// The user has said or done something since he looked, or another app than the task's own is in front, which is their
+    /// doing too.
+    /// - Parameter acts: how much they had done by then.
+    func astray(_ run: HandsRun, since acts: Int) -> String? {
         if run.added.count > run.known { return "the user said something more" }
+        if desktop.user.acts != acts { return "the user clicked or typed" }
         let front = desktop.frontApp()
         if let front, let app = run.app, front.isSame(as: app) { return nil }
         if front == nil, run.app == nil { return nil }
@@ -197,17 +204,29 @@ extension HandsEngine {
 
     /// The only way a question reaches the user: whole, with everything in it to be seen, or not at all.
     /// He has two minutes, and never longer than the task. false: he said no, or nothing. Throws when he said something else.
-    /// - Parameter run: nil for a Mac command, which no task stands behind.
-    func ask(_ question: String, _ run: HandsRun?) async throws -> Bool {
+    /// - Parameters:
+    ///   - run: nil for a Mac command, which no task stands behind.
+    ///   - settled: the user has done what it asks about, which is a yes.
+    func ask(_ question: String, _ run: HandsRun?, unless settled: (@MainActor () -> Bool)? = nil) async throws -> Bool {
         guard question.fitsAQuestion else { throw HandsError(RiskRules.tooLong, refused: true) }
         let question = question.visible
         let deadline = min(run?.deadline ?? .distantFuture, clock.now.addingTimeInterval(HandsLimits.answerSeconds))
+        var watch: Task<Void, any Error>?
         let answer = await questions.ask(until: deadline, clock: clock) { id in
             post(IslandEvent(session: SessionID.hands, mood: .needsYou, text: question, confirm: ConfirmRequest(id: id, deadline: deadline)))
+            // ponytail: polled, only while this question is up.
+            watch = settled.map { settled in
+                Task { [clock, questions] in
+                    while !settled() { try await clock.sleep(until: clock.now.addingTimeInterval(HandsLimits.frontPoll)) }
+                    questions.resolve(id, true)
+                }
+            }
         }
+        watch?.cancel()
         if run?.own != false { closeCard() }   // a task's next status line closes it, or its last word does
         if let run { try checkpoint(run) }
         guard let allowed = answer else { throw HandsError("the user said something more; look again first") }
+        if allowed { run?.agreed = desktop.user.acts }
         status(allowed ? tr("Thanks, going ahead", "Спасибо, продолжаю") : tr("OK, not doing that", "Хорошо, не буду"))
         return allowed
     }

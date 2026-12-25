@@ -22,6 +22,8 @@ public struct HandsShot: Sendable, Equatable {
     var screenSize: CGSize { get }
     /// The app in front, Tishka aside.
     func frontApp() -> HandsApp?
+    /// What the user has been doing since `begin`.
+    var user: HandsUser { get }
     /// Bring it forward so keys reach it. false: it did not come forward, or is not running any more.
     func activate(_ app: HandsApp) async -> Bool
     /// Its windows and what is in them. Element ids are valid until the next call.
@@ -61,7 +63,7 @@ public struct HandsShot: Sendable, Equatable {
     func quit(_ app: HandsApp) -> Bool
     /// - Parameter reading: its text too, which can make the system tell the user that his clipboard was read.
     func clipboard(reading: Bool) -> HandsClipboard
-    /// A task that uses the keyboard and the pointer begins: show where he acts, listen for Esc twice.
+    /// A task that uses the keyboard and the pointer begins: show where he acts, listen for Esc twice, see what the user does.
     func begin(onStop: @escaping @MainActor () -> Void)
     /// It is over, however it ended: the drop goes away and nobody listens for Esc any more. Keys
     /// and buttons need no letting go here: `perform` never returns with one held.

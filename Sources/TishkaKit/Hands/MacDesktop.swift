@@ -11,12 +11,16 @@ import UniformTypeIdentifiers
     private let input: NativeInput
     /// Asks the island to give the keyboard back.
     private let willAct: @MainActor () -> Void
+    /// The user is writing to Tishka.
+    private let isWriting: @MainActor () -> Bool
     private let reader = AccessibilityReader()
     /// Made for the first task: at rest he keeps no windows of his own.
     private lazy var drop = DropCursor()
-    private let esc = EscMonitor()
+    private let monitor = UserMonitor()
 
-    init(input: NativeInput, willAct: @escaping @MainActor () -> Void = {}) { self.input = input; self.willAct = willAct }
+    init(input: NativeInput, willAct: @escaping @MainActor () -> Void = {}, isWriting: @escaping @MainActor () -> Bool = { false }) {
+        self.input = input; self.willAct = willAct; self.isWriting = isWriting
+    }
 
     // MARK: - Permissions
 
@@ -282,13 +286,19 @@ import UniformTypeIdentifiers
 
     // MARK: - A task's beginning and end
 
+    var user: HandsUser {
+        var user = monitor.user
+        user.writing = isWriting()
+        return user
+    }
+
     func begin(onStop: @escaping @MainActor () -> Void) {
         drop.show(at: pointer)
-        esc.start(onStop)
+        monitor.start(onStop)
     }
 
     func end() {
-        esc.stop()
+        monitor.stop()
         drop.hide()
         reader.rest()
     }
