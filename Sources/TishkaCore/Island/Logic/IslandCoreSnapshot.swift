@@ -39,7 +39,6 @@ extension Island.Core {
             soon.add(rows.next)
         }
         snapshot.summary = Island.Tiles.summary(shown, waiting: waiting.count, now: now)
-        snapshot.dots = Island.Tiles.dots(shown, now: now)
 
         snapshot.handsFree = handsFree
         snapshot.speaking = speaking

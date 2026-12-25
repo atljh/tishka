@@ -128,7 +128,7 @@ gets a record.
 4. Every accepted event sets `stirredAt = now`.
 
 Expiry, from `last`: unseen 24 h; done, failed or idle 10 min; otherwise 30 min. A working session that has been
-silent for 30 min no longer counts as working (mood, dots, tiles, summary, keeping awake); if it speaks again, the
+silent for 30 min no longer counts as working (mood, tiles, summary, keeping awake); if it speaks again, the
 same turn goes on with its clock. A session without a project gets no tile (except hands) but can still ask a question.
 
 ### Questions
@@ -186,13 +186,8 @@ One line beside the notch. Highest first:
    song playing ("Midnight City — M83"). A dismissed card still counts.
 4. `asleep`: "zzz".
 
-Tool activity of a coding session never reaches the line: it lives in the tile.
-
-### Dots **[ours]**
-
-`snapshot.dots`: one per live coding session that is working, waiting, or done / failed and unseen; most pressing
-first (waiting, failed, done, working), at most 5. They show at rest, so a glance answers "is anything running,
-does anything need me" without the pointer.
+Tool activity of a coding session never reaches the line: it lives in the tile. **[ours]** With no line there is nothing
+beside him but the microphone's dot while it is open: how many sessions there are, and how they stand, is a pointer away.
 
 ### Reveal, tiles, chat
 
@@ -201,8 +196,8 @@ does anything need me" without the pointer.
   the snapshot is refreshed when a minute counter would change, not every second.
 - Tiles: live sessions and cards, ranked as the reference (waiting 0; meeting starting within 2 min 0.5; failure
   badge 1; PR badge 2; working 3; later meeting 4; done, idle, failed 5; music 5.5; focus 6), at most 8. Within a rank
-  the latest to begin its turn, or to come to rest, is first **[ours: the reference goes by the last event, so rows and
-  dots trade places with every tool]**. `openTile`: a session is marked seen and focused (a PR tile opens the PR); a meeting opens
+  the latest to begin its turn, or to come to rest, is first **[ours: the reference goes by the last event, so rows
+  trade places with every tool]**. `openTile`: a session is marked seen and focused (a PR tile opens the PR); a meeting opens
   its link; music toggles play; "Held back" shows what was held, then goes. `dismissTile` removes a session (it
   returns with its next event) or hides a card until it changes.
 - `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, or Esc,
@@ -234,9 +229,9 @@ One continuous black shape. At rest it is as small as it can be; it grows down a
 show, and every state is the same shape at a different size. Dark always, whatever the system appearance.
 
 **Where.** On a display with a notch the shape hugs the notch: same height (`safeAreaInsets.top`), an "ear" on
-each side. Left ear: his face. Right ear: the status line, or the dots, or nothing. On a display without a notch
+each side. Left ear: his face. Right ear: the status line, or nothing. On a display without a notch
 it is a capsule centred in the menu bar: height `max(22, menuBar - 6)`, vertically centred in the bar, the face
-first, then dots or the line. Geometry comes from `NSScreen` (`safeAreaInsets`, `auxiliaryTopLeftArea`,
+first, then the line. Geometry comes from `NSScreen` (`safeAreaInsets`, `auxiliaryTopLeftArea`,
 `auxiliaryTopRightArea`), never from a guess, and is recomputed when screens change.
 
 **Open.** 420 pt wide (wider only if the notch demands it), bottom corners 24, content padding 14, sections in
@@ -332,7 +327,7 @@ light round it.
 ```
 
 **Accessibility.** Every control has a label; a new question, a finished reply and a notice are announced; the bar says how
-many sessions there are, more than there are dots, and has an action that brings the list out without a pointer; the
+many sessions there are and how they stand, and has an action that brings the list out without a pointer; the
 sessions open from the menu too; Increase Contrast is honoured.
 
 ## 4. Claude Code

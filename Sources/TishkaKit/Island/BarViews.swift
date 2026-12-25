@@ -39,7 +39,7 @@ public struct IslandHints: Equatable, Sendable {
     public init(handsFree: Bool = true, dictation: Bool = true) { self.handsFree = handsFree; self.dictation = dictation }
 }
 
-/// The bar beside the face: the status line or, with nothing to say, the session dots; then the microphone's dot.
+/// The bar beside the face: the status line, then the microphone's dot. Mostly nothing.
 struct TrailingView: View {
     var snapshot: IslandSnapshot
     var ctx: IslandContext
@@ -47,16 +47,12 @@ struct TrailingView: View {
     var maxWidth: CGFloat
 
     static func isEmpty(_ snapshot: IslandSnapshot) -> Bool {
-        snapshot.line == nil && snapshot.dots.isEmpty && !snapshot.mic
+        snapshot.line == nil && !snapshot.mic
     }
 
     var body: some View {
         HStack(spacing: 8) {
-            if let line = snapshot.line {
-                StatusLineView(line: line).transition(.content())
-            } else if !snapshot.dots.isEmpty {
-                DotsView(dots: snapshot.dots).transition(.content())
-            }
+            if let line = snapshot.line { StatusLineView(line: line).transition(.content()) }
             if snapshot.mic {
                 MicDot(ctx: ctx, handsFree: snapshot.handsFree).transition(.content())
             }
@@ -103,29 +99,6 @@ struct StatusLineView: View {
         .id(line.kind == .dictating ? "dictating" : line.text)   // a different line cross-fades; a ticking one does not
         .help(Text(verbatim: [line.text, line.meta].compactMap { $0 }.joined(separator: "  ")))
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// One mark per coding session. Hollow: still working. Solid: it has something for you, coloured by what.
-struct DotsView: View {
-    var dots: [SessionDot]
-    @Environment(\.ink) private var ink
-
-    var body: some View {
-        HStack(spacing: 5) {
-            ForEach(dots) { dot in
-                Group {
-                    switch dot.state {
-                    case .working: Circle().strokeBorder(Ink.project(hue: dot.hue), lineWidth: 1.5)
-                    case .waiting: Circle().fill(ink.color(.attention))
-                    case .failed: Circle().fill(ink.color(.failed))
-                    case .done: Circle().fill(ink.color(.done))
-                    }
-                }
-                .frame(width: Dim.dot, height: Dim.dot)
-            }
-        }
-        .accessibilityHidden(true)   // the bar's button says it in words, and for more than five
     }
 }
 

@@ -26,7 +26,7 @@ You start three agents, turn to something else, and come back to find that one o
 "yes" since the first minute. Тишка (*TEESH-ka*, "the quiet one") watches them for you.
 
 - **He sees every Claude Code session**, the ones in the background too, by the names they have. Nothing to set up.
-- **While they work, he stays out of the way:** a small light, and a dot for each session, up to five. He moves when
+- **While they work, he stays out of the way:** a small light and nothing else. He moves when
   something happens; the rest of the time he only breathes.
 - **When one finishes, he says which.** One line for four seconds, then quiet again.
 - **When one needs you, he grows into a card** you will not miss. One click brings its app forward; a session in the

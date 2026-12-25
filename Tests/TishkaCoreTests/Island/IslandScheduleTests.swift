@@ -121,7 +121,6 @@ struct IslandScheduleTests {
 
     private func check(_ snapshot: IslandSnapshot, _ location: SourceLocation = #_sourceLocation) {
         #expect(snapshot.tiles.count <= 8, sourceLocation: location)
-        #expect(snapshot.dots.count <= 5, sourceLocation: location)
         #expect(snapshot.revealed || snapshot.tiles.isEmpty, sourceLocation: location)
         #expect(Set(snapshot.tiles.map(\.id)).count == snapshot.tiles.count, sourceLocation: location)
         #expect(snapshot.tiles.allSatisfy { !$0.title.isEmpty && !$0.status.isEmpty && $0.title.count <= 60 }, sourceLocation: location)

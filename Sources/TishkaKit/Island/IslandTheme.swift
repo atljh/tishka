@@ -56,7 +56,6 @@ enum Dim {
     static let rowBleed: CGFloat = 8
     static let control: CGFloat = 28
     static let openRadius: CGFloat = 24
-    static let dot: CGFloat = 7
     static let micDot: CGFloat = 8
 }
 

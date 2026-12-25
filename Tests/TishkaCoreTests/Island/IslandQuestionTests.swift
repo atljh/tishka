@@ -59,7 +59,7 @@ struct IslandQuestionTests {
         #expect(rig.snapshot.question == nil)
         #expect(rig.snapshot.line?.text == "Needs you · web")
         #expect(rig.snapshot.line?.meta == nil)
-        #expect(rig.snapshot.dots.map(\.state) == [.waiting, .working])
+        #expect(rig.snapshot.summary == "1 working · 1 needs you")
     }
 
     @Test func aQuestionTakenBackInTheSameBreathIsNeverAsked() {
@@ -121,7 +121,6 @@ struct IslandQuestionTests {
         #expect(rig.snapshot.question == nil)
         #expect(rig.snapshot.waitingCount == 0)
         #expect(rig.snapshot.mood == .idle)
-        #expect(rig.snapshot.dots.isEmpty)
         #expect(rig.snapshot.summary == "All quiet")
         rig.to(60)
         #expect(rig.take() == [], "no reminders either")
@@ -259,12 +258,12 @@ struct IslandQuestionTests {
         rig.post(.session("api", .needsYou, "needs your OK: git push"))
         rig.post(.session("api", .working, "subagent: reading docs", keepsWaiting: true))
         #expect(rig.snapshot.waitingCount == 1)
-        #expect(rig.snapshot.dots.map(\.state) == [.waiting])
+        #expect(rig.snapshot.summary == "1 needs you")
 
         rig.post(IslandEvent(session: "api"))
         #expect(rig.snapshot.waitingCount == 0)
         #expect(rig.snapshot.question == nil)
-        #expect(rig.snapshot.dots.map(\.state) == [.working])
+        #expect(rig.snapshot.summary == "1 working")
     }
 
     @Test func aQuestionGoesWhenTheTurnIsInterruptedOrTheSessionEnds() {

@@ -32,7 +32,7 @@ struct IslandSessionTests {
         #expect(known(rig) == [], "finished and never looked at: a day")
 
         rig.rest()
-        #expect(rig.snapshot.dots.isEmpty)
+        #expect(rig.snapshot.summary == "All quiet")
         #expect(rig.snapshot.mood == .sleep)
         #expect(rig.snapshot.line?.text == "zzz")
     }
@@ -52,7 +52,6 @@ struct IslandSessionTests {
         rig.to(1801)   // killed, or the Mac went down: their last word never came
         #expect(!rig.island.anySessionWorking, "nothing to keep the Mac awake for")
         #expect(rig.snapshot.mood == .sleep)
-        #expect(rig.snapshot.dots.isEmpty)
         #expect(rig.snapshot.summary == "All quiet")
         #expect(rig.snapshot.tiles.map(\.status) == ["Tests failed", "Idle · not seen"], "what they have to show for themselves stays")
         rig.to(86_399)
@@ -66,10 +65,9 @@ struct IslandSessionTests {
         let rig = IslandRig()
         rig.handle(.hover(true))
         for id in ["api", "web", "docs"] { rig.post(.session(id, .working, newTurn: true)); rig.pass(1) }
-        #expect(rig.snapshot.tiles.map(\.id) == ["docs", "web", "api"] && rig.snapshot.dots.map(\.id) == ["docs", "web", "api"], "the newest turn first")
+        #expect(rig.snapshot.tiles.map(\.id) == ["docs", "web", "api"], "the newest turn first")
         rig.post(.session("api", .working, "running npm test"))
-        #expect(rig.snapshot.tiles.map(\.id) == ["docs", "web", "api"], "the rows")
-        #expect(rig.snapshot.dots.map(\.id) == ["docs", "web", "api"], "and the dots at the notch")
+        #expect(rig.snapshot.tiles.map(\.id) == ["docs", "web", "api"])
         rig.post(.session("api", .working, newTurn: true))
         #expect(rig.snapshot.tiles.map(\.id) == ["api", "docs", "web"])
     }
@@ -101,7 +99,6 @@ struct IslandSessionTests {
         #expect(rig.island.anySessionWorking)
         #expect(rig.snapshot.mood == .working)
         #expect(rig.snapshot.summary == "1 working")
-        #expect(rig.snapshot.dots.map(\.state) == [.working])
         #expect(rig.island.recentActivity().map(\.state) == ["working"])
     }
 
@@ -126,19 +123,19 @@ struct IslandSessionTests {
         rig.to(10)
         #expect(rig.take() == [])
         #expect(rig.diary == ["0.0 idle", "0.0 working"], "no failed mood either")
-        #expect(rig.snapshot.dots.map(\.state) == [.working], "the session is still working")
+        #expect(rig.snapshot.summary == "1 working", "the session is still at it")
         #expect(rig.snapshot.line == nil)
 
         rig.post(.session("api", .failed, "the API returned 500", turnEnded: true))
         #expect(rig.take() == [.chime(.failed)])
         #expect(rig.snapshot.mood == .failed)
-        #expect(rig.snapshot.dots.map(\.state) == [.failed])
+        #expect(rig.snapshot.summary == "1 finished")
         #expect(rig.snapshot.line == StatusLine(kind: .message, icon: .xmark, tint: .failed, text: "api · Stopped"))
 
         rig.to(20)
         rig.post(.session("api", .failed, "a hook that came late"))
         #expect(rig.take() == [])
-        #expect(rig.snapshot.dots.map(\.state) == [.failed], "a turn that is over stays over")
+        #expect(rig.snapshot.summary == "1 finished", "a turn that is over stays over")
     }
 
     @Test func aDismissedSessionIsBackWithItsNextWordAndKeepsItsTitle() {
@@ -147,7 +144,7 @@ struct IslandSessionTests {
         rig.post(.session("api", .working, "editing", title: "Fix login", badge: .set(Badge(kind: .tests, text: "Tests failed"))))
         rig.handle(.dismissTile("api"))
         #expect(rig.snapshot.tiles.isEmpty)
-        #expect(rig.snapshot.dots.isEmpty)
+        #expect(rig.snapshot.summary == "All quiet")
         #expect(!rig.island.anySessionWorking)
 
         rig.post(IslandEvent(session: "api"))
@@ -193,7 +190,7 @@ struct IslandSessionTests {
         rig.post(.session("api", .working, badge: .set(Badge(kind: .tests, text: "Tests failed"))))
         rig.post(IslandEvent(session: "api", sessionEnded: true))
         #expect(rig.snapshot.tiles.map(\.status) == ["Tests failed"])
-        #expect(rig.snapshot.dots.isEmpty)
+        #expect(rig.snapshot.summary == "All quiet")
         #expect(!rig.island.anySessionWorking)
     }
 
@@ -230,7 +227,7 @@ struct IslandSessionTests {
         rig.post(.session("api", .working, "editing"))
         rig.post(IslandEvent(session: "api", interrupted: true))
         #expect(rig.take() == [])
-        #expect(rig.snapshot.dots.isEmpty)
+        #expect(rig.snapshot.summary == "All quiet")
         #expect(rig.snapshot.tiles == [Tile(id: "api", kind: .idle, mark: .dot(hue: 335), tint: .neutral, title: "api", status: "Idle")])
     }
 
@@ -240,7 +237,7 @@ struct IslandSessionTests {
         rig.post(.session("web", .working))
         rig.post(.session("api", .idle))
         rig.post(.session("web", .idle))
-        #expect(rig.snapshot.dots == [SessionDot(id: "api", hue: 335, state: .done)], "done and not yet seen is still news")
+        #expect(rig.snapshot.summary == "1 finished", "done and not yet seen is still news")
         rig.handle(.hover(true))
         #expect(rig.snapshot.tiles.map(\.status) == ["Idle", "Done · not seen"])
     }
@@ -253,7 +250,6 @@ struct IslandSessionTests {
         rig.handle(.hover(true))
         rig.act { $0.showSessions = false }
         #expect(rig.snapshot.tiles.map(\.id) == ["hands"])
-        #expect(rig.snapshot.dots.isEmpty)
         #expect(rig.snapshot.summary == "1 working")
         #expect(!rig.island.anySessionWorking)
         #expect(rig.island.recentActivity().isEmpty)
@@ -316,7 +312,6 @@ struct IslandSessionTests {
         rig.post(.hands(.done, "Message sent", meta: "6 steps", app: "Mail", turnEnded: true))
         #expect(rig.snapshot.tiles == [Tile(id: "hands", kind: .task, mark: .icon(.cursor), tint: .accent, title: "Mail",
                                              status: "Message sent")])
-        #expect(rig.snapshot.dots.isEmpty, "the dots are for coding sessions")
         #expect(rig.snapshot.line == StatusLine(kind: .message, icon: .check, tint: .done, text: "Message sent", meta: "6 steps"))
         #expect(rig.take() == [.chime(.done)])
         #expect(rig.snapshot.summary == "All quiet", "his own task is not news waiting to be looked at")

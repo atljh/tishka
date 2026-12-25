@@ -37,7 +37,7 @@ struct IslandMetrics: Equatable, Sendable {
     /// How wide he is for his height (`MascotForm.aspect`).
     var aspect: CGFloat = 1
 
-    /// The widest the bar's status line and dots may get before the text is cut. Beside a housing
+    /// The widest the bar's status line may get before the text is cut. Beside a housing
     /// the menu bar's own items want the room; a capsule has the middle of the menu bar to itself.
     var maxTrailing: CGFloat { layout == .notch ? 230 : 280 }
     /// Narrow open width: the camera mirror alone.
@@ -60,7 +60,7 @@ struct IslandMetrics: Equatable, Sendable {
     var trail: CGFloat { layout == .notch ? 12 : 11 }
     var closedRadius: CGFloat { layout == .notch ? min(12, bar / 2) : bar / 2 }
 
-    /// The shape at rest around `trailing` points of status line or dots (0: nothing to say).
+    /// The shape at rest around `trailing` points of status line (0: nothing to say).
     func closed(trailing: CGFloat) -> CGRect {
         switch layout {
         case .notch:

@@ -30,16 +30,11 @@ public enum IslandFixtures {
             build(&snapshot)
             return Fixture(name: name, snapshot: snapshot, level: level, hoveredTile: hover)
         }
-        func dot(_ project: String, _ state: SessionDot.State) -> SessionDot {
-            SessionDot(id: project, hue: Island.Text.hue(project), state: state)
-        }
         func session(_ project: String, _ kind: Tile.Kind, tint: Tint = .neutral, icon: TileIcon? = nil, title: String, status: String,
                      activity: String? = nil, emphasized: Bool = false, dismissible: Bool = true) -> Tile {
             Tile(id: project, kind: kind, mark: icon.map { .icon($0) } ?? .dot(hue: Island.Text.hue(project)), tint: tint, title: title,
                  subtitle: title == project ? nil : project, status: status, activity: activity, emphasized: emphasized, dismissible: dismissible)
         }
-
-        let dots = [dot("api", .waiting), dot("site", .done), dot("tishka", .working), dot("cli", .working)]
 
         // The tiles, one of every kind.
         let approval = Tile(id: SessionID.hands, kind: .approval, mark: .icon(.shield), tint: .attention, title: t("On your Mac", "На вашем Mac"),
@@ -80,7 +75,7 @@ public enum IslandFixtures {
 
         return [
             make("rest") { _ in },
-            make("rest-dots", mood: .working) { $0.dots = dots },
+            make("rest-working", mood: .working) { _ in },
             make("message", mood: .done) { $0.line = StatusLine(kind: .message, icon: .check, tint: .done, text: t("api · Done", "api · Готово")) },
             make("message-meta", mood: .done) {
                 $0.line = StatusLine(kind: .message, icon: .check, tint: .done, text: t("Done · Message sent", "Готово · Сообщение отправлено"), meta: t("6 steps", "6 шагов"))
@@ -100,7 +95,7 @@ public enum IslandFixtures {
                 $0.line = StatusLine(kind: .dictating, icon: .mic, tint: .listening, text: t("Dictating", "Диктовка"), meta: "0:07")
                 $0.mic = true
             },
-            make("hands-free", mood: .listening, level: 0.4) { $0.mic = true; $0.handsFree = true; $0.dots = Array(dots.suffix(2)) },
+            make("hands-free", mood: .listening, level: 0.4) { $0.mic = true; $0.handsFree = true },
             make("question-folded", mood: .needsYou) {
                 $0.line = StatusLine(kind: .lasting, icon: .exclamation, tint: .attention, text: t("Needs you · api", "Ждёт вас · api"))
                 $0.waitingCount = 1
@@ -115,7 +110,6 @@ public enum IslandFixtures {
                     "Needs your OK: running a migration that drops the legacy sessions table and rewrites every index on the events table, which may take a while and cannot be undone once it has started",
                     "Нужно ваше OK: запуск миграции, которая удаляет старую таблицу сессий и перестраивает все индексы таблицы событий; это может занять время, и отменить её после запуска нельзя"), kind: .open)
                 $0.waitingCount = 3
-                $0.dots = dots
             },
             make("confirm", mood: .needsYou) {
                 $0.question = Question(session: SessionID.hands, title: t("On your Mac", "На вашем Mac"), text: confirmText,
@@ -128,7 +122,6 @@ public enum IslandFixtures {
                     "В окне «Почта», позади переднего: нажать «Отправить»? Письмо «Анна, добрый день! Счёт за март во вложении. Проверьте, пожалуйста, реквизиты и оплатите до пятницы» уйдёт Анне Берг, Тому Риду и всем в accounting@example.com"),
                                        kind: .confirm(asked: now.addingTimeInterval(-10), deadline: now.addingTimeInterval(110), answered: false))
                 $0.waitingCount = 2
-                $0.dots = Array(dots.suffix(2))
             },
             make("confirm-answered", mood: .working) {
                 $0.question = Question(session: SessionID.hands, title: t("On your Mac", "На вашем Mac"), text: confirmText,
@@ -153,7 +146,6 @@ public enum IslandFixtures {
             make("work-start", mood: .working) {
                 $0.work = WorkStatus(doing: t("Getting ready", "Готовлюсь"), task: t("find the invoice from March and forward it to accounting",
                                                                                    "найти мартовский счёт и переслать его в бухгалтерию"), step: 0)
-                $0.dots = Array(dots.suffix(2))
             },
 
             make("chat-typing") { $0.chat = { var chat = ChatSnapshot(); chat.typing = true; return chat }() },
@@ -183,16 +175,16 @@ public enum IslandFixtures {
 
             make("tiles-empty") { $0.revealed = true; $0.summary = t("All quiet", "Всё тихо") },
             make("tiles-1", mood: .working) {
-                $0.revealed = true; $0.tiles = [working]; $0.summary = t("1 working", "1 работает"); $0.dots = [dot("tishka", .working)]
+                $0.revealed = true; $0.tiles = [working]; $0.summary = t("1 working", "1 работает")
             },
             make("tiles-4", mood: .needsYou, hover: "tishka") {
-                $0.revealed = true; $0.tiles = [waiting, tests, working, done]; $0.dots = dots
+                $0.revealed = true; $0.tiles = [waiting, tests, working, done]
                 $0.summary = t("2 working · 1 needs you", "2 работают · 1 ждёт вас")
                 $0.line = StatusLine(kind: .lasting, icon: .exclamation, tint: .attention, text: t("Needs you · api", "Ждёт вас · api"))
                 $0.waitingCount = 1
             },
             make("tiles-8", mood: .needsYou) {
-                $0.revealed = true; $0.tiles = [approval, waiting, tests, build, pr, working, codex, stopped]; $0.dots = dots
+                $0.revealed = true; $0.tiles = [approval, waiting, tests, build, pr, working, codex, stopped]
                 $0.summary = t("3 working · 2 need you", "3 работают · 2 ждут вас")
                 $0.waitingCount = 2
             },
