@@ -124,19 +124,15 @@ final class AccessibilityReader: @unchecked Sendable {
     }
 
     /// Where a click reaches element #n, if that knows no press; nil: it knows one, or is gone, and the press will say so.
-    func clickSpot(of id: Int) async throws -> CGPoint? {
+    /// - Parameter owner: the app whose window is there.
+    func clickSpot(of id: Int, owner: HandsApp?) async throws -> CGPoint? {
         try await onQueue { () -> Result<CGPoint?, HandsError> in
             guard self.nodes.indices.contains(id - 1), let frame = self.place(id) else { return .success(nil) }
             let node = self.nodes[id - 1], spot = CGPoint(x: frame.midX, y: frame.midY)
             var names: CFArray?
             guard AXUIElementCopyActionNames(node, &names) == .success, (names as? [String])?.contains(kAXPressAction) != true else { return .success(nil) }
             // A row that is scrolled out of sight is somewhere all the same, and what lies there is not it.
-            func holders(_ node: AXUIElement) -> [AXUIElement] {
-                var line = [node]
-                for _ in 0..<3 { if let up = Self.element(Self.copy(line[line.count - 1], kAXParentAttribute)) { line.append(up) } }
-                return line
-            }
-            guard let hit = Self.hit(spot, owner: Self.pid(node)), holders(node).contains(where: { CFEqual($0, hit) }) || holders(hit).contains(where: { CFEqual($0, node) })
+            guard let hit = Self.hit(spot, owner: owner?.pid), Self.holders(node, 3).contains(where: { CFEqual($0, hit) }) || Self.holders(hit, 3).contains(where: { CFEqual($0, node) })
             else { return .failure(HandsError("it takes a click and something else lies there: scroll it into view, or bring its window forward")) }
             return .success(spot)
         }.get()
@@ -186,8 +182,20 @@ final class AccessibilityReader: @unchecked Sendable {
 
     private static func described(_ hit: AXUIElement) -> HandsTarget {
         var silent = false
-        return AccessibilityWalk.target(hit: hit, in: NSRunningApplication(processIdentifier: pid(hit)).map(HandsApp.init),
-                                        parent: { element(copy($0, kAXParentAttribute)) }, read: { read($0, silent: &silent) })
+        var target = AccessibilityWalk.target(hit: hit, in: NSRunningApplication(processIdentifier: pid(hit)).map(HandsApp.init),
+                                              parent: { element(copy($0, kAXParentAttribute)) }, read: { read($0, silent: &silent) })
+        // By the list's own identifier: its name is translated, and a button in the row of another list may remove something.
+        if target.appID == "com.apple.systempreferences", target.role == "AXButton", holders(hit, 5).contains(where: {
+            copy($0, kAXIdentifierAttribute) as? String == "com.apple.settings.sidebar.collectionView"
+        }) { target.role = AccessibilityWalk.page }
+        return target
+    }
+
+    /// It and what holds it, up to `count` steps.
+    private static func holders(_ node: AXUIElement, _ count: Int) -> [AXUIElement] {
+        var line = [node]
+        for _ in 0..<count { if let up = element(copy(line[line.count - 1], kAXParentAttribute)) { line.append(up) } }
+        return line
     }
 
     /// The accessibility "press" on element #n. The pointer stays where it is.
