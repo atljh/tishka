@@ -30,6 +30,7 @@ struct SectionsView: View {
         let working = snapshot.work != nil && !asking
         let chatting = snapshot.chat != nil
         let bar = header ? ctx.metrics.header(open: true) : 0, top = Self.topPad(header: header)
+        // A section moves as one, so that a line that joins it on the way (`geometryGroup`) is in its place from the start.
         VStack(alignment: .leading, spacing: 0) {
             if let question = snapshot.question {
                 QuestionCard(question: question, waitingCount: snapshot.waitingCount, ctx: ctx)
@@ -47,12 +48,14 @@ struct SectionsView: View {
                 if asking || working { SectionRule().padding(.bottom, 12) }
                 ChatView(chat: chat, working: snapshot.work != nil, ctx: ctx)
                     .padding(.top, !(asking || working) && header ? 4 : 0).padding(.bottom, Dim.pad)
+                    .geometryGroup()
                     .transition(.content())
             }
             if snapshot.revealed {
                 if asking || working || chatting { SectionRule().padding(.bottom, 6) }
                 Group {
                     TilesView(summary: snapshot.summary, tiles: snapshot.tiles, ctx: ctx, hovered: hoveredTile)
+                        .geometryGroup()
                     HintRow(handsFree: snapshot.handsFree, ctx: ctx)
                         .padding(.top, 2).padding(.bottom, 6)
                         .transition(.content(snapshot.tiles.count))
@@ -69,6 +72,7 @@ struct SectionsView: View {
             }
         }
         .padding(.top, top)
+        .contentTransition(.identity)   // words that change do so at once: faded, both would be read together
     }
 }
 
@@ -89,9 +93,9 @@ struct PlacedShape: Shape {
 
 /// The island: one black shape and what shows through it.
 ///
-/// Everything is placed in stage coordinates on a canvas that never resizes. Only the shape's
-/// rectangle animates; what is inside sits where it will end up and is uncovered as the shape
-/// grows over it, so nothing reflows on the way.
+/// Everything is placed in stage coordinates on a canvas that never resizes. The shape's rectangle
+/// animates, and with it the sections that stay; one that arrives sits where it will end up and is
+/// uncovered as the shape grows over it, so nothing reflows on the way.
 struct IslandView: View {
     var snapshot: IslandSnapshot
     var place: IslandPlacement

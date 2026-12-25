@@ -260,7 +260,8 @@ this order, each present only when its data is:
 unit` over the project name. System fonts only.
 
 **Motion.** Size changes follow `timingCurve(0.32, 0.72, 0, 1)` over 0.5 s; content fades in 0.2 s once the shape
-has room for it; rows arrive 30 ms apart. With Reduce Motion: cross-fades only. Nothing loops at rest.
+has room for it; rows arrive 30 ms apart. What leaves is gone in 0.1 s, before anything arrives, and words that change
+do so at once: no two texts are ever read through each other. With Reduce Motion: cross-fades only. Nothing loops at rest.
 
 **Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps,
 never in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it,
