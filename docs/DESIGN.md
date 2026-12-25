@@ -344,7 +344,8 @@ them, those in the background included, by their names.
   once more 5 s later; besides, every 15 s while a session works or waits, every minute otherwise.
 - What was over before he came is old news: no tile, no chime.
 - Hooks are quicker and know more, so they go first. For a session whose hooks speak, the list adds only what they
-  cannot tell or missed, and nothing in the 3 s after a hook spoke: a list is a look at a moment that has passed.
+  cannot tell or missed, and nothing in the 3 s after a hook spoke: a list is a look at a moment that has passed. What
+  a helper does beside an open question does not count: it says nothing of the answer.
   Against a hook's "working" it is believed only when no hook has spoken for three minutes: helpers may still be at it
   while the session itself looks idle. Against a hook's "done" it is not: a development server left running keeps the
   session busy for as long as it runs, and so does a compaction. Only one that a list has shown at rest, and that has

@@ -248,11 +248,11 @@ import Testing
         #expect(tracker.ingest([session(.working)], at: at(205)).map(\.mood) == [.working])
     }
 
-    /// A helper works on beside the question. The question is answered, and no hook says so.
+    /// A helper works on beside the question, without a pause. The question is answered, and no hook says so.
     @Test mutating func aQuestionBesideWorkingHelpersIsCleared() {
         let rig = IslandRig()
         let asks = tracker.heard(IslandEvent(session: "s", mood: .needsYou, text: "needs your OK: running tests", project: "api"), at: at(0))
-        let helper = tracker.heard(IslandEvent(session: "s", mood: .working, text: "reading", keepsWaiting: true), at: at(2))
+        let helper = tracker.heard(IslandEvent(session: "s", mood: .working, text: "reading", keepsWaiting: true), at: at(19))
         #expect(tiles(rig, [asks, helper]).map(\.kind) == [.waiting])
         #expect(tiles(rig, tracker.ingest([session(.working)], at: at(20))).map(\.kind) == [.working])
     }

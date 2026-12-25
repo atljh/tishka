@@ -190,7 +190,8 @@ public struct ClaudeSessionTracker {
         }
         if event.interrupted || event.sessionEnded { session.phase = .idle }
         session.ended = event.sessionEnded
-        session.heard = now
+        // What goes on beside a question says nothing of its answer, so the list may.
+        if session.phase != .waiting || !event.keepsWaiting { session.heard = now }
         session.told = now
         session.missing = false
         session.pending = nil
