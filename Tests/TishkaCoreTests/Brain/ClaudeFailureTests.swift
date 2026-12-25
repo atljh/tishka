@@ -67,8 +67,8 @@ import Testing
 
     @Test func statusesBecomeSentences() async throws {
         let expected: [(Int, String, LLMError.Kind, String)] = [
-            (401, "authentication_error", .keyRejected, "My Claude key was rejected. Check ANTHROPIC_API_KEY."),
-            (403, "permission_error", .keyRejected, "My Claude key was rejected. Check ANTHROPIC_API_KEY."),
+            (401, "authentication_error", .keyRejected, "My Claude key was rejected. Check ANTHROPIC_API_KEY in my menu: Brain › Add an API key…"),
+            (403, "permission_error", .keyRejected, "My Claude key was rejected. Check ANTHROPIC_API_KEY in my menu: Brain › Add an API key…"),
             (402, "billing_error", .other, outOfCredit),
             (404, "not_found_error", .modelMissing, "Claude doesn't know the model claude-haiku-5-5. Check its name in \(settingsFile)."),
             (413, "request_too_large", .tooLong, "That is too much for me to take in at once."),
