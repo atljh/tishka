@@ -17,7 +17,7 @@ struct MenuBuilder {
         if let connect = connectRow { rows += [connect, .separator] }
 
         rows += [listeningRow,
-                 MenuItem(tr("Type to Tishka", "Написать Тишке"), action: .openChat),
+                 chatRow,
                  dictationMenu,
                  examplesMenu,
                  .separator]
@@ -71,6 +71,11 @@ struct MenuBuilder {
         let refused = state.refusedHotKeys.contains(.handsFree)
         return MenuItem(tr("Hands-free listening", "Слушать без рук"), sublabel: refused ? taken(.handsFree) : nil,
                         checked: state.handsFree, hotKey: refused ? nil : .handsFree, action: .toggleHandsFree)
+    }
+
+    private var chatRow: MenuItem {
+        let refused = state.refusedHotKeys.contains(.chat)
+        return MenuItem(tr("Type to Tishka", "Написать Тишке"), sublabel: refused ? taken(.chat) : nil, hotKey: refused ? nil : .chat, action: .openChat)
     }
 
     private var examplesMenu: MenuItem {

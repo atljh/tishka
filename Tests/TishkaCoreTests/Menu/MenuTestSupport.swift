@@ -47,7 +47,7 @@ enum MenuFixture {
                          LLMCapabilities(provider: .gemini, images: true, tools: true)]
             $0.permissions = [.microphone: .granted, .speech: .denied, .accessibility: .notDetermined, .screen: .unavailable,
                               .calendar: .granted, .camera: .notDetermined, .automation: .denied]
-            $0.refusedHotKeys = [.handsFree, .micMute]
+            $0.refusedHotKeys = [.handsFree, .chat, .micMute]
         }
         let quiet = state {
             $0.settings = Settings.decode(Data(#"{"sessions":false,"meetings":false,"music":false,"dictation":false}"#.utf8))

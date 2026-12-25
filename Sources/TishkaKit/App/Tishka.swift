@@ -70,6 +70,7 @@ import TishkaCore
         connect()
         status = StatusItem(state: { [unowned self] in menu() }, perform: { [unowned self] in perform($0) })
         hotKeys.register(.handsFree) { [unowned self] in toggleHandsFree() }
+        hotKeys.register(.chat) { [unowned self] in toggleChat() }
         hotKeys.register(.micMute) { [unowned self] in toggleMic() }
         privacy = Permissions.watch { [unowned self] in permissionsChanged() }
         permissionsChanged()
@@ -282,6 +283,9 @@ import TishkaCore
         case .setting, .launchAtLogin, .openKeys, .allow, .open, .reportProblem, .showLog: break   // the shell's own, done above
         }
     }
+
+    /// The key that brings the chat puts it away again, unless the user has been typing elsewhere since.
+    func toggleChat() { window.hasKeyboard ? island.handle(.closeChat) : perform(.openChat) }
 
     private func toggleMic() { island.post(mic.toggle().event) }
 

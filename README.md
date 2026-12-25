@@ -103,10 +103,11 @@ processes and shows whether they work or rest.
 Everything here is optional. He asks for a permission only when you first use what needs it, or tells you where to
 allow it.
 
-- **Chat.** Click him and type, or talk. He answers with Claude or Gemini if you give him a key, with a model on your
-  own machine (Ollama, or [LM Studio and others](docs/DESIGN.md#a-model-on-your-own-machine)), or with Apple's on-device
-  model (macOS 26 and later, with Apple Intelligence on), which needs neither a key nor the network. What he should know
-  about you goes into `~/.tishka/me.md`, how he should talk into `soul.md`.
+- **Chat.** Click him or press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd>, and type or talk. He answers with Claude or
+  Gemini if you give him a key, with a model on your own machine (Ollama, or [LM Studio and
+  others](docs/DESIGN.md#a-model-on-your-own-machine)), or with Apple's on-device model (macOS 26 and later, with Apple
+  Intelligence on), which needs neither a key nor the network. What he should know about you goes into
+  `~/.tishka/me.md`, how he should talk into `soul.md`.
 - **Voice.** Hold <kbd>fn</kbd> to dictate into any app; press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> to talk without
   touching anything.
 - **Hands.** Ask him to do something on the Mac. He looks at the screen, clicks and types, shows every step, and asks

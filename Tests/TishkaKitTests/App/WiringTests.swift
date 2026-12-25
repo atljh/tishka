@@ -8,6 +8,7 @@ import TishkaCore
     private let folder: URL
     private let settings = SettingsStore(file: nil)
     private let keys = HotKeysTests.FakeSystem()
+    private let panel = StandInPanel()
     private let app: Tishka
     /// He lives as long as his process, and his parts count on that.
     private static var all: [Tishka] = []
@@ -17,7 +18,7 @@ import TishkaCore
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("tk-\(UInt32.random(in: 0 ... .max))", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         settings.update { $0.hidden = true; $0.sounds = false }
-        app = Tishka(settings: settings, stateFile: folder.appendingPathComponent("state.json"), hotKeys: HotKeys(system: keys.system), panel: StandInPanel())
+        app = Tishka(settings: settings, stateFile: folder.appendingPathComponent("state.json"), hotKeys: HotKeys(system: keys.system), panel: panel)
         Self.all.append(app)
         app.connect()
         app.island.effects.chime = { _ in }
@@ -72,6 +73,16 @@ import TishkaCore
     @Test func stopStopsHisHands() async throws {
         let alive = try await whenAsked { app.island.handle(.stopWork) }
         #expect(alive)
+    }
+
+    // MARK: The chat
+
+    @Test func oneKeyBringsTheChatAndPutsItAway() async {
+        app.toggleChat()
+        #expect(app.island.snapshot.chat?.typing == true && !settings.value.hidden)
+        await wait("the field has the keyboard") { panel.isKeyWindow }
+        app.toggleChat()
+        #expect(app.island.snapshot.chat == nil)
     }
 
     // MARK: The clock, the settings, the end

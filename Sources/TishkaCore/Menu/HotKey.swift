@@ -11,6 +11,8 @@ public struct HotKey: Sendable, Hashable {
 
     /// ⇧⌘Space: hands-free listening on or off, from any app.
     public static let handsFree = HotKey(.space, [.shift, .command])
+    /// ⌥⇧Space: the chat, ready to type into, from any app; once more, and it is put away.
+    public static let chat = HotKey(.space, [.option, .shift])
     /// ⌥⇧M: mute or unmute the microphone for every app.
     public static let micMute = HotKey(.m, [.option, .shift])
     /// ⌘↩: Allow. Held only while a confirm is armed.

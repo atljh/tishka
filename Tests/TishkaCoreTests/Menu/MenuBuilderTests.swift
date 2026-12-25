@@ -63,15 +63,16 @@ import Testing
     }
 
     @Test func aHotKeyTheSystemRefusedIsExplainedInsteadOfShown() {
-        let menu = F.menu { $0.refusedHotKeys = [.handsFree, .micMute] }
+        let menu = F.menu { $0.refusedHotKeys = [.handsFree, .chat, .micMute] }
         #expect(menu.row(.toggleHandsFree)?.hotKey == nil)
         #expect(menu.row(.toggleHandsFree)?.sublabel?.contains("⇧⌘Space") == true)
+        #expect(menu.row(.openChat)?.hotKey == nil && menu.row(.openChat)?.sublabel?.contains("⌥⇧Space") == true)
         #expect(menu.row(.toggleMic)?.hotKey == nil)
         #expect(menu.row(.toggleMic)?.sublabel?.contains("⌥⇧M") == true)
     }
 
     @Test func theChatCanBeOpenedToType() {
-        #expect(F.menu().row(.openChat)?.enabled == true)
+        #expect(F.menu().row(.openChat)?.enabled == true && F.menu().row(.openChat)?.hotKey == .chat)
     }
 
     @Test func sixExamplesSendThePromptWithoutItsQuotes() {

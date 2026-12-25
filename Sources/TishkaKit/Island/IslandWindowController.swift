@@ -251,6 +251,8 @@ public final class IslandWindowController {
         checkPointer()
     }
 
+    public var hasKeyboard: Bool { panel.isKeyWindow }
+
     /// Gives the chat's text field the keyboard again, if the chat is open and the keyboard has gone elsewhere: released,
     /// or taken by an app the user clicked. For the menu's "Type to Tishka".
     public func takeKeyboard() {
