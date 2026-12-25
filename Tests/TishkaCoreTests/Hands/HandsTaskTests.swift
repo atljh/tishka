@@ -204,6 +204,16 @@ import Testing
         #expect(rig.llm.requests.count == 6)
     }
 
+    @Test func whoOnlyPlansIsLedOn() async {
+        rig.show(fiveLinks)
+        let plan: (String, JSONValue) = ("plan", ["steps": "1. Press Item 2"])
+        rig.llm.then(.calls(plan), .calls(plan), .calls(Tool.press(2)), .says("Pressed it."))
+        let outcome = await rig.engine.run(task: "press Item 2")
+        #expect(outcome.state == .done)
+        let mayPlan = rig.llm.requests.map { request in request.tools.contains { $0.name == "plan" } }
+        #expect(mayPlan == [true, true, false, true])
+    }
+
     @Test func anErrorBeforeAnythingWasDoneGoesToTheCaller() async {
         rig.llm.then(.fail(LLMError(kind: .rateLimited, provider: .claude, message: "Claude is busy right now. Try again in a minute.")))
         let outcome = await rig.engine.run(task: "do it")

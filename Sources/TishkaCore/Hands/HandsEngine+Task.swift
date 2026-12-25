@@ -155,6 +155,7 @@ extension HandsEngine {
         var needShot = true
         var zoom: HandsShot?
         var circles = CircleDetector()
+        var plans = 0   // steps in a row that wrote a plan and did nothing else
         for step in 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
@@ -193,8 +194,9 @@ extension HandsEngine {
                 parts += [.text("The zoomed view you asked for, to read from. Points are given on the screenshot of the whole screen, never on this one:"),
                           .jpeg(zoom.jpeg)]
             }
+            // Some small models would plan for ever: whoever has written a plan twice running can only act on it.
             var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
-                                     tools: run.tools, maxTokens: HandsLimits.replyTokens)
+                                     tools: plans > 1 ? run.tools.filter { $0.name != "plan" } : run.tools, maxTokens: HandsLimits.replyTokens)
             request.effort = run.plan.isEmpty ? .medium : .low
             request.cacheSystem = true
             guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
@@ -217,6 +219,7 @@ extension HandsEngine {
                 }
             }
 
+            plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.wantShot }
             // Once the user has done something it is another screen, and the same step again is no circle.
