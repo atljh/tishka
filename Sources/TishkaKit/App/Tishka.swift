@@ -124,9 +124,9 @@ import TishkaCore
 
     /// Opens his ear for the hooks. Away from the main thread: another copy may have to be waited for.
     private func listen() async {
-        deaf = await Task.detached { [server] () -> String? in
+        deaf = await offMain { [server] () -> String? in
             do { try server.start(); return nil } catch { return "\(error)" }   // the log has it from the server
-        }.value
+        }
     }
 
     /// A key his hands hold down is let go first: the Mac would go on taking it for pressed.
@@ -229,7 +229,7 @@ import TishkaCore
     private var connection: MenuState.Hooks { MenuState.Hooks(claudeVersion: claudeCode.version, deaf: deaf) }
 
     private func askClaudeCode() {
-        Task { claudeCode = await Task.detached { (ClaudeCode.executable != nil, ClaudeCode.installedVersion()) }.value }
+        Task { claudeCode = await offMain { (ClaudeCode.executable != nil, ClaudeCode.installedVersion()) } }
     }
 
     // MARK: The menu
@@ -307,12 +307,12 @@ import TishkaCore
     /// Writes Claude Code's settings away from the main thread, then says how it went.
     private func changeHooks(_ done: String, _ change: @escaping @Sendable () throws -> HooksInstaller.Outcome) {
         Task {
-            let failure = await Task.detached { () -> String? in
+            let failure = await offMain { () -> String? in
                 do { _ = try change(); return nil } catch {
                     Log.error("hooks: settings not changed (\(Mirror(reflecting: error).children.first?.label ?? "unknown"))")
                     return "\(error)"
                 }
-            }.value
+            }
             await listen()   // what was in the way may be gone by now
             if let failure { return island.chatNotice(failure) }
             if case .silent(let why) = connection { return island.chatNotice(why) }

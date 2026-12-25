@@ -8,11 +8,23 @@ import Testing
 
 @Suite struct ScreenCaptureTests {
     @Test func aPictureIsScaledSoItsLongEdgeIsTheOneAskedFor() {
-        #expect(ScreenCapture.pixels(for: CGSize(width: 1512, height: 982), longEdge: 1024) == (1024, 665))
-        #expect(ScreenCapture.pixels(for: CGSize(width: 2560, height: 1440), longEdge: 1024) == (1024, 576))
-        #expect(ScreenCapture.pixels(for: CGSize(width: 982, height: 1512), longEdge: 1024) == (665, 1024), "a display on its side")
-        #expect(ScreenCapture.pixels(for: CGSize(width: 400, height: 200), longEdge: 1024) == (1024, 512), "a zoomed part is enlarged")
-        #expect(ScreenCapture.pixels(for: .zero, longEdge: 1024) == (1, 1))
+        #expect(ScreenCapture.pixels(for: CGSize(width: 1512, height: 982), longEdge: 1000) == (1000, 649))
+        #expect(ScreenCapture.pixels(for: CGSize(width: 2560, height: 1440), longEdge: 1000) == (1000, 563))
+        #expect(ScreenCapture.pixels(for: CGSize(width: 982, height: 1512), longEdge: 1000) == (649, 1000), "a display on its side")
+        #expect(ScreenCapture.pixels(for: CGSize(width: 400, height: 200), longEdge: 1000) == (1000, 500), "a zoomed part is enlarged")
+        #expect(ScreenCapture.pixels(for: .zero, longEdge: 1000) == (1, 1))
+    }
+
+    /// Whoever names a place in thousandths of the picture and whoever counts pixels name the same one.
+    @Test func thePictureIsASquareWithTheScreenAtItsTopLeft() throws {
+        let screen = try #require(CGContext(data: nil, width: 8, height: 5, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        screen.setFillColor(CGColor(gray: 1, alpha: 1))
+        screen.fill(CGRect(x: 0, y: 0, width: 8, height: 5))
+        let white = try #require(screen.makeImage()), square = try #require(ScreenCapture.square(white, side: 8))
+        let bytes = try #require(square.dataProvider?.data as Data?)
+        let light = (0..<8).map { y in (0..<8).filter { x in bytes[y * square.bytesPerRow + x * 4] > 200 }.count }
+        #expect(square.width == 8 && square.height == 8 && light == [8, 8, 8, 8, 8, 0, 0, 0])
     }
 
     @Test func aZoomedRegionStaysOnTheDisplay() {
@@ -35,16 +47,16 @@ import Testing
     /// is written, shown or sent anywhere. It shows whatever is on the screen of whoever runs the
     /// tests, so it runs only when asked: `TISHKA_TEST_SCREEN=1 swift test --filter ScreenCaptureTests`.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["TISHKA_TEST_SCREEN"] != nil && CGPreflightScreenCaptureAccess()))
-    func aScreenshotIsAJPEGWithALongEdgeOf1024() async throws {
-        let shot = try await ScreenCapture.jpeg(region: nil, longEdge: 1024)
+    func aScreenshotIsASquareWithTheScreenAtItsTopLeft() async throws {
+        let shot = try await ScreenCapture.jpeg(region: nil, side: 1000)
         #expect(Array(shot.jpeg.prefix(3)) == [0xFF, 0xD8, 0xFF])
-        #expect(max(shot.size.width, shot.size.height) == 1024)
+        #expect(max(shot.size.width, shot.size.height) == 1000)
         let display = CGDisplayBounds(CGMainDisplayID()).size
-        let expected = ScreenCapture.pixels(for: display, longEdge: 1024)
+        let expected = ScreenCapture.pixels(for: display, longEdge: 1000)
         #expect(shot.size == CGSize(width: expected.width, height: expected.height))
         let source = try #require(CGImageSourceCreateWithData(shot.jpeg as CFData, nil))
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        #expect(properties?[kCGImagePropertyPixelWidth] as? Int == expected.width && properties?[kCGImagePropertyPixelHeight] as? Int == expected.height)
+        #expect(properties?[kCGImagePropertyPixelWidth] as? Int == 1000 && properties?[kCGImagePropertyPixelHeight] as? Int == 1000)
         #expect(shot.jpeg.count < 1_000_000, "small enough to send with every step")
     }
 }
@@ -65,27 +77,27 @@ import Testing
         return try #require(context.makeImage())
     }
 
-    @Test func textIsReadLineByLineOnThisMac() throws {
-        let lines = try ScreenReader.text(in: picture(of: ["Invoice 4521 is ready", "Total due: 310 EUR"]), preferred: ["en-US"])
+    @Test func textIsReadLineByLineOnThisMac() async throws {
+        let lines = try await ScreenReader.text(in: picture(of: ["Invoice 4521 is ready", "Total due: 310 EUR"]), preferred: ["en-US"])
         // Loosely: what Vision makes of punctuation is its own business and changes between systems.
         #expect(lines.count == 2 && lines.first?.contains("Invoice 4521") == true && lines.last?.contains("310 EUR") == true)
-        #expect(try ScreenReader.text(in: picture(of: [])).isEmpty)
+        #expect(try await ScreenReader.text(in: picture(of: [])).isEmpty)
     }
 
-    @Test func textInTheUsersLanguageIsRead() throws {
-        let lines = try ScreenReader.text(in: picture(of: ["Привет, Тишка"]), preferred: ["ru-RU", "en-US"])
+    @Test func textInTheUsersLanguageIsRead() async throws {
+        let lines = try await ScreenReader.text(in: picture(of: ["Привет, Тишка"]), preferred: ["ru-RU", "en-US"])
         #expect(lines.joined().lowercased().contains("привет"), "the reference read everything as English")
     }
 
-    @Test func aCodeIsReadOnceHoweverManyTimesItShows() throws {
+    @Test func aCodeIsReadOnceHoweverManyTimesItShows() async throws {
         let generator = try #require(CIFilter(name: "CIQRCodeGenerator"))
         generator.setValue(Data("https://example.com/t?x=1".utf8), forKey: "inputMessage")
         let code = try #require(generator.outputImage).transformed(by: CGAffineTransform(scaleX: 8, y: 8))
         let twice = code.composited(over: code.transformed(by: CGAffineTransform(translationX: code.extent.width + 40, y: 0)))
             .composited(over: CIImage(color: .white).cropped(to: CGRect(x: -20, y: -20, width: code.extent.width * 2 + 80, height: code.extent.height + 40)))
         let image = try #require(CIContext().createCGImage(twice, from: twice.extent))
-        #expect(try ScreenReader.codes(in: image) == ["https://example.com/t?x=1"])
-        #expect(try ScreenReader.codes(in: picture(of: ["no code here"])).isEmpty)
+        #expect(try await ScreenReader.codes(in: image) == ["https://example.com/t?x=1"])
+        #expect(try await ScreenReader.codes(in: picture(of: ["no code here"])).isEmpty)
     }
 
     @Test func readingLanguagesAreTheUsersOwnThenEnglish() {
@@ -134,6 +146,23 @@ import Testing
         }
     }
 
+    /// A menu of its own opens to the right of an item as soon as the pointer is there, which is no act: nothing of his is over it.
+    @Test func besideAnItemOfAMenuNothingLiesOverTheNextOne() {
+        let display = CGRect(x: 0, y: 0, width: 1512, height: 982), visible = CGRect(x: 0, y: 70, width: 1512, height: 875)
+        for x in [0.0, 126, 700] {
+            let item = CGRect(x: x, y: 260, width: 260, height: 22), next = CGRect(x: item.maxX, y: item.minY, width: 180, height: 110)
+            let ring = RingGeometry.ring(around: item, on: display), line = RingGeometry.flip(ring, screenHeight: 982)
+            let drop = CGRect(origin: DropGeometry.origin(tipAt: RingGeometry.tip(at: ring, on: display, inMenu: true), screenHeight: 982), size: DropGeometry.size)
+            for size in [CGSize(width: 151, height: 28), CGSize(width: 250, height: 44)] {
+                let bubble = CGRect(origin: RingGeometry.bubble(size, ring: line, drop: drop, visible: visible, inMenu: true), size: size)
+                for window in [drop.insetBy(dx: 4, dy: 4), bubble] {
+                    #expect(!RingGeometry.flip(window, screenHeight: 982).intersects(next) && visible.contains(window), "\(x) \(size) \(window)")
+                }
+                #expect(x < 300 || bubble.maxX <= item.minX, "with room beside the menu it lies over none of its items either")
+            }
+        }
+    }
+
     /// Round something as large as the screen there is no room beside it: then the line stands where it always does.
     @Test func aRingRoundEverythingStillHasItsLine() {
         let display = CGRect(x: 0, y: 0, width: 1440, height: 900), ring = RingGeometry.ring(around: display, on: display)
@@ -156,7 +185,7 @@ import Testing
     @Test func hisPanelsTakeNeitherTheKeyboardNorThePointerNorAPlaceInScreenshots() {
         let cursor = DropCursor(), ring = Ring()
         ring.lay(CGRect(x: 100, y: 100, width: 70, height: 30))
-        #expect(ring.panel.frame == CGRect(x: 86, y: 86, width: 98, height: 58) && !ring.isUp)
+        #expect(ring.panel.frame == CGRect(x: 86, y: 86, width: 98, height: 58) && !ring.panel.isUp)
         ring.hide(pressed: true)
         for panel in [cursor.drop, cursor.bubble, ring.panel] {
             #expect(!panel.canBecomeKey && !panel.canBecomeMain, "keys he types must never land in his own window")
@@ -221,6 +250,31 @@ import Testing
         #expect(monitor.user.acts == 3, "a click on the island is an answer to him")
     }
 
+    /// Whoever writes is still at it. Return, Tab, Esc and a shortcut end that or go elsewhere.
+    @Test func whatIsWrittenIsToldFromOtherKeys() throws {
+        for code: CGKeyCode in [0, 49, 51, 123] { monitor.saw(try key(code), elsewhere: true) }   // a, a space, one letter back, an arrow
+        #expect(monitor.user.letters == 4 && monitor.user.acts == 4)
+        for code: CGKeyCode in [36, 76, 48, 53] { monitor.saw(try key(code), elsewhere: true) }
+        #expect(monitor.user.letters == 4 && monitor.user.acts == 8)
+        #expect(!UserMonitor.writes(keyCode: 9, modifiers: .command) && !UserMonitor.writes(keyCode: 0, modifiers: .control))
+        #expect(UserMonitor.writes(keyCode: 0, modifiers: [.shift, .option, .capsLock]), "on many keyboards an @ needs ⌥")
+        monitor.saw(try event(.leftMouseDown), elsewhere: true)
+        #expect(monitor.user.letters == 4 && monitor.user.clicks == 1)
+    }
+
+    /// AppKit tells of fingers laid down on the trackpad and lifted again, and nothing has scrolled.
+    @Test func fingersThatOnlyRestScrollNothing() throws {
+        func scroll(_ distance: Int32) throws -> NSEvent {
+            let event = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: distance, wheel2: 0, wheel3: 0))
+            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            return try #require(NSEvent(cgEvent: event))
+        }
+        monitor.saw(try scroll(0), elsewhere: true)
+        #expect(monitor.user == HandsUser())
+        monitor.saw(try scroll(-3), elsewhere: true)
+        #expect(monitor.user.acts == 1 && monitor.user.last != nil)
+    }
+
     /// The system keeps ⌘Tab to itself, and all that anyone else sees of it is the ⌘.
     @Test func goingToAnotherAppByKeyIsSeenByTheKeyThatIsHeld() throws {
         func modifiers(_ flags: CGEventFlags) throws -> NSEvent {
@@ -235,7 +289,9 @@ import Testing
         monitor.saw(try modifiers([]), elsewhere: true)
         #expect(monitor.user.acts == 1, "letting go of it is nothing more")
         monitor.saw(try modifiers(.maskCommand), elsewhere: true)
-        #expect(monitor.user.acts == 2)
+        #expect(monitor.user.acts == 2 && monitor.user.letters == 0)
+        monitor.saw(try modifiers([.maskCommand, .maskAlternate]), elsewhere: true)
+        #expect(monitor.user.acts == 3 && monitor.user.letters == 1, "⌥ alone may be on its way to an @")
     }
 
     @Test func onlyAPlainEscCounts() {

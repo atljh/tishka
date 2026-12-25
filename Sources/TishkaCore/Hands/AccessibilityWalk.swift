@@ -49,48 +49,65 @@ public enum AccessibilityWalk {
     ]
     static let secureField = "AXSecureTextField"
 
+    /// These hide whatever of their contents lies outside of them, and it says where it is all the same.
+    private static let hiding: Set<String> = ["AXScrollArea", "AXWebArea"]
+    /// These reach out of what they hang from.
+    private static let reaching: Set<String> = ["AXMenu", "AXPopover", "AXSheet"]
+
     /// The list the model works from: the controls and labels of an app's windows that are visible
-    /// on the main display. `nodes[n - 1]` is element #n.
+    /// on the main display. `nodes[n - 1]` is element #n, and `sights[n - 1]` the part of the display it can be seen in.
     /// - Parameters:
     ///   - windows: the app's windows in its own order, the focused one first; before them its menu bar, if that is wanted.
     ///   - display: the main display, in pt.
-    public static func list<Node>(windows: [Window<Node>], app: String, display: CGRect,
-                                  read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node]) {
+    ///   - inSight: without what is scrolled out of sight. He can press that all the same, but nobody can be shown it.
+    public static func list<Node>(windows: [Window<Node>], app: String, display: CGRect, inSight: Bool = false,
+                                  read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node], sights: [CGRect]) {
         var screen = HandsScreen()
-        var nodes: [Node] = []
-        let shown = windows.filter { !$0.minimized && ($0.frame.map { visible($0, on: display) != nil && $0.width > 40 } ?? false) }
+        var nodes: [Node] = [], sights: [CGRect] = []
+        let open = windows.filter { !$0.minimized && ($0.frame?.width ?? 0) > 40 }
+        let shown = open.filter { $0.frame.flatMap { visible($0, on: display) } != nil }
+        screen.unseen = open.count { !$0.menuBar } - shown.count { !$0.menuBar }
         let bars = shown.prefix { $0.menuBar }.count
         for (index, window) in shown.prefix(bars + windowLimit).enumerated() {
             let cap = caps(front: index <= bars)
             screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == bars, menuBar: window.menuBar))
             var count = 0, labels = 0, visited = 0
-            var stack = [window.root]
-            while let node = stack.popLast(), count < cap.elements, visited < nodeLimit {
+            let whole = window.frame.flatMap { inSight && !window.menuBar ? visible($0, on: display) : nil } ?? display
+            var stack = [(node: window.root, sight: whole)]
+            while let (node, sight) = stack.popLast(), count < cap.elements, visited < nodeLimit {
                 visited += 1
                 let info = read(node)
                 // A password field is not listed, and neither is anything inside it.
                 if info.subrole == secureField { continue }
                 // A menu that is closed has all its items, and no size.
                 if info.role == "AXMenu", let size = info.frame?.size, size.width < 4 || size.height < 4 { continue }
-                if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: display) }), frame.width >= 4, frame.height >= 4 {
+                if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: sight) }), frame.width >= 4, frame.height >= 4 {
                     let name = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
                     let value = RiskRules.mayBeSecret(HandsTarget(role: role, name: ownName(info))) ? nil : tidy(info.value)
                     // A link's own text, said again by the label inside it.
                     let echo = value != nil && value == screen.elements.last?.name
                     let label = role == "AXStaticText" && value != nil && !echo && labels < cap.labels
-                    if actionable.contains(role) || label {
+                    // A menu's dividers, and what an item turns into while ⌥ is held: it lies where the item does ("Restart"
+                    // without a question, under "Restart…").
+                    let unseen = role == "AXMenuItem" && (name == nil || screen.elements.last.map { $0.role == role && $0.frame == frame } == true)
+                    if actionable.contains(role) && !unseen || label {
                         if role == "AXStaticText" { labels += 1 }
                         count += 1
                         nodes.append(node)
+                        sights.append(sight)
                         screen.elements.append(HandsElement(id: nodes.count, window: index, role: role, subrole: tidy(info.subrole),
                                                             name: name, value: value == name ? nil : value, frame: frame))
                     }
                 }
-                stack.append(contentsOf: info.children.reversed())   // popped in document order
+                var within = sight
+                if inSight, let role = info.role {
+                    if reaching.contains(role) { within = display } else if hiding.contains(role), let frame = info.frame { within = visible(frame, on: sight) ?? .zero }
+                }
+                stack += info.children.reversed().map { ($0, within) }   // popped in document order
             }
         }
-        return (screen, nodes)
+        return (screen, nodes, sights)
     }
 
     /// The part of a frame that is on the display, nil when there is none. An app can report any numbers at all, and

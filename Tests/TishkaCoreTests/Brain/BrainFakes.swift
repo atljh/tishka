@@ -40,8 +40,12 @@ import Testing
     /// What he was asked to show, and not to do.
     private(set) var shown: [String] = []
 
-    func show(task: String, asked: String) async -> HandsOutcome {
+    /// What stands beside the rings.
+    var rings: [String] = []
+
+    func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome {
         shown.append(task)
+        rings.forEach(saying)
         return await run(task: task, asked: asked)
     }
 

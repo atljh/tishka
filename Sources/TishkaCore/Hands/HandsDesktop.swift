@@ -6,7 +6,7 @@ import CoreGraphics
 /// A screenshot as the model gets it. It lives in memory only.
 public struct HandsShot: Sendable, Equatable {
     public var jpeg: Data
-    /// In px.
+    /// Of the screen in it, in px. The rest of the square is black.
     public var size: CGSize
     public init(jpeg: Data, size: CGSize) { self.jpeg = jpeg; self.size = size }
 }
@@ -27,8 +27,9 @@ public struct HandsShot: Sendable, Equatable {
     /// Bring it forward so keys reach it. false: it did not come forward, or is not running any more.
     func activate(_ app: HandsApp) async -> Bool
     /// Its windows and what is in them. Element ids are valid until the next call.
-    /// - Parameter menus: its menu bar as well, and what the menu that is open says.
-    func elements(of app: HandsApp, menus: Bool) async -> HandsScreen
+    /// - Parameter toShow: he will put a ring round one of them: its menu bar as well, with what the menu that is open says, and
+    ///   only what is really to be seen.
+    func elements(of app: HandsApp, toShow: Bool) async -> HandsScreen
     /// Where element #n of the last list is now, in pt; nil when it is gone.
     func frame(of element: Int) async -> CGRect?
     /// What is at a point (pt), or with nil what has the keyboard. The app is filled in whenever it is known.
@@ -48,13 +49,14 @@ public struct HandsShot: Sendable, Equatable {
     func point(at point: CGPoint) async
     /// Moves the pointer itself there, in pt, for whatever shows only under it.
     func hover(at point: CGPoint)
-    /// Puts a ring round a part of the screen (pt) with a line beside it, and returns once it is there.
-    /// - Parameter stays: he is done with it, and the user may not be: it goes only once they do something, also after `end`.
-    func circle(_ frame: CGRect, _ text: String, stays: Bool) async
+    /// Puts the ring up with a line beside it, and returns once it is there.
+    /// - Parameter stays: he is done with it, and the user may not be: after `end` it is still there, until its own fate, another
+    ///   app or five minutes take it away.
+    func circle(_ ring: HandsRing, _ text: String, stays: Bool) async
     /// The ring goes. `pressed`: because the user did what it said.
     func uncircle(pressed: Bool)
-    /// The main display or a part of it (pt), without Tishka's own windows. Throws `HandsError`.
-    func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot
+    /// The main display or a part of it (pt), without Tishka's own windows, in a square of `side` pixels. Throws `HandsError`.
+    func screenshot(region: CGRect?, side: Int) async throws -> HandsShot
     /// Gives element #n the keyboard, or throws `HandsError`.
     func focus(element id: Int) async throws
     /// What goes through the pointer, the keyboard or an element; the gate has already said yes to it.
@@ -74,7 +76,8 @@ public struct HandsShot: Sendable, Equatable {
     /// - Parameter reading: its text too, which can make the system tell the user that his clipboard was read.
     func clipboard(reading: Bool) async -> HandsClipboard
     /// A task that uses the keyboard and the pointer begins: show where he acts, listen for Esc twice, see what the user does.
-    func begin(onStop: @escaping @MainActor () -> Void)
+    /// - Parameter onAct: told at once whenever `user.acts` goes up.
+    func begin(onStop: @escaping @MainActor () -> Void, onAct: @escaping @MainActor () -> Void)
     /// It is over, however it ended: the drop goes away, unless a ring stays, and nobody listens for Esc any more. Keys
     /// and buttons need no letting go here: `perform` never returns with one held.
     func end()

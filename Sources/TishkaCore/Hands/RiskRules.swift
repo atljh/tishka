@@ -40,6 +40,10 @@ enum RiskRules {
         let target = scene.target, into = scene.focus ?? target, pastes = Self.pastes(action, target), writes = Self.writes(action, scene)
         if writes, isSecret(into) || place(into) == .system { return .refuse(secretRefusal) }
 
+        // A calculator has nothing to send, to run or to lose. What its menus and the shortcuts do is not its own business only.
+        if scene.touched.allSatisfy({ $0.appID == "com.apple.calculator" }), target.role?.hasPrefix("AXMenu") != true,
+           action.combo?.modifiers.isSubset(of: .shift) != false { return .allow }
+
         let question = Self.question(action, scene), places = scene.touched.compactMap(place)
         if !places.isEmpty, !own || pastes || runs(action) { return place(target) == .lists && selects(action, target) ? .allow : .ask(question) }
         if places.contains(.terminal) { return .allow }   // the user's own words: whatever else he wants there

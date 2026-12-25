@@ -15,7 +15,8 @@ extension HandsEngine {
         }
         try await setup(run, needScreen: true)
         try await prepare(run)
-        desktop.begin { [weak self] in self?.stop() }
+        desktop.begin(onStop: { [weak self] in self?.stop() }, onAct: { [weak run] in run?.cut?(true) })
+        run.acts = desktop.user.acts   // it counts anew
         status(tr("On it", "Приступаю"))
         return try await loop(run)
     }
@@ -75,7 +76,7 @@ extension HandsEngine {
         let size = desktop.screenSize
         guard size != run.display else { return }
         run.display = size
-        run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotLongEdge), 0.01)
+        run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotSide), 0.01)
         run.screen = CGSize(width: (Double(size.width) / run.scale).rounded(), height: (Double(size.height) / run.scale).rounded())
     }
 
@@ -130,8 +131,14 @@ extension HandsEngine {
             _ = try open()
             let question = tr("You are in \(front.name) now. Go back to \(app.name) and carry on?",
                               "Вы сейчас в \(front.name). Вернуться в \(app.name) и продолжить?")
-            guard try await ask(question, run, unless: { [desktop] in desktop.frontApp()?.isSame(as: app) == true }) else {
-                stopped = true
+            let said = run.added.count, back: Bool
+            do {
+                back = try await ask(question, run, unless: { [desktop] in desktop.frontApp()?.isSame(as: app) == true })
+            } catch is HandsError where run.added.count > said {
+                return run.app = desktop.frontApp() ?? front   // typed, as a voice has only a no here: he goes on from where they are
+            }
+            guard back else {
+                stopped = run.added.count == said   // what they said beside the no is for the chat
                 halt(run, .left)
                 throw CancellationError()
             }
@@ -156,7 +163,8 @@ extension HandsEngine {
             try checkpoint(run)
             run.acts = desktop.user.acts
             measure(run)
-            if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app, menus: run.showing) } else { run.list = HandsScreen() }
+            let secretive = run.app.map(NeverRead.matches) == true
+            if let app = run.app, !secretive { run.list = await desktop.elements(of: app, toShow: run.showing) } else { run.list = HandsScreen() }
             if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
             let app = run.app?.name ?? "none"
             doing(tr("Looking at \(app)", "Смотрю на \(app)"), run)
@@ -173,7 +181,7 @@ extension HandsEngine {
                 shot = taken
             }
             run.known = run.added.count
-            let table = HandsStepText.table(run.list, scale: run.scale)
+            let table = secretive ? "(none: you never see a password manager, on a screenshot neither)" : HandsStepText.table(run.list, scale: run.scale)
             let text = HandsStepText.block(task: run.task, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
                                            table: table, screenshot: shot != nil)
             // The same step on another screen gets somewhere: a long page is read that way.
@@ -181,7 +189,10 @@ extension HandsEngine {
             let saw = run.list.elements.count < HandsLimits.fewElements ? "\(shot?.jpeg.count ?? 0) bytes" : table
             var parts: [LLMPart] = [.text(text)]
             if let shot { parts.append(.jpeg(shot.jpeg)) }
-            if let zoom { parts += [.text("The zoomed view you asked for:"), .jpeg(zoom.jpeg)] }
+            if let zoom {
+                parts += [.text("The zoomed view you asked for, to read from. Points are given on the screenshot of the whole screen, never on this one:"),
+                          .jpeg(zoom.jpeg)]
+            }
             var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
                                      tools: run.tools, maxTokens: HandsLimits.replyTokens)
             request.effort = run.plan.isEmpty ? .medium : .low
@@ -201,6 +212,9 @@ extension HandsEngine {
                 if reply.turn.toolCalls.isEmpty { return finish(run) }
                 did = try await perform(reply.turn.toolCalls, run)
                 if run.shown { return finish(run) }
+                if run.missed == HandsLimits.passedBy {
+                    return ended(run, .stopped, tr("You went on without me, so I stopped.", "Вы пошли дальше без меня, поэтому я остановился."))
+                }
             }
 
             zoom = did.compactMap(\.zoom).first
@@ -216,10 +230,7 @@ extension HandsEngine {
 
     /// The model's reply. nil: the user has said something more meanwhile, so it is no answer to what they want now.
     private func think(_ request: LLMRequest, _ run: HandsRun) async throws -> LLMReply? {
-        let thinking = Task { [llm = run.llm] in try await llm.complete(request) }
-        run.thinking = thinking
-        defer { run.thinking = nil }
-        let reply = await withTaskCancellationHandler { await thinking.result } onCancel: { thinking.cancel() }
+        let reply = await lasting(run) { [llm = run.llm] in try await llm.complete(request) }
         try checkpoint(run)
         return run.added.count > run.known ? nil : try reply.get()
     }
@@ -254,7 +265,7 @@ extension HandsEngine {
     /// A screenshot, or the sentence that says why there is none.
     func capture(_ region: CGRect?) async throws -> HandsShot {
         do {
-            return try await desktop.screenshot(region: region, longEdge: HandsLimits.screenshotLongEdge)
+            return try await desktop.screenshot(region: region, side: HandsLimits.screenshotSide)
         } catch is CancellationError {
             throw CancellationError()
         } catch {

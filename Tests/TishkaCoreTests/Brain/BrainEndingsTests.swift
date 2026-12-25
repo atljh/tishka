@@ -217,7 +217,8 @@ import Testing
         #expect(chat.screen.reply == "Then I won't.")
     }
 
-    @Test(arguments: ["stop", "Stop!", "stop it", "Стоп.", "хватит", "Тишка, стой"]) func theWordStopStopsHim(word: String) async throws {
+    @Test(arguments: ["stop", "Stop!", "stop it", "Стоп.", "хватит", "Тишка, стой", "No, stop!", "OK, that's enough now", "Нет, нет, стоп!", "ну всё, хватит"])
+    func theWordStopStopsHim(word: String) async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("send the draft"))]))
         let hands = try #require(chat.hands)
         hands.waitsForStop = true
@@ -229,7 +230,7 @@ import Testing
         #expect(chat.screen.notices.isEmpty)
     }
 
-    @Test(arguments: ["stop the music when it is done", "don't stop", "what about the draft?", "не останавливайся"])
+    @Test(arguments: ["stop the music when it is done", "don't stop", "what about the draft?", "не останавливайся", "этого не хватит", "no, stop at the second one"])
     func anythingElseSaidMeanwhileDoesNot(words: String) async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.hang]))
         chat.begin("send my draft")

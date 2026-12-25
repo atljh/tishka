@@ -140,13 +140,13 @@ final class ManualClock: HandsClock, @unchecked Sendable {
 @MainActor final class FakeDesktop: HandsDesktop {
     var granted = SetupState(accessibility: true, screen: true)
     var requested: [SetupState] = []
-    /// 2 pt per px: a 1024 x 576 screenshot.
-    var screenSize = CGSize(width: 2048, height: 1152)
+    /// 2 pt per px: 1000 x 576 px of a screenshot.
+    var screenSize = CGSize(width: 2000, height: 1152)
     private static let textEdit = HandsApp(name: "TextEdit", bundleID: "com.apple.TextEdit", pid: 10)
     var front: HandsApp? = textEdit { didSet { if let front { seen.append(front) } } }
     private var seen = [textEdit]
     /// The user at the mouse and the keyboard.
-    var user = HandsUser()
+    var user = HandsUser() { didSet { if user.acts > oldValue.acts { onAct?() } } }
     var active: HandsApp?
     /// How many times an app that runs does not come forward when it is told to.
     var slowToCome = 0
@@ -180,6 +180,8 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     /// Runs while the drop is on its way there.
     var whilePointing: () -> Void = {}
     var shots: [CGRect?] = []
+    /// What the screenshots show; without one they are only told apart by their number.
+    var picture: Data?
     var shotFails = false
     var inputs: [HandsAction] = []
     /// The app each of them was meant for.
@@ -202,7 +204,7 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     }
     var began = 0, ended = 0
     var said: [String] = []
-    var onStop: (@MainActor () -> Void)?
+    var onStop: (@MainActor () -> Void)?, onAct: (@MainActor () -> Void)?
     /// Runs inside `perform`, before it returns: the place to stop a task mid-action.
     var during: (HandsAction) async throws -> Void = { _ in }
 
@@ -219,12 +221,13 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         front = app
         return true
     }
-    func elements(of app: HandsApp, menus: Bool) async -> HandsScreen {
-        reads.append(menus ? "\(app.name) and its menus" : app.name)
+    func elements(of app: HandsApp, toShow: Bool) async -> HandsScreen {
+        reads.append(toShow ? "\(app.name) and its menus" : app.name)
         listed = lists[app.name] ?? HandsScreen()
         return listed
     }
-    private var listed = HandsScreen()
+    /// The list he goes by: the one he read last.
+    private(set) var listed = HandsScreen()
     func inspect(at point: CGPoint?) async -> HandsTarget? {
         inspected.append(point)
         whileInspecting()
@@ -242,12 +245,12 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         freed += 1
         return letsGo
     }
-    func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot {
+    func screenshot(region: CGRect?, side: Int) async throws -> HandsShot {
         if shotFails { throw HandsError("no picture") }
         shots.append(region)
         let size = region?.size ?? screenSize
-        let scale = Double(longEdge) / Double(max(size.width, size.height))
-        return HandsShot(jpeg: Data([0xFF, 0xD8, 0xFF, UInt8(shots.count)]),
+        let scale = Double(side) / Double(max(size.width, size.height))
+        return HandsShot(jpeg: picture ?? Data([0xFF, 0xD8, 0xFF, UInt8(shots.count)]),
                          size: CGSize(width: (Double(size.width) * scale).rounded(), height: (Double(size.height) * scale).rounded()))
     }
     func focus(element id: Int) async throws {
@@ -257,15 +260,18 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     }
     /// Where element #n is by now, when that is not where the list says; nil: it is gone.
     var moved: [Int: CGRect?] = [:]
+    /// Runs while he asks where an element is.
+    var whileFraming: () -> Void = {}
     func frame(of element: Int) async -> CGRect? {
-        moved[element] ?? (listed.elements.indices.contains(element - 1) ? listed.elements[element - 1].frame : nil)
+        defer { whileFraming() }
+        return moved[element] ?? (listed.elements.indices.contains(element - 1) ? listed.elements[element - 1].frame : nil)
     }
     /// The rings so far; how each went: nil while it is up; and whether the one that is up outlives the task.
     var rings: [CGRect] = [], left: [Bool?] = [], stays = false
     /// Runs while the drop is on its way to the ring.
     var whileCircling: () -> Void = {}
-    func circle(_ frame: CGRect, _ text: String, stays: Bool) async {
-        rings.append(frame)
+    func circle(_ ring: HandsRing, _ text: String, stays: Bool) async {
+        rings.append(ring.frame)
         left.append(nil)
         self.stays = stays
         said.append(text)
@@ -312,9 +318,10 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         pointed.append(point)
         whilePointing()
     }
-    func begin(onStop: @escaping @MainActor () -> Void) {
+    func begin(onStop: @escaping @MainActor () -> Void, onAct: @escaping @MainActor () -> Void) {
         began += 1
-        self.onStop = onStop
+        (user.acts, user.clicks, user.letters) = (0, 0, 0)   // it counts anew
+        (self.onStop, self.onAct) = (onStop, onAct)
     }
     func end() { ended += 1 }
     func say(_ text: String) { said.append(text) }
@@ -376,16 +383,19 @@ extension HandsPauses {
     private(set) var island: Island?
     private(set) var engine: HandsEngine!
 
-    init(home: String = "/Users/me") {
+    /// - Parameters:
+    ///   - model: a real one, in place of the scripted `llm`.
+    ///   - time: a clock that goes by itself, in place of `clock`.
+    init(home: String = "/Users/me", model: (any LLMClient)? = nil, clock time: (any HandsClock)? = nil) {
         onQuestion = { [unowned self] in engine.answer($0.id, approved: false) }
-        engine = HandsEngine(llm: llm, desktop: desktop, mac: mac,
+        engine = HandsEngine(llm: model ?? llm, desktop: desktop, mac: mac,
                              work: { [unowned self] in
                                  works.append($0)
                                  island?.setWork($0)
                                  during()
                              },
                              post: { [unowned self] in heard($0) },
-                             clock: clock, home: home, pauses: .none)
+                             clock: time ?? clock, home: home, pauses: .none)
     }
 
     /// Wires him to a real island, the way the app does.

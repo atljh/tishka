@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// The promises the user relies on, each held to by a task that tries to break it.
-@MainActor @Suite struct HandsGateTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsGateTests {
     let rig = Rig()
 
     /// A task whose model replies with these steps, one reply each, and then says it is done.
@@ -21,7 +21,7 @@ import Testing
         await task([Tool.press(1), Tool.press(2)], [Tool.press(1)])
         #expect(rig.questions == ["Click “Send” in TextEdit?", "Click “Send” in TextEdit?"], "every try asks again")
         #expect(rig.desktop.inputs.isEmpty, "nothing is pressed after a no, not even what came after it")
-        #expect(history(2).contains("1. press_element {\"element\":1}: failed (the user said no; do not try it another way)"))
+        #expect(history(2).contains("1. press_element {\"element\":1} (button \"Send\"): failed (the user said no; do not try it another way)"))
         #expect(rig.statuses.contains("OK, not doing that"))
         // The question is a card with a deadline; the status that follows is what closes it.
         let asked = rig.events.firstIndex { $0.confirm != nil }!
@@ -144,7 +144,7 @@ import Testing
         rig.show([button(1, "Delete")] + fiveLinks.dropFirst())
         rig.answers = [true, true]
         await task([Tool.ask("Tidy up?"), Tool.press(2), Tool.press(1)])
-        #expect(history(2).contains("1. asked \"Tidy up?\": the user allowed it\n1. pressed #2\n1. pressed #1\n"))
+        #expect(history(2).contains("1. asked \"Tidy up?\": the user allowed it\n1. pressed link \"Item 2\"\n1. pressed button \"Delete\"\n"))
         #expect(rig.desktop.inputs == [.pressElement(2), .pressElement(1)])
     }
 
@@ -693,6 +693,7 @@ import Testing
         rig.show([field(1, "Email")] + fiveLinks.dropFirst())
         await task([Tool.typeInto(1, "ana@example.com")])
         #expect(rig.desktop.inputs == [.typeInto(element: 1, text: "ana@example.com")] && rig.desktop.focused == 1)
+        #expect(history(2).contains("1. typed \"ana@example.com\" into textfield \"Email\"\n"), "by its name: the next list has other numbers")
         // An address bar shows the whole address only then: what stood there does not matter to text that sends nothing.
         rig.desktop.whileInspecting = { [rig] in rig.desktop.focus?.value = "https://example.com/all/of/it" }
         await task([Tool.typeInto(1, "weather")])
@@ -719,7 +720,7 @@ import Testing
                    [("type", "not an object")])
         #expect(rig.desktop.inputs.isEmpty && rig.desktop.opened.isEmpty)
         #expect(history(2).contains("1. an unknown tool {\"path\":\"/\"}: failed (I don't know how to rm_rf.)"))
-        #expect(history(3).contains("failed (5000,20 is off the screen, which is 1024x576 pixels)"))
+        #expect(history(3).contains("failed (5000,20 is off the screen, which is 1000x576 pixels)"))
         #expect(history(5).contains("failed (text is too long (4001 characters; at most 4000 per action))"))
         #expect(history(6).contains("failed (x must be a number)"))
         #expect(history(7).contains("failed (y is missing)"))
@@ -753,7 +754,7 @@ import Testing
         rig.desktop.refuse = { $0 == .pressElement(2) ? "that element can't be pressed" : nil }
         let outcome = await task([Tool.press(1), Tool.press(2), Tool.press(3)], [Tool.press(4)])
         #expect(rig.desktop.inputs == [.pressElement(1), .pressElement(4)])
-        #expect(history(2).contains("1. pressed #1\n1. press_element {\"element\":2}: failed (that element can't be pressed)\n\n"))
+        #expect(history(2).contains("1. pressed link \"Item 1\"\n1. press_element {\"element\":2} (link \"Item 2\"): failed (that element can't be pressed)\n\n"))
         #expect(rig.llm.images(2) == 1, "after a failure the next step gets a screenshot")
         #expect(outcome.state == .done && outcome.actions == ["Pressing “Item 1”", "Pressing “Item 4”"], "only what really happened is on the record")
     }

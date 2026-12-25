@@ -27,14 +27,14 @@ import TishkaCore
     func prepare() {
         guard installed == nil, !loading else { return }
         loading = true
-        Task.detached(priority: .utility) { [weak self] in
-            let installed = AVSpeechSynthesisVoice.speechVoices().map {
-                VoiceOption(id: $0.identifier, language: $0.language, quality: $0.quality.rawValue, novelty: $0.voiceTraits.contains(.isNoveltyVoice))
+        Task { [weak self] in
+            let installed = await offMain {
+                AVSpeechSynthesisVoice.speechVoices().map {
+                    VoiceOption(id: $0.identifier, language: $0.language, quality: $0.quality.rawValue, novelty: $0.voiceTraits.contains(.isNoveltyVoice))
+                }
             }
-            await MainActor.run { [weak self] in
-                self?.installed = installed
-                self?.loading = false
-            }
+            self?.installed = installed
+            self?.loading = false
         }
     }
 

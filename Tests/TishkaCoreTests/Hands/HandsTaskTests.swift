@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// Whole tasks, from the first word to the last event, on a scripted model and a fake Mac.
-@MainActor @Suite struct HandsTaskTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsTaskTests {
     let rig = Rig()
 
     // MARK: - How a task begins and ends
@@ -174,8 +174,8 @@ import Testing
         rig.llm.then(.calls(Tool.click(700, 500), Tool.click(720, 520)))
         rig.llm.then(.calls(Tool.click(700, 500)))
         _ = await rig.engine.run(task: "click")
-        #expect(rig.llm.text(2).contains("the display changed") && rig.llm.text(2).contains("Screen: 1024x665 pixels."))
-        #expect(rig.desktop.inputs.compactMap { if case .click(let at, _, _, _) = $0 { at.x.rounded() } else { nil } } == [1034], "once, where the new picture has it")
+        #expect(rig.llm.text(2).contains("the display changed") && rig.llm.text(2).contains("Screen: 1000x649 pixels."))
+        #expect(rig.desktop.inputs.compactMap { if case .click(let at, _, _, _) = $0 { at.x.rounded() } else { nil } } == [1058], "once, where the new picture has it")
     }
 
     @Test func thirtyStepsIsTheLimit() async {
@@ -500,7 +500,7 @@ import Testing
         rig.llm.then(.says("I can't work in there."))
         _ = await rig.engine.run(task: "copy my password")
         #expect(rig.desktop.reads.isEmpty)
-        #expect(rig.llm.text(1).contains("(none: this app shares no accessibility list, use the screenshot)"))
+        #expect(rig.llm.text(1).contains("(none: you never see a password manager, on a screenshot neither)"))
     }
 
     // MARK: - Permissions

@@ -21,14 +21,21 @@ extension Island {
             set { if shown == nil { away = newValue } else { shown = newValue } }
         }
         var isReplying: Bool { current?.replying == true }
+        /// An answer is there to be read, out of sight.
+        var waits: Bool { away?.replying == false }
         /// When to fold, once nobody is using it. nil: it stays until closed.
         private(set) var foldAt: Date?
         /// There is text in the field.
         private(set) var composing = false
+        /// The user has opened it since they last said something: for what comes next, perhaps.
+        private(set) var summoned = false
 
         mutating func open(typing field: Bool) {
             show()
-            if field { shown?.typing = true }
+            if field {
+                shown?.typing = true
+                summoned = true
+            }
             foldAt = nil
         }
 
@@ -49,6 +56,7 @@ extension Island {
         /// The last reply makes way for what the user says next. While it is still on its way the words are for what his
         /// hands are at, because the brain ends a turn before it takes another message: they show, and the reply goes on.
         mutating func heard(_ text: String?) {
+            summoned = false
             if isReplying {
                 if let text { current?.heard = text }
                 return
@@ -77,6 +85,7 @@ extension Island {
         }
 
         mutating func replyBegan() {
+            summoned = false
             open(typing: false)
             shown?.reply = ""
             shown?.notice = nil

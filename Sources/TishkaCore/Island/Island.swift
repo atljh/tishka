@@ -125,7 +125,7 @@ public final class Island {
     public func setWork(_ work: WorkStatus?) { change { core.setWork(work, now: $0) } }
 
     /// He shows the user something on the screen, or no longer: until then the island keeps out of its way.
-    public func setPointing(_ on: Bool) { change { _ in core.setPointing(on) } }
+    public func setPointing(_ on: Bool) { change { core.setPointing(on, now: $0) } }
     /// A task of his hands is under way, whether the island shows it or not.
     public var handsAtWork: Bool { core.work != nil }
 

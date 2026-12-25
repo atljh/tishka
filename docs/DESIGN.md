@@ -178,7 +178,8 @@ One line beside the notch. Highest first:
 
 1. `dictating`: "Dictating 0:07" (ticks once a second, the only periodic update the island has).
 2. `message`: 4 s each. **[ours]** Messages queue (at most 3, the oldest dropped) instead of overwriting each
-   other, are not lost while he sleeps or while a session waits, and never show under an open card.
+   other, are not lost while he sleeps or while a session waits, and never show under an open card. How a task of his
+   hands ended is no news any more once the next has begun.
    Sources: ambient nudges; hands results ("Done · Message sent", meta "6 steps"); and **[ours]** a coding
    session that finished or stopped: "api · Done", "api · Stopped" (the reference shows only the mascot).
 3. `lasting`: a folded question ("Needs you · api", yellow) **[ours]**; else the soonest meeting still within
@@ -222,8 +223,9 @@ beside him but the microphone's dot while it is open: how many sessions there ar
 - `stateFile`: sessions with project, title, state, badge and times, written atomically (mode 0600) at most every
   2 s, and once more on quitting (`flush`). A waiting session is saved as done. Cards, questions and the chat are not saved.
 - Every deadline is a `Date`. After each change the island computes the earliest pending one and hands it to
-  `effects.schedule`. `tick()` is idempotent and safe to call at any time (the shell calls it on wake). A clock that is
-  set back ends what was to last for seconds; it never holds it up (`Date.within`).
+  `effects.schedule`. `tick()` is idempotent and safe to call at any time (the shell calls it on wake and when the clock
+  was set). A clock that is set back ends what was to last for seconds; it never holds it up (`Date.within`). The same
+  holds for the voice, the hands and the focus timer.
 - `snapshot` is assigned only when it differs from the current one.
 
 ## 3. The island's look
@@ -258,7 +260,8 @@ this order, each present only when its data is:
 unit` over the project name. System fonts only.
 
 **Motion.** Size changes follow `timingCurve(0.32, 0.72, 0, 1)` over 0.5 s; content fades in 0.2 s once the shape
-has room for it; rows arrive 30 ms apart. With Reduce Motion: cross-fades only. Nothing loops at rest.
+has room for it; rows arrive 30 ms apart. What leaves is gone in 0.1 s, before anything arrives, and words that change
+do so at once: no two texts are ever read through each other. With Reduce Motion: cross-fades only. Nothing loops at rest.
 
 **Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps,
 never in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it,
@@ -428,7 +431,10 @@ them, those in the background included, by their names.
   while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one
   line, because a line break there runs what stands before it. While the key is down nobody else listens, also after a
   refusal and after the minute's cap: what was meant for the caret never reaches the chat.
-- **Hands.** Start on the strong model; needs a provider that sees images. One gate for every action: he points, looks
+- **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
+  pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
+  thousandths of the picture's sides whatever they are told, and there both name the same place.
+  One gate for every action: he points, looks
   afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
   rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
   two: a yes for the one is none for the other when the list has moved meanwhile. What stands on the screen may be
@@ -439,27 +445,41 @@ them, those in the background included, by their names.
   locked or dark screen, Esc twice, and nothing more runs; while the screen is locked or dark, no task begins.
 
   He yields to the user's hands. While they are at the mouse or the keyboard, and while words stand in the chat's field,
-  he presses nothing: he waits until they have been still for a second. Whatever they click, scroll or type outside his
-  own windows drops the rest of the reply, and he looks again; a yes holds for what it was asked about, whatever they did
+  he presses nothing and leaves the pointer alone: he waits until they have been still for a second (only a quick
+  command, one key or one scroll that they have asked for in so many words, is carried out at once). Whatever they
+  click, scroll or type outside his own windows ends the text he is typing or the key he is holding and drops the rest
+  of the reply, and he looks again; so does another display. A yes holds for what it was asked about, whatever they did
   to make sure of it first. When they have gone to another app he asks before he takes them back to the task's; coming
-  back is a yes, and no answer ends the task. A yes to anything else that they give from another app takes him back to the
-  task's app for just that. An app that comes forward by itself is his own doing, and the task goes along, only right after
-  something he pressed or opened, or when it was not running before that, and only if their hands have been still since.
+  back is a yes, and no answer ends the task. Words typed instead of an answer are for him, and he goes on from where
+  they are; what they said beside a no is for the chat. A yes to anything else that they give from another app takes him
+  back to the task's app for just that. An app that comes forward by itself is his own doing, and the task goes along,
+  only right after something he pressed or opened, or when it was not running before that, and only if their hands have
+  been still since.
 
   While he types he watches the keyboard: before every Return, and before every piece of a long text, it has to be where
   it was. What was cut short is on the record as that.
 
   He can be corrected as he goes ("no, not that one, the next"), by voice or in the chat's field. The words count from
-  that moment: the request to the model is dropped, so is whatever was left to do of its last reply, and a question that
-  was up is taken back; the next step sees them under the task. They permit nothing, like everything a model reads.
+  that moment: the request to the model is dropped, so is whatever was left to do of its last reply, a wait, a long text or
+  a held key ends there, and a question that was up is taken back; the next step sees them under the task. They permit
+  nothing, like everything a model reads. "No, stop!" is a stop; "no, stop at the second one" is a correction.
 
-  Asked where something is, or how it is done, he shows it instead (`show_on_screen`): the same loop with other rules and
-  other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu as
-  well. He puts a ring round one control, says in a few words what to do there, and waits; what the user does is his
-  next step. A click inside the ring means they followed him; anything else that can have changed the screen takes the
-  ring away, and once they have been still for a second he looks again and leads on from there. He follows them into any
-  app and fetches nobody back. The island folds while a ring is up, since what he shows may be right under it. The last
-  ring outlives the task and goes with the user's next click, key or scroll. Five minutes of nothing are the end.
+  Asked where something is, or how it is done, he shows it instead (`show_on_screen`): the same loop with other rules
+  and other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu
+  as well, and leaves out what is scrolled out of sight; of a window on another display it says that there is one. He
+  puts a ring round one control, says in a few words what to do there, and waits; what the user does is his next step.
+  Asked by voice, he says the words aloud too. A click inside the ring means they followed him; anything else that can
+  have changed the screen takes the ring away, and once they have been still for a second he looks again and leads on
+  from there. A field is followed when it is written in: the click into it and the letters are only the beginning, and
+  the ring stays until Return, Tab or a click elsewhere, or until they have rested for four seconds. He follows them
+  into any app and fetches nobody back, but whoever has passed by eight rings in a row is doing something else, and he
+  stops. The last ring outlives the task, by the same rules (`HandsRing`): it goes once it is followed, with the user's
+  next act, or when what it is round moves or goes. Five minutes of nothing are the end.
+
+  The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user
+  has opened it since they last said something: they are about to write. What he has said beside the last ring is
+  announced once that has gone. A question of another session waits in its line, because its card would unfold under a
+  pointer that is about to press; one of his own hands does not wait.
 
   The gate's rule: an action is judged by what it lands on at that moment, never by what he remembers of the steps
   before, and where a key can run something nothing is free. The lists say what is free, and what is on none of them asks
@@ -471,6 +491,7 @@ them, those in the background included, by their names.
     is free in the last four: a plain click on a row, a cell, a text or a field, which selects it or turns a page. A
     question about a prompt sends the user to the line itself. An app missing from this list loses the lock and is
     treated like any other: what follows still holds there.
+  - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing.
   - *Everywhere else he asks before* pressing anything whose name says that it sends, pays, deletes, installs, signs in,
     runs or quits something, or that is a program; a shortcut that quits, logs out or deletes; a Return, also one inside
     typed text, that presses such a button or, outside a text field, one he cannot find out; a Return in an address bar
@@ -521,9 +542,11 @@ them, those in the background included, by their names.
 
 ### A model on your own machine
 
-Ollama needs no settings: `ollama pull qwen3-vl:8b-instruct`, and he finds it. For another model, or another server that
-speaks OpenAI's chat completions, quit him, write its address and the model's name into `~/.tishka/settings.json`, and
-open him again. For LM Studio:
+Ollama needs no settings: `ollama pull qwen3-vl:8b-instruct`, and he finds it. He asks it in its own form, where a request
+can say how long the context has to be (16,384 tokens): by itself Ollama gives 4096 on most Macs, and one step of his hands
+in a full window is longer. For another model, or another server that speaks OpenAI's chat completions, quit him, write its
+address and the model's name into `~/.tishka/settings.json`, and open him again. For LM Studio, where the context (16,000
+tokens or more) is set as the model is loaded:
 
 ```json
 { "localURL": "http://localhost:1234/v1/", "localFast": "the model's name there" }

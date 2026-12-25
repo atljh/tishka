@@ -40,7 +40,7 @@ import Testing
             Windows and their elements:
             T
 
-            Screenshot:
+            Screenshot, with the screen at its top left (the black beyond it is not the screen):
             """)
         history.did(step: 1, "pressed #2", risk: "press_element #2: ok")
         let next = HandsStepText.block(task: "Book a table", plan: "1. Open\n2. Book", history: history, app: "Safari", screen: CGSize(width: 1024, height: 665), table: "T", screenshot: false)
@@ -156,7 +156,7 @@ import Testing
         tree.add("AXTextArea", placeholder: "Message", under: root)
         tree.add("AXImage", "Logo", under: root)
         tree.add("AXCheckBox", "Remember", value: "1", under: root)
-        let (screen, nodes) = AccessibilityWalk.list(windows: [tree.window(root, " Mail \n box ")], app: "Mail", display: display, read: tree.read)
+        let (screen, nodes, _) = AccessibilityWalk.list(windows: [tree.window(root, " Mail \n box ")], app: "Mail", display: display, read: tree.read)
         #expect(screen.windows == [HandsWindow(app: "Mail", title: "Mail box", front: true)])
         #expect(screen.elements.map { "\($0.id) \($0.role) \($0.name ?? "-") \($0.value ?? "-")" } == [
             "1 AXButton Back -", "2 AXStaticText - Inbox (3)", "3 AXTextField Search cats", "4 AXTextArea Message -", "5 AXCheckBox Remember 1",
@@ -174,7 +174,7 @@ import Testing
         // "Show password" turns it into an ordinary field: it is listed, without what it holds.
         tree.add("AXTextField", "Password", value: "hunter2", under: root)
         tree.add("AXTextField", description: "Код из СМС", value: "hunter2", under: root)
-        let (screen, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "Safari", display: display, read: tree.read)
+        let (screen, _, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "Safari", display: display, read: tree.read)
         #expect(screen.elements.map(\.name) == ["Sign in", "Password", "Код из СМС"])
         #expect(!HandsStepText.table(screen, scale: 1).contains("hunter2"))
     }
@@ -193,9 +193,49 @@ import Testing
         tree.add("AXButton", "Elsewhere", under: other)
         let windows = [tree.window(root), tree.window(other, "Minimised", minimized: true), tree.window(other, "Second display", frame: CGRect(x: 2000, y: 0, width: 800, height: 600)),
                        tree.window(other, "Sliver", frame: CGRect(x: 0, y: 0, width: 40, height: 600)), tree.window(other, "No frame", frame: nil)]
-        let (screen, _) = AccessibilityWalk.list(windows: windows, app: "App", display: display, read: tree.read)
+        let (screen, _, _) = AccessibilityWalk.list(windows: windows, app: "App", display: display, read: tree.read)
         #expect(screen.elements.map(\.name) == ["Inside a hidden group"], "children are walked even when the parent is not listed")
         #expect(screen.windows.map(\.title) == ["Window"])
+    }
+
+    /// A ring round what is scrolled away would stand round something else. To press it he need not see it.
+    @Test func whatIsScrolledOutOfSightIsShownToNobody() {
+        let tree = Tree()
+        let root = tree.add("AXWindow")
+        func place(_ y: Double) -> CGRect { CGRect(x: 110, y: y, width: 50, height: 20) }
+        let page = CGRect(x: 100, y: 100, width: 400, height: 300)
+        let scrolled = tree.add("AXScrollArea", frame: page, under: root)
+        for (name, y) in [("Above", 20.0), ("Here", 150), ("Half", 390), ("Below", 500)] { tree.add("AXButton", name, frame: place(y), under: scrolled) }
+        let kind = tree.add("AXPopUpButton", "Kind", frame: place(200), under: scrolled)
+        let menu = tree.add("AXMenu", frame: CGRect(x: 110, y: 380, width: 100, height: 700), under: kind)
+        tree.add("AXMenuItem", "PDF", frame: place(700), under: menu)
+        let inner = tree.add("AXScrollArea", frame: CGRect(x: 110, y: 450, width: 80, height: 80), under: scrolled)
+        tree.add("AXButton", "In a list below", frame: place(460), under: inner)
+        let silent = tree.add("AXWebArea", frame: nil, under: root)
+        tree.add("AXLink", "On a page without a place", frame: place(420), under: silent)
+        tree.add("AXButton", "Outside of the window", frame: CGRect(x: 900, y: 100, width: 50, height: 20), under: root)
+
+        let (seen, nodes, sights) = AccessibilityWalk.list(windows: [tree.window(root)], app: "App", display: display, inSight: true, read: tree.read)
+        #expect(seen.elements.map(\.name) == ["Here", "Half", "Kind", "PDF", "On a page without a place"])
+        #expect(seen.elements[1].frame == CGRect(x: 110, y: 390, width: 50, height: 10), "the part that shows")
+        #expect(sights == [page, page, page, display, CGRect(x: 0, y: 0, width: 800, height: 600)] && nodes.count == 5)
+        #expect(AccessibilityWalk.list(windows: [tree.window(root)], app: "App", display: display, read: tree.read).screen.elements.count == 9)
+    }
+
+    /// A window he cannot see, and the model would look for it in the picture of something else.
+    @Test func aWindowOnAnotherDisplayIsSpokenOf() {
+        let tree = Tree()
+        let bar = tree.add("AXMenuBar"), root = tree.add("AXWindow"), other = tree.add("AXWindow")
+        tree.add("AXMenuBarItem", "File", under: bar)
+        tree.add("AXButton", "Send", under: root)
+        let bars = AccessibilityWalk.Window(root: bar, title: "", frame: CGRect(x: 0, y: 0, width: 1440, height: 24), menuBar: true)
+        let away = tree.window(other, "Mail", frame: CGRect(x: 1600, y: 0, width: 800, height: 600))
+        func table(_ windows: [AccessibilityWalk.Window<Int>]) -> String {
+            HandsStepText.table(AccessibilityWalk.list(windows: windows, app: "Mail", display: display, read: tree.read).screen, scale: 1)
+        }
+        let said = "(its windows on another display, which you cannot see: 1. If it may be there, say so)"
+        #expect(table([bars, tree.window(root), away]).hasSuffix("\n\n\(said)") && table([away]) == said && table([bars, away]).contains(said))
+        #expect(!table([bars, tree.window(root), tree.window(other, "Hidden", frame: CGRect(x: 1600, y: 0, width: 800, height: 600), minimized: true)]).contains("another display"))
     }
 
     @Test func aFrameNoDisplayHasIsBroughtDownToTheDisplay() {
@@ -207,7 +247,7 @@ import Testing
         tree.add("AXButton", "No size", frame: CGRect(x: 100, y: 100, width: CGFloat.nan, height: 20), under: root)
         tree.add("AXButton", "Half off", frame: CGRect(x: -30, y: 100, width: 50, height: 20), under: root)
         tree.add("AXButton", "A sliver", frame: CGRect(x: 1438, y: 100, width: 50, height: 20), under: root)
-        let (screen, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "App", display: display, read: tree.read)
+        let (screen, _, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "App", display: display, read: tree.read)
         #expect(screen.elements.map(\.name) == ["Endless", "Infinite", "Half off"])
         let odd = [CGRect(x: 0, y: 0, width: CGFloat.nan, height: 500), CGRect(x: 0, y: 0, width: 500, height: CGFloat.nan), CGRect(x: -CGFloat.infinity, y: 0, width: CGFloat.infinity, height: 500), CGRect.null, CGRect.zero]
         for frame in odd {   // a window like that is not on the display either
@@ -227,7 +267,7 @@ import Testing
             for n in 0..<200 { tree.add("AXButton", "button \(index).\(n)", under: root) }
             windows.append(tree.window(root, "W\(index)"))
         }
-        let (screen, nodes) = AccessibilityWalk.list(windows: windows, app: "App", display: display, read: tree.read)
+        let (screen, nodes, _) = AccessibilityWalk.list(windows: windows, app: "App", display: display, read: tree.read)
         #expect(screen.windows.count == 4 && screen.windows.map(\.front) == [true, false, false, false])
         let perWindow = (0..<4).map { index in screen.elements.filter { $0.window == index } }
         #expect(perWindow.map(\.count) == [150, 60, 60, 60])
@@ -242,14 +282,17 @@ import Testing
         for (name, open) in [("File", false), ("Edit", true)] {
             let item = tree.add("AXMenuBarItem", name, under: bar)
             let menu = tree.add("AXMenu", frame: open ? CGRect(x: 60, y: 24, width: 200, height: 300) : CGRect(x: 0, y: 900, width: 0, height: 0), under: item)
-            tree.add("AXMenuItem", "\(name) item", under: menu)
+            // Under an item lies what it turns into while ⌥ is held, and between items a divider: neither is there to be pressed.
+            for (row, title) in [(1, "\(name) item"), (1, "\(name) item, and no question"), (2, nil), (3, "\(name) more")] {
+                tree.add("AXMenuItem", title, frame: CGRect(x: 60, y: 24 * row, width: 200, height: 20), under: menu)
+            }
         }
         let root = tree.add("AXWindow")
         tree.add("AXButton", "Send", under: root)
         let other = tree.add("AXWindow")
         let bars = AccessibilityWalk.Window(root: bar, title: "", frame: CGRect(x: 0, y: 0, width: 1440, height: 24), menuBar: true)
-        let (screen, nodes) = AccessibilityWalk.list(windows: [bars, tree.window(root, "Draft"), tree.window(other)], app: "Mail", display: display, read: tree.read)
-        #expect(screen.elements.map(\.name) == ["File", "Edit", "Edit item", "Send"] && nodes.count == 4)
+        let (screen, nodes, _) = AccessibilityWalk.list(windows: [bars, tree.window(root, "Draft"), tree.window(other)], app: "Mail", display: display, read: tree.read)
+        #expect(screen.elements.map(\.name) == ["File", "Edit", "Edit item", "Edit more", "Send"] && nodes.count == 5)
         #expect(screen.windows.map(\.menuBar) == [true, false, false] && screen.windows.map(\.front) == [false, true, false])
         let table = HandsStepText.table(screen, scale: 1)
         #expect(table.hasPrefix("== Menu bar: Mail\n") && table.contains("\n== Front window: Mail"), "\(table)")
@@ -264,7 +307,7 @@ import Testing
         tree.add("AXStaticText", value: "Read more", under: link)
         tree.add("AXStaticText", value: String(repeating: "long ", count: 40), under: root)
         tree.add("AXTextField", "Same", value: "Same", under: root)
-        let (screen, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "App", display: display, read: tree.read)
+        let (screen, _, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "App", display: display, read: tree.read)
         #expect(screen.elements.map(\.role) == ["AXLink", "AXStaticText", "AXTextField"])
         #expect(screen.elements[1].value?.count == 60)
         #expect(screen.elements[2].value == nil, "a value that only repeats the name is left out")
@@ -303,7 +346,7 @@ import Testing
         let field = tree.add("AXTextField", String(repeating: "Please type here the ", count: 4) + "password", value: "hunter2", under: root)
         func target(_ hit: Int) -> HandsTarget { AccessibilityWalk.target(hit: hit, in: HandsApp(name: "App"), parent: { tree.parents[$0] }, read: tree.read) }
         #expect(target(button).name == long && RiskRules.isSecret(target(field)))
-        let (screen, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "App", display: display, read: tree.read)
+        let (screen, _, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "App", display: display, read: tree.read)
         #expect(screen.elements.map { $0.name?.count } == [60, 60], "the list stays short")
         #expect(screen.elements[1].value == nil, "a secret is a secret wherever its name says so")
     }

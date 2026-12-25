@@ -17,8 +17,9 @@ struct ChatView: View {
                     .font(.island(12)).foregroundStyle(ink.secondary)
                     .lineLimit(1)
                     .padding(.bottom, 4)
+                    .transition(.content())
             }
-            said
+            said.transition(.content())
             HStack(spacing: 8) {
                 if chat.typing {
                     ChatField(prompt: working ? tr("Correct me as I go…", "Поправьте на ходу…") : tr("Ask Tishka…", "Спросите Тишку…"), ctx: ctx)
@@ -41,6 +42,7 @@ struct ChatView: View {
                     .accessibilityLabel(tr("Close the chat", "Свернуть чат"))
             }
             .padding(.top, hasWords ? 10 : 0)
+            .geometryGroup()   // Stop and the microphone take turns in one place, on the move too
         }
         .padding(.horizontal, Dim.pad)
         .accessibilityElement(children: .contain)

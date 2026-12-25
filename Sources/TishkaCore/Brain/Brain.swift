@@ -62,11 +62,11 @@ public final class Brain: ChatPort {
         surface.began()
         turns += 1
         let turn = turns
-        let reply = Reply { [self] piece in
+        let reply = Reply({ [self] piece in
             guard turns == turn else { return }   // too late: another reply stands there now
             surface.append(piece)
             onText?(piece)
-        }
+        }, aloud: { onText?($0 + "\n") })
         task = Task {
             await stopped?.value
             // Stopped while it waited, it does nothing about what was asked: not even a command of his hands.
@@ -100,8 +100,12 @@ public final class Brain: ChatPort {
     /// Whether a message is nothing but "stop", in one of its forms. While he is busy it is meant for him.
     public nonisolated static func isStop(_ text: String) -> Bool {
         let words = NoiseFilter.words(text).filter { !VoiceAnswer.beside.contains($0) }
-        return words.count <= 2 && words.first.map(stops.contains) == true
+        if words.count <= 2, let first = words.first, stops.contains(first) { return true }
+        return words.contains(where: stops.contains) && words.allSatisfy { stops.contains($0) || around.contains($0) }
     }
+    /// What people say around it when they mean it: "no, stop!", "ok, stop it now", "всё, хватит". Not "не хватит", and not "don't".
+    private nonisolated static let around: Set<String> = ["no", "nope", "ok", "okay", "wait", "now", "it", "that", "thats", "right", "there",
+                                                          "нет", "ну", "да", "так", "всё", "все", "это", "сейчас", "подожди", "погоди"]
     private nonisolated static let stops: Set<String> = ["stop", "cancel", "abort", "enough", "стоп", "стой", "стойте", "хватит", "отмена", "довольно",
                                              "прекрати", "прекратите", "перестань", "перестаньте", "остановись", "остановитесь"]
 
@@ -223,7 +227,7 @@ public final class Brain: ChatPort {
                 try Task.checkCancellation()
                 guard results.count < Brain.callsAtOnce else { results.append(ChatTools.tooMany(call)); continue }
                 handsAtWork = true
-                let ran = await ChatTools.run(call, asked: turn.words, with: hands)
+                let ran = await ChatTools.run(call, asked: turn.words, with: hands, saying: reply.aloud)
                 handsAtWork = false
                 results.append(ran.result)
                 // It is the model that wants a picture of the screen, whatever the user has said: they are told, once a turn.
@@ -301,8 +305,10 @@ private final class Reply {
     private(set) var said = ""
     private var shown = ""
     private let show: @MainActor (String) -> Void
+    /// Only for the ear: it stands elsewhere on the screen already.
+    let aloud: @MainActor (String) -> Void
 
-    init(_ show: @escaping @MainActor (String) -> Void) { self.show = show }
+    init(_ show: @escaping @MainActor (String) -> Void, aloud: @escaping @MainActor (String) -> Void) { self.show = show; self.aloud = aloud }
 
     /// His words. `after`: put this before them unless they start the reply or follow white space.
     func say(_ piece: String, after separator: String = "") {

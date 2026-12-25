@@ -198,7 +198,8 @@ public struct HandsReply: Sendable, Equatable {
     /// - Parameter asked: the user's own words: the task is a model's.
     func run(task: String, asked: String) async -> HandsOutcome
     /// Show the user where something is, or the way to it: they press, his hands only point. Otherwise like `run`.
-    func show(task: String, asked: String) async -> HandsOutcome
+    /// - Parameter saying: gets the words beside each ring as it comes up, to read them aloud.
+    func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome
     /// Something the user says while a task runs: it counts from then on. false: none does, so it was not for his hands.
     func hear(_ words: String) -> Bool
     /// The screen right now, as a JPEG at most 1024 px on its long edge. nil: not allowed to look.
@@ -211,7 +212,7 @@ public struct HandsReply: Sendable, Equatable {
     /// A turn is in progress; `send` would be refused.
     var isBusy: Bool { get }
     /// Say something to Tishka. Accepted, it is echoed on the island (nobody else repeats it there), and the reply
-    /// streams after it. `onText` gets the same pieces (to speak them); `onEnd` runs exactly once when the turn is
+    /// streams after it. `onText` gets the same pieces, and what he shows the user (to speak them); `onEnd` runs exactly once when the turn is
     /// over, however it ended.
     func send(_ text: String, onText: (@MainActor (String) -> Void)?, onEnd: (@MainActor () -> Void)?)
     /// Something said while a turn runs: "stop" ends it, anything else goes to the task his hands are at, and shows.
