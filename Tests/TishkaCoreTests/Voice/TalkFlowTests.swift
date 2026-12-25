@@ -33,12 +33,10 @@ import Testing
     @Test func aSecondClickSendsAtOnce() async {
         let rig = VoiceRig()
         rig.transcripts = [.success("Hello")]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         rig.quiet(0.3)
         rig.speech(0.5)
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         #expect(rig.sent == ["Hello"])
         #expect(rig.listening == [true, false])
         #expect(rig.opens == 1)
@@ -47,8 +45,7 @@ import Testing
     @Test func theWordsShowWhileTheyAreBeingSaid() async {
         let rig = VoiceRig()
         rig.transcripts = [.success("What is on port 3000?")]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         rig.quiet(0.3)
         rig.speech(0.5)
         rig.partial?("What is")
@@ -61,24 +58,12 @@ import Testing
         #expect(rig.sent == ["What is on port 3000?"])
     }
 
-    @Test func aReplyStillArrivingIsNotWipedOffTheScreen() async {
-        // `chatHeard` clears the reply. A question asked into a busy chat will not be taken, or is a yes for his hands.
-        let rig = VoiceRig()
-        rig.chatBusy = true
-        rig.flow.talk()
-        await rig.settle()
-        rig.speech(0.5)
-        rig.partial?("And another")
-        #expect(rig.heard.isEmpty)
-    }
-
     // MARK: Talking softly, or too soon
 
     @Test func aQuestionTheRecogniserHeardIsNotThrownAwayBecauseItWasQuiet() async {
         let rig = VoiceRig()
         rig.transcripts = [.success("What time is it?")]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         rig.frames(5, rms: 0.002)
         rig.frames(30, rms: 0.011)              // two seconds of soft speech, just under the floor
         rig.partial?("What time is it")         // the recogniser has the words
@@ -90,12 +75,12 @@ import Testing
 
     @Test func aSoftVoiceIsHeardOutHoweverLongItTalks() async {
         let rig = VoiceRig()
-        rig.transcripts = [.success("one two three four five six seven eight")]
-        rig.flow.talk()
-        await rig.settle()
+        let words = "one two three four five six seven eight"
+        rig.transcripts = [.success(words)]
+        await rig.talk()
         for count in 1...8 {                    // twelve seconds, a word every second and a half
             rig.frames(23, rms: 0.011)
-            rig.partial?(["one", "two", "three", "four", "five", "six", "seven", "eight"].prefix(count).joined(separator: " "))
+            rig.partial?(words.split(separator: " ").prefix(count).joined(separator: " "))
         }
         #expect(rig.listening == [true])
         rig.partial?("One, two, three, four, five, six, seven, eight.")   // the same words, dressed up: nobody is talking
@@ -110,11 +95,8 @@ import Testing
     @Test func aQuestionBegunBeforeTheMicrophoneOpenedIsNotLost() async {
         let rig = VoiceRig()
         rig.transcripts = [.success("Open Safari and go to the news.")]
-        rig.flow.talk()
-        await rig.settle()
-        // Two seconds of running speech from the very first frame: syllables and the dips between them.
-        let syllables = [0.20, 0.12, 0.24, 0.15, 0.09, 0.21, 0.17, 0.10, 0.23, 0.14]
-        for index in 0..<31 { rig.frames(1, rms: syllables[index % syllables.count]) }
+        await rig.talk()
+        for rms in EndpointerTests.spoken[0] { rig.frames(1, rms: rms) }   // from the very first frame
         rig.quiet(1.1)
         await rig.settle()
         #expect(rig.sent == ["Open Safari and go to the news."])
@@ -124,15 +106,12 @@ import Testing
         // A headset switches to call mode as soon as its microphone opens, in the middle of the first words.
         let rig = VoiceRig()
         rig.transcripts = [.success("What is the weather in Paris?"), .success("in Paris?")]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         rig.quiet(2)
         rig.speech(1)
-        rig.micIsOpen = false
-        rig.flow.micLost()
-        await rig.settle()
+        await rig.loseMic()
         #expect(rig.listening == [true])
-        rig.speech(1)
+        rig.frames(15, rms: 0.2)
         rig.frames(17, rms: 0.03)               // and the next one stands in a louder place
         await rig.settle()
         #expect(rig.sent == ["What is the weather in Paris?"])
@@ -140,27 +119,13 @@ import Testing
         #expect(rig.listening == [true, false])
     }
 
-    @Test func aWordBegunAsHeGivesUpIsHeardOut() async {
-        let rig = VoiceRig()
-        rig.transcripts = [.success("Never mind, open Safari")]
-        rig.flow.talk()
-        await rig.settle()
-        rig.frames(92, rms: 0.002)              // 5.9 s of thinking about it
-        rig.speech(1)
-        rig.quiet(1.1)
-        await rig.settle()
-        #expect(rig.sent == ["Never mind, open Safari"])
-    }
-
     @Test func theWordsOfACancelledQuestionAreNotTheNextOnes() async {
         let rig = VoiceRig()
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         rig.speech(0.5)
         let late = rig.partial
         rig.flow.cancel()
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         rig.quiet(0.3)
         late?("the old question")               // still on its way from the recogniser
         #expect(rig.heard.isEmpty)
@@ -173,8 +138,7 @@ import Testing
 
     @Test func sixSecondsWithoutAWordEndItWithoutOne() async {
         let rig = VoiceRig()
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         rig.quiet(6.1)
         await rig.settle()
         #expect(rig.listening == [true, false])
@@ -189,8 +153,7 @@ import Testing
         // Unlike the reference, a question goes through the noise filter too.
         let rig = VoiceRig()
         rig.transcripts = [.success(transcript)]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         await rig.utter()
         #expect(rig.sent.isEmpty)
         #expect(rig.notices == [didNotCatch])
@@ -200,8 +163,7 @@ import Testing
         // Asked for on purpose, so not a passing remark: only hands-free lets "thank you" go by.
         let rig = VoiceRig()
         rig.transcripts = [.success("Thank you.")]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         await rig.utter()
         #expect(rig.sent == ["Thank you."])
         #expect(rig.notices.isEmpty)
@@ -210,8 +172,7 @@ import Testing
     @Test func aQuestionInRussianIsAQuestion() async {
         let rig = VoiceRig()
         rig.transcripts = [.success("Привет, как дела?")]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         await rig.utter()
         #expect(rig.sent == ["Привет, как дела?"])
     }
@@ -219,8 +180,7 @@ import Testing
     @Test func aTranscriptionProblemIsToldInItsOwnWords() async {
         let rig = VoiceRig()
         rig.transcripts = [.failure(.languageUnavailable("ru-RU"))]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         await rig.utter()
         #expect(rig.sent.isEmpty)
         #expect(rig.notices == [VoiceProblem.languageUnavailable("ru-RU").notice])
@@ -229,8 +189,7 @@ import Testing
     @Test func withoutPermissionNothingOpensAndTheIslandSaysWhatToAllow() async {
         let rig = VoiceRig()
         rig.problems = [.microphone]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         #expect(rig.opens == 0)
         #expect(rig.listening.isEmpty)
         #expect(rig.notices == [VoiceProblem.microphone.notice])
@@ -239,8 +198,7 @@ import Testing
     @Test func aMicrophoneThatWillNotOpenEndsTheQuestion() async {
         let rig = VoiceRig()
         rig.micProblem = .noMicrophone
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         #expect(rig.listening == [true, false])
         #expect(rig.notices == [VoiceProblem.noMicrophone.notice])
         rig.speech(1)   // nothing is recording
@@ -251,11 +209,13 @@ import Testing
         let rig = VoiceRig()
         rig.transcripts = [.success("And another thing")]
         rig.chatBusy = true
-        rig.flow.talk()
+        await rig.talk()
+        rig.speech(0.5)
+        rig.partial?("And another")
+        rig.quiet(1.1)
         await rig.settle()
-        await rig.utter()
         #expect(rig.sent.isEmpty)
-        #expect(rig.heard.isEmpty)
+        #expect(rig.heard.isEmpty)              // that would wipe the reply still arriving off the screen
         #expect(rig.notices == ["Still thinking about the last one…"])
     }
 
@@ -280,8 +240,7 @@ import Testing
 
     @Test func tuckingTheChatAwayStopsListeningAndTalking() async {
         let rig = VoiceRig()
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         rig.quiet(0.3)
         rig.speech(0.5)
         let stopsBefore = rig.stops
@@ -298,8 +257,7 @@ import Testing
         let rig = VoiceRig()
         rig.slowTranscripts = true
         rig.transcripts = [.success("Never mind this")]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         rig.quiet(0.3)
         rig.speech(1)
         rig.quiet(1.1)
@@ -323,8 +281,7 @@ import Testing
     @Test func aLongTranscriptIsCutToWhatTheChatTakes() async {
         let rig = VoiceRig()
         rig.transcripts = [.success(String(repeating: "я", count: 5000))]
-        rig.flow.talk()
-        await rig.settle()
+        await rig.talk()
         await rig.utter()
         #expect(rig.sent.first?.count == 4000)
     }

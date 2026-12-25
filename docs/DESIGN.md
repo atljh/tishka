@@ -209,7 +209,8 @@ beside him but the microphone's dot while it is open: how many sessions there ar
   reading aloud. A typed "stop" does the same; any other message waits in the field until he has finished.
   Typing cancels a voice question being recorded (`cancelVoice`). What the user said or typed is echoed by the brain
   alone (`chatHeard`), and only once it has accepted the message: a message refused because a turn is running must not
-  touch the reply on screen. The voice uses `chatHeard` for partial transcripts while it listens. A notice ("I didn't catch that.") folds after 4 s.
+  touch the reply on screen. The voice uses `chatHeard` only for the words of a question asked by click while they are
+  being said, and not while a reply is arriving. A notice ("I didn't catch that.") folds after 4 s.
 - `summary`: "2 working · 1 needs you", "All quiet".
 
 ### Sounds, persistence, time
@@ -413,15 +414,21 @@ them, those in the background included, by their names.
   audio engine and one arbiter: dictation over a question over hands-free. Noise is "no letter or digit in any
   script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.
   He listens only while somebody is at the Mac: when the screen locks or goes dark, the Mac sleeps or another user takes
-  over, he stops, and nothing starts again by itself. A question or a dictation outlives a change of microphone.
+  over, he stops, and nothing starts again by itself. A question or a dictation outlives a change of microphone. What is
+  said is taken in the order it was said. The rest of a sentence that began before he listened (under a dictation, before
+  a change of microphone) is let go by, up to the pause of a second that ends one. A microphone that opens and gives no
+  sound for five seconds is given up, with a word about it.
 - **Dictation.** Hold fn (or right ⌥). The front app is read at key-down by bundle id. Paste restores the
-  clipboard only if it is still ours, marks the item transient, and refuses while secure input is on. Text for an app
-  the user has left by then waits on the clipboard.
+  clipboard only if it is still ours, the marker of a copied password included, marks its own item transient, and refuses
+  while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one
+  line, because a line break there runs what stands before it. While the key is down nobody else listens, also after a
+  refusal and after the minute's cap: what was meant for the caret never reaches the chat.
 - **Hands.** Start on the strong model; needs a provider that sees images. One gate for every action: he points, looks
   afresh at what is really there, judges it by the rules, asks or has the fast model check it, looks again after any
   wait, and only then acts. What stands on the screen may be written to steer him, so a yes to the model's own question
   never answers the gate's, and a question shows everything it covers or the action is refused. A voice can stop him, never
-  let him go on: a sound does not say whose it is, so Allow takes a click or ⌘↩, and a spoken no counts at any time.
+  let him go on: a sound does not say whose it is, so Allow takes a click or ⌘↩, and a spoken no counts at any time: one
+  no-word anywhere in what was said is a no, and nothing else said while he asks goes anywhere, not to the chat either.
   The user comes first: another app in front, a locked or dark screen, Esc twice, and nothing more runs.
   What no rule can see: a pixel that Accessibility has no name for, and words typed into a page, which may read them
   before they are sent.

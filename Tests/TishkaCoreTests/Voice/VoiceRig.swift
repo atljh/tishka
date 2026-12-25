@@ -46,7 +46,10 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     init(_ result: Result<String, VoiceProblem>) { self.result = result }
 
     func feed(_ frame: [Float]) { frames += 1 }
-    func cancel() { cancelled = true }
+    func cancel() {
+        cancelled = true
+        deliver()   // with whatever it had: the flow must not count on silence
+    }
     func finish() async -> Result<String, VoiceProblem> {
         finished = true
         if slow { await withCheckedContinuation { waiting = $0 } }
@@ -76,10 +79,10 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     var statuses: [String] = []
     var reveals = 0
     var speaking: [Bool] = []
-    var answers: [Bool] = []
+    var cancels = 0
     // The island and the chat, as the flow sees them.
     var chatOpen = true
-    var confirmAsked: Date?
+    var confirmPending = false
     var chatBusy = false
     var sent: [String] = []
     private var replies: [(onText: @MainActor (String) -> Void, onEnd: @MainActor () -> Void)] = []
@@ -122,8 +125,11 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
         fx.reveal = { [self] in reveals += 1 }
         fx.chatOpen = { [self] in chatOpen }
         fx.setSpeaking = { [self] in speaking.append($0) }
-        fx.confirmAsked = { [self] in confirmAsked }
-        fx.answerConfirm = { [self] in answers.append($0) }
+        fx.confirmPending = { [self] in confirmPending }
+        fx.cancelConfirm = { [self] in
+            cancels += 1
+            confirmPending = false
+        }
         fx.chatBusy = { [self] in chatBusy }
         fx.send = { [self] text, onText, onEnd in
             sent.append(text)
@@ -170,16 +176,54 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
         return rig
     }
 
+    /// A rig with hands-free on and the microphone open.
+    static func listening() async -> VoiceRig {
+        let rig = raw()
+        rig.flow.toggleHandsFree()
+        await rig.settle()
+        return rig
+    }
+
+    /// A rig that has been asked something with a click, and reads its replies out loud.
+    static func asked(_ transcripts: String...) async -> VoiceRig {
+        let rig = raw()
+        rig.store.update { $0.speak = true }
+        rig.transcripts = (transcripts.isEmpty ? ["Tell me a story"] : transcripts).map { .success($0) }
+        await rig.talk()
+        await rig.utter()
+        return rig
+    }
+
     // MARK: Driving it
+
+    /// The microphone button, and the microphone is open.
+    func talk() async {
+        flow.talk()
+        await settle()
+    }
+
+    /// The dictation key goes down and stays down: it is a dictation.
+    func press(_ app: FrontApp? = nil) async {
+        flow.keyDown(app: app, at: 100)
+        advance(Dictation.holdThreshold)
+        await untilMicOpens()
+    }
+
+    /// The sound goes elsewhere, and the shell has closed the microphone.
+    func loseMic() async {
+        micIsOpen = false
+        flow.micLost()
+        await settle()
+    }
 
     /// Tishka's hands ask "May I?".
     func ask() {
-        confirmAsked = now
+        confirmPending = true
         flow.refresh()
     }
-    /// Their question is gone: answered, or given up.
-    func asked() {
-        confirmAsked = nil
+    /// Their question is gone: answered by hand, or given up.
+    func answered() {
+        confirmPending = false
         flow.refresh()
     }
 
@@ -201,8 +245,10 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
             flow.frame([Float](repeating: Float(rms), count: Endpointer.frameSize), rms: rms)
         }
     }
-    /// Somebody talks for about this long.
-    func speech(_ seconds: Double) { frames(Int(seconds * 1000 / Endpointer.frameMs), rms: 0.2) }
+    /// Somebody talks for about this long, with the dips that every voice has.
+    func speech(_ seconds: Double) {
+        for index in 0..<Int(seconds * 1000 / Endpointer.frameMs) { frames(1, rms: index % 10 == 9 ? 0.004 : 0.2) }
+    }
     /// The room, for about this long.
     func quiet(_ seconds: Double) { frames(Int((seconds * 1000 / Endpointer.frameMs).rounded(.up)), rms: 0.002) }
 
@@ -239,9 +285,7 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
 
     /// Press the dictation key, hold it for `seconds` while saying something, let go.
     func hold(_ seconds: TimeInterval = 1, into app: FrontApp? = FrontApp(bundleID: "com.apple.TextEdit", name: "TextEdit")) async {
-        flow.keyDown(app: app, at: 100)
-        advance(Dictation.holdThreshold)
-        await untilMicOpens()
+        await press(app)
         quiet(0.3)
         speech(seconds)
         flow.keyUp(at: 100 + Dictation.holdThreshold + seconds)

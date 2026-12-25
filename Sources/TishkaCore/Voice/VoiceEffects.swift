@@ -10,7 +10,7 @@ public enum VoiceUse: Sendable { case listening, dictation }
     func feed(_ frame: [Float])
     /// No more frames. Returns the text of everything fed; an empty string when nothing was said.
     func finish() async -> Result<String, VoiceProblem>
-    /// Stop: nothing of it is wanted.
+    /// Stop: nothing of it is wanted. A `finish()` that is waiting returns at once.
     func cancel()
 }
 
@@ -33,10 +33,10 @@ public struct VoiceEffects {
     public var chatOpen: @MainActor () -> Bool = { true }
     /// He began to read a reply aloud, or he is done or was stopped: once each for a reply.
     public var setSpeaking: @MainActor (Bool) -> Void = { _ in }
-    /// When Tishka's hands asked the Allow / Cancel that is up right now; nil when none is.
-    public var confirmAsked: @MainActor () -> Date? = { nil }
-    /// Answer them: true allows, false cancels.
-    public var answerConfirm: @MainActor (Bool) -> Void = { _ in }
+    /// Tishka's hands ask "May I?" right now, and nobody has answered yet.
+    public var confirmPending: @MainActor () -> Bool = { false }
+    /// Tell them no. There is no way to tell them yes from here: Allow takes a hand.
+    public var cancelConfirm: @MainActor () -> Void = {}
 
     // MARK: The chat
     /// `ChatPort.isBusy`: a turn is running, and another cannot be sent.
@@ -55,7 +55,6 @@ public struct VoiceEffects {
     /// Close it. Never called while it is still opening.
     public var closeMic: @MainActor () -> Void = {}
     /// Start turning a recording into text. `onPartial` gets the text so far while it is being said.
-    /// The words count as somebody talking, also where they are too soft to stand out from the room.
     public var transcribe: @MainActor (_ onPartial: (@MainActor @Sendable (String) -> Void)?) -> any TranscriptSession = { _ in Deaf() }
     /// Read a sentence out loud, after the ones before it.
     public var say: @MainActor (String) -> Void = { _ in }

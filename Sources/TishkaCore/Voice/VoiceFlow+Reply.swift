@@ -1,20 +1,16 @@
 import Foundation
 
-// A turn of the conversation: what was heard goes to the chat (or answers Tishka's hands), and
+// A turn of the conversation: what was heard goes to the chat (or stops Tishka's hands), and
 // the reply is read out loud as it arrives, one sentence after another.
 extension VoiceFlow {
-    /// A spoken yes or no answers Tishka's hands while they ask, instead of going to the chat. A no
-    /// always counts: stopping is safe. A yes counts only if every sound of it came after the
-    /// question had been up for a moment, and nothing of it was cut off: words on their way out as
-    /// the question appeared were meant for somebody else, and approve nothing.
-    func answered(_ text: String, in current: Recording) -> Bool {
-        guard let from = yesCountsFrom, let yes = VoiceAnswer.parse(text), !yes || (current.since >= from && current.take.whole) else { return false }
-        effects.answerConfirm(yes)
-        return true
+    /// What is said while Tishka's hands ask "May I?" does not go to the chat, and nothing answers
+    /// it. A no in it stops them: also one that began before they asked, or was meant for the
+    /// question before. Nothing said can let them go on (`VoiceAnswer`).
+    func wasForHands(_ text: String, in current: Recording) -> Bool {
+        let pending = effects.confirmPending()
+        if pending, VoiceAnswer.isNo(text) { effects.cancelConfirm() }
+        return pending || current.asked
     }
-
-    /// The same moment at which the island begins to take Allow. nil: his hands ask nothing.
-    var yesCountsFrom: Date? { effects.confirmAsked()?.addingTimeInterval(Island.QuestionCard.armsAfter) }
 
     /// False when the chat is busy with another turn. The chat echoes what it accepts by itself.
     @discardableResult func send(_ text: String) -> Bool {
@@ -22,7 +18,7 @@ extension VoiceFlow {
         let text = String(text.prefix(Self.chatLimit))
         turn += 1
         let turn = self.turn
-        spoken = settings().speak
+        spoken = settings().speak && !asking && !dictating   // it took a while to become text: he does not talk into what is being said by now
         voiced = false
         splitter = SentenceSplitter()
         replying = true

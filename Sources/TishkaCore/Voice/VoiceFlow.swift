@@ -17,13 +17,8 @@ import Foundation
     /// The room still rings for a moment after he stops talking: hands-free starts listening
     /// only then, so he never takes his own last word for an answer.
     static let afterSpeech: TimeInterval = 0.3
-    /// The system hands over what the microphone hears in pieces of about this length, so that is
-    /// about how old a frame is when it arrives.
-    // ponytail: goes by when a frame arrives, not by when it was heard; what waits in the framer, a
-    // busy main actor or a Bluetooth headset can make it older by another tenth of a second or
-    // two. The tap is told the exact time (AVAudioTime): send it along with the frame if that
-    // ever matters.
-    static let frameAge: TimeInterval = 0.1
+    /// A microphone that has opened gives its first sound within this long; a Bluetooth one takes a second or two.
+    static let firstSound: TimeInterval = 5
     /// The chat takes this many characters; a longer transcript is cut.
     static let chatLimit = 4000
 
@@ -51,10 +46,10 @@ import Foundation
 
     struct Recording {
         /// The words still coming in from a recording that is over are not the next one's.
-        var id: Int
+        let id = UUID()
         var owner: Owner
-        /// What is in it was said after this moment; long ago for one that is not in one piece.
-        var since: Date
+        /// Tishka's hands asked "May I?" while it was being said. A no in it stops them; nothing else of it goes anywhere.
+        var asked = false
         var take: Take<[Float]>
         /// Made when the first frame goes to be transcribed.
         var session: (any TranscriptSession)?
@@ -63,13 +58,16 @@ import Foundation
     }
 
     var mic = Mic.closed
+    /// It was lost while it was still opening.
+    var lostEarly = false
+    /// Its first sound must have come by then.
+    var soundDue: Date?
     var recording: Recording?
-    var recordings = 0
     /// The room's level, carried from one recording to the next while the microphone stays open.
     var roomNoise: Double?
-    /// Whether somebody was in the middle of a sentence as the last recording was let go of, for
-    /// one that follows it at once: the end of a dictation is not for hands-free. nil: nobody knows.
-    var amid: Bool?
+    /// How long nobody has talked, for the next recording: the end of a dictation is not for hands-free.
+    /// Infinite: nobody is known to have.
+    var quiet = Double.infinity
     /// The level the island was last told.
     var level = 0.0
     /// When the microphone was lost, lately.
@@ -79,12 +77,12 @@ import Foundation
     var asking = false
     /// He listens again by himself after reading a reply out loud, so a conversation takes one click.
     var conversing = false
-    /// Bumped when a question still being transcribed is no longer wanted.
-    private var questionEpoch = 0
     /// Bumped when hands-free is switched: what the loop was transcribing is dropped.
     private var listenRun = 0
     /// A question being turned into text: until it is, a click has nothing to start and nothing to send.
     private var questionInFlight: (any TranscriptSession)?
+    /// What was said last, on its way to becoming text and being acted on.
+    private var hearing: Task<Void, Never>?
 
     var turn = 0
     /// The reply to the current turn is to be read out loud.
@@ -116,7 +114,7 @@ import Foundation
 
     /// The microphone button: ask one question by voice; while one is being recorded, send it now.
     public func talk() {
-        guard hold?.armed != true, questionInFlight == nil else { return }   // dictation has the microphone; or that click was already taken
+        guard hold == nil, questionInFlight == nil else { return }   // whatever is said now is meant for the caret; or that click was already taken
         if asking {
             if let current = recording, current.owner == .question {
                 questionEnded(current, sendNow: true)
@@ -137,7 +135,6 @@ import Foundation
     /// The chat was tucked away, or the user began to type: stop listening to a question, stop talking.
     public func cancel() {
         conversing = false
-        questionEpoch += 1
         questionInFlight?.cancel()
         questionInFlight = nil
         endQuestion()
@@ -172,14 +169,14 @@ import Foundation
             conversing = false
             return reconcile()
         }
-        let epoch = questionEpoch
+        // Only the recogniser heard it: a soft voice, or a television next door. It gets its answer, but with
+        // that he stops listening, or the two of them would talk until somebody comes home.
+        if !current.take.endpointer.loud, !sendNow { conversing = false }
         questionInFlight = session
-        run { [self] in
-            let result = await session.finish()
-            guard epoch == questionEpoch else { return }   // cancelled meanwhile: the button may already be on a newer question
+        hearing = inTurn(after: hearing, session) { [self] result in
+            guard questionInFlight === session else { return }   // cancelled meanwhile: the button may already be on a newer question
             questionInFlight = nil
             heardQuestion(result, in: current)
-            reconcile()
         }
         reconcile()
     }
@@ -191,10 +188,11 @@ import Foundation
             tell(problem)
         case .success(let heard):
             let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+            if wasForHands(text, in: current) { return }
             if NoiseFilter.isNoise(text) {
                 conversing = false
                 if current.take.spoke { effects.chatNotice(tr("I didn't catch that.", "Не расслышал.")) }
-            } else if !answered(text, in: current), !send(text) {
+            } else if !send(text) {
                 conversing = false
                 effects.chatNotice(tr("Still thinking about the last one…", "Ещё думаю над прошлым…"))
             }
@@ -218,6 +216,8 @@ import Foundation
         if on {   // one listener at a time: the switch wins over a question being recorded
             conversing = false
             endQuestion()
+        } else {
+            hearing = nil   // nothing waits for what is dropped
         }
         Log.info("voice: hands-free \(on ? "on" : "off")")
         if on { reconcile() } else { silence() }   // "stop listening" is also "stop talking"
@@ -232,11 +232,7 @@ import Foundation
         }
         // Listening goes on while this one becomes text: if it turns out to be noise, nothing said meanwhile is lost.
         let listening = listenRun
-        run { [self] in
-            let result = await session.finish()
-            if listening == listenRun { heardHandsFree(result, in: current) }
-            reconcile()
-        }
+        hearing = inTurn(after: hearing, session) { [self] in if listening == listenRun { heardHandsFree($0, in: current) } }
         reconcile()
     }
 
@@ -249,13 +245,24 @@ import Foundation
             setHandsFree(false)
         case .success(let heard):
             let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
-            // While he is still on the last one, only an answer to "May I?" counts. A chat busy
-            // with someone else's turn drops the utterance without a word: nothing to wait for.
-            if !NoiseFilter.isNoise(text, overheard: true), !answered(text, in: current), !awaitingReply { send(text) }
+            // Said while he is still on the last one, it goes nowhere. A chat busy with someone
+            // else's turn drops it without a word too: nothing to wait for.
+            if !wasForHands(text, in: current), !awaitingReply, !NoiseFilter.isNoise(text, overheard: true) { send(text) }
         }
     }
 
     // MARK: - Plumbing
+
+    /// Everything said becomes text at its own pace, and is acted on in the order it was said.
+    func inTurn(after before: Task<Void, Never>?, _ session: any TranscriptSession,
+                _ act: @escaping @MainActor (Result<String, VoiceProblem>) async -> Void) -> Task<Void, Never> {
+        run { [self] in
+            let result = await session.finish()
+            await before?.value
+            await act(result)
+            reconcile()
+        }
+    }
 
     func tell(_ problem: VoiceProblem) { effects.chatNotice(problem.notice) }
 

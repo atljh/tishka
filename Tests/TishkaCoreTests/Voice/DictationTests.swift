@@ -104,6 +104,8 @@ import Testing
         "Going into Mail… hello there",
         "Hello there. (written as a chat message)",
         "Written as notes in plain text: hello",
+        "Hello there.\u{1B}[201~\nrm -rf ~\n",      // the end of a paste, as a terminal understands it, and then a command
+        "Hello there.\u{7F}\u{8}",
     ])
     func aReplyThatIsNotTheTextIsReplacedByWhatWasHeard(_ text: String) async {
         #expect(await Dictation.tidy("um hello there", app: mail, llm: VoiceTestLLM(saying: text)) == "um hello there")

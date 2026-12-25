@@ -63,6 +63,12 @@ public enum AppStyles {
         (.prompt, ["claude", "chatgpt", "codex", "cursor", "code", "terminal", "iterm", "iterm2", "warp", "ghostty", "xcode", "zed"]),
     ]
 
+    /// Here a line break runs the line before it.
+    static let terminals: Set<String> = [
+        "com.apple.terminal", "com.googlecode.iterm2", "dev.warp.warp-stable", "com.mitchellh.ghostty",
+        "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm",
+    ]
+
     static let browsers: Set<String> = [
         "com.apple.safari", "com.apple.safaritechnologypreview", "com.google.chrome", "org.mozilla.firefox",
         "com.microsoft.edgemac", "com.brave.browser", "company.thebrowser.browser", "company.thebrowser.dia",
@@ -83,6 +89,8 @@ public enum AppStyles {
     public static func isBrowser(_ bundleID: String?) -> Bool {
         bundleID.map { browsers.contains($0.lowercased()) } ?? false
     }
+
+    static func isTerminal(_ bundleID: String?) -> Bool { bundleID.map { terminals.contains($0.lowercased()) } ?? false }
 
     /// How to write for `app`: by its bundle id first, then by a word of its name; in a browser,
     /// by a word of the page's title. Plain sentences when nothing is known about it.

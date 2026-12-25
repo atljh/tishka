@@ -182,7 +182,7 @@ public enum IslandAction: Sendable, Equatable {
     case dismissTile(String)
     /// The question's button, or a click on its text: "Open" or "Open Settings".
     case openQuestion
-    /// Allow (true) or Cancel (false), from a button, a key or the voice.
+    /// Allow (true) or Cancel (false), from a button or a key; the voice only cancels.
     case answer(Bool)
     /// "Stop" in the working view.
     case stopWork

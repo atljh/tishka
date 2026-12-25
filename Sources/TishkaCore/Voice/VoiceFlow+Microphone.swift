@@ -6,18 +6,20 @@ extension VoiceFlow {
 
     /// Who should be recording right now: dictation over a question over hands-free.
     private var wanted: Owner? {
-        if hold?.armed == true { return .dictation }
+        if dictating { return .dictation }
+        if hold?.stage == .over { return nil }
         if asking { return .question }
         guard handsFree, !speaking else { return nil }
         if let quietUntil, effects.now() < quietUntil { return nil }
-        if awaitingReply, effects.confirmAsked() == nil { return nil }
+        if awaitingReply, !effects.confirmPending() { return nil }
         return .handsFree
     }
 
     /// Make the microphone and the recording match the state. Called after every event.
     func reconcile() {
-        let wanted = self.wanted
-        if let current = recording, current.owner != wanted { drop(current) }
+        let wanted = self.wanted, asked = effects.confirmPending()
+        // A no counts at any time: while his hands ask, no end of a sentence is let go by.
+        if let current = recording, current.owner != wanted || (asked && current.take.tail) { drop(current) }
         // Through a hands-free session the microphone stays open, so no word falls into a gap
         // and the room is measured once.
         let needed = wanted != nil || handsFree
@@ -25,17 +27,16 @@ extension VoiceFlow {
             mic = .opening
             run { [self] in micOpened(await effects.openMic()) }
         } else if mic == .open, !needed {
-            mic = .closed
-            roomNoise = nil
+            closed()
             effects.closeMic()
         }
         if mic == .open, recording == nil, let wanted {
-            recordings += 1
-            recording = Recording(id: recordings, owner: wanted, since: hearsFrom,
-                                  take: Take(mode: wanted == .dictation ? .held : .auto, feed: wanted == .handsFree ? .fromSpeech : .all,
-                                             endpointer: Endpointer(thresholds: thresholds, noise: roomNoise), amid: amid))
+            let endpointer = Endpointer(thresholds: thresholds, noise: roomNoise, quiet: asked ? .infinity : quiet)
+            recording = Recording(owner: wanted, take: Take(mode: wanted == .dictation ? .held : .auto, feed: wanted == .handsFree ? .fromSpeech : .all,
+                                                            endpointer: endpointer))
         }
-        if mic != .opening { amid = nil }   // a sentence cut in two by a change of device is still going on when the next one opens
+        if asked { recording?.asked = true }
+        if mic == .closed { quiet = .infinity }   // but not while it opens: a sentence cut in two by a change of device goes on
         // He reads from the first sentence of a reply to the last, gaps between them included.
         let reading = speaking || (spoken && voiced && replying)
         if reading != self.reading {
@@ -51,24 +52,27 @@ extension VoiceFlow {
 
     private func micOpened(_ problem: VoiceProblem?) {
         guard mic == .opening else { return }
+        let lost = lostEarly
+        lostEarly = false
         if let problem {
-            mic = .closed
+            closed()
             return fail(problem)
         }
         mic = .open
+        soundDue = effects.now().addingTimeInterval(Self.firstSound)
+        if lost { return micLost() }
         reconcile()   // a stop that came while it was opening is honoured here: it closes again at once
     }
 
     /// The input device changed or went away; the shell has already closed the microphone.
     public func micLost() {
+        lostEarly = mic == .opening
         guard mic == .open else { return }
-        mic = .closed
         // A question or a dictation goes on with the next microphone: half of what was said is not
-        // what was said. But there is a hole in it now, so it approves nothing.
+        // what was said. Hands-free waits for the end of the sentence and begins afresh.
         if let current = recording, current.owner == .handsFree { drop(current) }
-        recording?.since = .distantPast
-        recording?.take.remeasure()
-        roomNoise = nil   // another microphone hears the room at another level
+        recording?.take.endpointer.remeasure()
+        closed()
         let now = effects.now()
         // A headset arriving moves the sound more than once; three times in a moment is a device
         // that will not stay: stop trying.
@@ -77,27 +81,37 @@ extension VoiceFlow {
         reconcile()
     }
 
+    private func closed() {
+        mic = .closed
+        soundDue = nil
+        roomNoise = nil   // another microphone hears the room at another level
+    }
+
     /// The microphone cannot be had: say why, and let go of everything that wanted it.
     private func fail(_ problem: VoiceProblem) {
         Log.error("voice: no microphone (\(problem))")
-        var announce = asking || handsFree
-        if hold?.shown == true {
-            if let current = recording { dictationEnded(current) } else { endHold() }   // what it heard so far is typed
-            announce = true
-        } else if hold != nil {   // not a dictation yet (it may still be a tap): it is told once it is one
+        let announce = asking || handsFree || hold?.stage == .dictating
+        if hold?.stage == .dictating {
+            if let current = recording { dictationEnded(current) }   // what it heard so far is typed
+            holdIsOver()
+        } else if hold?.stage != .over {   // not a dictation yet (it may still be a tap): it is told once it is one
             hold?.problem = problem
-            hold?.armed = false
+            hold?.stage = .pressed
         }
         conversing = false
         endQuestion()
-        if handsFree { setHandsFree(false) }
+        setHandsFree(false)
         if announce { tell(problem) }
         reconcile()
     }
 
     /// One frame from the open microphone, with its loudness.
     public func frame(_ samples: [Float], rms: Double) {
-        makeWayForAnswer()
+        if soundDue != nil {   // it works
+            soundDue = nil
+            reconcile()
+        }
+        quiet += Endpointer.frameMs   // while nobody listens: as far as he knows, nobody talks
         guard var current = recording else { return }
         let step = current.take.feed(samples, rms: rms)
         if !step.transcribe.isEmpty {
@@ -108,36 +122,30 @@ extension VoiceFlow {
             }
             for frame in step.transcribe { current.session?.feed(frame) }
         }
+        // Nobody had anything to say to his hands: what is said from now on is for them only if they still ask.
+        if current.asked, !current.take.spoke, current.take.endpointer.quiet >= Endpointer.silenceMs { current.asked = effects.confirmPending() }
         recording = current
         tell(level: step.level)
         guard step.ended else { return }
         switch current.owner {
         case .question: questionEnded(current, sendNow: false)
         case .handsFree: handsFreeEnded(current)
-        case .dictation: dictationEnded(current)
+        case .dictation:   // a minute of it, and the key is still down
+            dictationEnded(current)
+            holdIsOver()
+            reconcile()
         }
     }
 
-    /// What arrives from now on was said after this moment.
-    private var hearsFrom: Date { effects.now().addingTimeInterval(-Self.frameAge) }
-
-    /// A yes counts only in a recording begun once the question had been up for a moment
-    /// (`answered`). One that is open since before makes way for a new one as soon as nobody is
-    /// talking, so that nothing said earlier, not even the half second kept from before the first
-    /// sound, can be part of the answer.
-    private func makeWayForAnswer() {
-        guard let current = recording, current.owner != .dictation, !current.take.spoke, current.take.talking != true,
-              let from = yesCountsFrom, current.since < from, hearsFrom >= from else { return }
-        drop(current)
-        reconcile()
-    }
-
     /// The recogniser has read this much of a recording that is still going on.
-    private func partial(_ text: String, of id: Int) {
+    private func partial(_ text: String, of id: UUID) {
         let words = NoiseFilter.words(text)
         guard let current = recording, current.id == id, words != current.words, !NoiseFilter.isNoise(text) else { return }
         recording?.words = words
-        recording?.take.heardWords()
+        // They count as somebody talking, though too soft or too short to stand out from the room, where he
+        // is known to be talked to: in a question, and while his hands ask, because a no may be like that.
+        // Hands-free hears everything, and there they are as often a television's.
+        if current.owner == .question || current.asked { recording?.take.endpointer.heardWords() }
         // A question shows while it is being asked, unless a reply is arriving: showing it would wipe that off the screen.
         if current.owner == .question, !effects.chatBusy() { effects.chatHeard(String(text.prefix(Self.chatLimit))) }
     }
@@ -145,10 +153,8 @@ extension VoiceFlow {
     /// The recording is over; what it heard may still become text.
     func release(_ current: Recording) {
         recording = nil
-        // A minute of "speech" without a pause is a noise that began after the room was measured
-        // (a fan, music): the room has changed, and the next take measures it again.
-        roomNoise = current.take.full ? .infinity : current.take.noise ?? roomNoise
-        amid = current.take.talking
+        roomNoise = current.take.noise ?? roomNoise
+        quiet = current.take.endpointer.quiet
         tell(level: 0)
     }
 
@@ -171,10 +177,10 @@ extension VoiceFlow {
     private var nextDeadline: Date? {
         var dates: [Date] = []
         if let hold {
-            if !hold.armed, hold.problem == nil { dates.append(hold.since.addingTimeInterval(Dictation.micDelay)) }
-            if !hold.shown { dates.append(hold.since.addingTimeInterval(Dictation.holdThreshold)) }
+            if hold.stage == .pressed, hold.problem == nil { dates.append(hold.since.addingTimeInterval(Dictation.micDelay)) }
+            if hold.stage == .pressed || hold.stage == .armed { dates.append(hold.since.addingTimeInterval(Dictation.holdThreshold)) }
         }
-        if let speechDue { dates.append(speechDue) }
+        dates += [speechDue, soundDue].compactMap { $0 }
         if handsFree {
             let now = effects.now()
             dates += [replyDue, quietUntil].compactMap { $0 }.filter { $0 > now }
@@ -192,6 +198,11 @@ extension VoiceFlow {
         if let speechDue, now >= speechDue {   // the synthesiser never said it was done
             effects.stopSpeaking()
             speechEnded()
+        }
+        if let soundDue, now >= soundDue {   // it opened, and is deaf: nobody would ever be heard, and nobody told
+            closed()
+            effects.closeMic()
+            fail(.noMicrophone)
         }
         scheduled = nil
         reconcile()
