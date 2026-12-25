@@ -188,6 +188,8 @@ import UniformTypeIdentifiers
         let kinds = board.pasteboardItems?.flatMap(\.types) ?? []
         let isText = kinds.contains(.string) && !kinds.contains { [.fileURL, .tiff, .png].contains($0) }
         let clip = HandsClipboard(change: board.changeCount, isText: isText), name = board.name
+        // Where macOS would first ask the user whether he may read it, its question would come up right before his.
+        if #available(macOS 15.4, *), board.accessBehavior != .alwaysAllow { return clip }
         guard reading, isText else { return clip }
         // The app it was copied in may be asked for it only now, and be slow or hang.
         let text = await withLimit(1) { await offMain { NSPasteboard(name: name).string(forType: .string) } }
