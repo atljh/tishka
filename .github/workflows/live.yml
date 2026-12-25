@@ -1,4 +1,5 @@
 # The real app with real apps on a Mac that nobody sits at. A script plays the model and the person: live/run.py.
+# live/probes.py looks at the Mac itself first, live/film.py makes three short films at the end.
 name: live
 
 on:
@@ -11,26 +12,51 @@ permissions:
 jobs:
   run:
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       LIVE_OUT: ${{ github.workspace }}/out
+      LIVE_APP: ${{ github.workspace }}/dist/Tishka.app
+      LIVE_USER: /tmp/live/user
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - run: sw_vers; mkdir -p "$LIVE_OUT"
+      - run: sw_vers; mkdir -p "$LIVE_OUT" /tmp/live
+      # The one change to the app, and it is made here only: his drop, his ring and their words can be filmed. What the model
+      # gets to see stays the same, since his windows are left out of its pictures by their owner.
+      - name: Let the drop and the ring be filmed
+        run: |
+          file=Sources/TishkaKit/Hands/DropCursor.swift
+          test "$(grep -c 'sharingType = \.none' $file)" = 1
+          sed -i '' 's/sharingType = \.none/sharingType = .readOnly/' $file
+          git diff --stat -- Sources; grep -n sharingType $file; ! git diff --quiet -- Sources
       - run: scripts/build-app.sh
-      - run: |
-          swiftc -swift-version 5 -O -o "$RUNNER_TEMP/user" live/user.swift
+      - name: Tools
+        run: |
+          for tool in user monitor focus; do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift; done
+          /tmp/live/user modes
           defaults write com.apple.universalaccess reduceMotion -bool false || true
+          defaults write -g ApplePersistenceIgnoreState -bool true
+          /tmp/live/user modes
           killall TextEdit || true
-          "$RUNNER_TEMP/user" modes
-          LIVE_APP="$PWD/dist/Tishka.app" LIVE_USER="$RUNNER_TEMP/user" python3 live/run.py
+      - name: Probes
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python3 live/probes.py
+      - name: Checks
+        timeout-minutes: 20
+        run: python3 live/run.py
+      - name: Films
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: python3 live/film.py
       - run: cp ~/Library/Logs/DiagnosticReports/tishka* "$LIVE_OUT/" 2>/dev/null || true
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: live
-          path: out
+          path: |
+            out
+            !out/**/*.sock
           if-no-files-found: ignore

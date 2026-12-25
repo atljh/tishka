@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Order for Friday</title>
+<style>
+  body { font: 17px/1.5 -apple-system, system-ui; margin: 0; background: #f5f5f7; color: #1d1d1f }
+  main { width: 440px; margin: 28px auto; background: #fff; border-radius: 18px; padding: 24px 36px 30px; box-shadow: 0 8px 40px #0002 }
+  h1 { font-size: 26px; margin: 0 } p { color: #6e6e73; margin: 0 0 14px }
+  label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px }
+  input, textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 12px; border: 1px solid #d2d2d7; border-radius: 10px; resize: none }
+  button { margin-top: 18px; font: inherit; font-weight: 600; color: #fff; background: #0071e3; border: 0; border-radius: 99px; padding: 10px 26px }
+</style>
+<main>
+  <h1>Office supplies</h1><p>Delivered on Friday</p>
+  <form>
+    <label for="name">Name</label><input id="name" autocomplete="off">
+    <label for="order">What do you need?</label><textarea id="order" rows="4"></textarea>
+    <button>Send order</button>
+  </form>
+</main>
+<script>
+  document.forms[0].onsubmit = e => {
+    e.preventDefault()
+    fetch("/said", { method: "POST", body: "ordered for " + document.getElementById("name").value })
+    document.querySelector("main").innerHTML = "<h1>Thank you</h1><p>Your order is on its way.</p>"
+  }
+</script>
+</html>

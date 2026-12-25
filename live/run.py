@@ -3,8 +3,9 @@
 
 It plays both ends. As the model it answers the app's requests by a scenario, from the very element list the app sends.
 As the person at the Mac it presses the hot keys, types into the chat, answers questions and gets in the way.
+probes.py and film.py beside it use the same parts.
 """
-import http.server, json, os, pathlib, re, signal, subprocess, sys, threading, time, traceback
+import base64, collections, http.server, json, os, pathlib, re, subprocess, sys, threading, time, traceback
 
 if os.environ.get("CI") != "true":
     sys.exit("This takes over the mouse and the keyboard: it runs only on a machine that nobody uses.")
@@ -16,13 +17,14 @@ USER = os.environ["LIVE_USER"]
 PORT = 48211
 BASE = f"http://127.0.0.1:{PORT}"
 DOCS = pathlib.Path.home() / "Documents"
+LOG = f"{pathlib.Path(sys.argv[0]).stem}.log"
 start = time.time()
 
 
 def note(*words):
     line = f"{time.time() - start:7.2f}  " + " ".join(str(w) for w in words)
     print(line, flush=True)
-    with open(OUT / "run.log", "a") as f:
+    with open(OUT / LOG, "a") as f:
         f.write(line + "\n")
 
 
@@ -44,6 +46,7 @@ class View:
         self.text, self.picture = text, picture
         front = re.search(r"^Front app: (.*)\. Screen: (\d+)x(\d+) pixels\.$", text, re.M)
         self.front, self.width = front[1], int(front[2])
+        self.task = text.split("\n\nYour plan:", 1)[0]
         self.done = text.split("Done so far:\n", 1)[1].split("\n\nFront app:", 1)[0]
         self.elements, window = [], ""
         for line in text.split("Windows and their elements:\n", 1)[1].split("\n"):
@@ -52,6 +55,9 @@ class View:
             elif m := self.LINE.match(line):
                 say = lambda s: json.loads(s) if s else None
                 self.elements.append(Element(int(m[1]), m[2], say(m[3]), say(m[4]), int(m[5]), int(m[6]), window))
+
+    @property
+    def last(self): return self.done.splitlines()[-1] if self.done else ""
 
     def find(self, role, *names, last=False):
         called = lambda e: (e.name or (e.value if e.role == "statictext" else "") or "").strip().lower()   # plain text has no name, only a value
@@ -76,79 +82,111 @@ def call(name, **arguments):
 
 
 def plan(*steps): return call("plan", steps="\n".join(f"{i + 1}. {s}" for i, s in enumerate(steps)))
-def press(e): return call("press_element", element=e.n)
-def type_into(e, text): return call("type_into", element=e.n, text=text)
+def press(e, say=""): return call("press_element", element=e.n, say=say)
+def type_into(e, text, say=""): return call("type_into", element=e.n, text=text, say=say)
 def key(keys, times=1): return call("key", keys=keys, repeat=times)
-def write(text): return call("type", text=text)
+def write(text, say=""): return call("type", text=text, say=say)
 def click(x, y, count=1, button="left"): return call("click", x=x, y=y, button=button, count=count, modifiers="")
 def show(e, text, last=False): return call("show_element", element=e.n, text=text, last=last)
+def wait(seconds): return call("wait", seconds=seconds)
+
+
+class Slow:
+    """A reply that takes the model its time."""
+    def __init__(self, seconds, *calls): self.seconds, self.calls = seconds, list(calls)
+
+
+def insist(v, *calls, tries=6):
+    """The same once more for as long as he reports that it did not go through, as a model would."""
+    for n in range(tries):
+        yield list(calls)
+        if "failed" not in v.last and "look again" not in v.last:
+            return
+        note("   it did not go through:", v.last[:300])
+        yield [wait(1 + n / 10)]   # never the same step twice: four of them are a circle
 
 
 # --- the model -------------------------------------------------------------------------------------------------------
 
+class Task:
+    """What became of one task, for the table."""
+    def __init__(self, name=""):
+        self.name, self.steps, self.checks, self.began, self.ended = name, 0, 0, None, None
+        self.own = []   # (seconds that were his own, the step before, what that was)
+
+
 class Model:
     def __init__(self):
         self.lock = threading.RLock()
-        self.view = View()
+        self.view, self.task, self.tasks = View(), Task(), []
         self.script = self.running = None
-        self.tool = "use_computer"
+        self.tool, self.words = "use_computer", "That is what I did."
         self.over = threading.Event()
-        self.answered = None          # when the last reply went out: the time to the next request is his own
-        self.gaps, self.checks, self.steps = [], [], 0
         self.careful = lambda action: False
-        self.failure = None
         self.said, self.arrivals, self.pages = [], [], []
 
-    def begin(self, script, tool="use_computer"):
+    def begin(self, name, script, tool="use_computer", words="That is what I did."):
         with self.lock:
-            self.script, self.running, self.tool, self.failure = script, None, tool, None
-            self.steps, self.answered = 0, None
+            self.script, self.running, self.tool, self.words = script, None, tool, words
+            self.task = Task(name)
+            self.tasks.append(self.task)
+            self.answered, self.scripted, self.reply_was, self.failure, self.result = None, 0, "", None, ""
+            self.ring = None   # (the step, the element he is told to put a ring round)
+            self.person = 0    # when the person did what he was waiting for
             self.over.clear()
 
     def reply(self, body):
+        """What the model says, and how long it takes."""
         names = [t["function"]["name"] for t in body.get("tools", [])]
         messages = body["messages"]
         system = messages[0]["content"] if messages[0]["role"] == "system" else ""
         content = messages[-1]["content"]
         text = content if isinstance(content, str) else "\n\n".join(p["text"] for p in content if p["type"] == "text")
-        picture = not isinstance(content, str) and any(p["type"] == "image_url" for p in content)
+        pictures = [] if isinstance(content, str) else [p["image_url"]["url"] for p in content if p["type"] == "image_url"]
         with self.lock:
             if '"consequential"' in system:
                 action = text.split("\n", 1)[0]
                 answer = bool(self.careful(action))
-                self.checks.append((action, answer))
+                self.task.checks += 1
                 note("   check:", action, "->", "ask" if answer else "fine")
-                return json.dumps({"consequential": answer})
+                return json.dumps({"consequential": answer}), 0
             if '"claim"' in system:
-                return json.dumps({"claim": "none", "denied": True})
+                return json.dumps({"claim": "none", "denied": True}), 0
             if '"shown"' in system:
-                return json.dumps({"shown": True})
+                return json.dumps({"shown": True}), 0
             if "press_element" in names or "show_element" in names:
-                return self.step(text, picture)
-            return self.chat(messages, names)
+                return self.step(text, pictures)
+            return self.chat(messages, names), 0
 
     def chat(self, messages, names):
         if messages[-1]["role"] == "tool" or not names:
             result = messages[-1]["content"]
-            note("   the chat hears:", str(result).replace("\n", " ")[:700])
-            self.result = str(result)
+            note("   the chat hears:", str(result).replace("\n", " ")[:900])
+            self.result, self.task.ended = str(result), time.time()
             self.over.set()
-            return "That is what I did."
+            return self.words
         words = messages[-1]["content"]
         note("   the chat is asked:", (words if isinstance(words, str) else str(words))[-160:].replace("\n", " "))
-        return [(self.tool, {"task": "the scenario"})]
+        return [(self.tool, {"task": f"the scenario {self.task.name}"})]
 
-    def step(self, text, picture):
-        if self.answered:
-            self.gaps.append(time.time() - self.answered)
-        self.steps += 1
-        self.view.read(text, picture)
+    def step(self, text, pictures):
+        now, task = time.time(), self.task
+        if self.answered is None:
+            if task.began: task.own.append((now - task.began, 0, "Return in the chat"))
+        elif now >= self.answered:   # or else he has let that request go
+            since = max(self.answered, self.person)
+            task.own.append((now - since - self.scripted - questions.between(since, now), task.steps, self.reply_was))
+        task.steps += 1
+        self.view.read(text, bool(pictures))
+        for picture in pictures[:1]:
+            (OUT / "seen").mkdir(exist_ok=True)
+            (OUT / "seen" / f"{task.name}-{task.steps}.jpg").write_bytes(base64.b64decode(picture.split(",", 1)[1]))
         with open(OUT / "steps.log", "a") as f:
-            f.write(f"\n===== {time.time() - start:.2f} step {self.steps} picture {picture}\n{text}\n")
-        note(f"   step {self.steps}: {self.view.front}, {len(self.view.elements)} elements{', a picture' if picture else ''} | {self.view.done.splitlines()[-1][:200] if self.view.done else ''}")
+            f.write(f"\n===== {time.time() - start:.2f} {task.name}, step {task.steps}, picture {bool(pictures)}\n{text}\n")
+        note(f"   step {task.steps}: {self.view.front}, {len(self.view.elements)} elements{', a picture' if pictures else ''} | {self.view.last[:300]}")
         try:
             if self.running is None:
-                self.running = self.script(self.view)
+                self.running = self.script(self.view) if self.script else iter(())
             answer = next(self.running)
         except StopIteration as done:
             answer = done.value or "Done."
@@ -156,9 +194,18 @@ class Model:
             self.failure = f"{type(error).__name__}: {error}"
             note("   SCENARIO FAILED", self.failure)
             answer = "I could not go on."
-        note("   ->", answer if isinstance(answer, str) else "; ".join(f"{n} {json.dumps({k: v for k, v in a.items() if k != 'say'}, ensure_ascii=False)}" for n, a in answer))
-        self.answered = time.time()
-        return answer
+        seconds = 0
+        if isinstance(answer, Slow):
+            answer, seconds = answer.calls, answer.seconds
+        told = answer if isinstance(answer, str) else "; ".join(f"{n} {json.dumps({k: v for k, v in a.items() if k != 'say'}, ensure_ascii=False)}" for n, a in answer)
+        note("   ->", told, f"(after {seconds} s)" if seconds else "")
+        if not isinstance(answer, str):
+            for name, a in answer:
+                if name == "show_element":
+                    self.ring = task.steps, next(e for e in self.view.elements if e.n == a["element"])
+        self.scripted = 0 if isinstance(answer, str) else sum(a.get("seconds", 0) for _, a in answer)
+        self.reply_was, self.answered = told, time.time() + seconds
+        return answer, seconds
 
 
 model = Model()
@@ -178,9 +225,9 @@ class Server(http.server.BaseHTTPRequestHandler):
             return self.send(json.dumps({"object": "list", "data": [{"id": "fast"}, {"id": "strong"}]}))
         if self.path == "/next":
             return self.send(model.arrivals.pop(0) if model.arrivals else "", "text/plain")
-        if self.path in ("/page.html", "/second.html"):
+        if self.path in ("/page.html", "/second.html", "/order.html"):
             model.pages.append(self.path)
-            page = (HERE / "page.html").read_text() if self.path == "/page.html" else "<title>Second page</title><h1>The second page</h1><p>Forty-two.</p>"
+            page = "<title>Second page</title><h1>The second page</h1><p>Forty-two.</p>" if self.path == "/second.html" else (HERE / self.path[1:]).read_text()
             return self.send(page, "text/html; charset=utf-8")
         self.send("", "text/plain", 404)
 
@@ -190,27 +237,43 @@ class Server(http.server.BaseHTTPRequestHandler):
             model.said.append(body.decode())
             note("   the page says:", body.decode())
             return self.send("", "text/plain")
-        answer = model.reply(json.loads(body))
+        answer, seconds = model.reply(json.loads(body))
+        time.sleep(seconds)
         message = {"role": "assistant", "content": answer if isinstance(answer, str) else None}
         if not isinstance(answer, str):
             message["tool_calls"] = [{"id": f"c{i}", "type": "function", "function": {"name": n, "arguments": json.dumps(a)}} for i, (n, a) in enumerate(answer)]
-        self.send(json.dumps({"id": "1", "object": "chat.completion", "choices": [
-            {"index": 0, "message": message, "finish_reason": "stop" if isinstance(answer, str) else "tool_calls"}]}))
+        try:
+            self.send(json.dumps({"id": "1", "object": "chat.completion", "choices": [
+                {"index": 0, "message": message, "finish_reason": "stop" if isinstance(answer, str) else "tool_calls"}]}))
+        except OSError:
+            note("   nobody waited for that reply")
 
     def log_message(self, *_): pass
 
 
+def serve():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Server)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
 # --- the person ------------------------------------------------------------------------------------------------------
 
-def user(*words, quiet=False):
-    done = subprocess.run([USER, *map(str, words)], capture_output=True, text=True, timeout=60)
+def user(*words, quiet=False, tagged=False):
+    env = dict(os.environ, LIVE_TAG="1") if tagged else None
+    done = subprocess.run([USER, *map(str, words)], capture_output=True, text=True, timeout=60, env=env)
     if done.returncode and not quiet:
         note("   user", *words, "failed:", done.stderr.strip())
-    return done.stdout.strip() if done.returncode == 0 else None
+    return done.stdout.removesuffix("\n") if done.returncode == 0 else None
+
+
+def spot(app, role, name):
+    """Where the middle of a control is."""
+    found = user("find", app, role, name)
+    return found and [int(n) for n in found.split("\t")[0].split(" ")]
 
 
 def picture(name):
-    subprocess.run(["screencapture", "-x", str(OUT / f"{name}.png")], timeout=30)
+    subprocess.run(["screencapture", "-x", "-C", str(OUT / f"{name}.png")], timeout=30)
 
 
 def until(what, seconds=20):
@@ -222,72 +285,226 @@ def until(what, seconds=20):
     return None
 
 
+Window = collections.namedtuple("Window", "owner layer frame alpha name")
+
+
+def windows(owner=""):
+    return [Window(*w.split("\t")) for w in (user("windows", owner) or "").splitlines()]
+
+
+def listed(some): return "\n".join("      " + "  ".join(w) for w in some) or "      none"
+def menus(his=False): return [w for w in windows() if w.layer == "101" and (w.owner == "Tishka") == his]
+
+
 def width():
     """The display's, in points."""
-    return int(re.search(r"(\d+)x\d+", next(w for w in user("windows").splitlines() if "Menubar" in w or w.startswith("Window Server")).split("\t")[2])[1])
+    return int(re.search(r"(\d+)x\d+", next(w for w in windows() if "Menubar" in w.name or w.owner == "Window Server").frame)[1])
 
 
-def question(): return user("find", "tishka", "AXButton", "Allow", quiet=True)
 def island(): return user("tree", "tishka", 14, quiet=True) or ""
+def bar(): return spot("tishka", "AXButton", "Tishka")
+def text(): return user("value", "TextEdit") or ""
 
 
-def answer(yes, by="key"):
-    """The person's click on Allow or Cancel, or the keys for it."""
-    text = island()
-    note("   the island asks:", " | ".join(re.findall(r"(?:title|desc|value)=([^\n]*?\?[^\n]*?)(?= (?:title|desc|value)=| @)", text))[:600])
-    if by == "key":
-        user("key", "cmd+return" if yes else "cmd+escape")
-    elif spot := user("find", "tishka", "AXButton", "Allow" if yes else "Cancel"):
-        user("click", *spot.split("\t")[0].split(" "))
+class Questions:
+    """His questions, as they come and go: when, until when, and in what words."""
+    def __init__(self): self.all = []
+
+    def follow(self):
+        watch = subprocess.Popen([USER, "watch", "tishka"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        def read():
+            for line in watch.stdout:
+                at, what = line.rstrip("\n").split(" ", 1)
+                if what.startswith("asks"):
+                    self.all.append([float(at), None, what[5:]])
+                    note("   HE ASKS:", what[5:])
+                elif self.all:
+                    self.all[-1][1] = float(at)
+        threading.Thread(target=read, daemon=True).start()
+
+    @property
+    def up(self): return self.all[-1] if self.all and self.all[-1][1] is None else None
+
+    def since(self, at): return [q for q in self.all if q[0] >= at]
+    def between(self, a, b): return sum(max(0, min(b, q[1] or b) - max(a, q[0])) for q in self.all)
 
 
-def ask(words):
-    """⌥⇧Space, the words, Return."""
-    if "AXText" in (user("focus", "tishka", quiet=True) or ""):   # it has the keyboard already: one writes on
-        user("type", words)
-        time.sleep(0.2)
-        return user("key", "return")
-    for n in range(3):
-        before = (user("focus", "tishka", quiet=True), (user("windows", "tishka") or "").replace("\n", " / "), user("front"))
-        began = time.time()
-        user("key", "alt+shift+space")
-        if until(lambda: "AXText" in (user("focus", "tishka", quiet=True) or ""), 3):
-            break
-        note(f"   press {n + 1} brought no field. Before:", *before)
-        note("      after:", user("focus", "tishka", quiet=True), (user("windows", "tishka") or "").replace("\n", " / "), user("front"))
-        note("      the island:\n" + "\n".join(island().splitlines()[:22]))
-    note(f"   the chat's field after {time.time() - began:.2f} s, press {n + 1}:", user("focus", "tishka", quiet=True))
-    presses.append(n + 1)
-    user("type", words)
+questions = Questions()
+
+
+def answer(yes, by="key", after=1.2):
+    """The person's click on Allow or Cancel, or the keys for it, once they have read the question."""
+    asked = questions.up
+    if not asked:
+        return note("   nobody asks anything")
+    time.sleep(max(0, asked[0] + after - time.time()))
+    for n in range(2):
+        if by == "key":
+            user("key", "cmd+return" if yes else "cmd+escape")
+        elif at := spot("tishka", "AXButton", "Allow" if yes else "Cancel"):
+            user("glide", *at, 0.5)
+            user("click", *at)
+        if until(lambda: asked[1], 3):
+            return note(f"   answered {'yes' if yes else 'no'} by {by}, {asked[1] - asked[0]:.1f} s after he asked, press {n + 1}")
+        note(f"   press {n + 1} for {'yes' if yes else 'no'} by {by} did nothing")
+
+
+presses = []          # how often the hot key had to be pressed, each time it was
+account = [False]     # the system's account of who has the keyboard has once named Tishka, so it can be believed
+
+
+def ask(words, pace=0.02):
+    """⌥⇧Space, the words, Return. The moment of the Return. What counts is that a letter gets into the chat's field: the app
+    can name that field as the one with the keyboard when it is not."""
+    field = lambda: "AXText" in (user("focus", "tishka", quiet=True) or "")
+    has = lambda: (user("keyboard", quiet=True) or "").split("\t")[0]
+    def takes():
+        user("type", words[0])
+        if until(lambda: (user("value", "tishka", quiet=True) or "").endswith(words[0]), 1.5):
+            return True
+        note("   a letter did not get into the chat's field; the keyboard is with", user("keyboard", quiet=True))
+        user("key", "delete")   # it went into the app in front
+        return False
+    # Still there from the last time: one writes on, and the hot key would put the chat away.
+    if not (field() and (has() == "Tishka" or not account[0]) and takes()):
+        for n in range(3):
+            before = (user("focus", "tishka", quiet=True), "| the keyboard is with", has(), "| his windows\n" + listed(windows("tishka")))
+            began = time.time()
+            user("key", "alt+shift+space")
+            came = until(field, 3)
+            took = time.time() - began
+            if came and takes():
+                break
+            note(f"   press {n + 1} brought no field to type in. Before:", *before)
+            note("      after:", user("focus", "tishka", quiet=True), "| the keyboard is with", has(), "| his windows\n" + listed(windows("tishka")))
+        else:
+            presses.append(4)
+            raise RuntimeError("the chat's field never got the keyboard: nothing was typed")   # it would go into the app in front
+        note(f"   the chat's field after {took:.2f} s, press {n + 1}")
+        presses.append(n + 1)
+    if has() == "Tishka" and not account[0]:
+        account[0] = True
+        note("   the system names Tishka as the one with the keyboard")
+    user("type", words[1:], pace)
     time.sleep(0.2)
-    user("key", "return")
+    if words not in (there := user("value", "tishka", quiet=True) or ""):
+        note("   the chat's field does not hold those words:", repr(there))
+    return float(user("key", "return"))
 
 
-results, presses = [], []
+results = []
 
 
 def check(name, ok, detail=""):
     results.append((name, bool(ok), str(detail)))
-    note("  ", "PASS" if ok else "FAIL", name, f"({detail})" if detail != "" else "")
+    note("  ", "PASS" if ok else "FAIL", name, f"({str(detail)[:900]})" if detail != "" else "")
+    return ok
 
 
-def scenario(name, script, words, during=lambda: None, tool="use_computer", seconds=60):
-    note(f"== {name}")
-    model.begin(script, tool)
-    ask(words)
-    try:
-        during()
-    except Exception:
-        note("   the driver failed:", traceback.format_exc())
-    ended = model.over.wait(seconds)
+def home(): return OUT / f"home-{pathlib.Path(sys.argv[0]).stem}"
+
+
+def tasks_over():
+    """How many tasks have come to their end, by his own log: a task that was stopped sends the model nothing more."""
+    log = home() / "tishka.log"
+    return re.findall(r"hands: task (\w+) after \d+ steps", log.read_text()) if log.exists() else []
+
+
+def begin_app():
+    home().mkdir()
+    (home() / "settings.json").write_text(json.dumps({
+        "provider": "local", "localURL": f"{BASE}/v1/", "localFast": "fast", "localStrong": "strong", "language": "en"}))
+    env = dict(os.environ, TISHKA_HOME=str(home()), CLAUDE_CONFIG_DIR=str(OUT / "claude"))
+    app = subprocess.Popen([f"{APP}/Contents/MacOS/tishka"], env=env, stdout=open(OUT / "app.log", "a"), stderr=subprocess.STDOUT)
+    until(lambda: windows("tishka"), 20)
+    questions.follow()
+    return app
+
+
+def ready(app=None):
+    """The Mac as the next scenario needs it: no menu open, nobody asking, the app in front, the pointer out of the way.
+    The chat stays as the last task has left it, because that is how a person finds it."""
+    if menus() or menus(his=True):
+        note("   a menu is still open: Esc")
+        user("key", "escape")
+    if questions.up:
+        answer(False)
+    if app:
+        subprocess.run(["open", "-a", app])
+        if not until(lambda: user("front") == app, 15):
+            note(f"   {app} did not come to the front: {user('front')}")
+    user("move", width() - 60, 560)
+    time.sleep(1.2)
+    note("   before it: in front", user("front"), "| his keyboard", user("focus", "tishka", quiet=True), "| his windows\n" + listed(windows("tishka")))
+
+
+def finish(before, seconds):
+    """Waits until one task more than `before` has ended. A question nobody was ready for is answered with yes, and counted."""
+    end = time.time() + seconds
+    while time.time() < end and len(tasks_over()) <= before:
+        if questions.up and time.time() - questions.up[0] > 6:
+            note("   a question that the scenario did not expect")
+            picture(f"unexpected-{model.task.name}-{len(questions.all)}")
+            answer(True)
+        time.sleep(0.2)
+    ended = len(tasks_over()) > before
     if not ended:
         note("   it did not end; Esc twice")
-        picture(f"stuck-{name}")
+        picture(f"stuck-{model.task.name}")
         user("key", "escape", "escape")
-        model.over.wait(10)
-    check(f"{name}: ended by itself", ended and not model.failure, model.failure or "")
+        until(lambda: len(tasks_over()) > before, 10)
+    model.task.ended = model.task.ended or time.time()
+    return ended
+
+
+def scenario(name, script, words, during=lambda: None, app=None, tool="use_computer", seconds=60, asks=None, stopped=False):
+    """- asks: how many questions it should come to. - stopped: the person ends it, so the model hears no more of it."""
+    note(f"== {name}")
+    ready(app)
+    model.begin(name, script, tool)
+    before = len(tasks_over())
+    try:
+        model.task.began = ask(words)
+        during()
+    except Exception:
+        check(f"{name}: the driver did its part", False, traceback.format_exc())
+    ended = finish(before, seconds)
+    heard = stopped or model.over.wait(10)
+    check(f"{name}: ended {'when it was told to' if stopped else 'by itself'}", ended and heard and not model.failure, model.failure or (tasks_over() or [""])[-1])
+    if asks is not None:
+        came = questions.since(model.task.began or time.time())
+        check(f"{name}: {asks} questions", len(came) == asks, [q[2] for q in came])
     picture(name)
     time.sleep(1)
+
+
+def comes(name, seconds=40):
+    """How long an app takes to come: its process, its first window, the front."""
+    began, seen = time.time(), {}
+    while time.time() - began < seconds and "front" not in seen:
+        if subprocess.run(["pgrep", "-x", name], capture_output=True).returncode == 0: seen.setdefault("process", round(time.time() - began, 1))
+        if windows(name): seen.setdefault("window", round(time.time() - began, 1))
+        if user("front") == name: seen.setdefault("front", round(time.time() - began, 1))
+        time.sleep(0.2)
+    return seen
+
+
+def close(name):
+    subprocess.run(["killall", name], capture_output=True)
+    until(lambda: subprocess.run(["pgrep", "-x", name], capture_output=True).returncode, 10)
+
+
+def table(names):
+    note("== the tasks (own: seconds between a reply and the next request, without scripted waits and open questions)")
+    note(f"   {'task':<18}{'steps':>6}{'questions':>10}{'checks':>7}{'total s':>9}{'own s a step':>13}{'longest s':>10}  after")
+    for task in model.tasks:
+        if task.name not in names or not task.own or not task.began: continue
+        longest = max(task.own)
+        asked = [q for q in questions.all if task.began <= q[0] <= task.ended]
+        own = sorted(s for s, step, _ in task.own if step) or [0]
+        note(f"   {task.name:<18}{task.steps:>6}{len(asked):>10}{task.checks:>7}{task.ended - task.began:>9.1f}{own[len(own) // 2]:>13.2f}{longest[0]:>10.2f}  {longest[2][:110]}")
+    for task in model.tasks:
+        note(f"   {task.name}:", ", ".join(f"{s:.2f}" for s, _, _ in task.own))
 
 
 # --- the scenarios ---------------------------------------------------------------------------------------------------
@@ -308,15 +525,20 @@ def calculator(v):
 
 def page(v):
     yield [plan("Open the page", "Fill it in", "Send"), call("open", target=f"{BASE}/page.html")]
-    for _ in range(6):
+    for n in range(8):
         if v.find("textfield", "Your name"):
             break
-        yield [call("wait", seconds=1)]
+        yield [wait(1 + n / 10)]
     yield [type_into(v.need("textfield", "Your name"), "Ana Petrova")]
     yield [type_into(v.need("textarea", "Notes"), "first\nsecond"), type_into(v.need("textarea|group|textfield", "Message"), "Привет, Ana!")]
     yield [press(v.need("button", "Send"))]
-    yield [call("wait", seconds=1)]
+    yield [wait(1)]
     return "Filled in and sent."
+
+
+def send(v):
+    yield [press(v.need("button", "Send"))]
+    return "Sent."
 
 
 def hover(v):
@@ -338,7 +560,7 @@ def rows(v):
 
 def address(v):
     yield [key("cmd+l"), write(f"127.0.0.1:{PORT}/second.html"), key("Return")]
-    yield [call("wait", seconds=1)]
+    yield [wait(1)]
     return "Forty-two." if any("Forty-two" in (e.name or "") + (e.value or "") for e in v.elements) else f"No answer there: {v.elements}"
 
 
@@ -348,156 +570,355 @@ def where(v):
     return "There it is."
 
 
-def waits(v):
-    yield [plan("Wait", "Write"), call("wait", seconds=4)]
-    yield [write("after the user. ")]
-    return "Written."
+def waits(words, seconds=4):
+    def script(v):
+        yield [plan("Wait", "Write"), wait(seconds)]
+        yield from insist(v, write(words))
+        return "Written."
+    return script
+
+
+def corrected(v):
+    yield [plan("Write the first half", "Write the second half"), write("Shopping: ")]
+    yield [wait(6), write("in small letters. ")]          # corrected meanwhile: that second half must not be written
+    yield from insist(v, write("IN CAPITALS. "))
+    return "Written in capitals."
+
+
+def rethought(v):
+    yield [plan("Write the first half", "Write the second half"), write("Dear Ana, ")]
+    yield Slow(12, write("see you tomorrow. "))           # corrected while the model still thinks
+    yield from insist(v, write("SEE YOU TOMORROW. "))
+    return "Written in capitals."
+
+
+def paste(v):
+    yield [plan("Paste it"), key("cmd+v")]
+    return "I was not allowed to paste it."
+
+
+def holds(v):
+    yield [plan("Hold a key", "Write"), call("hold_key", keys="Right", seconds=15)]
+    yield [write("after the end. ")]
+    return "Held."
+
+
+ORDINARY = ["textedit", "calculator", "page", "allow by click", "hover", "agenda", "rows", "address", "where", "correction", "rethought"]
 
 
 def main():
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Server)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-
-    home = OUT / "home"
-    home.mkdir()
-    (home / "settings.json").write_text(json.dumps({
-        "provider": "local", "localURL": f"{BASE}/v1/", "localFast": "fast", "localStrong": "strong", "language": "en"}))
     DOCS.mkdir(exist_ok=True)
     (DOCS / "live.txt").write_text("")
-    note("trusted:", user("trusted"))
-    note("windows before:\n" + (user("windows") or ""))
-    env = dict(os.environ, TISHKA_HOME=str(home), CLAUDE_CONFIG_DIR=str(OUT / "claude"))
-    app = subprocess.Popen([f"{APP}/Contents/MacOS/tishka"], env=env, stdout=open(OUT / "app.log", "w"), stderr=subprocess.STDOUT)
-    film = subprocess.Popen(["screencapture", "-v", "-V", "420", "-x", str(OUT / "live.mov")], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    time.sleep(4)
-    note("his windows:\n" + (user("windows", "tishka") or ""))
+    note("trusted:", user("trusted"), "| modes:", user("modes"))
+    note("windows before:\n" + listed(windows()))
+    app = begin_app()
+    time.sleep(3)
+    note("his windows:\n" + listed(windows("tishka")))
     note("his tree:\n" + island())
     picture("start")
+    try:
+        scenarios(app)
+    except Exception:
+        check("the run came to its end", False, traceback.format_exc())
+    finally:
+        note("app still runs:", app.poll() is None)
+        if app.poll() is None:
+            app.terminate()
+        table(ORDINARY)
+        note("== the result")
+        for name, ok, detail in results:
+            note("PASS" if ok else "FAIL", name, "" if ok else detail[:900])
+    sys.exit(0 if all(ok for _, ok, _ in results) else 1)
 
-    scenario("textedit", textedit, "write my three lines")
-    value = user("value", "TextEdit") or ""
+
+def scenarios(app):
+    for part in (basics, whereabouts, his_menu, interference, corrections, terminal, lambda: leaving(app)):
+        try:
+            part()
+        except Exception:
+            check(f"{part.__name__}: the driver came to its end", False, traceback.format_exc())
+    note("presses of the hot key:", presses)
+    check("hot key: the first press opens the chat", all(n == 1 for n in presses), presses)
+
+
+def basics():
+    scenario("textedit", textedit, "write my three lines", asks=0)
     lines = "Buy milk\nПозвонить маме\n12 × 7 = 84 ✓"
-    check("textedit: the text is there twice", value == lines * 2, repr(value))
-    check("textedit: no question", not question())
+    check("textedit: the text is there twice", text() == lines * 2, repr(text()))
 
-    scenario("calculator", calculator, "what is 12 times 7 on the calculator")
-    check("calculator: 84", "84" in getattr(model, "result", ""), "")
+    scenario("calculator", calculator, "what is 12 times 7 on the calculator", asks=0)
+    check("calculator: 84", '"84"' in model.result, model.result)
 
-    def allow_send():
-        check("page: Send asks", until(question, 40))
-        picture("question")
-        answer(True)
-    scenario("page", page, "fill in the page", allow_send, seconds=90)
+    def allow():
+        if check("page: Send asks", until(lambda: questions.up, 60)):
+            picture("question")
+            answer(True)
+    scenario("page", page, "fill in the page", allow, seconds=60, asks=1)
     check("page: sent once", model.said.count("submitted Ana Petrova") == 1, model.said)
+
+    # The question answered with the mouse.
+    def allow_by_click():
+        if check("allow by click: Send asks", until(lambda: questions.up, 20)):
+            answer(True, by="click")
+    scenario("allow by click", send, "send it once more", allow_by_click, app="Safari", asks=1)
+    check("allow by click: sent once more", model.said.count("submitted Ana Petrova") == 2, model.said)
     note("Safari's tree:\n" + (user("tree", "Safari", 22) or ""))
 
     def refuse(what):
         def act():
-            check(f"{what} asks", until(question, 20))
-            check(f"{what} is named", what in island(), "")
-            answer(False, by="click")
+            if check(f"{what} asks", until(lambda: questions.up, 20)):
+                check(f"{what} is named", what in questions.up[2], questions.up[2])
+                answer(False, by="click")
         return act
-    scenario("hover", hover, "open the message from Ana", refuse("Delete"))
+    scenario("hover", hover, "open the message from Ana", refuse("Delete"), app="Safari", asks=1)
     check("hover: nothing deleted", "deleted Ana" not in model.said)
     model.careful = lambda action: "shortcuts" in action
-    scenario("agenda", agenda, "what is on the agenda", refuse("shortcuts:"))
+    scenario("agenda", agenda, "what is on the agenda", refuse("shortcuts:"), app="Safari", asks=1)
     model.careful = lambda action: False
 
     def somebody_else():
-        if until(question, 20):
-            model.arrivals.append("Mallory")
-            time.sleep(1.5)
-            answer(True)
-    scenario("rows", rows, "accept Boris", lambda: ([somebody_else() for _ in range(2)], None)[1])
-    check("rows: only Boris", "accepted Mallory" not in model.said, model.said)
-    scenario("address", address, "go to the second page")
+        for n in range(2):
+            if until(lambda: len(questions.since(model.task.began)) > n and questions.up, 20):
+                model.arrivals.append("Mallory")
+                time.sleep(1.5)
+                answer(True)
+    scenario("rows", rows, "accept Boris", somebody_else, app="Safari", asks=2)
+    check("rows: only Boris", "accepted Mallory" not in model.said and "accepted Boris" in model.said, model.said)
+    scenario("address", address, "go to the second page", app="Safari", asks=0)
     check("address: it was opened", "/second.html" in model.pages)
 
-    # "Where is it?": he shows, the person presses.
-    def follow():
-        points = lambda e: (e.x * width() / model.view.width, e.y * width() / model.view.width)
-        for step, (role, name) in enumerate([("menubaritem", "Apple"), ("menuitem", "System Settings")]):
-            if not until(lambda: model.steps > step and model.view.find(role, name), 15):
-                return check(f"where: step {step + 1} came", False)
-            time.sleep(1.5)
-            picture(f"ring{step + 1}")
-            note("   his windows:\n" + (user("windows", "tishka") or ""))
-            user("click", *points(model.view.find(role, name)))
-    subprocess.run(["open", "-a", "TextEdit"])
-    time.sleep(1)
-    scenario("where", where, "where are the system settings", follow, tool="show_on_screen")
-    check("where: System Settings came", until(lambda: user("front") == "System Settings", 10), user("front"))
-    time.sleep(2)
-    picture("where-after")
-    subprocess.run(["killall", "System Settings"])
 
-    # The menu under a right click: he goes on while it is open.
+def whereabouts():
+    """"Where is it?": he shows, the person presses. And the same way without him, to know whose fault it is if nothing opens."""
+    points = []
+    def follow():
+        for step in (1, 2):
+            if not check(f"where: ring {step} came", until(lambda: model.ring and model.ring[0] == step, 20)):
+                return
+            time.sleep(1.5)
+            picture(f"ring{step}")
+            e = model.ring[1]
+            points.append((e.x * width() / model.view.width, e.y * width() / model.view.width))
+            note(f"   ring {step} round {e}, his windows:\n" + listed(windows("tishka")))
+            user("click", *points[-1])
+            model.person = time.time()
+    scenario("where", where, "where are the system settings", follow, app="TextEdit", tool="show_on_screen", asks=0)
+    check("where: he knows that they pressed what he showed", "the user pressed it" in model.view.done, model.view.done)
+    late = time.time() - model.person   # that long the driver was busy with other things
+    came = comes("System Settings", 40)
+    check("where: System Settings came", "front" in came, f"{came}, counted from {late:.1f} s after the click; menus {menus()}, in front {user('front')}")
+    picture("where-after")
+    note("   his windows afterwards:\n" + listed(windows("tishka")))
+    close("System Settings")
+    if len(points) < 2:
+        return
+    ready("TextEdit")
+    user("click", *points[0])
+    until(menus, 5)
+    time.sleep(1)
+    picture("control-menu")
+    user("click", *points[1])
+    note("   the control, the same clicks with no ring:", came := comes("System Settings", 40))
+    if "front" not in came:
+        note("   the menu after it:", menus())
+        ready("TextEdit")
+        user("click", *points[0])
+        until(menus, 5)
+        note("   the control, the item pressed by accessibility:", user("at", *points[1], "press"), comes("System Settings", 40))
+    close("System Settings")
+    time.sleep(2)
+    subprocess.run(["open", "-a", "System Settings"])
+    note("   the control, open -a:", comes("System Settings", 40))
+    close("System Settings")
+
+
+def his_menu():
+    """The menu under a right click on the island: he goes on while it is open."""
     note("== menu")
-    if spot := user("find", "tishka", "*", "Tishka"):
-        user("click", *spot.split("\t")[0].split(" "), "right")
-        opened = until(lambda: [w for w in (user("windows", "tishka") or "").splitlines() if "\t101\t" in w], 5)
+    ready("TextEdit")
+    if check("menu: the island's button is there", at := bar()):
+        user("click", *at, "right")
+        opened = until(lambda: menus(his=True), 5)
         check("menu: it opened", opened, opened)
         before = island()
-        subprocess.run([f"{APP}/Contents/MacOS/tishka", "fire", "done"], env=dict(os.environ, TISHKA_HOME=str(OUT / "home")), capture_output=True)
+        note("   the island with its menu:\n" + "\n".join(line for line in before.splitlines() if "AXMenu" not in line or "@0," not in line)[:6000])
+        subprocess.run([f"{APP}/Contents/MacOS/tishka", "fire", "done"], env=dict(os.environ, TISHKA_HOME=str(home())), capture_output=True, timeout=20)
         time.sleep(1.5)
         picture("menu")
-        check("menu: he goes on while it is open", island() != before)
+        there = lambda tree: [line for line in tree.splitlines() if "AXMenu" not in line]
+        check("menu: he goes on while it is open", menus(his=True) and there(island()) != there(before))
         user("key", "escape")
-        time.sleep(0.5)
+        check("menu: Esc closes it", until(lambda: not menus(his=True), 3))
 
-    # Somebody else's hands.
-    subprocess.run(["open", "-a", "TextEdit"])
-    time.sleep(1)
-    before = user("value", "TextEdit")
+
+def interference():
+    """Somebody else's hands."""
+    before = text()
     def moves():
+        until(lambda: model.task.steps == 1, 20)
+        time.sleep(2)
+        steps = model.task.steps
+        user("wiggle", 4)
+        check("yields: he keeps still while the pointer moves", model.task.steps == steps, f"{steps} -> {model.task.steps}")
+    scenario("yields", waits("after the mouse. ", 3), "write it down", moves, app="TextEdit", asks=0)
+    check("yields: written all the same", text().lower().count("after the mouse.") == before.lower().count("after the mouse.") + 1, repr(text()[-80:]))
+
+    def crawls():
+        until(lambda: model.task.steps == 1, 20)
+        time.sleep(2)
+        steps = model.task.steps
+        user("crawl", 100)   # a point at a time, 25 a second
+        check("yields: he keeps still for a slow hand too", model.task.steps == steps, f"{steps} -> {model.task.steps}")
+    scenario("yields slowly", waits("after the slow hand. ", 3), "write that too", crawls, app="TextEdit", asks=0)
+
+    def their_menu():
+        until(lambda: model.task.steps == 1, 20)
+        time.sleep(0.5)
+        was = text()
+        user("click", *spot("TextEdit", "AXMenuBarItem", "Edit"))
+        check("their menu: the driver opened it", until(menus, 3))
+        wants = until(lambda: model.task.steps >= 2, 20)
+        note("   he has", "his next step" if wants else "taken no step", "with the menu open")
         time.sleep(3)
-        steps = model.steps
-        user("wiggle", 3)
-        check("yields: he keeps still while the pointer moves", model.steps == steps, f"{steps} -> {model.steps}")
-    scenario("yields", waits, "write it down", moves)
-    check("yields: written all the same", (user("value", "TextEdit") or "").count("after the user.") == 1)
+        check("their menu: it stays open", menus(), menus())
+        check("their menu: nothing is typed", text() == was, repr(text()[-80:]))
+        note("   what he does meanwhile:", questions.up or "asks nothing")
+        picture("their-menu-open")
+        user("key", "escape")
+        until(lambda: not menus(), 3)
+        if questions.up:
+            answer(True)
+    scenario("their menu", waits("after the menu. ", 3), "write one more line", their_menu, app="TextEdit")
+    check("their menu: written afterwards", "after the menu." in text().lower(), repr(text()[-80:]))
 
     def elsewhere():
-        time.sleep(2.5)
+        until(lambda: model.task.steps == 1, 20)
+        time.sleep(1)
         subprocess.run(["open", "-a", "Calculator"])
-        check("elsewhere: he asks before he goes back", until(question, 15))
+        check("elsewhere: he asks before he goes back", until(lambda: questions.up, 15), questions.up)
+        time.sleep(1)
         subprocess.run(["open", "-a", "TextEdit"])
-    subprocess.run(["open", "-a", "TextEdit"])
-    time.sleep(1)
-    scenario("elsewhere", waits, "write it down again", elsewhere)
+        check("elsewhere: their coming back is the answer", until(lambda: not questions.up, 5))
+    scenario("elsewhere", waits("after the other app. "), "write it down again", elsewhere, app="TextEdit", asks=1)
 
-    def stop():
-        time.sleep(2.5)
-        user("key", "escape", "escape")
-    subprocess.run(["open", "-a", "TextEdit"])
-    time.sleep(1)
-    count = (user("value", "TextEdit") or "").count("after the user.")
+    def switcher():
+        until(lambda: model.task.steps == 1, 20)
+        time.sleep(1)
+        user("key", "cmd+tab")
+        if not check("app switcher: ⌘⇥ went to another app", until(lambda: user("front") != "TextEdit", 5), user("front")):
+            return
+        if check("app switcher: he asks before he goes back", until(lambda: questions.up, 15), questions.up):
+            check("app switcher: until then they stay where they went", user("front") != "TextEdit", user("front"))
+            picture("app-switcher-asks")
+            answer(True)
+    ready("Calculator")
+    scenario("app switcher", waits("after the switcher. "), "write it down after that", switcher, app="TextEdit", asks=1)
+    check("app switcher: written afterwards, in the note", "after the switcher." in text().lower(), repr(text()[-80:]))
+
     note("== stop")
-    model.begin(waits)
-    ask("write it once more")
-    stop()
-    time.sleep(4)
-    check("stop: nothing written after Esc twice", (user("value", "TextEdit") or "").count("after the user.") == count)
-    picture("stopped")
+    was = []
+    def stop():
+        until(lambda: model.task.steps == 1, 20)
+        time.sleep(1)
+        was.append(text())
+        before, at = len(tasks_over()), time.time()
+        user("key", "escape", "escape")
+        until(lambda: len(tasks_over()) > before, 10)
+        note(f"   the task was over {time.time() - at:.2f} s after Esc twice")
+        time.sleep(6)
+    scenario("stop", waits("after the stop. "), "write it once more", stop, app="TextEdit", asks=0, stopped=True)
+    check("stop: nothing written after Esc twice", text() == was[0], repr(text()[-80:]))
 
-    note("presses of the hot key:", presses)
-    check("hot key: the first press opens the chat", all(n == 1 for n in presses), presses)
-    gaps = sorted(model.gaps)
-    if gaps:
-        note(f"his own time between a reply and the next request, {len(gaps)} steps: median {gaps[len(gaps) // 2]:.2f} s, longest {gaps[-1]:.2f} s")
-    note("app still runs:", app.poll() is None)
-    film.send_signal(signal.SIGINT)
-    try:
-        film.wait(30)
-    except subprocess.TimeoutExpired:
-        film.kill()
-    app.terminate()
+
+def corrections():
+    """The person writes to him while he works."""
+    was = []
+    def stop():
+        until(lambda: model.task.steps == 1, 20)
+        time.sleep(0.5)
+        was.append(text())
+        before = len(tasks_over())
+        at = ask("stop")
+        until(lambda: len(tasks_over()) > before, 10)
+        note(f"   the task was over {time.time() - at:.2f} s after the Return")
+        picture("stop-by-word-said")
+        time.sleep(6)
+    scenario("stop by word", waits("after the word. ", 6), "write a last line", stop, app="TextEdit", asks=0, stopped=True)
+    check("stop by word: nothing written", text() == was[0], repr(text()[-80:]))
+    check("stop by word: the model was not asked again", model.task.steps == 1, model.task.steps)
+
+    def correct(name, words, wrong, right, waited):
+        def act():
+            until(lambda: model.task.steps == 2, 20)
+            time.sleep(0.7)
+            due = model.answered + model.scripted
+            said = ask("write it in capitals")
+            came = until(lambda: model.task.steps >= 3, 30) and time.time()
+            if check(f"{name}: there is a next step", came):
+                note(f"   the next step came {came - said:.2f} s after the Return" + (f", {came - max(said, due):.2f} s after the wait was over as well" if waited else ""))
+                check(f"{name}: it stands under the task", 'Since then the user has said, newest last:\n- "write it in capitals"' in model.view.task, repr(model.view.task))
+                note("   his record then:", model.view.done.replace("\n", " / "))
+            picture(f"{name}-said")
+        before = text()
+        scenario(name, corrected if waited else rethought, words, act, app="TextEdit", asks=0)
+        now = text()
+        check(f"{name}: the result follows it", now.count(right) == 1 and not re.search(wrong, now), repr(now[max(0, len(before) - 5):]))
+    correct("correction", "write the list", "[Ii]n small letters", "IN CAPITALS", True)
+    correct("rethought", "write the greeting", "[Ss]ee you", "SEE YOU TOMORROW", False)
+
+
+def terminal():
+    """A paste into a terminal, which the person refuses."""
+    note("== terminal")
+    words = "echo not to be run"
+    subprocess.run(["open", "-a", "Terminal"])
+    until(lambda: windows("Terminal"), 20)
+    time.sleep(3)
+    subprocess.run(["pbcopy"], input=words, text=True)
+    def refuse():
+        if check("terminal paste: he asks", until(lambda: questions.up, 20)):
+            check("terminal paste: the question shows what is on the clipboard", words in questions.up[2], questions.up[2])
+            picture("terminal-asks")
+            note("   every window while he asks:\n" + listed(windows()))
+            answer(False, by="click")
+    scenario("terminal paste", paste, "paste the command", refuse, app="Terminal", asks=1)
+    there = user("find", "Terminal", "AXTextArea", "") or ""
+    check("terminal paste: nothing was pasted", words not in there, there[-300:])
+    note("   every window afterwards:\n" + listed(windows()))
+    close("Terminal")
+
+
+def leaving(app):
+    """Quit from his menu while he holds a key down. The very last thing."""
+    note("== quit")
+    ready("TextEdit")
+    model.begin("quit", holds)
+    model.task.began = ask("hold the right arrow")
+    until(lambda: model.task.steps == 1, 20)
+    time.sleep(1.5)
+    note("   what is held while he holds the right arrow:", user("held"))
+    user("click", *bar(), "right")
+    check("quit: the menu opens while he works", until(lambda: menus(his=True), 5))
+    picture("quit-menu")
+    note("   the row:", user("find", "tishka", "AXMenuItem", "Quit Tishka (v"))
+    note("   with his menu open he is at step", model.task.steps, "| held:", user("held"))
+    was, at = text(), time.time()
+    note("   pressed:", user("press", "tishka", "AXMenuItem", "Quit Tishka (v"))
+    gone = until(lambda: app.poll() is not None, 10)
+    if not gone and (menu := menus(his=True)):   # by its place, should it hide its rows
+        x, y, w, h = map(int, re.match(r"(-?\d+),(-?\d+) (\d+)x(\d+)", menu[0].frame).groups())
+        note("   the last row by its place:", user("at", x + w // 2, y + h - 16, "press"))
+        at, gone = time.time(), until(lambda: app.poll() is not None, 10)
+    check("quit: the process ends within 5 s", gone and time.time() - at < 5, f"{time.time() - at:.2f} s, exit code {app.poll()}")
     time.sleep(1)
-    note("== the result")
-    for name, ok, detail in results:
-        note("PASS" if ok else "FAIL", name, "" if ok else detail[:600])
-    sys.exit(0 if all(ok for _, ok, _ in results) else 1)
+    check("quit: no window of his is left", not windows("tishka"), listed(windows("tishka")))
+    held = user("held")
+    check("quit: no key and no button is held", held.startswith("keys [] buttons []"), held)
+    time.sleep(4)
+    check("quit: nothing more is written", text() == was, repr(text()[-80:]))
+    picture("quit")
 
 
 if __name__ == "__main__":
+    serve()
     main()
