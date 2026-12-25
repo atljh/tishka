@@ -141,7 +141,7 @@ public final class HookMapper: @unchecked Sendable {
             // Whether this one stands, only the list can tell, and not while a command runs on: the session is busy with that.
             // ponytail: nothing tells that the first Stop of a turn was refused, so a goal chimes once too early. To let the list tell every
             // end would make each "done" wait for it.
-            event.mayGoOn = payload["stop_hook_active"]?.bool == true && !Self.atWork(["shell"], tasks)
+            event.mayGoOn = payload["stop_hook_active"]?.bool == true && tasks?.array?.isEmpty == true
             return [event] + oldestQuestion(bare)
         case "SubagentStart":
             event.mood = .working
