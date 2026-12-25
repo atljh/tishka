@@ -45,8 +45,10 @@ public enum AccessibilityWalk {
     static let textLimit = 60
     public static let actionable: Set<String> = [
         "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXComboBox", "AXTextField", "AXTextArea",
-        "AXLink", "AXMenuItem", "AXMenuBarItem", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXTab", "AXSwitch",
+        "AXLink", "AXMenuItem", "AXMenuBarItem", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXTab", "AXSwitch", file,
     ]
+    /// His own word for a file among the icons of the Finder. To Accessibility it is a picture, told from others by its address.
+    static let file = "AXFile"
     static let secureField = "AXSecureTextField"
 
     /// These hide whatever of their contents lies outside of them, and it says where it is all the same.
@@ -60,15 +62,17 @@ public enum AccessibilityWalk {
     ///   - windows: the app's windows in its own order, the focused one first; before them its menu bar, if that is wanted.
     ///   - display: the main display, in pt.
     ///   - inSight: without what is scrolled out of sight. He can press that all the same, but nobody can be shown it.
-    public static func list<Node>(windows: [Window<Node>], app: String, display: CGRect, inSight: Bool = false,
-                                  read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node], sights: [CGRect]) {
+    public static func list<Node: Equatable>(windows: [Window<Node>], app: String, display: CGRect, inSight: Bool = false,
+                                             read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node], sights: [CGRect]) {
         var screen = HandsScreen()
         var nodes: [Node] = [], sights: [CGRect] = []
         let open = windows.filter { !$0.minimized && ($0.frame?.width ?? 0) > 40 }
         let shown = open.filter { $0.frame.flatMap { visible($0, on: display) } != nil }
         screen.unseen = open.count { !$0.menuBar } - shown.count { !$0.menuBar }
         let bars = shown.prefix { $0.menuBar }.count
-        for (index, window) in shown.prefix(bars + windowLimit).enumerated() {
+        // Some apps count a sheet among their windows, and it hangs from its window as well: it is listed where it is met first.
+        var met: [Node] = []
+        for (index, window) in shown.prefix(bars + windowLimit).enumerated() where !met.contains(window.root) {
             let cap = caps(front: index <= bars)
             screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == bars, menuBar: window.menuBar))
             var count = 0, labels = 0, visited = 0
@@ -76,16 +80,20 @@ public enum AccessibilityWalk {
             var stack = [(node: window.root, sight: whole)]
             while let (node, sight) = stack.popLast(), count < cap.elements, visited < nodeLimit {
                 visited += 1
+                if shown.contains(where: { $0.root == node }) {
+                    if met.contains(node) { continue }
+                    met.append(node)
+                }
                 let info = read(node)
                 // A password field is not listed, and neither is anything inside it. A table's columns hold what its rows have shown.
                 if info.subrole == secureField || info.role == "AXColumn" { continue }
                 // A menu that is closed has all its items, and no size.
                 if info.role == "AXMenu", let size = info.frame?.size, size.width < 4 || size.height < 4 { continue }
-                if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: sight) }), frame.width >= 4, frame.height >= 4 {
+                if let role = role(info), let frame = info.frame.flatMap({ visible($0, on: sight) }), frame.width >= 4, frame.height >= 4 {
                     let name = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
                     let target = HandsTarget(role: role, name: ownName(info))
-                    let value = RiskRules.mayBeSecret(target) ? nil : RiskRules.isText(target) ? lines(info.value) : tidy(info.value)
+                    let value = RiskRules.mayBeSecret(target) ? nil : RiskRules.isText(target) ? lines(info.value, long: role == "AXTextArea") : tidy(info.value)
                     // A link's own text, said again by the label inside it.
                     let echo = value != nil && value == screen.elements.last?.name
                     let label = role == "AXStaticText" && value != nil && !echo && labels < cap.labels
@@ -97,7 +105,7 @@ public enum AccessibilityWalk {
                         count += 1
                         nodes.append(node)
                         sights.append(sight)
-                        screen.elements.append(HandsElement(id: nodes.count, window: index, role: role, subrole: tidy(info.subrole),
+                        screen.elements.append(HandsElement(id: nodes.count, window: screen.windows.count - 1, role: role, subrole: tidy(info.subrole),
                                                             name: name, value: value == name ? nil : value, frame: frame))
                     }
                 }
@@ -133,7 +141,7 @@ public enum AccessibilityWalk {
         for _ in 0..<3 {
             guard let current = node else { break }
             let info = read(current)
-            let role = tidy(info.role)
+            let role = role(info)
             let control = role.map(actionable.contains) ?? false
             if target.role == nil || control {
                 target.role = role ?? target.role
@@ -157,6 +165,10 @@ public enum AccessibilityWalk {
         return target
     }
 
+    private static func role<Node>(_ info: AccessibilityInfo<Node>) -> String? {
+        info.role == "AXImage" && info.scheme == "file" && line(info.title) != nil ? file : tidy(info.role)
+    }
+
     static func ownName<Node>(_ info: AccessibilityInfo<Node>) -> String? {
         line(info.title) ?? line(info.description) ?? line(info.placeholder)
     }
@@ -171,10 +183,15 @@ public enum AccessibilityWalk {
     static func tidy(_ text: String?) -> String? { line(text).map { String($0.prefix(textLimit)) } }
 
     /// And of what stands in a field, with its lines, the empty ones too: they decide how the next line gets into a list.
-    private static func lines(_ text: String?) -> String? {
-        guard let start = text?.prefix(1000), line(String(start)) != nil else { return nil }   // a document can be a book
-        let lines = start.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { String($0).oneLine }
-        return String(lines.joined(separator: "\n").prefix(textLimit))
+    /// - Parameter long: a text rather than an entry. Of that he sees both ends, and it can be a book.
+    private static func lines(_ text: String?, long: Bool) -> String? {
+        func tidy(_ part: Substring) -> String {
+            part.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { String($0).oneLine }.joined(separator: "\n")
+        }
+        let end = 200
+        guard let text, line(String(text.prefix(1000))) != nil else { return nil }
+        if long, text.dropFirst(2 * end).first != nil { return tidy(text.prefix(end)) + " … " + tidy(text.suffix(end)) }
+        return String(tidy(text.prefix(1000)).prefix(long ? 2 * end : textLimit))
     }
 }
 

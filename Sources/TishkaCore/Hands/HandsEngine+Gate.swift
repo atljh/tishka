@@ -73,9 +73,9 @@ extension HandsEngine {
             if try await look(action, run) != scene { throw HandsError("the screen changed meanwhile; look again first") }
         }
 
-        if case .typeInto(let id, let text) = action {
+        if case .typeInto(let id, let text, let place) = action {
             // An app can say that it moved the keyboard and not do it, and then the text goes wherever the keyboard was.
-            try await desktop.focus(element: id)
+            try await desktop.focus(element: id, at: place)
             try await pause(pauses.settle)
             var now = try await look(.type(text), run)
             (now.behind, now.target.element) = (scene.behind, scene.target.element)
@@ -119,11 +119,13 @@ extension HandsEngine {
         try inFront(run)
 
         switch action {
-        case .pressElement(let id), .typeInto(let id, _):
+        case .pressElement(let id), .typeInto(let id, _, _):
             guard let now = await desktop.inspect(element: id) else { throw HandsError("#\(id) is not there any more; look again first") }
             scene.target = now
-            // He may not see a window behind the front one at all, so a question names it.
-            if let element = element(of: action, run), run.list.windows.indices.contains(element.window), !run.list.windows[element.window].front {
+            // He may not see a window behind the front one at all, so a question names it. What has the keyboard is in none of
+            // those: a name that is being changed in the Finder is a window of its own.
+            if let element = element(of: action, run), run.list.windows.indices.contains(element.window), !run.list.windows[element.window].front,
+               !(await desktop.hasKeyboard(element: id)) {
                 let window = run.list.windows[element.window]
                 scene.behind = window.app + (window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)")
             }
@@ -225,7 +227,7 @@ extension HandsEngine {
         guard question.fitsAQuestion else { throw HandsError(RiskRules.tooLong, refused: true) }
         let question = question.visible
         run?.push = nil   // who comes forward while the user thinks about it is theirs
-        let deadline = min(run?.deadline ?? .distantFuture, clock.now.addingTimeInterval(HandsLimits.answerSeconds))
+        let deadline = min(run?.deadline ?? .distantFuture, clock.now.addingTimeInterval(HandsLimits.answerSeconds)), before = desktop.user
         var watch: Task<Void, any Error>?
         let answer = await questions.ask(until: deadline, clock: clock) { id in
             post(IslandEvent(session: SessionID.hands, mood: .needsYou, text: question, confirm: ConfirmRequest(id: id, deadline: deadline)))
@@ -241,7 +243,12 @@ extension HandsEngine {
         if run?.own != false { closeCard() }   // a task's next status line closes it, or its last word does
         if let run { try checkpoint(run) }
         guard let allowed = answer else { throw HandsError("the user said something more; look again first") }
-        if allowed { run?.agreed = desktop.user.acts }
+        if allowed {
+            let acts = desktop.user.acts - before.acts
+            run?.agreed = desktop.user.acts
+            // A yes by keys has changed nothing on the screen: what he thought out for after it still holds.
+            if acts <= 2, acts == desktop.user.signs - before.signs { run?.acts += acts }
+        }
         status(allowed ? tr("Thanks, going ahead", "Спасибо, продолжаю") : tr("OK, not doing that", "Хорошо, не буду"))
         return allowed
     }

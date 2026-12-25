@@ -51,10 +51,16 @@ extension HandsEngine {
 
     /// One validated action: through the gate, then onto the Mac.
     private func perform(_ call: HandsCall, _ run: HandsRun) async throws -> Did {
-        let action = call.action
-        doing(HandsDoing.phrase(action, element: element(of: action, run)), run)
+        let element = element(of: call.action, run)
+        var action = call.action
+        doing(HandsDoing.phrase(action, element: element), run)
         var did = Did(line: "\(call.label): ok")
         do {
+            // A label, the name of a row, a file: some of them say that they were pressed when nothing has happened.
+            if case .pressElement(let id) = action, let element, element.takesClicks, let at = try await desktop.clickSpot(of: id) {
+                action = .click(at: at, button: .left, count: 1, modifiers: [])
+                did.line = "clicked \(HandsStepText.named(element))"
+            }
             switch action {
             case .plan(let steps):
                 run.plan = steps
@@ -73,6 +79,7 @@ extension HandsEngine {
                 let push = (acts: desktop.user.acts, running: desktop.runningApps(), fresh: true)
                 if !action.isLook { (run.push, run.clicks) = (nil, desktop.user.clicks) }
                 try await execute(action, run, &did)
+                if action != call.action { (did.wantShot, run.hit) = (false, run.hit ?? element?.label) }
                 if run.allowed { did.line += " (asked first: the user said yes)" }
                 if action.bringsForward { run.push = push }
                 if let before {
@@ -85,7 +92,7 @@ extension HandsEngine {
         } catch let error as HandsError {
             if error.partly { acted(action, run, partly: true) }
             did.failed = true
-            did.line = call.label + (element(of: action, run).map { " (\(HandsStepText.named($0)))" } ?? "") + ": failed (\(error.message))"
+            did.line = call.label + (element.map { " (\(HandsStepText.named($0)))" } ?? "") + ": failed (\(error.message))"
             if error.refused { status(error.message) }
         } catch {
             if did.changed { acted(action, run, partly: true) }   // he was stopped in the middle of it
@@ -113,7 +120,8 @@ extension HandsEngine {
             did.line = "pressed \(element(of: action, run).map(HandsStepText.named) ?? "#\(id)")"
         case .typeInto, .type, .key, .holdKey:
             try await uncut(action, run) { [desktop] in try await desktop.perform(action, in: run.app) }
-            if case .typeInto(let id, let text) = action { did.line = "typed \(text.clipped(300).jsonQuoted) into \(element(of: action, run).map(HandsStepText.named) ?? "#\(id)")" }
+            if let text = action.text { run.typed = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last.map { String(String($0).oneLine.suffix(20)) } }
+            if case .typeInto(let id, let text, _) = action { did.line = "typed \(text.clipped(300).jsonQuoted) into \(element(of: action, run).map(HandsStepText.named) ?? "#\(id)")" }
         case .open(let target):
             guard let place = run.opening else { throw HandsError("there is nothing to open") }
             let before = desktop.frontApp()
@@ -149,7 +157,7 @@ extension HandsEngine {
     /// The element of the list an action names.
     func element(of action: HandsAction, _ run: HandsRun) -> HandsElement? {
         switch action {
-        case .pressElement(let id), .typeInto(let id, _): return run.list.elements.indices.contains(id - 1) ? run.list.elements[id - 1] : nil
+        case .pressElement(let id), .typeInto(let id, _, _): return run.list.elements.indices.contains(id - 1) ? run.list.elements[id - 1] : nil
         default: return nil
         }
     }

@@ -220,6 +220,7 @@ import UniformTypeIdentifiers
 
     func inspect(element id: Int) async -> HandsTarget? { await reader.inspect(id) }
     func hasKeyboard(element id: Int) async -> Bool { await reader.hasKeyboard(id) }
+    func clickSpot(of element: Int) async throws -> CGPoint? { try await reader.clickSpot(of: element) }
     func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
     func screenshot(region: CGRect?, side: Int) async throws -> HandsShot {
@@ -280,7 +281,7 @@ import UniformTypeIdentifiers
 
     func hover(at point: CGPoint) { try? input.move(to: point) }
 
-    func focus(element id: Int) async throws { try await reader.focus(id) }
+    func focus(element id: Int, at place: TextPlace) async throws { try await reader.focus(id, at: place) }
 
     func perform(_ action: HandsAction, in app: HandsApp?) async throws {
         if let reason = Self.refusal(of: action, windows: NSApplication.shared.windows, screenHeight: display.height) { throw HandsError(reason) }
@@ -295,7 +296,7 @@ import UniformTypeIdentifiers
             await arrived
         case .scroll(let at, let direction, let amount, let modifiers):
             try await input.scroll(at: at ?? pointer, direction: direction, amount: amount, modifiers: modifiers)
-        case .type(let text), .typeInto(_, let text):   // the element has the keyboard by now
+        case .type(let text), .typeInto(_, let text, _):   // the element has the keyboard by now
             let intoText = await reader.startWriting()
             try await whileInFront(app) { try await self.input.type(text, intoText: intoText, while: self.reader.stillWriting) }
         case .key(let combo, let repeats):
@@ -309,10 +310,24 @@ import UniformTypeIdentifiers
     }
 
     /// Keys go to whatever has the keyboard, and the user can bring another app there at any moment, in the middle of a long
-    /// text too, or click into one of Tishka's own windows: from then on nothing more is sent.
+    /// text too, or click into one of Tishka's own windows: from then on nothing more is sent. Nor is it once a key has come
+    /// back to Tishka, which happens with none of his windows having the keyboard as well (macOS 27, after a menu).
     private func whileInFront(_ app: HandsApp?, _ keys: @escaping @MainActor () async throws -> Void) async throws {
-        let news = [(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification), (.default, NSWindow.didBecomeKeyNotification)]
-        try await Self.send(keys, unless: news) { NSApplication.shared.keyWindow != nil || app.map { !self.isFront($0.pid) } == true }
+        let news = [(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification), (.default, NSWindow.didBecomeKeyNotification),
+                    (.default, UserMonitor.sawHisKey)]
+        let monitor = monitor
+        monitor.keys = UserMonitor.Keys()
+        let lost = {
+            // The next ones find the way. If he has a window with the keyboard, the user has just gone there, and may keep it.
+            if NSApplication.shared.keyWindow == nil { NSApplication.shared.freeKeys() }
+            return HandsError("the keys did not get to the app: the system gave them to \(AppInfo.name) instead", partly: monitor.keys.arrived > 0)
+        }
+        do {
+            try await Self.send(keys, unless: news) { monitor.keys.lost > 0 || NSApplication.shared.keyWindow != nil || app.map { !self.isFront($0.pid) } == true }
+        } catch is HandsError where monitor.keys.lost > 0 { throw lost() }
+        // The first of them may still be on its way.
+        if monitor.isListening { _ = await Self.settles(UserMonitor.sawHisKey, from: .default, within: 0.25) { monitor.keys != UserMonitor.Keys() } }
+        if monitor.keys.lost > 0 { throw lost() }
     }
 
     /// Sends `keys` until `elsewhere` holds. It is asked before the first of them and at each of the `news`.

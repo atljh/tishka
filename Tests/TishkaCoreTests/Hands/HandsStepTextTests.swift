@@ -155,8 +155,9 @@ import Testing
         var parents: [Int: Int] = [:]
         @discardableResult
         func add(_ role: String?, _ name: String? = nil, subrole: String? = nil, description: String? = nil, placeholder: String? = nil,
-                 value: String? = nil, frame: CGRect? = CGRect(x: 10, y: 10, width: 50, height: 20), under parent: Int? = nil) -> Int {
-            nodes.append(AccessibilityInfo(role: role, subrole: subrole, title: name, description: description, placeholder: placeholder, value: value, frame: frame))
+                 value: String? = nil, frame: CGRect? = CGRect(x: 10, y: 10, width: 50, height: 20), scheme: String? = nil, under parent: Int? = nil) -> Int {
+            nodes.append(AccessibilityInfo(role: role, subrole: subrole, title: name, description: description, placeholder: placeholder, value: value, frame: frame,
+                                           scheme: scheme))
             let id = nodes.count - 1
             if let parent {
                 nodes[parent].children.append(id)
@@ -188,6 +189,20 @@ import Testing
             "1 AXButton Back -", "2 AXStaticText - Inbox (3)", "3 AXTextField Search cats", "4 AXTextArea Message -", "5 AXCheckBox Remember 1",
         ])
         #expect(nodes == [2, 3, 4, 5, 7], "element #n is nodes[n - 1]")
+    }
+
+    /// Among icons a file is a picture: the desktop had nothing on it.
+    @Test func aFileAmongTheIconsOfTheFinderIsListed() {
+        let tree = Tree(), finder = HandsApp(name: "Finder", bundleID: "com.apple.finder")
+        let root = tree.add("AXScrollArea"), icons = tree.add("AXGroup", under: root)
+        let report = tree.add("AXImage", "report.pdf", scheme: "file", under: icons)
+        tree.add("AXImage", "A picture on a page", scheme: "https", under: icons)
+        tree.add("AXImage", description: "A badge", scheme: "file", under: icons)
+        let screen = AccessibilityWalk.list(windows: [tree.window(root, "")], app: "Finder", display: display, read: tree.read).screen
+        #expect(HandsStepText.table(screen, scale: 1).contains("#1 file \"report.pdf\"") && screen.elements.count == 1)
+        let hit = AccessibilityWalk.target(hit: report, in: finder, parent: { tree.parents[$0] }, read: tree.read)
+        #expect(hit.name == "report.pdf" && RiskRules.check(.click(at: .zero, button: .left, count: 1, modifiers: []), HandsScene(target: hit)) == .allow, "it selects it")
+        #expect(RiskRules.check(.click(at: .zero, button: .left, count: 2, modifiers: []), HandsScene(target: hit)) == .ask("Click “report.pdf” ×2 in Finder?"), "that opens it")
     }
 
     @Test func aPasswordFieldAndEverythingInsideItStayOut() {
@@ -340,14 +355,31 @@ import Testing
     }
 
     /// Told of a list as "Eggs Bread", he could not see its lines, nor that it ended in an empty one, and left a gap in it.
-    @Test func whatStandsInAFieldKeepsItsLines() {
+    /// Reminders counts its welcome sheet among its windows, and the sheet hangs from its window as well.
+    @Test func aSheetIsListedOnce() {
+        let tree = Tree()
+        let root = tree.add("AXWindow"), sheet = tree.add("AXSheet", under: root)
+        tree.add("AXButton", "Not Now", under: sheet)
+        tree.add("AXButton", "Add Reminder", under: root)
+        for windows in [[tree.window(sheet), tree.window(root)], [tree.window(root), tree.window(sheet)]] {
+            let (screen, _, _) = AccessibilityWalk.list(windows: windows, app: "Reminders", display: display, read: tree.read)
+            #expect(screen.elements.map(\.name) == ["Not Now", "Add Reminder"])
+        }
+    }
+
+    @Test func whatStandsInAFieldKeepsItsLines() throws {
         let tree = Tree()
         let root = tree.add("AXWindow")
         tree.add("AXTextArea", value: "Eggs\r\n  Brown   bread\n\nCheese\n", under: root)
         tree.add("AXTextArea", value: " \n\n", under: root)
-        tree.add("AXTextArea", value: String(repeating: "one\n", count: 100_000), under: root)
+        tree.add("AXTextArea", value: "Dear Ana,\n" + String(repeating: "and so on ", count: 100_000) + "\nYours, Boris\n", under: root)
+        tree.add("AXTextField", value: String(repeating: "one ", count: 100_000), under: root)
         let (screen, _, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "TextEdit", display: display, read: tree.read)
-        #expect(screen.elements.map(\.value) == ["Eggs\nBrown bread\n\nCheese\n", nil, String(repeating: "one\n", count: 15)])
+        #expect(screen.elements[0].value == "Eggs\nBrown bread\n\nCheese\n" && screen.elements[1].value == nil)
+        // Most of what is written goes to the end of a text.
+        let long = try #require(screen.elements[2].value)
+        #expect(long.hasPrefix("Dear Ana,\nand so on and") && long.contains(" … ") && long.hasSuffix("and so on\nYours, Boris\n") && long.count <= 403)
+        #expect(screen.elements[3].value?.count == 60)
     }
 
     /// A page's table came three times over, by its rows and by each of its columns, and nothing after it found room in the list.

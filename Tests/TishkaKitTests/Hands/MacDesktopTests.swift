@@ -32,7 +32,9 @@ import Testing
         remember.frame = CGRect(x: 10, y: 140, width: 140, height: 24)
         let note = NSTextField(labelWithString: "Inbox (3)")
         note.frame = CGRect(x: 10, y: 180, width: 140, height: 20)
-        [send, to, password, remember, note].forEach(content.addSubview)
+        let list = NSTextView(frame: CGRect(x: 220, y: 10, width: 90, height: 200))
+        list.string = "eggs\nmilk"
+        [send, to, password, remember, note, list].forEach(content.addSubview)
         window.contentView = content
         window.orderFrontRegardless()
         return window
@@ -97,6 +99,37 @@ import Testing
         #expect(await reader.inspect(999) == nil)
     }
 
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func theCursorGoesWhereTheTextBelongs() async throws {
+        let views = try #require(Offscreen.window.contentView?.subviews)
+        let to = try #require(views.compactMap { $0 as? NSTextField }.first), list = try #require(views.compactMap { $0 as? NSTextView }.first)
+        let reader = AccessibilityReader()
+        let screen = try await listed(by: reader, display: Offscreen.region)
+        for (role, length, cursor) in [("AXTextField", 15, { to.currentEditor()?.selectedRange }), ("AXTextArea", 9, { list.selectedRange() })] as [(String, Int, () -> NSRange?)] {
+            let id = try #require(screen.elements.first { $0.role == role }?.id)
+            for (place, range) in [(TextPlace.start, NSRange(location: 0, length: 0)), (.end, NSRange(location: length, length: 0)), (.replace, NSRange(location: 0, length: length))] {
+                try await reader.focus(id, at: place)
+                #expect(cursor() == range, "\(role), \(place)")
+            }
+        }
+        Offscreen.window.makeFirstResponder(nil)
+    }
+
+    /// Where the window is nobody can click, so of what knows no press he says that it cannot be reached.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func whatKnowsNoPressIsToldFromAButton() async throws {
+        _ = Offscreen.window
+        let reader = AccessibilityReader()
+        let screen = try await listed(by: reader, display: Offscreen.region)
+        for role in ["AXButton", "AXCheckBox"] { #expect(try await reader.clickSpot(of: #require(screen.elements.first { $0.role == role }?.id)) == nil, "\(role)") }
+        let label = try #require(screen.elements.first { $0.role == "AXStaticText" })
+        do {
+            #expect(try await reader.clickSpot(of: label.id) == label.center)
+        } catch let error as HandsError {
+            #expect(error.message.hasPrefix("it takes a click"))
+        }
+    }
+
     /// An app that does not answer is still an app, and the rules go by whose place it is.
     @Test func aPlaceThatDoesNotAnswerIsKnownByItsOwner() async {
         let owner = HandsApp(name: "AirDrop", bundleID: "com.apple.Sharing.AirDropUI")
@@ -106,7 +139,7 @@ import Testing
     @Test func aStaleElementIsNeverPressed() async {
         let reader = AccessibilityReader()
         await #expect(throws: HandsError("no element #1 on screen now")) { try await reader.press(1) }
-        await #expect(throws: HandsError("no element #0 on screen now")) { try await reader.focus(0) }
+        await #expect(throws: HandsError("no element #0 on screen now")) { try await reader.focus(0, at: .end) }
     }
 
     @Test func tishkaNeverReadsOrQuitsHimself() async {
@@ -205,6 +238,31 @@ import Testing
                 try await sending.value
             }
             #expect(sink.events.count < 200 && sink.types.last == .keyUp, "and nothing is left held down")
+        }
+    }
+
+    /// On macOS 27, once the user had opened a menu and closed it, every key went to Tishka himself, and "Written." he said.
+    @Test func aKeyThatComesBackToHimIsNotSaidToBePressed() async throws {
+        let desktop = MacDesktop(input: sink.input()), monitor = desktop.monitor
+        func seen(elsewhere: Bool, late: Bool = false) {
+            sink.after = { [sink] number in
+                guard let event = NSEvent(cgEvent: sink.events[number - 1]) else { return }
+                if late { Task { monitor.saw(event, elsewhere: elsewhere) } } else { monitor.saw(event, elsewhere: elsewhere) }
+            }
+        }
+        let long = String(repeating: "abcdefgh", count: 50), lost = HandsError("the keys did not get to the app: the system gave them to Tishka instead")
+        monitor.start {}
+        defer { monitor.stop() }
+
+        seen(elsewhere: true, late: true)
+        try await desktop.perform(.key(KeyCombo(modifiers: .command, key: "s"), repeats: 1), in: nil)
+        #expect(sink.types == [.keyDown, .keyUp])
+        for late in [false, true] {
+            seen(elsewhere: false, late: late)
+            await #expect(throws: lost) { try await desktop.perform(.key(KeyCombo(modifiers: .command, key: "s"), repeats: 1), in: nil) }
+            sink.events = []
+            await #expect(throws: lost) { try await desktop.perform(.type(long), in: nil) }
+            #expect(sink.events.count < 20 && sink.types.last == .keyUp, "the rest stays unsent")
         }
     }
 

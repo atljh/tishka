@@ -39,6 +39,8 @@ import TishkaCore
         let port = Int.random(in: 20_000...48_000), listener = Process()   // below those the system hands out by itself
         listener.executableURL = URL(fileURLWithPath: "/usr/bin/nc")
         listener.arguments = ["-l", "127.0.0.1", "\(port)"]
+        // Should it ever outlive the tests, `swift test` would wait for the end of what it can write to.
+        (listener.standardOutput, listener.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice)
         try listener.run()
         defer { listener.terminate() }
         let mac = MacCommands(input: EventSink().input())   // looked at, not called up: it takes one call and goes

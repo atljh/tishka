@@ -4,11 +4,11 @@ import Foundation
 public enum HandsDoing {
     /// - Parameter element: what a `press_element` or `type_into` lands on, when it is in the list.
     public static func phrase(_ action: HandsAction, element: HandsElement? = nil) -> String {
-        let onto = element.map { $0.name?.named ?? HandsStepText.role($0.role) }
+        let onto = element.map { $0.label?.oneLine.clipped(60).named ?? HandsStepText.role($0.role) }
         switch action {
         case .pressElement:
             return onto.map { tr("Pressing \($0)", "Нажимаю \($0)") } ?? tr("Pressing", "Нажимаю")
-        case .typeInto(_, let text), .type(let text):
+        case .typeInto(_, let text, _), .type(let text):
             let typing = tr("Typing “\(short(text))”", "Печатаю «\(short(text))»")
             return onto.map { tr("\(typing) into \($0)", "\(typing) в \($0)") } ?? typing
         case .key(let combo, _), .holdKey(let combo, _): return tr("Pressing \(combo.shown)", "Нажимаю \(combo.shown)")

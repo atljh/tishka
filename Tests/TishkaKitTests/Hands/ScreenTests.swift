@@ -250,6 +250,33 @@ import Testing
         #expect(monitor.user.acts == 3, "a click on the island is an answer to him")
     }
 
+    @Test func theKeysOfAYesAreToldFromTheRest() throws {
+        func press(_ code: CGKeyCode, _ flags: CGEventFlags, _ type: CGEventType = .keyDown) throws -> NSEvent {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true))
+            (event.type, event.flags) = (type, flags)
+            return try #require(NSEvent(cgEvent: event))
+        }
+        monitor.saw(try press(55, .maskCommand, .flagsChanged), elsewhere: true)
+        monitor.saw(try press(36, .maskCommand), elsewhere: true)
+        #expect(monitor.user.acts == 2 && monitor.user.signs == 2)
+        monitor.saw(try press(55, [], .flagsChanged), elsewhere: true)
+        #expect(monitor.user.acts == 2, "let go of")
+        for flags: CGEventFlags in [[], [.maskCommand, .maskShift]] { monitor.saw(try press(36, flags), elsewhere: true) }
+        monitor.saw(try press(9, .maskCommand), elsewhere: true)
+        #expect(monitor.user.acts == 5 && monitor.user.signs == 2, "a Return, ⇧⌘↩ and ⌘V do something")
+    }
+
+    /// The system can hand his keys to himself, though none of his windows has the keyboard.
+    @Test func whereHisOwnKeysGotToIsSeen() throws {
+        monitor.saw(try key(0), elsewhere: false)
+        monitor.saw(try event(.leftMouseDown, his: true), elsewhere: false)
+        #expect(monitor.keys == UserMonitor.Keys(), "the user's own, and a click")
+        monitor.saw(try key(0, his: true), elsewhere: true)
+        monitor.saw(try key(0, his: true), elsewhere: false)
+        monitor.saw(try key(0, his: true), elsewhere: false)
+        #expect(monitor.keys == UserMonitor.Keys(arrived: 1, lost: 2) && monitor.user.acts == 0)
+    }
+
     /// Whoever writes is still at it. Return, Tab, Esc and a shortcut end that or go elsewhere.
     @Test func whatIsWrittenIsToldFromOtherKeys() throws {
         for code: CGKeyCode in [0, 49, 51, 123] { monitor.saw(try key(code), elsewhere: true) }   // a, a space, one letter back, an arrow
@@ -272,7 +299,18 @@ import Testing
         monitor.saw(try scroll(0), elsewhere: true)
         #expect(monitor.user == HandsUser())
         monitor.saw(try scroll(-3), elsewhere: true)
-        #expect(monitor.user.acts == 1 && monitor.user.last != nil)
+        #expect(monitor.user.acts == 1 && monitor.user.scrolls == 1 && monitor.user.last != nil)
+    }
+
+    @Test func aRightClickIsToldFromALeftOne() throws {
+        let control = try event(.leftMouseDown)
+        control.cgEvent?.flags = .maskControl
+        let held = try #require(control.cgEvent.flatMap(NSEvent.init(cgEvent:)))
+        for (click, right) in [(try event(.leftMouseDown), false), (try event(.rightMouseDown), true), (try event(.leftMouseDown), false), (held, true)] {
+            monitor.saw(click, elsewhere: true)
+            #expect(monitor.user.right == right)
+        }
+        #expect(monitor.user.clicks == 4 && monitor.user.scrolls == 0)
     }
 
     /// The system keeps ⌘Tab to itself, and all that anyone else sees of it is the ⌘.
