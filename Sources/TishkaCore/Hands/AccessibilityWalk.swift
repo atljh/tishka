@@ -77,8 +77,8 @@ public enum AccessibilityWalk {
             while let (node, sight) = stack.popLast(), count < cap.elements, visited < nodeLimit {
                 visited += 1
                 let info = read(node)
-                // A password field is not listed, and neither is anything inside it.
-                if info.subrole == secureField { continue }
+                // A password field is not listed, and neither is anything inside it. A table's columns hold what its rows have shown.
+                if info.subrole == secureField || info.role == "AXColumn" { continue }
                 // A menu that is closed has all its items, and no size.
                 if info.role == "AXMenu", let size = info.frame?.size, size.width < 4 || size.height < 4 { continue }
                 if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: sight) }), frame.width >= 4, frame.height >= 4 {

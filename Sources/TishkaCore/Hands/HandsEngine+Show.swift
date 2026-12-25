@@ -39,8 +39,7 @@ public struct HandsRing: Sendable {
             }
         }
         let user = desktop.user, acts = user.acts - before.acts, letters = user.letters - before.letters
-        // A little beside it counts too: so it does for many a control.
-        let hit = user.clicks > before.clicks && user.clicked.map(frame.insetBy(dx: -4, dy: -4).contains) == true
+        let hit = user.clicks > before.clicks && user.clicked.map { takes($0, on: desktop.screenSize) } == true
         if field {
             // Whatever else they do is the end of the writing, and so is a longer rest.
             let rests = user.last.map { now().timeIntervalSince($0) >= HandsLimits.writtenPause } == true
@@ -50,6 +49,15 @@ public struct HandsRing: Sendable {
         }
         if hit { return .pressed }
         return acts > 0 ? .passed : there == frame ? nil : .gone
+    }
+
+    /// A little beside it counts too: so it does for many a control. At the edge of the display it is all that lies between:
+    /// the Apple menu opens under a pointer that is thrown into the corner, and an icon in the Dock takes a click below it.
+    private func takes(_ point: CGPoint, on display: CGSize) -> Bool {
+        func within(_ at: CGFloat, _ low: CGFloat, _ high: CGFloat, _ end: CGFloat) -> Bool {
+            at >= (low < 16 ? 0 : low - 4) && at <= (end - high < 16 ? end : high + 4)
+        }
+        return within(point.x, frame.minX, frame.maxX, display.width) && within(point.y, frame.minY, frame.maxY, display.height)
     }
 }
 

@@ -241,7 +241,7 @@ public final class IslandWindowController {
         if !model.ctx.draft.text.isEmpty, !speaking { island.handle(.typing(isUp)) }
     }
 
-    /// Hands the keyboard back to the app in front, at once. The chat stays as it is, and a click on the island takes
+    /// Hands the keyboard back to the app in front, at once. The chat stays as it is, and a click on its text field takes
     /// the keyboard again. For Tishka's hands: they press no key while a window of his own would get it.
     public func releaseKeyboard() {
         guard panel.isKeyWindow else { return }

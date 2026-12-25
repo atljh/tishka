@@ -19,14 +19,15 @@ extension Island {
         }
 
         /// "2 working · 1 needs you", "All quiet".
-        static func summary(_ sessions: [Session], waiting: Int, now: Date) -> String {
+        /// - Parameter quiet: say so when there is nothing to count. Under a card that is open it would not be true.
+        static func summary(_ sessions: [Session], waiting: Int, now: Date, quiet: Bool = true) -> String {
             let working = sessions.filter { $0.hasTile && $0.working(at: now) }.count
             let finished = sessions.filter { $0.hasTile && $0.unseen && ($0.state == .done || $0.state == .failed) }.count
             var parts: [String] = []
             if working > 0 { parts.append(tr("\(working) working", Russian.working(working))) }
             if waiting > 0 { parts.append(tr(waiting == 1 ? "1 needs you" : "\(waiting) need you", Russian.waiting(waiting))) }
             if finished > 0 { parts.append(tr("\(finished) finished", Russian.finished(finished))) }
-            return parts.isEmpty ? tr("All quiet", "Всё тихо") : parts.joined(separator: " · ")
+            return parts.isEmpty && quiet ? tr("All quiet", "Всё тихо") : parts.joined(separator: " · ")
         }
 
         /// The summary's counts in Russian. Apart from `summary` so that their forms can be checked

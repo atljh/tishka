@@ -61,7 +61,7 @@ extension HandsEngine {
         var app: HandsApp?
         if case .ask(let question) = verdict {
             guard try await ask(question, run) else { return false }
-            (waited, app) = (true, run.app)
+            (waited, app, run.allowed) = (true, run.app, true)
         }
         // Thinking and answering take time. What was judged must still be what is there.
         if waited {

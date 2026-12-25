@@ -258,7 +258,7 @@ struct IslandQuestionTests {
         rig.post(.session("api", .needsYou, "needs your OK: git push"))
         rig.post(.session("api", .working, "subagent: reading docs", keepsWaiting: true))
         #expect(rig.snapshot.waitingCount == 1)
-        #expect(rig.snapshot.summary == "1 needs you")
+        #expect(rig.island.sessions.summary == "1 needs you")
 
         rig.post(IslandEvent(session: "api"))
         #expect(rig.snapshot.waitingCount == 0)
@@ -284,12 +284,15 @@ struct IslandQuestionTests {
     @Test func aQuestionCanBePutAwayOnceItsSessionHasBeenSilentForHalfAnHour() {
         let rig = IslandRig()
         rig.post(.session("api", .needsYou, "needs your OK"))
+        rig.to(20)   // its card has folded
         rig.handle(.hover(true))
         #expect(rig.snapshot.tiles.map(\.dismissible) == [false])
         rig.handle(.dismissTile("api"))
         #expect(rig.snapshot.waitingCount == 1, "putting it away would not answer it")
 
+        rig.handle(.hover(false))
         rig.to(1801)
+        rig.handle(.hover(true))
         #expect(rig.snapshot.tiles.map(\.dismissible) == [true])
         rig.handle(.dismissTile("api"))
         #expect(rig.snapshot.waitingCount == 0)

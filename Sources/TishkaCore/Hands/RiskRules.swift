@@ -45,7 +45,7 @@ enum RiskRules {
            action.combo?.modifiers.isSubset(of: .shift) != false { return .allow }
 
         let question = Self.question(action, scene), places = scene.touched.compactMap(place)
-        if !places.isEmpty, !own || pastes || runs(action) { return place(target) == .lists && selects(action, target) ? .allow : .ask(question) }
+        if !places.isEmpty, !own || pastes || runs(action) { return place(target) == .lists && browses(action, target) ? .allow : .ask(question) }
         if places.contains(.terminal) { return .allow }   // the user's own words: whatever else he wants there
         if writes, !own, mayBeSecret(into) { return .ask(question) }
         // "Paste it here" is all a page has to write to get a password the user copied. Only his own copy, into a text field, is free.
@@ -69,11 +69,17 @@ enum RiskRules {
         return twice || !action.held.isSubset(of: .shift) || scene.behind != nil ? verdict.or(.ask(question)) : verdict
     }
 
-    /// The one thing that is free in Finder, the file panels and the Settings: it selects, or turns a page.
-    private static func selects(_ action: HandsAction, _ target: HandsTarget) -> Bool {
-        guard case .click(_, .left, 1, []) = action else { return false }
-        return ["AXRow", "AXCell", "AXStaticText", "AXTextField"].contains(target.role ?? "")
+    /// What is free in Finder, the file panels and the Settings: a click that selects or turns a page, and a key that makes an
+    /// empty folder or shows another one. Neither opens a file, nor does it touch what is selected.
+    private static func browses(_ action: HandsAction, _ target: HandsTarget) -> Bool {
+        switch action {
+        case .click(_, .left, 1, []): ["AXRow", "AXCell", "AXStaticText", "AXTextField"].contains(target.role ?? "")
+        case .key(let combo, 1): browsing.matches(combo.normalized) && target.role?.hasPrefix("AXMenu") != true
+        default: false
+        }
     }
+    /// A new folder, window or tab, back, forward and up, the four ways to look at a folder, and closing the window.
+    private static let browsing = HandsPattern(#"^cmd\+([1-4ntw\[\]]|up|shift\+n)$"#)
 
     // MARK: - Keys
 
@@ -317,6 +323,12 @@ enum RiskRules {
            "Это слишком длинно, чтобы показать вам заранее, поэтому сделайте это сами.")
     }
 
+    /// An app as the user reads of it. The helpers behind the system's own dialogs, "SecurityAgent" and "UserNotificationCenter"
+    /// among them, are nobody's acquaintances: it is macOS that asks there. The Installer has a name.
+    static func shown(_ app: HandsApp) -> String {
+        place(HandsTarget(app: app.name, appID: app.bundleID)) == .system && app.bundleID != "com.apple.installer" ? "macOS" : app.name
+    }
+
     /// What it lands on, inside a question.
     private static func what(_ target: HandsTarget?) -> String { target?.name?.named ?? tr("something without a name", "что-то без названия") }
 
@@ -328,8 +340,8 @@ enum RiskRules {
     /// The whole question, whichever rule asks it: what he will do, to what, where, and what the user cannot tell from that.
     private static func question(_ action: HandsAction, _ scene: HandsScene) -> String {
         let target = scene.target, places = scene.touched.compactMap(place), returns = action.pressesReturn
-        let here = scene.app(of: target).map { tr(" in \($0.name)", " в \($0.name)") } ?? ""
-        let from = scene.crossesApps ? scene.app(of: scene.source).map { tr(" from \($0.name)", " из \($0.name)") } ?? "" : ""
+        let here = scene.app(of: target).map(shown).map { tr(" in \($0)", " в \($0)") } ?? ""
+        let from = scene.crossesApps ? scene.app(of: scene.source).map(shown).map { tr(" from \($0)", " из \($0)") } ?? "" : ""
         let times = action.times > 1 ? " ×\(action.times)" : "", held = KeyCombo(modifiers: action.held).shown
         let it = what(target) + times + here + (held.isEmpty ? "" : tr(", holding \(held)", ", удерживая \(held)"))
         // A terminal is named after whatever runs in it.

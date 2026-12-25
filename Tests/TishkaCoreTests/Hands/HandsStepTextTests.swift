@@ -23,6 +23,15 @@ import Testing
         #expect(HandsStepText.table(HandsScreen(), scale: 2) == "(none: this app shares no accessibility list, use the screenshot)")
     }
 
+    /// Before, all three read alike: a real model typed the same line three times into an app that hung, and all of it came in the end.
+    @Test func whyNothingIsListedIsSaid() {
+        var closed = HandsScreen(), hung = HandsScreen()
+        (closed.windowless, hung.silent) = (true, true)
+        #expect(HandsStepText.table(closed, scale: 2) == "(none: the app has no window open)")
+        let said = HandsStepText.table(hung, scale: 2)
+        #expect(said.contains("does not answer") && said.contains("wait") && said.contains("tell the user"))
+    }
+
     @Test func aStepIsSixParagraphs() {
         var history = HandsHistory()
         let empty = HandsStepText.block(task: "Book a table", plan: "", history: history, app: "Safari", screen: CGSize(width: 1024, height: 665), table: "T", screenshot: true)
@@ -311,6 +320,23 @@ import Testing
         #expect(screen.elements.map(\.role) == ["AXLink", "AXStaticText", "AXTextField"])
         #expect(screen.elements[1].value?.count == 60)
         #expect(screen.elements[2].value == nil, "a value that only repeats the name is left out")
+    }
+
+    /// A page's table came three times over, by its rows and by each of its columns, and nothing after it found room in the list.
+    @Test func aTablesCellsAreListedOnce() {
+        let tree = Tree()
+        let root = tree.add("AXWindow")
+        tree.add("AXButton", subrole: "AXCloseButton", under: root)
+        let table = tree.add("AXTable", under: root)
+        let rows = [tree.add("AXRow", under: table), tree.add("AXRow", under: table)], column = tree.add("AXColumn", under: table)
+        for (row, text) in zip(rows, ["Born", "Died"]) {
+            let cell = tree.add("AXCell", under: row)
+            tree.add("AXStaticText", value: text, under: cell)
+            tree.nodes[column].children.append(cell)
+        }
+        let (screen, _, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "Safari", display: display, read: tree.read)
+        #expect(screen.elements.map(\.value) == [nil, "Born", "Died"])
+        #expect(HandsStepText.table(screen, scale: 1).contains("#1 button (closebutton) @35,20\n"), "a window's own buttons have no name")
     }
 
     @Test func aClickOnALabelIsJudgedByTheControlThatOwnsIt() {

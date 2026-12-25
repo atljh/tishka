@@ -63,7 +63,7 @@ enum ChatTools {
             let outcome = shows ? await hands.show(task: task, asked: asked, saying: saying) : await hands.run(task: task, asked: asked)
             let what = "hands, asked \(shows ? "to show" : "for") \"\(ChatMemory.plain(task, 200))\""
                 + outcome.added.suffix(5).map { ", then the user said \"\(ChatMemory.plain($0, 200))\"" }.joined()
-            let steps = outcome.actions.suffix(10).map { ChatMemory.plain($0, 100) }
+            let steps = outcome.actions.suffix(10).map { ChatMemory.plain($0, 160) }
             let ranSteps = "Steps that ran: \(steps.isEmpty ? "none" : steps.joined(separator: ", "))"
             var report: JSONValue = ["state": .string(outcome.state.rawValue),
                                      "actions": .array(outcome.actions.suffix(10).map(JSONValue.string)),
