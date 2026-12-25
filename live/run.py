@@ -28,6 +28,12 @@ def note(*words):
         f.write(line + "\n")
 
 
+def launch(*words):
+    """`open`, which may not come back for minutes on these machines."""
+    try: subprocess.run(["open", *words], timeout=40)
+    except subprocess.TimeoutExpired: note("   open", *words, "did not come back")
+
+
 # --- what one step shows ---------------------------------------------------------------------------------------------
 
 class Element:
@@ -430,7 +436,7 @@ def ready(app=None):
     if questions.up:
         answer(False)
     if app:
-        subprocess.run(["open", "-a", app])
+        launch("-a", app)
         if not until(lambda: user("front") == app, 15):
             note(f"   {app} did not come to the front: {user('front')}")
     user("move", width() - 60, 560)

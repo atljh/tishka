@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-latest, xcode-27]
+        machine: [macos-latest, xcode-27, macos-26-intel]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 80
     env:

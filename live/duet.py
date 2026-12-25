@@ -40,6 +40,16 @@ class Talk:
                 note("   not pushed:", done.stderr.decode()[-200:].replace(os.environ["GITHUB_TOKEN"], "…"))
                 time.sleep(1)
 
+    def tell(self):
+        """The driver's own log goes out as well, every twenty seconds: GitHub shows it only once the run is over."""
+        said = b""
+        while True:
+            time.sleep(20)
+            now = (OUT / run.LOG).read_bytes()
+            if now != said:
+                self.send({"log.txt": now})
+                said = now
+
     def reply(self, n, seconds):
         end = time.time() + seconds
         while time.time() < end:
@@ -200,12 +210,12 @@ def dark(): return "Dark" in subprocess.run(["defaults", "read", "-g", "AppleInt
 
 
 def note_open():
-    subprocess.run(["open", "-a", "TextEdit", str(DOCS / "shopping.txt")])
+    launch("-a", "TextEdit", str(DOCS / "shopping.txt"))
     time.sleep(3)
 
 
 def form():
-    subprocess.run(["open", "-a", "Safari", f"{BASE}/order.html"])
+    launch("-a", "Safari", f"{BASE}/order.html")
     time.sleep(5)
 
 
@@ -237,6 +247,7 @@ def main():
         answer = model.talk.reply(0, 150)
         note("somebody is there:", answer)
         sys.exit(0 if answer else "nobody answers")
+    threading.Thread(target=model.talk.tell, daemon=True).start()
     signal.signal(signal.SIGALRM, lambda *_: sys.exit("out of time"))
     signal.alarm(56 * 60)
     for name in ("TextEdit", "Safari", "Calculator", "System Settings"):
