@@ -44,8 +44,10 @@ enum ChatTools {
     }
 
     /// Carries out one call. Never throws: a failure is a result the model can talk about.
-    /// - Parameter asked: the user's message.
-    @MainActor static func run(_ call: LLMToolCall, asked: String, with hands: any HandsPort) async -> Ran {
+    /// - Parameters:
+    ///   - asked: the user's message.
+    ///   - saying: gets what he shows them, to read it aloud.
+    @MainActor static func run(_ call: LLMToolCall, asked: String, with hands: any HandsPort, saying: @escaping @MainActor (String) -> Void = { _ in }) async -> Ran {
         switch call.name {
         case lookAtScreen.name:
             guard let picture = await hands.screenshot() else {
@@ -58,7 +60,7 @@ enum ChatTools {
             guard !task.isEmpty else {
                 return failed(call, what: call.name, tr("I did not get what to do.", "Я не понял, что нужно сделать."))
             }
-            let outcome = shows ? await hands.show(task: task, asked: asked) : await hands.run(task: task, asked: asked)
+            let outcome = shows ? await hands.show(task: task, asked: asked, saying: saying) : await hands.run(task: task, asked: asked)
             let what = "hands, asked \(shows ? "to show" : "for") \"\(ChatMemory.plain(task, 200))\""
                 + outcome.added.suffix(5).map { ", then the user said \"\(ChatMemory.plain($0, 200))\"" }.joined()
             let steps = outcome.actions.suffix(10).map { ChatMemory.plain($0, 100) }

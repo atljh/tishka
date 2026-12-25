@@ -21,7 +21,7 @@ import TishkaCore
         opening += 1
         let opening = self.opening
         // An input device that hangs would have him listen to nothing for good.
-        let result = await withLimit(5) { [engine] in
+        let result = await withLimit(5) { [engine, weak self] in
             await engine.start(
                 frame: { [weak self] frame, rms in
                     DispatchQueue.main.async { [weak self] in

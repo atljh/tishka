@@ -41,8 +41,8 @@ import TishkaCore
         await engine.run(task: task, asked: asked)
     }
 
-    public func show(task: String, asked: String) async -> HandsOutcome {
-        await engine.show(task: task, asked: asked)
+    public func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome {
+        await engine.show(task: task, asked: asked, saying: saying)
     }
 
     public func hear(_ words: String) -> Bool { engine.hear(words) }

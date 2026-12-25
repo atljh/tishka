@@ -17,16 +17,11 @@ import TishkaCore
     }
 
     func screenText() async throws -> [String] {
-        try await Self.onScreen { try ScreenReader.text(in: $0) }
+        try await ScreenReader.text(in: ScreenCapture.image(longEdge: nil))
     }
 
     func screenCodes() async throws -> [String] {
-        try await Self.onScreen { try ScreenReader.codes(in: $0) }
-    }
-
-    /// Every pixel of the main display, read off the main thread. The picture never leaves this function.
-    private nonisolated static func onScreen(_ read: @Sendable (CGImage) throws -> [String]) async throws -> [String] {
-        try read(try await ScreenCapture.image(longEdge: nil))
+        try await ScreenReader.codes(in: ScreenCapture.image(longEdge: nil))
     }
 
     func copy(_ text: String) {
@@ -110,28 +105,35 @@ import TishkaCore
         try await run("/usr/bin/osascript", ["-e", "tell application \"\(app)\" to \(what)"])
     }
 
-    /// Runs a system tool off the main thread and returns what it printed.
+    /// Runs a system tool off the main thread and returns what it printed. When the task is cancelled it is ended: what it
+    /// has already asked of another app goes on, only nobody waits for that any more.
+    // ponytail: a cancel in the instant before it runs is missed; then it ends by itself, AppleScript after two minutes at the latest.
     @discardableResult
-    private nonisolated static func run(_ tool: String, _ arguments: [String], fine: Set<Int32> = [0]) async throws -> String {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: tool)
-                process.arguments = arguments
-                let output = Pipe()
-                process.standardOutput = output
-                process.standardError = FileHandle.nullDevice
-                process.standardInput = FileHandle.nullDevice
-                do {
-                    try process.run()
-                    let printed = output.fileHandleForReading.readDataToEndOfFile()
-                    process.waitUntilExit()
-                    guard fine.contains(process.terminationStatus) else { throw CocoaError(.executableLoad) }
-                    continuation.resume(returning: String(decoding: printed, as: UTF8.self))
-                } catch {
-                    continuation.resume(throwing: error)
+    nonisolated static func run(_ tool: String, _ arguments: [String], fine: Set<Int32> = [0]) async throws -> String {
+        try Task.checkCancellation()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let output = Pipe()
+                    process.standardOutput = output
+                    do {
+                        try process.run()
+                        let printed = output.fileHandleForReading.readDataToEndOfFile()
+                        process.waitUntilExit()
+                        guard fine.contains(process.terminationStatus) else { throw CocoaError(.executableLoad) }
+                        continuation.resume(returning: String(decoding: printed, as: UTF8.self))
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
                 }
             }
+        } onCancel: {
+            if process.isRunning { process.terminate() }
         }
     }
 }

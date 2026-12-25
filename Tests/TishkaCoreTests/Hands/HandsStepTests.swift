@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// What one step sends to the model, and what it keeps of the reply.
-@MainActor @Suite struct HandsStepTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsStepTests {
     let rig = Rig()
 
     @Test func everyStepIsOneFreshMessageWithTheSixParagraphs() async {
@@ -97,7 +97,7 @@ import Testing
         let outcome = await rig.engine.run(task: "press")
         #expect(outcome.notes == ["Starting now.", "Looking for the button", "Step 2: pressing", "All pressed."])
         #expect(rig.llm.text(2).contains("Your plan:\n1. Find it\n2. Press it\n\n"))
-        #expect(rig.llm.text(3).contains("2. (Step 2: pressing)\n2. pressed #2"))
+        #expect(rig.llm.text(3).contains("2. (Step 2: pressing)\n2. pressed link \"Item 2\""))
         #expect(!rig.llm.text(3).contains("Starting now"), "what follows a plan is a status line, not history")
         #expect(rig.desktop.said.contains("Starting now."))
     }

@@ -15,7 +15,7 @@ enum Frontmost {
     /// The title of the app's focused window. This asks the app, so it happens off the main
     /// actor and gives up quickly on one that does not answer. nil without Accessibility.
     static func windowTitle(pid: pid_t) async -> String? {
-        await Task.detached(priority: .userInitiated) { () -> String? in
+        await offMain { () -> String? in
             guard AXIsProcessTrusted() else { return nil }
             let app = AXUIElementCreateApplication(pid)
             AXUIElementSetMessagingTimeout(app, 0.3)
@@ -26,6 +26,6 @@ enum Frontmost {
             // The type was checked on the line above; Swift cannot do this cast conditionally.
             guard AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &title) == .success else { return nil }
             return title as? String
-        }.value
+        }
     }
 }

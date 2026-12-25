@@ -63,6 +63,7 @@ extension Island {
             }
             guard Session.mayBeCalled(id), showSessions || id == SessionID.hands,
                   let outcome = sessions.apply(event, id: id, now: now) else { return }
+            if id == SessionID.hands { messages.forgetHands() }
             if outcome.asks {
                 effects.append(.chime(.needsYou))
                 // Its own card, or that of whoever goes first: it comes up again when somebody joins behind them.
@@ -73,7 +74,8 @@ extension Island {
             if let turn = outcome.turn {
                 celebrate(turn, turnEnded: true)
                 if id == SessionID.hands {
-                    say(event.text, meta: event.meta, icon: event.icon, mood: turn, now: now)
+                    // In an open chat his answer follows, and the line would come only once that has been read and has folded.
+                    if chat.shown == nil { say(event.text, meta: event.meta, icon: event.icon, mood: turn, hands: true, now: now) }
                 } else {
                     let name = outcome.name
                     say(turn == .done ? tr("\(name) · Done", "\(name) · Готово") : tr("\(name) · Stopped", "\(name) · Остановлено"),
@@ -86,9 +88,9 @@ extension Island {
         }
 
         /// A line for the status line, if there is anything in it.
-        private mutating func say(_ text: String?, meta: String? = nil, icon: LineIcon? = nil, mood: Mood?, now: Date) {
+        private mutating func say(_ text: String?, meta: String? = nil, icon: LineIcon? = nil, mood: Mood?, hands: Bool = false, now: Date) {
             guard let text = Text.clamp(text, Text.line) else { return }
-            messages.say(.init(text: text, meta: Text.clamp(meta, Text.meta), icon: icon, mood: mood, at: now))
+            messages.say(.init(text: text, meta: Text.clamp(meta, Text.meta), icon: icon, mood: mood, at: now, hands: hands))
         }
 
         /// The moment a finished turn, a failed one or a dance gets, with its chime.
@@ -122,17 +124,26 @@ extension Island {
             stirredAt = now
         }
 
-        /// What he points at may be under the chat, so it goes out of sight, unless the user is in the middle of a sentence.
-        /// If he ends with words instead, they come back to where the user asked.
-        mutating func setPointing(_ on: Bool) {
+        /// What he points at may be under the chat, so it goes out of sight, unless the user is writing or about to: the
+        /// letters would go to the app. If he ends with words instead, they come back to where the user asked; and what he
+        /// has said beside the last ring is there to be read once that has gone.
+        mutating func setPointing(_ on: Bool, now: Date) {
             pointing = on
-            if on, let open = chat.shown, !chat.composing, !open.listening {
+            if on, let open = chat.shown, !chat.composing, !chat.summoned, !open.listening {
                 chatMadeWay = chatMadeWay || open.replying
                 chat.close()
             } else if !on {
-                if chatMadeWay, work != nil { chat.open(typing: false) }
+                if chatMadeWay, work != nil { chat.open(typing: false) } else if chatMadeWay, chat.waits { answerIsReady(now: now) }
                 chatMadeWay = false
             }
+        }
+
+        private mutating func answerIsReady(now: Date) { say(tr("The answer is ready", "Ответ готов"), icon: .check, mood: nil, now: now) }
+
+        /// Another session's question does not unfold over what he points at, where the user is just about to press: it waits
+        /// in its line, or comes with the pointer. One of his own hands does.
+        func unfolds(_ session: Session?, at now: Date) -> Bool {
+            QuestionCard.isOpen(session?.asked, now: now) && (!pointing || session?.isHands == true || reveal.isOn(now))
         }
 
         /// The working view. While he points at something it comes with the pointer, or with the chat, and not by itself.
@@ -177,7 +188,7 @@ extension Island {
         }
 
         mutating func chatReplyEnded(now: Date) {
-            if chat.replyEnded(now: now), !chatMadeWay { say(tr("The answer is ready", "Ответ готов"), icon: .check, mood: nil, now: now) }
+            if chat.replyEnded(now: now), !chatMadeWay { answerIsReady(now: now) }
         }
 
         // MARK: Time
@@ -203,7 +214,7 @@ extension Island {
             } while Sessions.waiting(shown, now: now).first?.id != first?.id
             soon.add(due)
             soon.add(chat.advance(held: held || speaking, now: now))
-            let cardOpen = QuestionCard.isOpen(asked, now: now) || workShown(at: now) != nil || chat.shown != nil
+            let cardOpen = unfolds(Sessions.waiting(shown, now: now).first, at: now) || workShown(at: now) != nil || chat.shown != nil
             soon.add(messages.advance(canShow: !cardOpen && dictatingSince == nil, now: now))
 
             let base = baseMood(waiting: first != nil, now: now)

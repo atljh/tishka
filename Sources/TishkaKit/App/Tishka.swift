@@ -27,6 +27,7 @@ import TishkaCore
     private var alarm: Timer?
     /// What each brain said when it was last asked: asking takes time, and a menu cannot wait.
     private var brains: [LLMCapabilities] = []
+    private var asking: Task<Void, Never>?
     /// The same for Claude Code itself: whether there is a `claude`, and its version.
     private var claudeCode: (found: Bool, version: String?) = (true, nil)
     /// Why no hook can reach him; nil when they can.
@@ -99,8 +100,9 @@ import TishkaCore
             return await ambient.music(command)?.name
         }
         mic.onChange = { [unowned self] in island.post(mic.state.event) }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [island] _ in
-            MainActor.assumeIsolated { _ = island.tick() }   // timers do not count the time asleep
+        // Timers do not count the time asleep, and go off when they were to by the clock of that time.
+        for (center, name) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification), (.default, .NSSystemClockDidChange)] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [island] _ in MainActor.assumeIsolated { _ = island.tick() } }
         }
         window.onVisible = { [unowned self] in
             holdConfirmKeys()
@@ -122,9 +124,9 @@ import TishkaCore
 
     /// Opens his ear for the hooks. Away from the main thread: another copy may have to be waited for.
     private func listen() async {
-        deaf = await Task.detached { [server] () -> String? in
+        deaf = await offMain { [server] () -> String? in
             do { try server.start(); return nil } catch { return "\(error)" }   // the log has it from the server
-        }.value
+        }
     }
 
     /// A key his hands hold down is let go first: the Mac would go on taking it for pressed.
@@ -227,7 +229,7 @@ import TishkaCore
     private var connection: MenuState.Hooks { MenuState.Hooks(claudeVersion: claudeCode.version, deaf: deaf) }
 
     private func askClaudeCode() {
-        Task { claudeCode = await Task.detached { (ClaudeCode.executable != nil, ClaudeCode.installedVersion()) }.value }
+        Task { claudeCode = await offMain { (ClaudeCode.executable != nil, ClaudeCode.installedVersion()) } }
     }
 
     // MARK: The menu
@@ -250,7 +252,14 @@ import TishkaCore
         return state
     }
 
-    private func askBrains() { Task { brains = await router.allCapabilities() } }
+    /// One asking at a time: of an address that nobody answers at it hears long after the next one has been put in.
+    private func askBrains() {
+        asking?.cancel()
+        asking = Task {
+            let found = await router.allCapabilities()
+            if !Task.isCancelled { brains = found }
+        }
+    }
 
     func perform(_ action: MenuAction) {
         if AppShell.perform(action, settings: settings) { return }
@@ -298,12 +307,12 @@ import TishkaCore
     /// Writes Claude Code's settings away from the main thread, then says how it went.
     private func changeHooks(_ done: String, _ change: @escaping @Sendable () throws -> HooksInstaller.Outcome) {
         Task {
-            let failure = await Task.detached { () -> String? in
+            let failure = await offMain { () -> String? in
                 do { _ = try change(); return nil } catch {
                     Log.error("hooks: settings not changed (\(Mirror(reflecting: error).children.first?.label ?? "unknown"))")
                     return "\(error)"
                 }
-            }.value
+            }
             await listen()   // what was in the way may be gone by now
             if let failure { return island.chatNotice(failure) }
             if case .silent(let why) = connection { return island.chatNotice(why) }

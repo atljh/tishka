@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// Whole tasks, from the first word to the last event, on a scripted model and a fake Mac.
-@MainActor @Suite struct HandsTaskTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsTaskTests {
     let rig = Rig()
 
     // MARK: - How a task begins and ends
@@ -153,6 +153,29 @@ import Testing
         last.desktop.whilePointing = { [clock = last.clock] in clock.advance(by: 301) }
         last.llm.then(.calls(Tool.click(5, 5)))
         #expect(await last.engine.run(task: "click").notes == ["I stopped after 5 minutes."] && last.desktop.inputs.isEmpty)
+    }
+
+    @Test func aClockSetBackMakesNoTaskLonger() async {
+        rig.llm.then(.hang)
+        async let running = rig.engine.run(task: "slow")
+        await rig.eventually("asked the model") { rig.llm.requests.count == 1 }
+        rig.clock.advance(by: 60)
+        rig.clock.setBack(by: 3600)
+        rig.clock.advance(by: 241)
+        await rig.eventually("ran out of time") { rig.desktop.ended == 1 }
+        rig.engine.stop()   // had it not
+        #expect(await running.notes == ["I stopped after 5 minutes."])
+    }
+
+    /// The user pulls the cable while the model thinks: its points are those of a picture of the other display.
+    @Test func nothingIsClickedOnAnotherDisplayThanTheOneHeSaw() async {
+        rig.show(fiveLinks)
+        rig.llm.before { [rig] n in if n == 1 { await MainActor.run { rig.desktop.screenSize = CGSize(width: 1512, height: 982) } } }
+        rig.llm.then(.calls(Tool.click(700, 500), Tool.click(720, 520)))
+        rig.llm.then(.calls(Tool.click(700, 500)))
+        _ = await rig.engine.run(task: "click")
+        #expect(rig.llm.text(2).contains("the display changed") && rig.llm.text(2).contains("Screen: 1024x665 pixels."))
+        #expect(rig.desktop.inputs.compactMap { if case .click(let at, _, _, _) = $0 { at.x.rounded() } else { nil } } == [1034], "once, where the new picture has it")
     }
 
     @Test func thirtyStepsIsTheLimit() async {
@@ -477,7 +500,7 @@ import Testing
         rig.llm.then(.says("I can't work in there."))
         _ = await rig.engine.run(task: "copy my password")
         #expect(rig.desktop.reads.isEmpty)
-        #expect(rig.llm.text(1).contains("(none: this app shares no accessibility list, use the screenshot)"))
+        #expect(rig.llm.text(1).contains("(none: you never see a password manager, on a screenshot neither)"))
     }
 
     // MARK: - Permissions

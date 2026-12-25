@@ -123,6 +123,14 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         for sleeper in due.values { sleeper.wake.resume() }
     }
 
+    /// Set back by hand. Whoever sleeps goes on for as long as they were to, as with the system's clock.
+    func setBack(by seconds: TimeInterval) {
+        lock.withLock {
+            time -= seconds
+            for id in sleepers.keys { sleepers[id]?.deadline -= seconds }
+        }
+    }
+
     /// When each sleeper wakes, as seconds from now, soonest first.
     var waits: [TimeInterval] { lock.withLock { sleepers.values.map { $0.deadline.timeIntervalSince(time) }.sorted() } }
 }
@@ -138,7 +146,7 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     var front: HandsApp? = textEdit { didSet { if let front { seen.append(front) } } }
     private var seen = [textEdit]
     /// The user at the mouse and the keyboard.
-    var user = HandsUser()
+    var user = HandsUser() { didSet { if user.acts > oldValue.acts { onAct?() } } }
     var active: HandsApp?
     /// How many times an app that runs does not come forward when it is told to.
     var slowToCome = 0
@@ -194,7 +202,7 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     }
     var began = 0, ended = 0
     var said: [String] = []
-    var onStop: (@MainActor () -> Void)?
+    var onStop: (@MainActor () -> Void)?, onAct: (@MainActor () -> Void)?
     /// Runs inside `perform`, before it returns: the place to stop a task mid-action.
     var during: (HandsAction) async throws -> Void = { _ in }
 
@@ -211,8 +219,8 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         front = app
         return true
     }
-    func elements(of app: HandsApp, menus: Bool) async -> HandsScreen {
-        reads.append(menus ? "\(app.name) and its menus" : app.name)
+    func elements(of app: HandsApp, toShow: Bool) async -> HandsScreen {
+        reads.append(toShow ? "\(app.name) and its menus" : app.name)
         listed = lists[app.name] ?? HandsScreen()
         return listed
     }
@@ -249,15 +257,18 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     }
     /// Where element #n is by now, when that is not where the list says; nil: it is gone.
     var moved: [Int: CGRect?] = [:]
+    /// Runs while he asks where an element is.
+    var whileFraming: () -> Void = {}
     func frame(of element: Int) async -> CGRect? {
-        moved[element] ?? (listed.elements.indices.contains(element - 1) ? listed.elements[element - 1].frame : nil)
+        defer { whileFraming() }
+        return moved[element] ?? (listed.elements.indices.contains(element - 1) ? listed.elements[element - 1].frame : nil)
     }
     /// The rings so far; how each went: nil while it is up; and whether the one that is up outlives the task.
     var rings: [CGRect] = [], left: [Bool?] = [], stays = false
     /// Runs while the drop is on its way to the ring.
     var whileCircling: () -> Void = {}
-    func circle(_ frame: CGRect, _ text: String, stays: Bool) async {
-        rings.append(frame)
+    func circle(_ ring: HandsRing, _ text: String, stays: Bool) async {
+        rings.append(ring.frame)
         left.append(nil)
         self.stays = stays
         said.append(text)
@@ -292,7 +303,7 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         return true
     }
     func opener(of path: String) async -> HandsOpener? { opener(path) }
-    func clipboard(reading: Bool) -> HandsClipboard {
+    func clipboard(reading: Bool) async -> HandsClipboard {
         if reading { clipReads += 1 }
         return HandsClipboard(change: clip.change, isText: clip.isText, text: reading ? clip.text : nil)
     }
@@ -304,9 +315,10 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         pointed.append(point)
         whilePointing()
     }
-    func begin(onStop: @escaping @MainActor () -> Void) {
+    func begin(onStop: @escaping @MainActor () -> Void, onAct: @escaping @MainActor () -> Void) {
         began += 1
-        self.onStop = onStop
+        (user.acts, user.clicks, user.letters) = (0, 0, 0)   // it counts anew
+        (self.onStop, self.onAct) = (onStop, onAct)
     }
     func end() { ended += 1 }
     func say(_ text: String) { said.append(text) }

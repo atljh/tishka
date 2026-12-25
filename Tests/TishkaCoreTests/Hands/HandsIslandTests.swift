@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// The hands on the real island: whatever they put up there leaves it again, and an answer or a stop may come at any moment.
-@MainActor @Suite struct HandsIslandTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsIslandTests {
     enum End: CaseIterable { case allow, cancel, silence, stop, dark }
 
     /// Ends whatever waits for him.

@@ -109,6 +109,10 @@ public final class AmbientEngine {
     public func tick() {
         guard started else { return }
         let now = now()
+        // The clock may have been set back.
+        diskCheckAt = diskCheckAt?.within(Self.diskEvery, of: now)
+        calendarCheckAt = calendarCheckAt?.within(Self.calendarEvery, of: now)
+        waterCheckAt = waterCheckAt?.within(Self.waterEvery, of: now)
         advanceFocus(now)
         checkBreaks(now)
         advanceMeetings(now)

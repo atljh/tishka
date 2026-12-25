@@ -44,8 +44,9 @@ extension HandsEngine {
         // The model was offered nothing else. Should that ever change, nothing else gets through here either.
         guard !run.showing || action.isLook else { throw HandsError("here you only show; the user presses") }
         // He points first. Then a question is about what the drop shows, and nothing lies between the last look and the press.
-        if let spot = self.spot(of: action, run) { await desktop.point(at: spot) }
-        if !action.isLook { try await yield(run) }
+        let spot = self.spot(of: action, run)
+        if let spot { await desktop.point(at: spot) }
+        if !action.isLook || spot != nil { try await yield(run) }   // only to move the pointer takes it out of their hand as well
         let scene = try await look(action, run)
         if case .click(_, .left, _, _) = action { run.hit = RiskRules.pressedTitle(scene.target) } else { run.hit = nil }
 
@@ -151,7 +152,7 @@ extension HandsEngine {
         if action.combo == nil, !action.pressesReturn { scene.target.value = nil; scene.source?.value = nil }
         if pastes {
             // Its text only where a question shows it: reading it is something the system may tell the user about.
-            var clip = desktop.clipboard(reading: scene.touched.contains { RiskRules.place($0) != nil })
+            var clip = await desktop.clipboard(reading: scene.touched.contains { RiskRules.place($0) != nil })
             // One more than a question holds is enough to refuse it.
             clip.text = clip.text.map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(HandsLimits.questionScalars + 1))) }
             scene.copied = clip.isText && clip.change == run.copied
@@ -189,6 +190,7 @@ extension HandsEngine {
     func astray(_ run: HandsRun, since acts: Int) -> String? {
         if run.added.count > run.known { return "the user said something more" }
         if desktop.user.acts != acts { return "the user clicked or typed" }
+        if desktop.screenSize != run.display { return "the display changed" }
         let front = desktop.frontApp()
         if let front, let app = run.app, front.isSame(as: app) { return nil }
         if front == nil, run.app == nil { return nil }
@@ -212,9 +214,6 @@ extension HandsEngine {
             return .path(await offMain { [home] in OpenRules.real(path, home: home) })
         }
     }
-
-    /// For what reads the disk: it can be asleep, or on a server far away.
-    func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T { await Task.detached { work() }.value }
 
     // MARK: - Asking
 

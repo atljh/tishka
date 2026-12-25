@@ -7,8 +7,10 @@ import TishkaCore
 /// thread. What is listed and what is left out is decided by `AccessibilityWalk`; this only fetches.
 final class AccessibilityReader: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.tishka.hands.accessibility", qos: .userInitiated)
-    /// Element #n of the last list is `nodes[n - 1]`. Touched on `queue` only, like the two below.
+    /// Element #n of the last list is `nodes[n - 1]`. Touched on `queue` only, like the others below.
     private var nodes: [AXUIElement] = []
+    /// The part of the display it can be seen in, and where it was there when he last knew.
+    private var sights: [CGRect] = [], places: [CGRect] = []
     /// What had the keyboard when he began to type, and what that said of itself.
     private var writing: (element: AXUIElement, target: HandsTarget)?
     /// The apps whose tree he asked for. Electron builds it only then, and works differently for as long as somebody asks.
@@ -24,9 +26,9 @@ final class AccessibilityReader: @unchecked Sendable {
 
     /// The windows of `app` and what is in them, as the model will read it.
     /// - Parameters:
-    ///   - menus: its menu bar too.
+    ///   - toShow: its menu bar too, and only what is really to be seen.
     ///   - display: the main display, in pt.
-    func elements(of app: HandsApp, menus: Bool, display: CGRect) async -> HandsScreen {
+    func elements(of app: HandsApp, toShow: Bool, display: CGRect) async -> HandsScreen {
         await onQueue {
             let element = Self.app(app.pid)
             if Self.copy(element, Self.wake) as? Bool != true, AXUIElementSetAttributeValue(element, Self.wake as CFString, kCFBooleanTrue) == .success {
@@ -44,14 +46,14 @@ final class AccessibilityReader: @unchecked Sendable {
                 return AccessibilityWalk.Window(root: window, title: values[0] as? String ?? "", frame: Self.frame(values[1], values[2]),
                                                 minimized: values[3] as? Bool ?? false)
             }
-            if menus, let bar = Self.element(Self.copy(element, kAXMenuBarAttribute)) {
+            if toShow, let bar = Self.element(Self.copy(element, kAXMenuBarAttribute)) {
                 let values = Self.values(bar, Self.windowAttributes, silent: &silent)
                 described.insert(AccessibilityWalk.Window(root: bar, title: "", frame: Self.frame(values[1], values[2]), menuBar: true), at: 0)
             }
-            let (screen, nodes) = AccessibilityWalk.list(windows: described, app: app.name, display: display) { node in
+            let (screen, nodes, sights) = AccessibilityWalk.list(windows: described, app: app.name, display: display, inSight: toShow) { node in
                 silent ? AccessibilityInfo() : Self.read(node, silent: &silent)
             }
-            self.nodes = nodes
+            (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame))
             return screen
         }
     }
@@ -97,13 +99,16 @@ final class AccessibilityReader: @unchecked Sendable {
         }
     }
 
-    /// Where element #n of the last list is now, as far as it is on the display.
-    func frame(of id: Int, display: CGRect) async -> CGRect? {
+    /// Where element #n of the last list is now, as far as it is to be seen; nil when it is gone.
+    func frame(of id: Int) async -> CGRect? {
         await onQueue {
             guard self.nodes.indices.contains(id - 1) else { return nil }
             var silent = false
             let values = Self.values(self.nodes[id - 1], Self.windowAttributes, silent: &silent)
-            return Self.frame(values[1], values[2]).flatMap { AccessibilityWalk.visible($0, on: display) }
+            if silent { return self.places[id - 1] }   // an app that is busy for a moment has moved nothing
+            guard let now = Self.frame(values[1], values[2]).flatMap({ AccessibilityWalk.visible($0, on: self.sights[id - 1]) }) else { return nil }
+            self.places[id - 1] = now
+            return now
         }
     }
 

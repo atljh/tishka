@@ -53,7 +53,7 @@ import Testing
     /// tests may keep for longer than the reader waits: it is asked again until all four of its controls are there.
     private func listed(by reader: AccessibilityReader, display: CGRect) async throws -> HandsScreen {
         for _ in 0..<20 {
-            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), menus: false, display: display)
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), toShow: false, display: display)
             if screen.elements.count >= 4 { return screen }
         }
         throw HandsError("the test process never answered for itself")
@@ -79,7 +79,7 @@ import Testing
         #expect(send.map { Offscreen.region.contains($0.frame) } == true, "frames are in screen points from the top left")
 
         // Only what is on the main display is listed: seen from the real one, this window is not there.
-        let real = await reader.elements(of: me, menus: false, display: CGDisplayBounds(CGMainDisplayID()))
+        let real = await reader.elements(of: me, toShow: false, display: CGDisplayBounds(CGMainDisplayID()))
         #expect(!real.elements.contains { $0.name == "Send" })
         await #expect(throws: HandsError("no element #999 on screen now")) { try await reader.press(999) }
     }
@@ -112,10 +112,47 @@ import Testing
     @Test func tishkaNeverReadsOrQuitsHimself() async {
         let desktop = MacDesktop(input: sink.input())
         let me = HandsApp(name: "Tishka", pid: getpid())
-        #expect(await desktop.elements(of: me, menus: false) == HandsScreen())
+        #expect(await desktop.elements(of: me, toShow: false) == HandsScreen())
         #expect(!desktop.quit(me))
         #expect(!desktop.runningApps().contains { $0.pid == getpid() })
         #expect(desktop.frontApp()?.pid != getpid())
+    }
+
+    /// The real panels, so only where nobody is looking at them.
+    @Test(.enabled(if: !screenIsUp || ProcessInfo.processInfo.environment["CI"] != nil), .timeLimit(.minutes(1)))
+    func theLastRingStandsUntilItIsFollowedOrInTheWay() async throws {
+        var pointing: [Bool] = []
+        let desktop = MacDesktop(input: sink.input(), onPointing: { pointing.append($0) })
+        func show(last: Bool) async {
+            await desktop.circle(HandsRing(round: nil, at: CGRect(x: 300, y: 300, width: 80, height: 24), before: desktop.user), "Here it is", stays: last)
+        }
+        func task(last: Bool) async {
+            desktop.begin(onStop: {}, onAct: {})
+            await show(last: last)
+            if last { desktop.end() }
+        }
+        await task(last: true)
+        try await Task.sleep(for: .seconds(HandsLimits.showPoll * 2))
+        #expect(desktop.ring.panel.isUp && desktop.drop.isShown && pointing == [true], "nobody has done anything")
+        let click = try #require(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: CGPoint(x: 340, y: 312), mouseButton: .left))
+        desktop.monitor.saw(try #require(NSEvent(cgEvent: click)), elsewhere: true)
+        await sink.eventually { !desktop.ring.panel.isUp }
+        #expect(!desktop.drop.isShown && pointing == [true, false])
+
+        // A quick command scrolls what it is round; the next task has rings of its own.
+        await task(last: true)
+        desktop.end()
+        #expect(!desktop.ring.panel.isUp && !desktop.drop.isShown && pointing.last == false)
+        await task(last: true)
+        await task(last: false)
+        try await Task.sleep(for: .seconds(HandsLimits.showPoll * 2))
+        #expect(desktop.ring.panel.isUp && pointing.last == true, "nothing of the last task reaches into this one")
+        desktop.uncircle(pressed: true)
+        #expect(!desktop.ring.panel.isUp && !desktop.drop.isShown, "there may be a menu under it now")
+        await show(last: false)
+        #expect(desktop.ring.panel.isUp && desktop.drop.isShown)
+        desktop.end()
+        #expect(!desktop.ring.panel.isUp && pointing.last == false)
     }
 
     @Test func heNeverClicksHisOwnWindows() {
@@ -236,24 +273,33 @@ import Testing
         #expect(await desktop.opener(of: notes.path) == HandsOpener(name: "Terminal", usual: false))
     }
 
-    @Test func aCopiedFileOrPictureIsNoText() {
+    @Test func aCopiedFileOrPictureIsNoText() async {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
-        #expect(MacDesktop.clipboard(board, reading: true) == HandsClipboard(change: board.changeCount), "there is nothing on it")
+        #expect(await MacDesktop.clipboard(board, reading: true) == HandsClipboard(change: board.changeCount), "there is nothing on it")
         board.clearContents()
         board.setString("hunter2", forType: .string)
-        #expect(MacDesktop.clipboard(board, reading: false) == HandsClipboard(change: board.changeCount, isText: true), "it is told what it is without being read")
-        #expect(MacDesktop.clipboard(board, reading: true).text == "hunter2")
+        #expect(await MacDesktop.clipboard(board, reading: false) == HandsClipboard(change: board.changeCount, isText: true), "it is told what it is without being read")
+        #expect(await MacDesktop.clipboard(board, reading: true).text == "hunter2")
         for kind in [NSPasteboard.PasteboardType.fileURL, .png, .tiff] {
             board.clearContents()
             board.setString("file:///tmp/x", forType: kind)
             board.setString("x", forType: .string)   // a copied file brings its name along
-            #expect(MacDesktop.clipboard(board, reading: true) == HandsClipboard(change: board.changeCount), "\(kind.rawValue)")
+            #expect(await MacDesktop.clipboard(board, reading: true) == HandsClipboard(change: board.changeCount), "\(kind.rawValue)")
         }
     }
 }
 
 @MainActor @Suite struct MacCommandsTests {
+    /// Finder can be stuck, or the system's own question stand unanswered: "stop" ends the waiting.
+    @Test(.timeLimit(.minutes(1))) func aToolIsNotWaitedForOnceHeIsStopped() async throws {
+        #expect(try await MacCommands.run("/bin/echo", ["hello"]) == "hello\n")
+        let long = Task { try await MacCommands.run("/bin/sleep", ["300"]) }
+        try await Task.sleep(for: .milliseconds(200))
+        long.cancel()
+        await #expect(throws: (any Error).self) { try await long.value }
+    }
+
     @Test func onlyDisksSomeonePluggedInAreEjected() {
         func ejectable(root: Bool? = false, local: Bool? = true, ejects: Bool? = false, removable: Bool? = false, inside: Bool? = true) -> Bool {
             MacCommands.ejectable(root: root, local: local, ejects: ejects, removable: removable, inside: inside)

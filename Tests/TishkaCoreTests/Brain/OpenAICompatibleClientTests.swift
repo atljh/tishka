@@ -74,6 +74,55 @@ import Testing
         #expect(try wire.body()["reasoning_effort"]?.string == "none")
     }
 
+    // MARK: Ollama
+
+    private let ollama = #"{"version":"0.40.26"}"#
+
+    /// Asked like the others it gives the model 4096 tokens on most Macs, and a step of his hands is longer.
+    @Test func ollamaIsAskedInItsOwnFormForAContextThatIsLongEnough() async throws {
+        let wire = ScriptedWire([.respond(try fixture("ollama-tool.json")), .respond(try fixture("ollama-text.json"))], ollama: ollama)
+        var request = LLMRequest(tier: .strong, system: "Use the tools.", messages: [.user([.text("On the screen: #2 Save"), .jpeg(Data([1, 2, 3]))])],
+                                 tools: [LLMTool(name: "press_element", description: "Press it.", schema: ["type": "object", "properties": [:]])], maxTokens: 4000)
+        let first = try await local(wire).complete(request)
+        #expect(first.stop == .toolUse && first.turn.toolCalls == [LLMToolCall(id: "call_w2lbw0vi", name: "press_element", arguments: ["element": 2, "say": "Save"])])
+        #expect(wire.requests[0].url.absoluteString == "http://localhost:11434/api/chat" && wire.requests[0].timeout == 180)
+        #expect(try wire.body(0) == json(#"""
+        {"model": "qwen3-vl:8b-instruct", "messages": [{"role": "system", "content": "Use the tools."},
+          {"role": "user", "content": "On the screen: #2 Save", "images": ["AQID"]}], "stream": false, "options": {"num_ctx": 16384, "num_predict": 4000},
+         "tools": [{"type": "function", "function": {"name": "press_element", "description": "Press it.", "parameters": {"type": "object", "properties": {}}}}],
+         "think": false}
+        """#))
+
+        // What it called comes back to it as it came; what another provider did, in the same shape. A result names its tool.
+        let other = LLMToolCall(id: "toolu_1", name: "press_element", arguments: ["element": 1])
+        request.messages += [.assistant(LLMAssistantTurn(text: "", toolCalls: [other])), .toolResults([LLMToolResult(id: "toolu_1", text: "failed")]),
+                             .assistant(first.turn), .toolResults([LLMToolResult(id: "call_w2lbw0vi", text: "ok")])]
+        let last = try await local(wire).complete(request)
+        #expect(last.stop == .end && last.text == "The document has been saved successfully.")
+        #expect(try Array(wire.body(1)["messages"]?.array?.dropFirst(2) ?? []) == json(#"""
+        [{"role": "assistant", "content": "", "tool_calls": [{"id": "toolu_1", "type": "function", "function": {"name": "press_element", "arguments": {"element": 1}}}]},
+         {"role": "tool", "tool_call_id": "toolu_1", "content": "failed", "tool_name": "press_element"},
+         {"role": "assistant", "content": "", "tool_calls": [{"id": "call_w2lbw0vi", "function": {"index": 0, "name": "press_element", "arguments": {"element": 2, "say": "Save"}}}]},
+         {"role": "tool", "tool_call_id": "call_w2lbw0vi", "content": "ok", "tool_name": "press_element"}]
+        """#).array)
+    }
+
+    @Test func anAnswerInJSONAndOneCutShortComeFromOllamaToo() async throws {
+        let wire = ScriptedWire([.respond(#"{"message":{"role":"assistant","content":"{\"consequential\": tr"},"done":true,"done_reason":"length"}"#)], ollama: ollama)
+        var request = hi
+        request.jsonSchema = ["type": "object"]
+        #expect(try await local(wire).complete(request).stop == .maxTokens)
+        #expect(try wire.body()["format"]?.string == "json" && wire.body()["messages"]?[0]?["content"]?.string?.contains("Its schema") == true)
+    }
+
+    /// LM Studio answers any address with 200 and a word that it does not know it. What is not under `/v1` is no Ollama.
+    @Test(arguments: [("http://localhost:1234/v1/", #"{"error":"Unexpected endpoint or method. (GET /api/version)"}"#), ("http://localhost:11434/openai", #"{"version":"0.40.26"}"#)])
+    func anotherServerIsAskedLikeTheRest(base: String, says: String) async throws {
+        let wire = ScriptedWire([.respond(try fixture("openai-text.json"))], ollama: says)
+        #expect(try await local(wire, base: base).complete(hi).text == "Two agents are busy.")
+        #expect(wire.requests.first?.url.lastPathComponent == "completions")
+    }
+
     // MARK: Failures
 
     @Test func statusesBecomeSentencesInTheProvidersOwnName() async throws {
@@ -104,14 +153,20 @@ import Testing
         let expected: [(error: String, kind: LLMError.Kind)] = [
             (#"{"code":400,"message":"the request exceeds the context","type":"exceed_context_size_error"}"#, .tooLong),   // llama.cpp
             (#"{"code":"context_length_exceeded","message":"no","type":"invalid_request_error"}"#, .tooLong),              // after OpenAI
-            (#"{"code":null,"message":"context_length_exceeded","type":"invalid_request_error"}"#, .other),                // words prove nothing
+            (#"{"code":null,"message":"context_length_exceeded","type":"invalid_request_error"}"#, .other),                // words prove nothing,
+            // but Ollama has nothing else for it, on neither of its endpoints.
+            (#"{"message":"the prompt is longer than the context length currently available to the model; shorten the prompt","type":"invalid_request_error","param":null,"code":null}"#, .tooLong),
+            (#""request (10312 tokens) exceeds the available context size (2048 tokens), try increasing it""#, .tooLong),
             // LM Studio: llama.cpp's answer handed on as text, and (before that) words of its own.
             (#""Engine protocol predict request returned 400: {\"error\": {\"code\": 400, \"message\": \"request (6420 tokens) exceeds the available context size (4096 tokens), try increasing it\", \"type\": \"exceed_context_size_error\", \"n_prompt_tokens\": 6420, \"n_ctx\": 4096}}""#, .tooLong),
-            (#"" Trying to keep the first 15857 tokens when context the overflows. However, the model is loaded with context length of only 4096 tokens, which is not enough.""#, .other),
+            (#"" Trying to keep the first 15857 tokens when context the overflows. However, the model is loaded with context length of only 4096 tokens, which is not enough.""#, .tooLong),
         ]
         for (error, kind) in expected {
             #expect(await failure(try local(ScriptedWire([.respond(400, #"{"error":\#(error)}"#)]))).kind == kind, "\(error)")
         }
+        #expect(await failure(try local(ScriptedWire([.respond(413, "")]))).message
+            == "That is longer than your local model's context. If its server lets you set that, 16,000 tokens are enough.")
+        #expect(await failure(try gemini(ScriptedWire([.respond(413, "")]))).message == "That is too much for me to take in at once.")
     }
 
     @Test func aBusyServerIsRetriedThenReported() async throws {

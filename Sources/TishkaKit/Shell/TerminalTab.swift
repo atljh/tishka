@@ -16,7 +16,7 @@ enum TerminalTab {
         do {
             try Data(script(command).utf8).write(to: file, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
-            let app = await Task.detached { home() }.value
+            let app = await offMain { home() }
             if let terminal = app.flatMap(NSWorkspace.shared.urlForApplication(withBundleIdentifier:)) {
                 _ = try await NSWorkspace.shared.open([file], withApplicationAt: terminal, configuration: NSWorkspace.OpenConfiguration())
                 return true

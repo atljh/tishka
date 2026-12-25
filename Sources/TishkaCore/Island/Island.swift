@@ -125,7 +125,7 @@ public final class Island {
     public func setWork(_ work: WorkStatus?) { change { core.setWork(work, now: $0) } }
 
     /// He shows the user something on the screen, or no longer: until then the island keeps out of its way.
-    public func setPointing(_ on: Bool) { change { _ in core.setPointing(on) } }
+    public func setPointing(_ on: Bool) { change { core.setPointing(on, now: $0) } }
     /// A task of his hands is under way, whether the island shows it or not.
     public var handsAtWork: Bool { core.work != nil }
 
@@ -276,7 +276,8 @@ public final class Island {
         case .sendChat(let text): effects.sendChat(text)
         case .stopReply: effects.stopReply()
         case .chime(let chime): if sounds { effects.chime(chime) }
-        case .holdConfirmKeys(let hold): effects.holdConfirmKeys(hold)
+        // As it is by now: words sent in the same pass may have come back in and taken the question off.
+        case .holdConfirmKeys: effects.holdConfirmKeys(core.card.keysHeld)
         case .stopHands: effects.stopHands()
         case .talk: effects.talk()
         case .cancelVoice: effects.cancelVoice()

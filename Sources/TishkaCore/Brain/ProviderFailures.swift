@@ -72,7 +72,10 @@ extension LLMError {
                 : error(.modelMissing, tr("\(provider.spoken()) doesn't know the model \(model). Check its name in \(settings).",
                                           "Модель \(model) не найдена у \(name). Проверьте её название в \(settings)."))
         case (413, _), (_, "request_too_large"):
-            return error(.tooLong, tr("That is too much for me to take in at once.", "Это слишком много за один раз."))
+            return error(.tooLong, provider == .local
+                ? tr("That is longer than your local model's context. If its server lets you set that, 16,000 tokens are enough.",
+                     "Это длиннее контекста локальной модели. Если его можно задать на сервере, хватит 16 000 токенов.")
+                : tr("That is too much for me to take in at once.", "Это слишком много за один раз."))
         case (429, _), (_, "rate_limit_error"):
             return error(.rateLimited, tr("I've hit the rate limit. Try me again in a minute.",
                                           "Упёрся в лимит запросов. Попробуйте через минуту."))
@@ -110,8 +113,10 @@ extension LLMError {
         let error = failure(in: body)
         var type = error?["type"]?.string
         // Two that hide: a prompt that does not fit, as servers after OpenAI and llama.cpp say it (LM Studio hands
-        // the latter on inside a text), and Claude's cap on the month's spending, which no minute's wait lifts.
-        if error?["code"]?.string == "context_length_exceeded" || text.contains("exceed_context_size_error") { type = "request_too_large" }
+        // the latter on inside a text, and Ollama has only words for it), and Claude's cap on the month's spending, which no
+        // minute's wait lifts.
+        if error?["code"]?.string == "context_length_exceeded"
+            || provider == .local && ["exceed_context_size_error", "context length", "context size"].contains(where: text.contains) { type = "request_too_large" }
         if error?["details"]?["error_code"]?.string == "enforced_spend_limit_reached" { type = "billing_error" }
         return .response(provider, status: response.status, type: type, model: model, variable: variable)
     }

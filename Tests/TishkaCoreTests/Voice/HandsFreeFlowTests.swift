@@ -65,6 +65,23 @@ import Testing
         #expect((rig.sessions.last?.frames ?? 0) >= EndpointerTests.spoken[0].count)   // from its first sound, not from where the room was understood
     }
 
+    /// For a moment after he has spoken he hears nothing. With the clock set back that moment would last until its hour comes again.
+    @Test func aClockSetBackDoesNotLeaveHimDeaf() async {
+        let rig = await VoiceRig.listening()
+        rig.store.update { $0.speak = true }
+        rig.transcripts = [.success("Tell me a story"), .success("And another one")]
+        await rig.utter()
+        rig.reply("Once upon a time.")
+        rig.flow.speechEnded()
+        rig.quiet(60)
+        rig.now -= 3600
+        for _ in 1...2 { rig.flow.toggleHandsFree() }   // off and on again
+        await rig.settle()
+        rig.quiet(1)
+        await rig.utter()
+        #expect(rig.sent == ["Tell me a story", "And another one"])
+    }
+
     @Test func oneBangDoesNotLetSoftTalkIntoTheChat() async {
         // A television next door: the recogniser reads it, though nothing of it stands out from the room.
         let rig = await VoiceRig.listening()

@@ -33,19 +33,22 @@ enum RingGeometry {
     private static func rounding(_ ring: CGRect) -> CGFloat { min(radius, ring.width / 2, ring.height / 2) }
 
     /// The drop's tip touches the lower right corner of the ring; at the display's edge the drop stays whole.
-    static func tip(at ring: CGRect, on display: CGRect) -> CGPoint {
+    /// - Parameter inMenu: the ring is round an item of a menu. To the right of it a menu of its own may open: the drop hangs
+    ///   clear of that.
+    static func tip(at ring: CGRect, on display: CGRect, inMenu: Bool = false) -> CGPoint {
         let cut = rounding(ring) * (1 - 0.5.squareRoot())
-        return CGPoint(x: min(ring.maxX - cut, display.maxX - 26), y: min(ring.maxY - cut, display.maxY - 26))
+        return CGPoint(x: min(ring.maxX - (inMenu ? 30 : cut), display.maxX - 26), y: min(ring.maxY - cut, display.maxY - 26))
     }
 
     /// Where the bubble goes: beside the drop as always, or under the ring, over it, or to the left of it: wherever it lies over
-    /// neither of the two, in the part of the screen windows may use. All as AppKit has it.
-    static func bubble(_ size: CGSize, ring: CGRect, drop: CGRect, visible: CGRect) -> CGPoint {
+    /// neither of the two, in the part of the screen windows may use. In a menu to the left first, and to the right last.
+    /// All as AppKit has it.
+    static func bubble(_ size: CGSize, ring: CGRect, drop: CGRect, visible: CGRect, inMenu: Bool = false) -> CGPoint {
         let places = [CGPoint(x: drop.maxX - 2, y: drop.minY + 26 - size.height), CGPoint(x: drop.minX - 4 - size.width, y: ring.minY - 6 - size.height),
                       CGPoint(x: ring.minX, y: ring.maxY + 6), CGPoint(x: ring.minX - 6 - size.width, y: ring.maxY - size.height)].map { place in
             CGPoint(x: max(visible.minX, min(place.x, visible.maxX - size.width)), y: max(visible.minY, min(place.y, visible.maxY - size.height)))
         }
-        return places.first { place in
+        return (inMenu ? [places[3], places[1], places[2], places[0]] : places).first { place in
             let bubble = CGRect(origin: place, size: size)
             return !bubble.intersects(ring) && !bubble.intersects(drop.insetBy(dx: 2, dy: 2))
         } ?? places[0]
@@ -61,7 +64,6 @@ enum RingGeometry {
 @MainActor final class Ring {
     let panel = OverlayPanel(size: CGSize(width: 40, height: 40), shadow: false)
     private let edge = CAShapeLayer(), line = CAShapeLayer()
-    private(set) var isUp = false
 
     init() {
         let view = NSView()
@@ -81,13 +83,8 @@ enum RingGeometry {
 
     /// - Parameter ring: as AppKit has it.
     func show(_ ring: CGRect) {
-        isUp = true
         lay(ring)
-        NSAnimationContext.runAnimationGroup { context in   // through the animator: the last one may still be on its way out
-            context.duration = 0
-            panel.animator().alphaValue = 1
-        }
-        panel.orderFrontRegardless()
+        panel.appear()
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         for layer in [edge, line] {
             for key in ["strokeStart", "strokeEnd"] {
@@ -114,14 +111,8 @@ enum RingGeometry {
 
     /// - Parameter pressed: it turns green on its way out: the user did what it asked for.
     func hide(pressed: Bool = false) {
-        guard isUp else { return }
-        isUp = false
+        guard panel.isUp else { return }
         if pressed { line.strokeColor = NSColor(srgbRed: 0.19, green: 0.82, blue: 0.35, alpha: 1).cgColor }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = pressed ? 0.4 : 0.15
-            panel.animator().alphaValue = 0
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated { if let self, !self.isUp { self.panel.orderOut(nil) } }
-        }
+        panel.leave(over: pressed ? 0.4 : 0.15)
     }
 }

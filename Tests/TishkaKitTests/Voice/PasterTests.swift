@@ -83,6 +83,30 @@ import Testing
         #expect(pasteboard.string(forType: .string) == "copied a moment later")
     }
 
+    /// Many an app hands over what was copied in it only when somebody asks, and that one hangs.
+    @Test func aClipboardWhoseAppHangsHoldsNothingUp() async {
+        let pasteboard = clipboard(), hangs = DispatchSemaphore(value: 0)
+        defer { pasteboard.releaseGlobally() }
+        var seen: String?
+        let paster = Paster(pasteboard: pasteboard, restoreAfter: 0.01, readsFor: 0.05, front: { [mail] in mail }, problem: { nil }, ownField: { nil },
+                            press: { seen = pasteboard.string(forType: .string); return true }, read: { _ in hangs.wait(); return [] })
+        #expect(await paster.paste("dictated text", into: mail) == nil && seen == "dictated text")
+        #expect(pasteboard.string(forType: .string) == nil, "what it never said cannot be put back; his words do not stay there instead")
+        hangs.signal()
+    }
+
+    /// Reading it can take a moment, and that is time enough to go elsewhere.
+    @Test func whoHasGoneElsewhereMeanwhileIsNotTypedAt() async {
+        let pasteboard = clipboard(), asked = DispatchSemaphore(value: 0)
+        defer { pasteboard.releaseGlobally() }
+        var pressed = false
+        let paster = Paster(pasteboard: pasteboard, restoreAfter: 0.01,
+                            front: { [mail] in asked.wait(timeout: .now()) == .success ? FrontApp(bundleID: "com.apple.Terminal", name: "Terminal") : mail },
+                            problem: { nil }, ownField: { nil }, press: { pressed = true; return true }, read: { asked.signal(); return Paster.contents(of: $0) })
+        #expect(await paster.paste("dictated text", into: mail) == .anotherApp && !pressed)
+        #expect(pasteboard.string(forType: .string) == "dictated text")
+    }
+
     @Test func anEmptyClipboardIsEmptyAgainAfterwards() async {
         let pasteboard = NSPasteboard.withUniqueName()
         defer { pasteboard.releaseGlobally() }

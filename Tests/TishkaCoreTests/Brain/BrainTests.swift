@@ -68,6 +68,15 @@ import Testing
         #expect(request.messages == [.user(chat.turn("who is working?"))])
     }
 
+    /// It stands beside the ring already.
+    @Test func whatHeShowsIsReadAloudAndNotWritten() async throws {
+        let call = LLMToolCall(id: "c1", name: "show_on_screen", arguments: ["task": "show the export"])
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("", call), .says("There it is.")]))
+        chat.hands?.rings = ["Open the File menu", "Choose Export"]
+        await chat.say("where is the export?")
+        #expect(chat.spoken.pieces == ["Open the File menu\n", "Choose Export\n", "There it is."] && chat.screen.reply == "There it is.")
+    }
+
     @Test func onTheIslandTheQuestionStandsAboveItsReply() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.says("Two agents are busy."), .hang]))
         let island = Island()   // the real one, where every other test has a recorder
