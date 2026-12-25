@@ -19,14 +19,20 @@ import TishkaCore
     private let problem: @MainActor () -> VoiceProblem?
     private let ownField: @MainActor () -> NSTextView?
     private let press: @MainActor () -> Bool
+    /// What is on a clipboard, and how long that may take to say.
+    private let read: @Sendable (NSPasteboard.Name) -> Contents
+    private let readsFor: TimeInterval
 
-    init(pasteboard: NSPasteboard = .general, restoreAfter: TimeInterval = 0.5,
+    typealias Contents = [[(type: NSPasteboard.PasteboardType, data: Data)]]
+
+    init(pasteboard: NSPasteboard = .general, restoreAfter: TimeInterval = 0.5, readsFor: TimeInterval = 3,
          front: @escaping @MainActor () -> FrontApp? = { Frontmost.app()?.app },
          problem: @escaping @MainActor () -> VoiceProblem? = VoiceAccess.typing,
          ownField: @escaping @MainActor () -> NSTextView? = Paster.keyField,
-         press: @escaping @MainActor () -> Bool = Paster.pressPaste) {
-        self.pasteboard = pasteboard; self.restoreAfter = restoreAfter; self.front = front
-        self.problem = problem; self.ownField = ownField; self.press = press
+         press: @escaping @MainActor () -> Bool = Paster.pressPaste,
+         read: @escaping @Sendable (NSPasteboard.Name) -> Contents = { Paster.contents(of: $0) }) {
+        self.pasteboard = pasteboard; self.restoreAfter = restoreAfter; self.readsFor = readsFor; self.front = front
+        self.problem = problem; self.ownField = ownField; self.press = press; self.read = read
     }
 
     /// Tishka's own text field has the keyboard: text goes straight into it.
@@ -35,7 +41,10 @@ import TishkaCore
     /// Returns when the text is in and the clipboard is the user's again; or with the reason
     /// nothing was typed, in which case nothing was touched. The one exception: the user has left
     /// `app`, the one the text was dictated into. Then it is on the clipboard, and stays there.
-    func paste(_ text: String, into app: FrontApp?) async -> VoiceProblem? {
+    func paste(_ text: String, into app: FrontApp?) async -> VoiceProblem? { await paste(text, into: app, over: nil) }
+
+    /// - Parameter saved: what is on the clipboard, once it has been read.
+    private func paste(_ text: String, into app: FrontApp?, over saved: Contents?) async -> VoiceProblem? {
         let front = self.front()
         guard let app, app.bundleID ?? app.name != nil, front?.bundleID == app.bundleID, front?.name == app.name else {
             pasteboard.clearContents()
@@ -51,13 +60,12 @@ import TishkaCore
         }
         if let problem { return problem }
 
-        // ponytail: the whole clipboard is copied on the main actor; one holding hundreds of
-        // megabytes stalls a paste. If that shows up, stop restoring above a size limit.
-        let saved = (pasteboard.pasteboardItems ?? []).map { item in
-            item.types.compactMap { type in
-                // What marks a copied password for the clipboard managers says so by being there, often without any data.
-                (item.data(forType: type) ?? (type.rawValue.hasPrefix("org.nspasteboard.") ? Data() : nil)).map { (type, $0) }
-            }
+        guard let saved else {
+            // Many an app is asked for what was copied in it only now, and it may be slow, or hang: never on the main thread.
+            // ponytail: what does not come in time is not put back; type the text key by key if anybody misses it.
+            let name = pasteboard.name, read = self.read
+            let found = await withLimit(readsFor) { read(name) } ?? []
+            return await paste(text, into: app, over: found)   // the user may be elsewhere by now
         }
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)
@@ -78,6 +86,16 @@ import TishkaCore
             })
         }
         return pressed ? nil : .failed
+    }
+
+    /// Every flavour of everything on it.
+    nonisolated static func contents(of name: NSPasteboard.Name) -> Contents {
+        (NSPasteboard(name: name).pasteboardItems ?? []).map { item in
+            item.types.compactMap { type in
+                // What marks a copied password for the clipboard managers says so by being there, often without any data.
+                (item.data(forType: type) ?? (type.rawValue.hasPrefix("org.nspasteboard.") ? Data() : nil)).map { (type, $0) }
+            }
+        }
     }
 
     static func keyField() -> NSTextView? {

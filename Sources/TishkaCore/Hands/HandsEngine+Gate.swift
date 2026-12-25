@@ -151,7 +151,7 @@ extension HandsEngine {
         if action.combo == nil, !action.pressesReturn { scene.target.value = nil; scene.source?.value = nil }
         if pastes {
             // Its text only where a question shows it: reading it is something the system may tell the user about.
-            var clip = desktop.clipboard(reading: scene.touched.contains { RiskRules.place($0) != nil })
+            var clip = await desktop.clipboard(reading: scene.touched.contains { RiskRules.place($0) != nil })
             // One more than a question holds is enough to refuse it.
             clip.text = clip.text.map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(HandsLimits.questionScalars + 1))) }
             scene.copied = clip.isText && clip.change == run.copied
@@ -189,6 +189,7 @@ extension HandsEngine {
     func astray(_ run: HandsRun, since acts: Int) -> String? {
         if run.added.count > run.known { return "the user said something more" }
         if desktop.user.acts != acts { return "the user clicked or typed" }
+        if desktop.screenSize != run.display { return "the display changed" }
         let front = desktop.frontApp()
         if let front, let app = run.app, front.isSame(as: app) { return nil }
         if front == nil, run.app == nil { return nil }

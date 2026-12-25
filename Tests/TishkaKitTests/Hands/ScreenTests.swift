@@ -191,9 +191,8 @@ import Testing
 @MainActor @Suite struct UserMonitorTests {
     private let monitor = UserMonitor()
 
-    private func event(_ type: CGEventType, moved: Int64 = 0, his: Bool = false) throws -> NSEvent {
-        let event = try #require(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: .zero, mouseButton: .left))
-        event.setIntegerValueField(.mouseEventDeltaX, value: moved)
+    private func event(_ type: CGEventType, x: Double = 0, his: Bool = false) throws -> NSEvent {
+        let event = try #require(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: x, y: 0), mouseButton: .left))
         if his { event.setIntegerValueField(.eventSourceUserData, value: NativeInput.tag) }
         return try #require(NSEvent(cgEvent: event))
     }
@@ -205,14 +204,16 @@ import Testing
     }
 
     @Test func whatTheUserDoesIsToldFromWhatHeDoesHimself() throws {
-        for event in [try event(.leftMouseDown, his: true), try event(.mouseMoved, moved: 90, his: true), try key(0, his: true)] { monitor.saw(event, elsewhere: true) }
+        for event in [try event(.mouseMoved), try event(.leftMouseDown, his: true), try event(.mouseMoved, x: 90, his: true)] { monitor.saw(event, elsewhere: true) }
         #expect(monitor.user == HandsUser())
-        monitor.saw(try event(.mouseMoved, moved: 1), elsewhere: true)
-        #expect(monitor.user.last == nil, "a mouse that only trembles")
+        for x in [91.0, 89, 92, 90, 88, 90] { monitor.saw(try event(.mouseMoved, x: x), elsewhere: true) }
+        #expect(monitor.user.last == nil, "a mouse that only trembles, where he has left the pointer")
 
-        monitor.saw(try event(.mouseMoved, moved: -9), elsewhere: true)
-        #expect(abs(monitor.user.last?.timeIntervalSinceNow ?? 9) < 5 && monitor.user.acts == 0, "a pointer on its way changes nothing on the screen")
-        monitor.saw(try event(.leftMouseDragged, moved: 9), elsewhere: true)
+        for x in [89.0, 88, 87, 86] { monitor.saw(try event(.mouseMoved, x: x), elsewhere: true) }
+        #expect(abs(monitor.user.last?.timeIntervalSinceNow ?? 9) < 5, "a careful hand, a point at a time")
+        monitor.saw(try event(.leftMouseDragged, x: 200), elsewhere: true)
+        #expect(monitor.user.acts == 0, "a pointer on its way changes nothing on the screen")
+        monitor.saw(try key(0, his: true), elsewhere: true)
         #expect(monitor.user.acts == 0)
         for event in [try event(.leftMouseDown), try event(.rightMouseDown), try key(0)] { monitor.saw(event, elsewhere: true) }
         #expect(monitor.user.acts == 3)

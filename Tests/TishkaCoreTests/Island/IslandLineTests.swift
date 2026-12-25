@@ -46,6 +46,41 @@ struct IslandLineTests {
         #expect(rig.snapshot.line == nil)
     }
 
+    /// The line would come only once the chat has folded: about something long read, or about the task before the last.
+    @Test func whatHisHandsDidIsNotSaidAgainAfterTheChat() {
+        let rig = IslandRig()
+        rig.watch = Self.text
+        rig.act { $0.openChat(typing: true) }
+        rig.post(.hands(.done, "Written.", meta: "3 steps"))
+        #expect(rig.take() == [.chime(.done)])
+        rig.to(5)
+        rig.handle(.closeChat)
+        rig.post(.hands(.done, "Written.", meta: "3 steps"))
+        rig.to(20)
+        #expect(rig.diary == ["0.0 -", "5.0 Written.", "9.0 -"], "without the chat there is only the line to say it")
+    }
+
+    @Test func howATaskEndedIsNoNewsOnceTheNextHasBegun() {
+        let rig = IslandRig()
+        rig.watch = Self.text
+        rig.post(.nudge("Drink some water"))
+        rig.post(.hands(.done, "Written.", meta: "3 steps"))
+        rig.to(5)
+        rig.act { $0.setWork(WorkStatus(doing: "Looking at TextEdit", task: "write more", step: 1)) }   // it covers the line
+        rig.to(7)
+        rig.post(IslandEvent(session: SessionID.hands, text: "You stopped me.", interrupted: true))
+        rig.act { $0.setWork(nil) }
+        rig.to(20)
+        #expect(rig.diary == ["0.0 -", "0.0 Drink some water", "4.0 Written.", "5.0 -"])
+
+        rig.post(.hands(.done, "Written."))
+        rig.post(.nudge("Stretch your legs"))
+        rig.to(22)
+        rig.post(IslandEvent(session: SessionID.hands, text: "You stopped me.", interrupted: true))
+        rig.to(40)
+        #expect(rig.diary.suffix(3) == ["20.0 Written.", "22.0 Stretch your legs", "26.0 -"], "what stood behind it has its own four seconds")
+    }
+
     @Test func dictationOutranksAMessageWhichOutranksWhatLasts() {
         let rig = IslandRig()
         rig.watch = Self.whole

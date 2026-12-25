@@ -68,14 +68,14 @@ extension HandsEngine {
                 (did.wantShot, did.endsStep) = (true, true)   // the rest was thought out for the screen as it was
             default:
                 guard try await gate(action, run) else { throw HandsError("the user said no; do not try it another way") }
-                let before = run.copies ? desktop.clipboard(reading: false).change : nil
+                let before = run.copies ? await desktop.clipboard(reading: false).change : nil
                 let push = (acts: desktop.user.acts, running: desktop.runningApps(), fresh: true)
                 if !action.isLook { run.push = nil }
                 try await execute(action, run, &did)
                 if action.bringsForward { run.push = push }
                 if let before {
                     try? await pause(pauses.settle)   // it is copied, whoever stops him now
-                    let after = desktop.clipboard(reading: false).change
+                    let after = await desktop.clipboard(reading: false).change
                     if after != before { run.copied = after }
                 }
             }

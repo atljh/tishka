@@ -63,6 +63,7 @@ extension Island {
             }
             guard Session.mayBeCalled(id), showSessions || id == SessionID.hands,
                   let outcome = sessions.apply(event, id: id, now: now) else { return }
+            if id == SessionID.hands { messages.forgetHands() }
             if outcome.asks {
                 effects.append(.chime(.needsYou))
                 // Its own card, or that of whoever goes first: it comes up again when somebody joins behind them.
@@ -73,7 +74,8 @@ extension Island {
             if let turn = outcome.turn {
                 celebrate(turn, turnEnded: true)
                 if id == SessionID.hands {
-                    say(event.text, meta: event.meta, icon: event.icon, mood: turn, now: now)
+                    // In an open chat his answer follows, and the line would come only once that has been read and has folded.
+                    if chat.shown == nil { say(event.text, meta: event.meta, icon: event.icon, mood: turn, hands: true, now: now) }
                 } else {
                     let name = outcome.name
                     say(turn == .done ? tr("\(name) · Done", "\(name) · Готово") : tr("\(name) · Stopped", "\(name) · Остановлено"),
@@ -86,9 +88,9 @@ extension Island {
         }
 
         /// A line for the status line, if there is anything in it.
-        private mutating func say(_ text: String?, meta: String? = nil, icon: LineIcon? = nil, mood: Mood?, now: Date) {
+        private mutating func say(_ text: String?, meta: String? = nil, icon: LineIcon? = nil, mood: Mood?, hands: Bool = false, now: Date) {
             guard let text = Text.clamp(text, Text.line) else { return }
-            messages.say(.init(text: text, meta: Text.clamp(meta, Text.meta), icon: icon, mood: mood, at: now))
+            messages.say(.init(text: text, meta: Text.clamp(meta, Text.meta), icon: icon, mood: mood, at: now, hands: hands))
         }
 
         /// The moment a finished turn, a failed one or a dance gets, with its chime.

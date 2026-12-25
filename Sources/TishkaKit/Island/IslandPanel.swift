@@ -55,6 +55,13 @@ class IslandPanel: NSPanel {
         super.sendEvent(event)
     }
 
+    /// It is key for the text field alone. Leaving the screen, the only way for a key window to hand the keyboard back, takes
+    /// the cursor out of the field, and nothing puts it there again by itself.
+    override func becomeKey() {
+        super.becomeKey()
+        if !(firstResponder is NSText), let field = initialFirstResponder, field.window === self { makeFirstResponder(field) }
+    }
+
     override func cancelOperation(_ sender: Any?) { onCancel?() }
 
     /// Tishka has no Edit menu, and the standard editing shortcuts are that menu's key equivalents.

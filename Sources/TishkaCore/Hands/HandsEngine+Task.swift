@@ -65,11 +65,18 @@ extension HandsEngine {
 
     /// The screen's size as the model will see it, and the app the task starts in.
     func prepare(_ run: HandsRun) async throws {
-        let size = desktop.screenSize
-        run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotLongEdge), 0.01)
-        run.screen = CGSize(width: (Double(size.width) / run.scale).rounded(), height: (Double(size.height) / run.scale).rounded())
+        measure(run)
         run.acts = desktop.user.acts
         try await retarget(run)
+    }
+
+    /// Another display than last time has another scale; the same one keeps that of its last picture.
+    private func measure(_ run: HandsRun) {
+        let size = desktop.screenSize
+        guard size != run.display else { return }
+        run.display = size
+        run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotLongEdge), 0.01)
+        run.screen = CGSize(width: (Double(size.width) / run.scale).rounded(), height: (Double(size.height) / run.scale).rounded())
     }
 
     /// While the user's hands are at the mouse or the keyboard his own are still, and for a moment after. So they are while
@@ -148,6 +155,7 @@ extension HandsEngine {
             try await retarget(run)
             try checkpoint(run)
             run.acts = desktop.user.acts
+            measure(run)
             if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app, menus: run.showing) } else { run.list = HandsScreen() }
             if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
             let app = run.app?.name ?? "none"

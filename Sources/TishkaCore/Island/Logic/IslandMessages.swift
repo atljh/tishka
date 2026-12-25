@@ -16,6 +16,8 @@ extension Island {
             /// Tints the line. nil: whatever his mood is while it shows.
             var mood: Mood?
             var at: Date
+            /// How a task of his hands ended.
+            var hands = false
         }
 
         private(set) var queue: [Message] = []
@@ -30,6 +32,12 @@ extension Island {
                 queue.removeFirst()
                 until = nil
             }
+        }
+
+        /// His hands are at something else by now, or that has ended too.
+        mutating func forgetHands() {
+            if queue.first?.hands == true { until = nil }
+            queue.removeAll(where: \.hands)
         }
 
         /// `canShow`: the line is free (no card is open, nothing is being dictated). A message that

@@ -154,6 +154,20 @@ import Testing
         #expect(longer.engine.focusPhase == .work(until: AmbientRig.at(14, 25)))
     }
 
+    @Test func aClockSetBackMakesNoBlockLonger() {
+        let rig = AmbientRig()
+        rig.engine.focus(true)
+        rig.minutes(10)
+        rig.now -= 3600
+        rig.engine.tick()   // the shell hears of it
+        #expect(rig.engine.focusPhase == .work(until: rig.now + 25 * 60))
+        #expect(rig.cards.last?.at == rig.now + 25 * 60 && rig.wakeAt == rig.now + 25 * 60, "and the tile says so")
+        rig.minutes(26)
+        rig.now -= 3600
+        rig.engine.tick()
+        #expect(rig.engine.focusPhase == .rest(until: rig.now + 5 * 60))
+    }
+
     @Test func theHeldListKeepsOnlyTheNewestLines() {
         let rig = AmbientRig(AmbientRig.quiet { $0.music = true })
         rig.engine.focus(true)

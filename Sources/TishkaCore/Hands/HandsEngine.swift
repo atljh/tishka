@@ -154,7 +154,12 @@ import CoreGraphics
         }
         run.job = job
         let timer = Task { [clock] in
-            while !Task.isCancelled, clock.now < run.deadline { try? await clock.sleep(until: run.deadline) }   // it can move
+            // It can move. Slept through once it is over, whatever the clock says by then: it may have been set back.
+            var slept: Date?
+            while !Task.isCancelled, slept != run.deadline {
+                slept = run.deadline
+                try? await clock.sleep(until: run.deadline)
+            }
             if !Task.isCancelled { self.halt(run, .time) }
         }
         let outcome = await withTaskCancellationHandler { await job.value } onCancel: {
@@ -306,6 +311,8 @@ import CoreGraphics
     var scale = 1.0
     /// The screenshot's size, in px: the model's coordinates live in it.
     var screen = CGSize.zero
+    /// The display's size when he last looked, in pt.
+    var display = CGSize.zero
     var list = HandsScreen()
 
     /// How much the user had done when he last looked, which is how old his view of the screen is; and when they last said

@@ -7,10 +7,24 @@ import Testing
 /// Collects events instead of sending them: nothing in these tests reaches the system.
 @MainActor final class EventSink {
     var events: [CGEvent] = []
+    /// Runs right after event number n: the place to stop something half way, however busy the machine is.
+    var after: (Int) -> Void = { _ in }
 
     func input(pace: NativeInput.Pace = NativeInput.Pace(key: 0.001, chunk: 0.001, click: 0.001, scroll: 0.001, drag: 0.001),
                layout: KeyLayout = KeyLayout()) -> NativeInput {
-        NativeInput(pace: pace, layout: { layout }, post: { [unowned self] in events.append($0) })
+        NativeInput(pace: pace, layout: { layout }, post: { [unowned self] in
+            events.append($0)
+            after(events.count)
+        })
+    }
+
+    /// Lets `act` go on until event number `last` is out, and stops it there.
+    func stopping(at last: Int, _ act: @escaping @MainActor () async throws -> Void) async {
+        events = []
+        var going: Task<Void, any Error>?
+        after = { if $0 == last { going?.cancel() } }
+        going = Task { try await act() }   // it begins once this waits for it
+        _ = await going?.result
     }
 
     var types: [CGEventType] { events.map(\.type) }
@@ -161,12 +175,9 @@ extension CGEvent {
     }
 
     @Test func typingStopsBetweenChunksAndNeverInsideAPress() async {
-        let input = sink.input(pace: NativeInput.Pace(chunk: 0.05))
-        let typing = Task { try await input.type(String(repeating: "abcdefgh", count: 40)) }
-        await sink.eventually { sink.events.count >= 2 }
-        typing.cancel()
-        _ = await typing.result
-        #expect(sink.events.count < 40 && sink.events.count % 2 == 0 && sink.types.last == .keyUp)
+        let input = sink.input()
+        await sink.stopping(at: 5) { try await input.type(String(repeating: "abcdefgh", count: 40)) }
+        #expect(sink.types == [.keyDown, .keyUp, .keyDown, .keyUp, .keyDown, .keyUp])
     }
 
     // MARK: - Pointer
@@ -181,17 +192,13 @@ extension CGEvent {
     }
 
     @Test func aStopComesBetweenTwoClicksAndTwoNotches() async {
-        let input = sink.input(pace: NativeInput.Pace(click: 5, scroll: 5))
+        let input = sink.input()
         let rows: [(events: Int, act: @MainActor () async throws -> Void)] = [
             (3, { try await input.click(at: .zero, button: .left, count: 3, modifiers: []) }),
             (2, { try await input.scroll(at: .zero, direction: .down, amount: 3, modifiers: []) }),
         ]
         for row in rows {
-            sink.events = []
-            let going = Task { try await row.act() }
-            await sink.eventually { sink.events.count == row.events }
-            going.cancel()
-            _ = await going.result
+            await sink.stopping(at: row.events, row.act)
             #expect(sink.events.count == row.events, "moved there, and did it once")
         }
     }
@@ -213,14 +220,10 @@ extension CGEvent {
     }
 
     @Test func aDragThatIsStoppedHalfWayStillLetsGoOfTheButton() async {
-        let input = sink.input(pace: NativeInput.Pace(drag: 0.05))
-        let dragging = Task { try await input.drag(from: .zero, to: CGPoint(x: 120, y: 0), modifiers: []) }
-        await sink.eventually { sink.types.contains(.leftMouseDragged) }
-        dragging.cancel()
-        _ = await dragging.result
-        #expect(sink.types.last == .leftMouseUp && sink.types.filter { $0 == .leftMouseDragged }.count < 12)
-        #expect(sink.events.last?.location == sink.events.dropLast().last?.location, "it lets go where it got to")
-        #expect(sink.types.filter { $0 == .leftMouseDown }.count == 1 && sink.types.filter { $0 == .leftMouseUp }.count == 1)
+        let input = sink.input()
+        await sink.stopping(at: 5) { try await input.drag(from: .zero, to: CGPoint(x: 120, y: 0), modifiers: []) }
+        #expect(sink.types == [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseDragged, .leftMouseDragged, .leftMouseUp])
+        #expect(sink.events.last?.location == CGPoint(x: 30, y: 0), "it lets go where it got to")
     }
 
     @Test func scrollingIsNotchesOfThreeLines() async throws {

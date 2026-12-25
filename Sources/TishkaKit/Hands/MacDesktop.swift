@@ -26,6 +26,8 @@ import UniformTypeIdentifiers
     /// What the ring is round, and whether it outlives its task.
     private var shown = CGRect.zero, stays = false
     private var lingering: Task<Void, Never>?
+    /// Listens for a change of displays: every window may stand elsewhere then, and the ring be round something else.
+    private var moved: (any NSObjectProtocol)?
     private let monitor = UserMonitor()
 
     init(input: NativeInput, willAct: @escaping @MainActor () -> Void = {}, isWriting: @escaping @MainActor () -> Bool = { false },
@@ -191,13 +193,17 @@ import UniformTypeIdentifiers
         return AppMatch.pick(name, among: shown) ?? AppMatch.pick(name, among: running)
     }
 
-    func clipboard(reading: Bool) -> HandsClipboard { Self.clipboard(.general, reading: reading) }
+    func clipboard(reading: Bool) async -> HandsClipboard { await Self.clipboard(.general, reading: reading) }
 
-    static func clipboard(_ board: NSPasteboard, reading: Bool) -> HandsClipboard {
+    static func clipboard(_ board: NSPasteboard, reading: Bool) async -> HandsClipboard {
         // A copied file brings its name along as text. The kinds alone are no secret: asking for them tells nobody.
         let kinds = board.pasteboardItems?.flatMap(\.types) ?? []
         let isText = kinds.contains(.string) && !kinds.contains { [.fileURL, .tiff, .png].contains($0) }
-        return HandsClipboard(change: board.changeCount, isText: isText, text: reading && isText ? board.string(forType: .string) : nil)
+        let clip = HandsClipboard(change: board.changeCount, isText: isText), name = board.name
+        guard reading, isText else { return clip }
+        // The app it was copied in may be asked for it only now, and be slow or hang.
+        let text = await withLimit(1) { NSPasteboard(name: name).string(forType: .string) }
+        return HandsClipboard(change: clip.change, isText: true, text: text ?? nil)
     }
 
     // MARK: - Looking
@@ -261,12 +267,16 @@ import UniformTypeIdentifiers
             }
             if !Task.isCancelled { self?.leave() }
         }
+        moved = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.leave() }
+        }
     }
 
     /// Nothing of his is left on the screen.
     private func leave(pressed: Bool = false) {
         lingering?.cancel()
-        (lingering, stays) = (nil, false)
+        moved.map(NotificationCenter.default.removeObserver)
+        (lingering, stays, moved) = (nil, false, nil)
         monitor.stop()
         drop.hide()
         guard pointing else { return }
@@ -361,6 +371,8 @@ import UniformTypeIdentifiers
 
     func end() {
         reader.rest()
+        // A quick command begins nothing here: the ring of the task before it stands as it stood.
+        guard lingering == nil else { return }
         if stays { linger() } else { leave() }
     }
 

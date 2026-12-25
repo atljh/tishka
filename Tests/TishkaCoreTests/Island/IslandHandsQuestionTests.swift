@@ -51,6 +51,21 @@ struct IslandHandsQuestionTests {
         #expect(rig.take().filter { $0 != .holdConfirmKeys(false) } == expected)
     }
 
+    /// One pass both arms the question and sends the words, when their Return comes a hair before the island's own timer.
+    /// They come straight back in and take the question off: ⌘↩ and ⌘⎋ must not stay taken from every other app.
+    @Test func wordsSentJustAsTheQuestionArmsLeaveItsKeysFree() {
+        let rig = IslandRig()
+        rig.post(.hands(.needsYou, "Send it?", confirm: ConfirmRequest(id: "c1", deadline: IslandRig.start.addingTimeInterval(120))))
+        rig.take()
+        rig.island.effects.sendChat = { [island = rig.island] _ in island.post(.hands(.working, "OK")) }
+        rig.late(0.6)
+        rig.handle(.sendChat("add Marina first"))
+        #expect(rig.snapshot.question == nil && rig.take().last == .holdConfirmKeys(false))
+        rig.post(.hands(.needsYou, "Send it to both?", confirm: ConfirmRequest(id: "c2", deadline: IslandRig.start.addingTimeInterval(120))))
+        rig.pass(1)
+        #expect(rig.take() == [.chime(.needsYou), .holdConfirmKeys(true)], "and the next question gets them")
+    }
+
     @Test func aTypedYesWithNothingToAnswerIsAMessage() {
         let rig = IslandRig()
         rig.handle(.sendChat("да"))

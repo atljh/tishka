@@ -44,6 +44,13 @@ extension AmbientEngine {
     }
 
     func advanceFocus(_ now: Date) {
+        // The clock may have been set back: no block is longer than a block.
+        if case .work(let until) = focusPhase, until > now + Self.focusWork {
+            focusPhase = .work(until: now + Self.focusWork)
+            ports.emit(.card(focusCard))
+        } else if case .rest(let until) = focusPhase {
+            focusPhase = .rest(until: until.within(Self.focusRest, of: now))
+        }
         if case .work(let until) = focusPhase, now >= until {
             let restEnds = until + Self.focusRest
             focusPhase = .rest(until: restEnds)

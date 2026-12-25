@@ -236,24 +236,33 @@ import Testing
         #expect(await desktop.opener(of: notes.path) == HandsOpener(name: "Terminal", usual: false))
     }
 
-    @Test func aCopiedFileOrPictureIsNoText() {
+    @Test func aCopiedFileOrPictureIsNoText() async {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
-        #expect(MacDesktop.clipboard(board, reading: true) == HandsClipboard(change: board.changeCount), "there is nothing on it")
+        #expect(await MacDesktop.clipboard(board, reading: true) == HandsClipboard(change: board.changeCount), "there is nothing on it")
         board.clearContents()
         board.setString("hunter2", forType: .string)
-        #expect(MacDesktop.clipboard(board, reading: false) == HandsClipboard(change: board.changeCount, isText: true), "it is told what it is without being read")
-        #expect(MacDesktop.clipboard(board, reading: true).text == "hunter2")
+        #expect(await MacDesktop.clipboard(board, reading: false) == HandsClipboard(change: board.changeCount, isText: true), "it is told what it is without being read")
+        #expect(await MacDesktop.clipboard(board, reading: true).text == "hunter2")
         for kind in [NSPasteboard.PasteboardType.fileURL, .png, .tiff] {
             board.clearContents()
             board.setString("file:///tmp/x", forType: kind)
             board.setString("x", forType: .string)   // a copied file brings its name along
-            #expect(MacDesktop.clipboard(board, reading: true) == HandsClipboard(change: board.changeCount), "\(kind.rawValue)")
+            #expect(await MacDesktop.clipboard(board, reading: true) == HandsClipboard(change: board.changeCount), "\(kind.rawValue)")
         }
     }
 }
 
 @MainActor @Suite struct MacCommandsTests {
+    /// Finder can be stuck, or the system's own question stand unanswered: "stop" ends the waiting.
+    @Test(.timeLimit(.minutes(1))) func aToolIsNotWaitedForOnceHeIsStopped() async throws {
+        #expect(try await MacCommands.run("/bin/echo", ["hello"]) == "hello\n")
+        let long = Task { try await MacCommands.run("/bin/sleep", ["300"]) }
+        try await Task.sleep(for: .milliseconds(200))
+        long.cancel()
+        await #expect(throws: (any Error).self) { try await long.value }
+    }
+
     @Test func onlyDisksSomeonePluggedInAreEjected() {
         func ejectable(root: Bool? = false, local: Bool? = true, ejects: Bool? = false, removable: Bool? = false, inside: Bool? = true) -> Bool {
             MacCommands.ejectable(root: root, local: local, ejects: ejects, removable: removable, inside: inside)
