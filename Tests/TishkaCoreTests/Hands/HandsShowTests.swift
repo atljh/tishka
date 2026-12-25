@@ -250,8 +250,7 @@ import Testing
         rig.show(fiveLinks, app: "Mail")
         rig.llm.then(.calls(Tool.show(1, last: true)), .calls(Tool.show(2, last: true)))
         async let running = show()
-        await rig.eventually("the ring goes") { rig.desktop.left.first == .some(late == .press) }
-        #expect(!rig.desktop.stays)
+        await rig.eventually("the ring goes") { rig.desktop.left.first == .some(late == .press) }   // the next may be up by now
         if late == .press {
             await rig.eventually("still") { rig.clock.waits.contains(HandsLimits.userPause) }
             rig.clock.advance(by: HandsLimits.userPause)

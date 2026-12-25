@@ -180,6 +180,8 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     /// Runs while the drop is on its way there.
     var whilePointing: () -> Void = {}
     var shots: [CGRect?] = []
+    /// What the screenshots show; without one they are only told apart by their number.
+    var picture: Data?
     var shotFails = false
     var inputs: [HandsAction] = []
     /// The app each of them was meant for.
@@ -224,7 +226,8 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         listed = lists[app.name] ?? HandsScreen()
         return listed
     }
-    private var listed = HandsScreen()
+    /// The list he goes by: the one he read last.
+    private(set) var listed = HandsScreen()
     func inspect(at point: CGPoint?) async -> HandsTarget? {
         inspected.append(point)
         whileInspecting()
@@ -247,7 +250,7 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         shots.append(region)
         let size = region?.size ?? screenSize
         let scale = Double(longEdge) / Double(max(size.width, size.height))
-        return HandsShot(jpeg: Data([0xFF, 0xD8, 0xFF, UInt8(shots.count)]),
+        return HandsShot(jpeg: picture ?? Data([0xFF, 0xD8, 0xFF, UInt8(shots.count)]),
                          size: CGSize(width: (Double(size.width) * scale).rounded(), height: (Double(size.height) * scale).rounded()))
     }
     func focus(element id: Int) async throws {
@@ -380,16 +383,19 @@ extension HandsPauses {
     private(set) var island: Island?
     private(set) var engine: HandsEngine!
 
-    init(home: String = "/Users/me") {
+    /// - Parameters:
+    ///   - model: a real one, in place of the scripted `llm`.
+    ///   - time: a clock that goes by itself, in place of `clock`.
+    init(home: String = "/Users/me", model: (any LLMClient)? = nil, clock time: (any HandsClock)? = nil) {
         onQuestion = { [unowned self] in engine.answer($0.id, approved: false) }
-        engine = HandsEngine(llm: llm, desktop: desktop, mac: mac,
+        engine = HandsEngine(llm: model ?? llm, desktop: desktop, mac: mac,
                              work: { [unowned self] in
                                  works.append($0)
                                  island?.setWork($0)
                                  during()
                              },
                              post: { [unowned self] in heard($0) },
-                             clock: clock, home: home, pauses: .none)
+                             clock: time ?? clock, home: home, pauses: .none)
     }
 
     /// Wires him to a real island, the way the app does.

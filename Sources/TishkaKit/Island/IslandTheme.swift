@@ -64,7 +64,8 @@ extension Animation {
     static let island = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.5)
     /// Content arriving once the shape has room for it; `index` staggers rows.
     static func arrive(_ index: Int = 0) -> Animation { .easeOut(duration: 0.2).delay(0.16 + 0.03 * Double(index)) }
-    static let leave = Animation.easeIn(duration: 0.12)
+    /// Gone before what stays has moved far, and before anything arrives: no two texts are ever read through each other.
+    static let leave = Animation.easeOut(duration: 0.1)
 }
 
 extension AnyTransition {

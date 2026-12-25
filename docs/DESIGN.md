@@ -260,7 +260,8 @@ this order, each present only when its data is:
 unit` over the project name. System fonts only.
 
 **Motion.** Size changes follow `timingCurve(0.32, 0.72, 0, 1)` over 0.5 s; content fades in 0.2 s once the shape
-has room for it; rows arrive 30 ms apart. With Reduce Motion: cross-fades only. Nothing loops at rest.
+has room for it; rows arrive 30 ms apart. What leaves is gone in 0.1 s, before anything arrives, and words that change
+do so at once: no two texts are ever read through each other. With Reduce Motion: cross-fades only. Nothing loops at rest.
 
 **Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps,
 never in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it,
@@ -487,6 +488,7 @@ them, those in the background included, by their names.
     is free in the last four: a plain click on a row, a cell, a text or a field, which selects it or turns a page. A
     question about a prompt sends the user to the line itself. An app missing from this list loses the lock and is
     treated like any other: what follows still holds there.
+  - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing.
   - *Everywhere else he asks before* pressing anything whose name says that it sends, pays, deletes, installs, signs in,
     runs or quits something, or that is a program; a shortcut that quits, logs out or deletes; a Return, also one inside
     typed text, that presses such a button or, outside a text field, one he cannot find out; a Return in an address bar

@@ -453,6 +453,18 @@ import Testing
         #expect(check(key("Down"), page) == .allow)
     }
 
+    @Test func aSumIsFreeInTheCalculator() {
+        func its(_ role: String?, _ name: String? = nil) -> HandsTarget { HandsTarget(role: role, name: name, app: "Calculator", appID: "com.apple.calculator") }
+        for target in [its("AXButton", "All Clear"), its("AXGroup"), its("AXWindow"), its(nil)] {
+            for action in [.type("48*25\n"), key("Return"), key("shift+8"), key("delete"), click(), .pressElement(1)] { #expect(check(action, target) == .allow, "\(action)") }
+        }
+        #expect(question(check(.pressElement(1), its("AXMenuItem", "Restart…"))) != nil, "the first of its menus is the Mac's")
+        #expect(check(key("Return"), its("AXMenuItem")) != .allow, "a menu is open")
+        #expect(question(check(key("cmd+q"), its("AXGroup"))) != nil && check(key("ctrl+alt+k"), its("AXGroup")) != .allow, "any app may listen for a shortcut")
+        #expect(check(.type("1\n"), its("AXGroup"), app: HandsApp(name: "Mail", bundleID: "com.apple.mail")) != .allow)
+        #expect(check(.type("1\n"), HandsTarget(role: "AXGroup", app: "Calculator", appID: "com.example.sums")) != .allow)
+    }
+
     /// With Space held a muted microphone is open, in Zoom, Teams and Meet.
     @Test func aKeyHeldDownIsMoreThanAPress() {
         #expect(question(check(.holdKey(KeyCombo(key: "space"), seconds: 300), HandsTarget(app: "zoom.us"))) == "Press Space for 300 s in zoom.us?")
