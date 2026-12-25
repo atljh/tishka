@@ -349,13 +349,16 @@ import Testing
 }
 
 @MainActor @Suite struct MacCommandsTests {
-    /// Finder can be stuck, or the system's own question stand unanswered: "stop" ends the waiting.
-    @Test(.timeLimit(.minutes(1))) func aToolIsNotWaitedForOnceHeIsStopped() async throws {
+    /// Finder can be stuck, or the system's own question stand unanswered: "stop" ends the waiting, whenever it comes.
+    @Test func aToolIsNotWaitedForOnceHeIsStopped() async throws {
         #expect(try await MacCommands.run("/bin/echo", ["hello"]) == "hello\n")
-        let long = Task { try await MacCommands.run("/bin/sleep", ["300"]) }
-        try await Task.sleep(for: .milliseconds(200))
-        long.cancel()
-        await #expect(throws: (any Error).self) { try await long.value }
+        // From before the tool is started until it runs: a stop just between the two finds nothing to end yet.
+        for wait in stride(from: UInt32(0), through: 5000, by: 100) {
+            let long = Task.detached { try await MacCommands.run("/bin/sleep", ["20"]) }
+            usleep(wait)
+            long.cancel()
+            await #expect(throws: (any Error).self, "stopped after \(wait) µs") { try await long.value }
+        }
     }
 
     @Test func onlyDisksSomeonePluggedInAreEjected() {
