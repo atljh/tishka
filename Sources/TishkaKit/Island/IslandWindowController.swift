@@ -200,8 +200,9 @@ public final class IslandWindowController {
     // MARK: - macOS' own island
 
     /// Whether macOS' island reaches over the place right beside the camera. It lies over his window and nothing says how wide
-    /// it is. But the window server tells which window a press would hit, and names macOS' only where that island is. When one
-    /// window answers for both places, the menu bar's for one, that says nothing: he keeps his distance.
+    /// it is. But the window server tells which window a press would hit, and names macOS' only where that island is. His own
+    /// does not count: a line or a card of his goes round the camera. When one window answers for both places, the menu bar's
+    /// for one, that says nothing: he keeps his distance.
     private var isCrowded: Bool {
         let m = model.ctx.metrics
         guard m.layout == .island, let screen else { return false }

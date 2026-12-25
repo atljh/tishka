@@ -246,10 +246,10 @@ So he keeps out of its reach **[ours]**. At rest he is a circle right beside it,
 way an iPhone shows a second activity, and the island stays the user's to click and to pull Spotlight from. A line or a card
 goes round it. While it is grown he moves 46 pt further out: at once where that is his own microphone or his look at the
 screen, else within a second. He comes back when it has been small for three seconds, and never from under the pointer. How
-it stands he learns from the window server, which tells whose window a press would hit (`NSWindow.windowNumber(at:)`) and
-names macOS' only where the island is; if it ever names one for the whole menu bar, he stays further out. The `NSScreen`
-numbers tell the island from a notch: that is about six times as wide as it is deep, this one and a half times. How far it
-reaches (33 pt high, 30 to a side and up to 77, 4 more all round under the pointer) others have
+it stands he learns from the window server, which tells whose window a press would hit (`NSWindow.windowNumber(at:)`), under
+his own too, and names macOS' only where the island is; if it ever names one for all of it, he stays further out. The
+`NSScreen` numbers tell the island from a notch: that is about six times as wide as it is deep, this one and a half times.
+How far it reaches (33 pt high, 30 to a side and up to 77, 4 more all round under the pointer) others have
 [measured](https://github.com/vorssaint/vorssaint-utils/issues/3998) on that Mac, and everything scales with the display's
 mode. There are ways to draw over it: private ones, and they would hide the light that says the microphone is on.
 

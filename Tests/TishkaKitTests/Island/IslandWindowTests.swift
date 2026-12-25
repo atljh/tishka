@@ -13,11 +13,11 @@ final class StandInPanel: IslandPanel {
     /// Something else is in front of all of it: a full-screen app, a locked or a dark display.
     var covered = false { didSet { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self) } }
 
-    /// The window a press at a point would hit.
+    /// The window under him that a press at a point would hit.
     var windows: (CGPoint) -> Int = { _ in 0 }
 
     override var pointer: CGPoint { place }
-    override func window(at point: CGPoint) -> Int { windows(point) }
+    override func window(at point: CGPoint, below window: Int) -> Int { window == 0 && shown && frame.contains(point) ? windowNumber : windows(point) }
     override var isVisible: Bool { shown }
     override var occlusionState: NSWindow.OcclusionState { shown && !covered ? [.visible] : [] }
     override var isKeyWindow: Bool { key }
@@ -93,6 +93,17 @@ final class StandInPanel: IslandPanel {
         #expect(!controller.model.ctx.metrics.close)
         controller.apply(IslandSnapshot(), animated: true)
         #expect(place == close)
+    }
+
+    /// A line or a card of his lies over the camera, and a press there would hit that.
+    @Test(arguments: ["message", "tiles-4"]) func hisOwnCardIsNotTheSystemsIslandGrown(_ name: String) throws {
+        controller.show()
+        controller.apply(try #require(IslandFixtures.named(name, .en)).snapshot, animated: true)
+        for _ in 0..<3 { controller.look() }
+        #expect(controller.model.ctx.metrics.close)
+        reaches(66, 77)
+        controller.look()
+        #expect(!controller.model.ctx.metrics.close, "under it that still counts")
     }
 
     /// The menu bar's window, or a full-screen app's, for the camera and for the places beside it.
