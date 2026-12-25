@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// Commands carried out at once: no model is ever asked.
-@MainActor @Suite struct HandsInstantTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsInstantTests {
     let rig = Rig()
     /// Takes a question or a checklist off the island, and says nothing.
     private let closing = IslandEvent(session: SessionID.hands, interrupted: true)

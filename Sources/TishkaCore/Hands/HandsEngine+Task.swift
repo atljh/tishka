@@ -15,7 +15,8 @@ extension HandsEngine {
         }
         try await setup(run, needScreen: true)
         try await prepare(run)
-        desktop.begin { [weak self] in self?.stop() }
+        desktop.begin(onStop: { [weak self] in self?.stop() }, onAct: { [weak run] in run?.cut?(true) })
+        run.acts = desktop.user.acts   // it counts anew
         status(tr("On it", "Приступаю"))
         return try await loop(run)
     }
@@ -130,8 +131,14 @@ extension HandsEngine {
             _ = try open()
             let question = tr("You are in \(front.name) now. Go back to \(app.name) and carry on?",
                               "Вы сейчас в \(front.name). Вернуться в \(app.name) и продолжить?")
-            guard try await ask(question, run, unless: { [desktop] in desktop.frontApp()?.isSame(as: app) == true }) else {
-                stopped = true
+            let said = run.added.count, back: Bool
+            do {
+                back = try await ask(question, run, unless: { [desktop] in desktop.frontApp()?.isSame(as: app) == true })
+            } catch is HandsError where run.added.count > said {
+                return run.app = desktop.frontApp() ?? front   // typed, as a voice has only a no here: he goes on from where they are
+            }
+            guard back else {
+                stopped = run.added.count == said   // what they said beside the no is for the chat
                 halt(run, .left)
                 throw CancellationError()
             }
@@ -156,7 +163,8 @@ extension HandsEngine {
             try checkpoint(run)
             run.acts = desktop.user.acts
             measure(run)
-            if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app, menus: run.showing) } else { run.list = HandsScreen() }
+            let secretive = run.app.map(NeverRead.matches) == true
+            if let app = run.app, !secretive { run.list = await desktop.elements(of: app, toShow: run.showing) } else { run.list = HandsScreen() }
             if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
             let app = run.app?.name ?? "none"
             doing(tr("Looking at \(app)", "Смотрю на \(app)"), run)
@@ -173,7 +181,7 @@ extension HandsEngine {
                 shot = taken
             }
             run.known = run.added.count
-            let table = HandsStepText.table(run.list, scale: run.scale)
+            let table = secretive ? "(none: you never see a password manager, on a screenshot neither)" : HandsStepText.table(run.list, scale: run.scale)
             let text = HandsStepText.block(task: run.task, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
                                            table: table, screenshot: shot != nil)
             // The same step on another screen gets somewhere: a long page is read that way.
@@ -201,6 +209,9 @@ extension HandsEngine {
                 if reply.turn.toolCalls.isEmpty { return finish(run) }
                 did = try await perform(reply.turn.toolCalls, run)
                 if run.shown { return finish(run) }
+                if run.missed == HandsLimits.passedBy {
+                    return ended(run, .stopped, tr("You went on without me, so I stopped.", "Вы пошли дальше без меня, поэтому я остановился."))
+                }
             }
 
             zoom = did.compactMap(\.zoom).first
@@ -216,10 +227,7 @@ extension HandsEngine {
 
     /// The model's reply. nil: the user has said something more meanwhile, so it is no answer to what they want now.
     private func think(_ request: LLMRequest, _ run: HandsRun) async throws -> LLMReply? {
-        let thinking = Task { [llm = run.llm] in try await llm.complete(request) }
-        run.thinking = thinking
-        defer { run.thinking = nil }
-        let reply = await withTaskCancellationHandler { await thinking.result } onCancel: { thinking.cancel() }
+        let reply = await lasting(run) { [llm = run.llm] in try await llm.complete(request) }
         try checkpoint(run)
         return run.added.count > run.known ? nil : try reply.get()
     }

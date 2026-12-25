@@ -1,0 +1,1 @@
+{"model":"qwen3-vl:2b-instruct","created_at":"2026-12-25T12:42:20.595227332Z","message":{"role":"assistant","content":"The document has been saved successfully."},"done":true,"done_reason":"stop","total_duration":4933854823,"load_duration":2439958152,"prompt_eval_count":239,"prompt_eval_cached_count":0,"prompt_eval_duration":2231790000,"eval_count":8,"eval_duration":259430999}

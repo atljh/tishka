@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// Whole tasks, from the first word to the last event, on a scripted model and a fake Mac.
-@MainActor @Suite struct HandsTaskTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsTaskTests {
     let rig = Rig()
 
     // MARK: - How a task begins and ends
@@ -500,7 +500,7 @@ import Testing
         rig.llm.then(.says("I can't work in there."))
         _ = await rig.engine.run(task: "copy my password")
         #expect(rig.desktop.reads.isEmpty)
-        #expect(rig.llm.text(1).contains("(none: this app shares no accessibility list, use the screenshot)"))
+        #expect(rig.llm.text(1).contains("(none: you never see a password manager, on a screenshot neither)"))
     }
 
     // MARK: - Permissions

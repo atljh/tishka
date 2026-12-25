@@ -38,7 +38,7 @@ struct IslandHandsQuestionTests {
     }
 
     /// Typing takes a hand, as a click does: under his question a typed yes or no is the answer.
-    @Test(arguments: [("да", [true], false), ("Yes, please!", [true], false), ("ок", [true], false), ("нет", [false], false), ("No, to Ivan", [false], true),
+    @Test(arguments: [("да", [true], false), ("Yes, please!", [true], false), ("ок", [true], false), ("Продолжай", [true], false), ("вернись", [], true), ("нет", [false], false), ("No, to Ivan", [false], true),
                       ("стоп", [false], true), ("да, но сначала добавь Марину", [], true), ("and add Marina", [], true), ("тишка", [], true)] as [(String, [Bool], Bool)])
     func aTypedYesOrNoIsTheAnswer(typed: String, answers: [Bool], passedOn: Bool) {
         let rig = IslandRig()

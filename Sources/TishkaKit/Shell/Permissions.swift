@@ -53,14 +53,7 @@ public enum Permissions {
         case .calendar: _ = try? await EKEventStore().requestFullAccessToEvents()
         case .accessibility: _ = trusted(prompt: true)
         case .screen: _ = CGRequestScreenCaptureAccess()
-        case .automation:
-            // This call sits and waits for the user's answer, so it gets a thread it is allowed to block.
-            await withCheckedContinuation { done in
-                DispatchQueue.global(qos: .userInitiated).async {
-                    _ = askPlayers(prompt: true)
-                    done.resume()
-                }
-            }
+        case .automation: _ = await offMain { askPlayers(prompt: true) }   // sits and waits for the user's answer
         }
         return status(permission)
     }

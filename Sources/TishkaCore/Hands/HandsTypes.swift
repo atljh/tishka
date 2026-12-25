@@ -33,6 +33,10 @@ public enum HandsLimits {
     public static let frontPoll: TimeInterval = 0.5
     /// How often he looks whether the user has pressed what he shows.
     public static let showPoll: TimeInterval = 0.25
+    /// Whoever has written something where he showed them to, and nothing more for this long, may be waiting for him.
+    public static let writtenPause: TimeInterval = 4
+    /// Whoever has passed by this many of his rings in a row is doing something else.
+    public static let passedBy = 8
     /// Screenshots are this many pixels on their long edge; the model's coordinates live in that space.
     public static let screenshotLongEdge = 1024
     public static let replyTokens = 2048
@@ -95,6 +99,8 @@ public struct HandsUser: Sendable, Equatable {
     /// How many of them were clicks, and where the last one was, in pt.
     public var clicks = 0
     public var clicked: CGPoint?
+    /// How many of them wrote something, or took a letter back.
+    public var letters = 0
     /// They are writing to him: a window of his own has the keyboard for that.
     public var writing = false
     public init() {}
@@ -117,6 +123,8 @@ public struct HandsElement: Sendable, Equatable {
         self.id = id; self.window = window; self.role = role; self.subrole = subrole; self.name = name; self.value = value; self.frame = frame
     }
     public var center: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
+    /// Something can be written in it.
+    var isField: Bool { RiskRules.isText(HandsTarget(role: role)) }
 }
 
 public struct HandsWindow: Sendable, Equatable {
@@ -134,6 +142,8 @@ public struct HandsWindow: Sendable, Equatable {
 public struct HandsScreen: Sendable, Equatable {
     public var elements: [HandsElement]
     public var windows: [HandsWindow]
+    /// How many more of its windows stand on another display, where he sees nothing.
+    public var unseen = 0
     public init(elements: [HandsElement] = [], windows: [HandsWindow] = []) { self.elements = elements; self.windows = windows }
 }
 

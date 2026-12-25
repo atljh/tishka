@@ -15,7 +15,7 @@ extension Island.Core {
 
         let shown = self.shown
         let waiting = Island.Sessions.waiting(shown, now: now)
-        let asking = waiting.first.flatMap { Island.QuestionCard.isOpen($0.asked, now: now) ? $0 : nil }
+        let asking = waiting.first.flatMap { unfolds($0, at: now) ? $0 : nil }
         if let session = asking, let asked = session.asked {
             let kind: Question.Kind
             switch asked.kind {

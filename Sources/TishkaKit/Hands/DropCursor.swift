@@ -52,6 +52,31 @@ final class OverlayPanel: NSPanel {
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    /// It is there, and not on its way out.
+    private(set) var isUp = false
+
+    func appear() {
+        isUp = true
+        NSAnimationContext.runAnimationGroup { context in   // through the animator: it may still be on its way out
+            context.duration = 0
+            animator().alphaValue = 1
+        }
+        orderFrontRegardless()
+    }
+
+    func leave(over seconds: TimeInterval = 0.15) {
+        guard isUp else { return }
+        isUp = false
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = seconds
+            animator().alphaValue = 0
+        }
+        Task { [weak self] in   // on a dark screen nothing moves, and an animation never says that it has ended
+            try? await Task.sleep(for: .seconds(seconds))
+            if let self, !isUp { orderOut(nil) }
+        }
+    }
 }
 
 /// Three quarters of a circle with a sharp tip pointing up and left: where Tishka is acting.
@@ -86,7 +111,7 @@ private final class DropView: NSView {
     let bubble = OverlayPanel(size: CGSize(width: 60, height: 26), shadow: true)
     private let label = NSTextField(wrappingLabelWithString: "")
     private var fading: Task<Void, Never>?
-    private(set) var isShown = false
+    var isShown: Bool { drop.isUp }
 
     init() {
         drop.contentView = DropView(frame: CGRect(origin: .zero, size: DropGeometry.size))
@@ -102,18 +127,16 @@ private final class DropView: NSView {
         bubble.contentView = back
     }
 
-    /// Puts the drop's tip at `point` (pt, origin top left) and shows it.
-    func show(at point: CGPoint) {
-        drop.setFrameOrigin(origin(for: point))
-        drop.orderFrontRegardless()
-        isShown = true
+    /// Shows the drop with its tip at `point` (pt, origin top left), or where it was last.
+    func show(at point: CGPoint? = nil) {
+        if let point { drop.setFrameOrigin(origin(for: point)) }
+        drop.appear()
     }
 
     func hide() {
         fading?.cancel()
-        bubble.orderOut(nil)
-        drop.orderOut(nil)
-        isShown = false
+        bubble.leave()
+        drop.leave()
     }
 
     /// Moves the tip to `point` and returns once it is there. While the drop is hidden nothing happens.
@@ -126,28 +149,31 @@ private final class DropView: NSView {
             bubble.setFrame(beside, display: true)
             return
         }
-        await NSAnimationContext.runAnimationGroup { context in
+        NSAnimationContext.runAnimationGroup({ context in
             context.duration = DropGeometry.glide
             context.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
             drop.animator().setFrame(target, display: true)
             bubble.animator().setFrame(beside, display: true)
-        }
+        }, completionHandler: nil)
+        try? await Task.sleep(for: .seconds(DropGeometry.glide))   // not its own word for the end: see `leave`
     }
 
     /// A line beside the drop for a few seconds. Text from a model is shown as it is, never as markup.
-    /// - Parameter ring: what the line is about, as AppKit has it: it keeps clear of that, and stays until the next one.
-    func say(_ text: String, ring: CGRect? = nil) {
+    /// - Parameters:
+    ///   - ring: what the line is about, as AppKit has it: it keeps clear of that, and stays until the next one.
+    ///   - inMenu: that is an item of a menu.
+    func say(_ text: String, ring: CGRect? = nil, inMenu: Bool = false) {
         fading?.cancel()
-        guard isShown, !text.isEmpty else { return bubble.orderOut(nil) }
+        guard isShown, !text.isEmpty else { return bubble.leave() }
         let size = layOut(text)
-        let origin = ring.map { RingGeometry.bubble(size, ring: $0, drop: drop.frame, visible: visible) }
+        let origin = ring.map { RingGeometry.bubble(size, ring: $0, drop: drop.frame, visible: visible, inMenu: inMenu) }
             ?? DropGeometry.bubbleOrigin(drop: drop.frame, size: size, visible: visible)
         bubble.setFrame(CGRect(origin: origin, size: size), display: true)
-        bubble.orderFrontRegardless()
+        bubble.appear()
         guard ring == nil else { return }
         fading = Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled { self?.bubble.orderOut(nil) }
+            if !Task.isCancelled { self?.bubble.leave() }
         }
     }
 

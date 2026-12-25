@@ -44,8 +44,9 @@ extension HandsEngine {
         // The model was offered nothing else. Should that ever change, nothing else gets through here either.
         guard !run.showing || action.isLook else { throw HandsError("here you only show; the user presses") }
         // He points first. Then a question is about what the drop shows, and nothing lies between the last look and the press.
-        if let spot = self.spot(of: action, run) { await desktop.point(at: spot) }
-        if !action.isLook { try await yield(run) }
+        let spot = self.spot(of: action, run)
+        if let spot { await desktop.point(at: spot) }
+        if !action.isLook || spot != nil { try await yield(run) }   // only to move the pointer takes it out of their hand as well
         let scene = try await look(action, run)
         if case .click(_, .left, _, _) = action { run.hit = RiskRules.pressedTitle(scene.target) } else { run.hit = nil }
 
@@ -213,9 +214,6 @@ extension HandsEngine {
             return .path(await offMain { [home] in OpenRules.real(path, home: home) })
         }
     }
-
-    /// For what reads the disk: it can be asleep, or on a server far away.
-    func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T { await Task.detached { work() }.value }
 
     // MARK: - Asking
 

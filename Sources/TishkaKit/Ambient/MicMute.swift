@@ -34,9 +34,9 @@ public final class MicMute {
         // CoreAudio takes some 40 ms to answer a process's first question and well under one
         // after that. The first is asked here, off the main thread, so the first press of the
         // shortcut does not wait for it.
-        Task.detached(priority: .utility) { [weak self] in
-            _ = InputDevice.find(nil)
-            await self?.listen()
+        Task { [weak self] in
+            await offMain { _ = InputDevice.find(nil) }
+            self?.listen()
         }
     }
 
