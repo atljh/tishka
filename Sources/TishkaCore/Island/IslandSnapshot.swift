@@ -44,6 +44,9 @@ public struct IslandSnapshot: Sendable, Equatable {
 
     public init() {}
 
+    /// What is typed now reaches him: he is not at a reply, or his hands are at work, or ask, and it is for them.
+    public var takesWords: Bool { chat?.replying != true || work != nil || question?.awaited != nil }
+
     /// The island is more than a bar.
     public var isOpen: Bool { question != nil || work != nil || chat != nil || revealed }
 }
@@ -182,7 +185,7 @@ public enum IslandAction: Sendable, Equatable {
     case dismissTile(String)
     /// The question's button, or a click on its text: "Open" or "Open Settings".
     case openQuestion
-    /// Allow (true) or Cancel (false), from a button, a key or the voice.
+    /// Allow (true) or Cancel (false), from a button or a key; the voice only cancels.
     case answer(Bool)
     /// "Stop" in the working view.
     case stopWork

@@ -45,6 +45,30 @@ enum RiskWords {
         return anywhere.matches(name) || (control || name.split(separator: " ").count <= 3) && onControls.matches(name)
     }
 
+    /// Whole names of buttons that send, change and lose nothing: "Close" is one, "Close account" is not. A button whose
+    /// name says nothing he knows goes to the quick check.
+    private static let harmless: Set<String> = [
+        // Not "forward", "развернуть" or "повторить": in a chat, on a server and after an error those are another button.
+        "back", "close", "close window", "close tab", "cancel", "dismiss", "not now", "later", "skip", "next page", "previous page", "more",
+        "load more", "show more", "show less", "show all", "expand", "collapse", "zoom", "zoom in", "zoom out", "full screen", "minimize", "play", "pause",
+        "menu", "search", "find", "reload", "new tab", "new window", "copy", "paste", "undo", "redo", "select all",
+        "назад", "вперед", "закрыть", "закрыть окно", "закрыть вкладку", "отмена", "отменить", "не сейчас", "позже", "пропустить", "следующая страница",
+        "предыдущая страница", "еще", "показать еще", "показать все", "свернуть", "увеличить", "уменьшить", "во весь экран", "воспроизвести",
+        "пауза", "меню", "поиск", "найти", "новая вкладка", "новое окно", "скопировать", "копировать", "вставить", "выбрать все",
+    ]
+    static func isHarmless(_ name: String) -> Bool { harmless.contains(fold(name).trimmingCharacters(in: CharacterSet(charactersIn: " .…"))) }
+
+    /// A file that runs, installs or leads elsewhere, wherever in the name it stands: a list may add its size and its state.
+    private static let program = HandsPattern(
+        #".\.(app|command|tool|sh|bash|zsh|csh|tcsh|ksh|fish|terminal|term|m?pkg|dmg|iso|img|sparseimage|sparsebundle|jar|jnlp|pyw?"#
+            + #"|scptd?|applescript|workflow|action|prefpane|saver|mobileconfig|configprofile|webloc|inetloc|fileloc|ftploc|vncloc|afploc|url)\b"#)
+    static func isProgram(_ name: String) -> Bool { program.matches(name) }
+
+    /// A file of any kind but a plain document. A link is one only when its name ends there: many go on after "example.com".
+    static func mayBeFile(_ name: String, link: Bool) -> Bool { (link ? fileName : file).matches(name) }
+    private static let file = HandsPattern(ending + #"\b"#), fileName = HandsPattern(ending + "$")
+    private static let ending = #"[^\s.]\.(?!("# + OpenRules.documents.sorted().joined(separator: "|") + #")\b)[a-z][a-z0-9]{1,15}"#
+
     private static func pattern(_ words: [String]) -> HandsPattern {
         HandsPattern("\\b(" + words.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|") + ")\\b")
     }

@@ -54,7 +54,7 @@ import TishkaCore
         keepAwake = KeepAwake(settings: settings)
         router = LLMRouter(settings: settings, keys: KeyStore(), onDevice: OnDeviceModel.client())
         brain = Brain(llm: router, island: island)
-        hands = Hands(island: island, llm: router, willAct: window.releaseKeyboard)
+        hands = Hands(island: island, llm: router, willAct: window.releaseKeyboard, isWriting: { window.isWriting })
         voice = Voice(island: island, settings: settings, chat: brain, llm: router)
         server = EventServer(mapper: hooks) { events in
             // A queue rather than a task for each: what happened first is shown first.
@@ -70,6 +70,7 @@ import TishkaCore
         connect()
         status = StatusItem(state: { [unowned self] in menu() }, perform: { [unowned self] in perform($0) })
         hotKeys.register(.handsFree) { [unowned self] in toggleHandsFree() }
+        hotKeys.register(.chat) { [unowned self] in toggleChat() }
         hotKeys.register(.micMute) { [unowned self] in toggleMic() }
         privacy = Permissions.watch { [unowned self] in permissionsChanged() }
         permissionsChanged()
@@ -172,8 +173,9 @@ import TishkaCore
             confirming = $0
             holdConfirmKeys()
         }
-        // Not from inside the island's own pass: a menu runs the main loop until it closes.
-        effects.showMenu = { [unowned self] in DispatchQueue.main.async { self.status?.popUp() } }
+        // Not from inside the island's own pass, nor from a block of the main queue: a menu runs the main loop until it closes,
+        // and in such a block that serves no other. Everything else of him would stand still, and Quit wait for ever.
+        effects.showMenu = { [unowned self] in RunLoop.main.perform { MainActor.assumeIsolated { self.status?.popUp() } } }
         effects.schedule = { [unowned self] in wake(at: $0) }
         island.effects = effects
     }
@@ -282,6 +284,9 @@ import TishkaCore
         case .setting, .launchAtLogin, .openKeys, .allow, .open, .reportProblem, .showLog: break   // the shell's own, done above
         }
     }
+
+    /// The key that brings the chat puts it away again, unless the user has been typing elsewhere since.
+    func toggleChat() { window.hasKeyboard ? island.handle(.closeChat) : perform(.openChat) }
 
     private func toggleMic() { island.post(mic.toggle().event) }
 

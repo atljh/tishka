@@ -3,7 +3,8 @@ import Foundation
 import CoreGraphics
 #endif
 
-/// Everything the model can ask the hands to do, after validation. Points and rectangles are px.
+/// Everything the model can ask the hands to do, after validation. Points and rectangles are pt: the model's pixels end
+/// where they are read, so the point that is judged is the point that is pressed.
 public enum HandsAction: Sendable, Equatable {
     /// Write or replace the plan. Nothing happens on the Mac.
     case plan(String)
@@ -13,10 +14,10 @@ public enum HandsAction: Sendable, Equatable {
     case typeInto(element: Int, text: String)
     case open(String)
     case quitApp(String)
-    /// `at` nil: where the pointer is (only an instant command says that; the model always names a point).
-    case click(at: CGPoint?, button: MouseButton, count: Int, modifiers: KeyModifiers)
+    case click(at: CGPoint, button: MouseButton, count: Int, modifiers: KeyModifiers)
     case move(to: CGPoint)
     case drag(from: CGPoint, to: CGPoint, modifiers: KeyModifiers)
+    /// `at` nil: where the pointer is (only an instant command says that; the model always names a point).
     case scroll(at: CGPoint?, direction: ScrollDirection, amount: Int, modifiers: KeyModifiers)
     case type(String)
     case key(KeyCombo, repeats: Int)
@@ -24,47 +25,62 @@ public enum HandsAction: Sendable, Equatable {
     case screenshot
     case zoom(CGRect)
     case wait(Double)
-
-    /// The tool the model called for it.
-    public var tool: String {
-        switch self {
-        case .plan: "plan"
-        case .ask: "ask_user"
-        case .pressElement: "press_element"
-        case .typeInto: "type_into"
-        case .open: "open"
-        case .quitApp: "quit_app"
-        case .click: "click"
-        case .move: "move"
-        case .drag: "drag"
-        case .scroll: "scroll"
-        case .type: "type"
-        case .key: "key"
-        case .holdKey: "hold_key"
-        case .screenshot: "screenshot"
-        case .zoom: "zoom"
-        case .wait: "wait"
-        }
-    }
+    /// Shows the user where to press, and what to do there. Only for a task that shows; `last`: nothing follows.
+    case show(HandsSpot, text: String, last: Bool)
 
     /// Changes nothing on the Mac, so it is never recorded as something he did.
     public var isLook: Bool {
         switch self {
-        case .plan, .ask, .screenshot, .zoom, .wait, .move: true
+        case .plan, .ask, .screenshot, .zoom, .wait, .move, .show: true
         default: false
+        }
+    }
+
+    /// Can bring another app forward. Text alone cannot.
+    var bringsForward: Bool {
+        switch self {
+        case .click, .pressElement, .drag, .key, .holdKey, .open, .quitApp: true
+        default: pressesReturn
+        }
+    }
+
+    /// The key it presses or holds.
+    var combo: KeyCombo? {
+        switch self {
+        case .key(let combo, _), .holdKey(let combo, _): combo
+        default: nil
+        }
+    }
+
+    /// What it types.
+    var text: String? {
+        switch self {
+        case .type(let text), .typeInto(_, let text): text
+        default: nil
+        }
+    }
+
+    /// How many presses it is.
+    var times: Int {
+        switch self {
+        case .click(_, _, let count, _), .key(_, let count): count
+        default: 1
+        }
+    }
+
+    /// The keys held while the pointer does it.
+    var held: KeyModifiers {
+        switch self {
+        case .click(_, _, _, let held), .drag(_, _, let held): held
+        default: []
         }
     }
 
     /// Reaches the app in front through the keyboard.
-    var usesKeyboard: Bool {
-        switch self {
-        case .type, .typeInto, .key, .holdKey: true
-        default: false
-        }
-    }
+    var usesKeyboard: Bool { combo != nil || text != nil }
 
-    /// How often its key is pressed.
-    var times: Int { if case .key(_, let repeats) = self { repeats } else { 1 } }
+    /// A line break in typed text is a Return press.
+    var pressesReturn: Bool { combo?.plain == "return" || text?.contains("\n") == true }
 
     /// Text as he may type it: line breaks are "\n", and no control character but Tab survives. In a terminal the others
     /// are keys (0x0F runs the line), as 0xF700 and up are to every app (arrows, F keys), so they go before the text is judged.
@@ -76,14 +92,21 @@ public enum HandsAction: Sendable, Equatable {
     }
 }
 
+/// Something on the screen that he shows the user.
+public enum HandsSpot: Sendable, Equatable {
+    case element(Int)
+    /// In pt.
+    case area(CGRect)
+}
+
 /// One validated tool call of a reply.
 public struct HandsCall: Sendable, Equatable {
+    public var tool: String
     public var action: HandsAction
     /// The model's one-line status for this action; may be empty.
     public var say: String
     /// The call as the model reads it back in its history: `click {"x":10,"y":20,…}`.
     public var label: String
-    public init(action: HandsAction, say: String = "", label: String) { self.action = action; self.say = say; self.label = label }
 }
 
 /// A tool call that is not carried out, and why. The reason goes back to the model, not to the user.
@@ -99,21 +122,21 @@ extension HandsAction {
     /// of its type, points on the screen, element numbers in the list, text of a sane size.
     /// - Parameters:
     ///   - screen: the screenshot's size in px.
+    ///   - scale: pt per px.
     ///   - elements: how many elements this step's list has.
-    public static func parse(name: String, arguments: JSONValue, screen: CGSize, elements: Int) throws -> HandsCall {
-        let known = HandsTools.names.contains(name)
+    ///   - tools: what the model was offered.
+    public static func parse(name: String, arguments: JSONValue, screen: CGSize, scale: Double, elements: Int, tools: [LLMTool] = HandsTools.all) throws -> HandsCall {
+        let known = tools.contains { $0.name == name }
         let label = Self.label(known ? name : nil, arguments)
         guard known else {
             let shown = String(name.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "_" }.prefix(30).map(Character.init))
             throw HandsRejection(label: label, reason: "I don't know how to \(shown.isEmpty ? "do that" : shown).", tool: nil)
         }
-        let args = Arguments(value: arguments, screen: screen)
+        let args = Arguments(value: arguments, screen: screen, scale: scale)
         do {
-            guard arguments.members != nil else { throw Problem("the arguments must be a JSON object") }
+            guard arguments.members != nil else { throw HandsError("the arguments must be a JSON object") }
             let say = (arguments["say"]?.string ?? "").oneLine.clipped(HandsLimits.statusCharacters)
-            return HandsCall(action: try action(name, args, elements: elements), say: say, label: label)
-        } catch let problem as Problem {
-            throw HandsRejection(label: label, reason: problem.text, tool: name)
+            return HandsCall(tool: name, action: try action(name, args, elements: elements), say: say, label: label)
         } catch let error as HandsError {
             throw HandsRejection(label: label, reason: error.message, tool: name)
         }
@@ -122,7 +145,7 @@ extension HandsAction {
     private static func action(_ name: String, _ a: Arguments, elements: Int) throws -> HandsAction {
         switch name {
         case "plan": return .plan(try a.text("steps", limit: 2000))
-        case "ask_user": return .ask(try a.text("question", limit: HandsLimits.questionCharacters).oneLine)
+        case "ask_user": return .ask(try a.text("question", limit: HandsLimits.questionScalars).oneLine)
         case "press_element": return .pressElement(try a.element("element", count: elements))
         case "type_into":
             return .typeInto(element: try a.element("element", count: elements), text: try a.typed("text"))
@@ -148,14 +171,13 @@ extension HandsAction {
             let seconds = try a.number("seconds")
             return .holdKey(try a.combo("keys"), seconds: min(seconds > 0 ? seconds : 1, HandsLimits.holdSeconds))
         case "screenshot": return .screenshot
-        case "zoom":
-            let a0 = try a.point("left", "top"), a1 = try a.point("right", "bottom")
-            guard a1.x - a0.x >= 8, a1.y - a0.y >= 8 else { throw Problem("the region is too small: right and bottom must be at least 8 pixels past left and top") }
-            return .zoom(CGRect(x: a0.x, y: a0.y, width: a1.x - a0.x, height: a1.y - a0.y))
+        case "zoom": return .zoom(try a.region())
+        case "show_element": return .show(.element(try a.element("element", count: elements)), text: try a.toDo(), last: try a.flag("last"))
+        case "show_area": return .show(.area(try a.region()), text: try a.toDo(), last: try a.flag("last"))
         case "wait":
             let seconds = try a.number("seconds")
             return .wait(min(seconds > 0 ? seconds : 1, HandsLimits.waitSeconds))
-        default: throw Problem("I don't know how to \(name).")
+        default: throw HandsError("I don't know how to \(name).")
         }
     }
 
@@ -167,83 +189,101 @@ extension HandsAction {
     }
 }
 
-private struct Problem: Error {
-    let text: String
-    init(_ text: String) { self.text = text }
-}
-
 private struct Arguments {
     let value: JSONValue
     let screen: CGSize
+    let scale: Double
 
+    private func raw(_ key: String) throws -> JSONValue {
+        guard let raw = value[key] else { throw HandsError("\(key) is missing") }
+        return raw
+    }
+
+    private func string(_ key: String) throws -> String {
+        guard let text = try raw(key).string else { throw HandsError("\(key) must be a string") }
+        return text
+    }
+
+    /// - Parameter limit: in code points, as the island counts what it can show.
     func text(_ key: String, limit: Int) throws -> String {
-        guard let raw = value[key] else { throw Problem("\(key) is missing") }
-        guard let text = raw.string else { throw Problem("\(key) must be a string") }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw Problem("\(key) is empty") }
-        guard trimmed.count <= limit else { throw Problem("\(key) is too long (\(trimmed.count) characters; at most \(limit))") }
+        let trimmed = try string(key).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw HandsError("\(key) is empty") }
+        let count = trimmed.unicodeScalars.count
+        guard count <= limit else { throw HandsError("\(key) is too long (\(count) characters; at most \(limit))") }
         return trimmed
     }
 
     /// Text for the keyboard: made typable first, so what is checked is exactly what gets typed.
     func typed(_ key: String) throws -> String {
-        guard let raw = value[key] else { throw Problem("\(key) is missing") }
-        guard let text = raw.string else { throw Problem("\(key) must be a string") }
-        let clean = HandsAction.typable(text)
-        guard !clean.isEmpty else { throw Problem("\(key) is empty") }
+        let clean = HandsAction.typable(try string(key))
+        guard !clean.isEmpty else { throw HandsError("\(key) is empty") }
         // It moves on to a button, which the next space presses, or to a password field. As a key of its own it is followed by a fresh look.
-        guard !clean.contains("\t") else { throw Problem("\(key) has a Tab in it: fill one field at a time, and press Tab with key") }
+        guard !clean.contains("\t") else { throw HandsError("\(key) has a Tab in it: fill one field at a time, and press Tab with key") }
         guard clean.count <= HandsLimits.typedCharacters else {
-            throw Problem("\(key) is too long (\(clean.count) characters; at most \(HandsLimits.typedCharacters) per action)")
+            throw HandsError("\(key) is too long (\(clean.count) characters; at most \(HandsLimits.typedCharacters) per action)")
         }
         return clean
     }
 
     func number(_ key: String) throws -> Double {
-        guard let raw = value[key] else { throw Problem("\(key) is missing") }
-        guard let number = raw.double, number.isFinite else { throw Problem("\(key) must be a number") }
+        guard let number = try raw(key).double, number.isFinite else { throw HandsError("\(key) must be a number") }
         return number
     }
 
     func integer(_ key: String) throws -> Int {
         let number = try self.number(key)
-        guard abs(number) < 1e9 else { throw Problem("\(key) is out of range") }
+        guard abs(number) < 1e9 else { throw HandsError("\(key) is out of range") }
         return Int(number.rounded())
     }
 
     func element(_ key: String, count: Int) throws -> Int {
         let id = try integer(key)
-        guard id >= 1, id <= count else { throw Problem("no element #\(id) on screen now") }
+        guard id >= 1, id <= count else { throw HandsError("no element #\(id) on screen now") }
         return id
     }
 
     func point(_ x: String, _ y: String) throws -> CGPoint {
         let px = try integer(x), py = try integer(y)
         guard px >= 0, py >= 0, Double(px) < Double(screen.width), Double(py) < Double(screen.height) else {
-            throw Problem("\(px),\(py) is off the screen, which is \(Int(screen.width))x\(Int(screen.height)) pixels")
+            throw HandsError("\(px),\(py) is off the screen, which is \(Int(screen.width))x\(Int(screen.height)) pixels")
         }
-        return CGPoint(x: px, y: py)
+        return CGPoint(x: Double(px) * scale, y: Double(py) * scale)
+    }
+
+    func region() throws -> CGRect {
+        let from = try point("left", "top"), to = try point("right", "bottom")
+        guard to.x - from.x >= 8, to.y - from.y >= 8 else { throw HandsError("the region is too small: right and bottom must be at least 8 pixels past left and top") }
+        return CGRect(x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y)
+    }
+
+    /// What the user reads beside the ring.
+    func toDo() throws -> String {
+        let text = try string("text").oneLine.clipped(HandsLimits.statusCharacters)
+        guard !text.isEmpty else { throw HandsError("text is empty") }
+        return text
+    }
+
+    func flag(_ key: String) throws -> Bool {
+        guard let flag = try raw(key).bool else { throw HandsError("\(key) must be true or false") }
+        return flag
     }
 
     func choice<T: RawRepresentable & CaseIterable>(_ key: String, _ type: T.Type) throws -> T where T.RawValue == String {
-        guard let raw = value[key] else { throw Problem("\(key) is missing") }
-        guard let text = raw.string, let choice = T(rawValue: text.lowercased()) else {
-            throw Problem("\(key) must be one of: \(T.allCases.map(\.rawValue).joined(separator: ", "))")
+        guard let choice = try raw(key).string.flatMap({ T(rawValue: $0.lowercased()) }) else {
+            throw HandsError("\(key) must be one of: \(T.allCases.map(\.rawValue).joined(separator: ", "))")
         }
         return choice
     }
 
     /// Keys held during a click, a drag or a scroll: "" for none, or "shift", "cmd+shift".
     func modifiers(_ key: String) throws -> KeyModifiers {
-        guard let raw = value[key] else { throw Problem("\(key) is missing") }
-        guard let text = raw.string else { throw Problem("\(key) must be a string") }
-        return try KeyCombo.parse(text).modifiers
+        try KeyCombo.parse(string(key)).modifiers
     }
 
     func combo(_ key: String) throws -> KeyCombo {
         let written = try text(key, limit: 60)
         let combo = try KeyCombo.parse(written)
-        guard combo.key != nil else { throw Problem("no key in \(written)") }
+        guard combo.key != nil else { throw HandsError("no key in \(written)") }
         return combo
     }
 }

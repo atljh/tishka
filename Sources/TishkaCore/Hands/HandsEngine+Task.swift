@@ -6,14 +6,15 @@ import CoreGraphics
 // A task the model carries out: permissions, then one fresh request per step.
 extension HandsEngine {
     func model(_ run: HandsRun) async throws -> HandsOutcome {
-        let can = await llm.capabilities()
+        run.llm = await (llm as? LLMRouter)?.current() ?? llm
+        let can = await run.llm.capabilities()
         if let problem = can.problem { throw HandsError(problem) }
         guard can.images, can.tools else {
             throw HandsError(tr("My hands need a model that sees the screen and can use tools: Claude, Gemini, or a local model with vision. Pick one in Settings.",
                                 "Моим рукам нужна модель, которая видит экран и умеет пользоваться инструментами: Claude, Gemini или локальная модель со зрением. Выберите её в настройках."))
         }
         try await setup(run, needScreen: true)
-        await prepare(run)
+        try await prepare(run)
         desktop.begin { [weak self] in self?.stop() }
         status(tr("On it", "Приступаю"))
         return try await loop(run)
@@ -63,26 +64,75 @@ extension HandsEngine {
     }
 
     /// The screen's size as the model will see it, and the app the task starts in.
-    func prepare(_ run: HandsRun) async {
+    func prepare(_ run: HandsRun) async throws {
         let size = desktop.screenSize
         run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotLongEdge), 0.01)
         run.screen = CGSize(width: (Double(size.width) / run.scale).rounded(), height: (Double(size.height) / run.scale).rounded())
-        await retarget(run)
+        run.acts = desktop.user.acts
+        try await retarget(run)
     }
 
-    /// Which app this step works in. The task's app stays the task's app: if the user wanders off
-    /// it is brought back, and another one is followed only when his own last step brought it forward.
-    func retarget(_ run: HandsRun) async {
+    /// While the user's hands are at the mouse or the keyboard his own are still, and for a moment after. So they are while
+    /// the user writes to him: the next key he sends would take the keyboard from them.
+    func yield(_ run: HandsRun) async throws {
+        // While he shows it is the user who acts. He looks once they have done nothing more for a second: whoever types or
+        // scrolls is not there yet, and what they opened may still be on its way.
+        while run.showing, desktop.user.acts != run.acts {
+            run.acts = desktop.user.acts
+            run.deadline = clock.now.addingTimeInterval(HandsLimits.taskSeconds)
+            try await pause(HandsLimits.userPause)
+            try checkpoint(run)
+        }
+        func left() -> TimeInterval? {
+            let user = desktop.user
+            if user.writing { return HandsLimits.userPause }
+            guard let last = user.last else { return nil }
+            let left = HandsLimits.userPause - clock.now.timeIntervalSince(last)
+            return left > 0 && left <= HandsLimits.userPause ? left : nil   // more than that: the clock was set back
+        }
+        guard !run.own, !run.showing, left() != nil else { return }
+        let line = run.line
+        doing(tr("Waiting for you to finish", "Жду, пока вы закончите"), run)
+        while let seconds = left() {
+            try await pause(seconds)
+            try checkpoint(run)
+        }
+        doing(line, run)
+    }
+
+    /// Which app this step works in. The task's app stays the task's app: another one is followed only when it came forward
+    /// right after something he did himself, or has started since, and the user's hands were still. If they have gone
+    /// elsewhere they are asked before he takes them back.
+    // ponytail: a swipe to another full-screen app right after he pressed something is no click and passes for his own doing.
+    private func retarget(_ run: HandsRun) async throws {
         let front = desktop.frontApp()
+        if run.showing { return run.app = front }   // he follows the user
         // Still the app he opened the new one from: that one is on its way, and `activate` waits for it.
         let slow = run.left.map { front?.isSame(as: $0) ?? true } ?? false
-        if let front, run.mayHaveSwitched, !slow { run.app = front }
+        if let front, let push = run.push, push.acts == desktop.user.acts, !slow, push.fresh || !push.running.contains(where: front.isSame) { run.app = front }
         if run.app == nil { run.app = front }
         run.left = nil
         guard let app = run.app else { return }
-        if await desktop.activate(app) { return }
-        run.app = front   // it quit, or would not come forward: carry on with what is in front
-        if let front { _ = await desktop.activate(front) }
+        func open() throws -> HandsApp {
+            guard let there = desktop.runningApps().first(where: app.isSame) else {
+                throw HandsError(tr("\(app.name) closed, so I stopped.", "Приложение \(app.name) закрылось, поэтому я остановился."))
+            }
+            return there
+        }
+        if let front, !slow, ![app, run.leaving].contains(where: { $0?.isSame(as: front) == true }) {
+            _ = try open()
+            let question = tr("You are in \(front.name) now. Go back to \(app.name) and carry on?",
+                              "Вы сейчас в \(front.name). Вернуться в \(app.name) и продолжить?")
+            guard try await ask(question, run, unless: { [desktop] in desktop.frontApp()?.isSame(as: app) == true }) else {
+                stopped = true
+                halt(run, .left)
+                throw CancellationError()
+            }
+            run.leaving = front
+        }
+        // An app that only would not come forward gets another try in the next step, and until then nothing is pressed: what
+        // is in front is the user's.
+        if await desktop.activate(app) { run.leaving = nil } else { run.app = try open() }   // it may have been started anew
     }
 
     // MARK: - The loop
@@ -94,10 +144,12 @@ extension HandsEngine {
         for step in 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
-            await retarget(run)
+            try await yield(run)
+            try await retarget(run)
             try checkpoint(run)
-            if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app) } else { run.list = HandsScreen() }
-            if run.list.elements.count < HandsLimits.fewElements { needShot = true }
+            run.acts = desktop.user.acts
+            if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app, menus: run.showing) } else { run.list = HandsScreen() }
+            if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
             let app = run.app?.name ?? "none"
             doing(tr("Looking at \(app)", "Смотрю на \(app)"), run)
 
@@ -112,17 +164,21 @@ extension HandsEngine {
                 }
                 shot = taken
             }
-            let text = HandsStepText.block(task: run.task, plan: run.plan, history: run.history, app: app, screen: run.screen,
-                                           table: HandsStepText.table(run.list, scale: run.scale), screenshot: shot != nil)
+            run.known = run.added.count
+            let table = HandsStepText.table(run.list, scale: run.scale)
+            let text = HandsStepText.block(task: run.task, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
+                                           table: table, screenshot: shot != nil)
+            // The same step on another screen gets somewhere: a long page is read that way.
+            // ponytail: a picture as long as the last one is the same picture; a blinking cursor makes it another, and then the steps run out.
+            let saw = run.list.elements.count < HandsLimits.fewElements ? "\(shot?.jpeg.count ?? 0) bytes" : table
             var parts: [LLMPart] = [.text(text)]
             if let shot { parts.append(.jpeg(shot.jpeg)) }
             if let zoom { parts += [.text("The zoomed view you asked for:"), .jpeg(zoom.jpeg)] }
-            var request = LLMRequest(tier: .strong, system: HandsTools.system, messages: [.user(parts)], tools: HandsTools.all,
-                                     maxTokens: HandsLimits.replyTokens)
+            var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
+                                     tools: run.tools, maxTokens: HandsLimits.replyTokens)
             request.effort = run.plan.isEmpty ? .medium : .low
             request.cacheSystem = true
-            let reply = try await llm.complete(request)
-            try checkpoint(run)
+            guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
 
             let did: [Did]
             switch reply.stop {
@@ -136,16 +192,28 @@ extension HandsEngine {
                 keep(reply.text.trimmingCharacters(in: .whitespacesAndNewlines), run)
                 if reply.turn.toolCalls.isEmpty { return finish(run) }
                 did = try await perform(reply.turn.toolCalls, run)
+                if run.shown { return finish(run) }
             }
 
             zoom = did.compactMap(\.zoom).first
-            needShot = did.contains { $0.failed || $0.pixels || $0.wantShot }
-            if circles.add(did.map(\.line).joined(separator: "|")) {
+            needShot = did.contains { $0.failed || $0.wantShot }
+            // Once the user has done something it is another screen, and the same step again is no circle.
+            if desktop.user.acts == run.acts, circles.add(did.map(\.line).joined(separator: "|") + "\n" + saw) {
                 return ended(run, .stopped, tr("I was going in circles, so I stopped.", "Я ходил по кругу, поэтому остановился."))
             }
             try await pause(pauses.settle)
         }
         return ended(run, .stopped, tr("I stopped after \(HandsLimits.steps) steps.", "Я остановился после \(HandsLimits.steps) шагов."))
+    }
+
+    /// The model's reply. nil: the user has said something more meanwhile, so it is no answer to what they want now.
+    private func think(_ request: LLMRequest, _ run: HandsRun) async throws -> LLMReply? {
+        let thinking = Task { [llm = run.llm] in try await llm.complete(request) }
+        run.thinking = thinking
+        defer { run.thinking = nil }
+        let reply = await withTaskCancellationHandler { await thinking.result } onCancel: { thinking.cancel() }
+        try checkpoint(run)
+        return run.added.count > run.known ? nil : try reply.get()
     }
 
     /// The model stopped calling tools: what it said last is the result.
@@ -202,8 +270,7 @@ struct Did {
     /// For the model's history.
     var line: String
     var failed = false
-    /// It used a point on the screenshot, so the next step needs a fresh one.
-    var pixels = false
+    /// The next step needs a fresh screenshot.
     var wantShot = false
     var zoom: HandsShot?
     /// It did something to the Mac (a look, a question or an app that was not open did not).

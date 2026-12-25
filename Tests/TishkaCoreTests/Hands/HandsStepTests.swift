@@ -8,7 +8,7 @@ import Testing
 
     @Test func everyStepIsOneFreshMessageWithTheSixParagraphs() async {
         rig.show([button(1, "Send"), HandsElement(id: 2, role: "AXTextField", name: "To", value: "ana@x.com", frame: CGRect(x: 0, y: 0, width: 200, height: 12))]
-                 + fiveButtons.dropFirst(2))
+                 + fiveLinks.dropFirst(2))
         rig.llm.then(.calls(("key", ["keys": "cmd+n", "repeat": 1, "say": "Step 1: new message"]), text: "Plan: 1. New message\n2. Fill it in"),
                      .says("Ready."))
         _ = await rig.engine.run(task: "write to Ana")
@@ -28,9 +28,9 @@ import Testing
         == Front window: TextEdit
         #1 button "Send" @65,25
         #2 textfield "To" = "ana@x.com" @50,3
-        #3 button "Item 3" @165,25
-        #4 button "Item 4" @215,25
-        #5 button "Item 5" @265,25
+        #3 link "Item 3" @165,25
+        #4 link "Item 4" @215,25
+        #5 link "Item 5" @265,25
 
         Screenshot:
         """)
@@ -46,7 +46,7 @@ import Testing
     }
 
     @Test func aScreenshotComesWithStepOneAndAfterPixelsFailuresAndRequests() async {
-        rig.show(fiveButtons)
+        rig.show(fiveLinks)
         rig.llm.then(.calls(("type", ["text": "hi", "say": ""])),                                                   // 2: text only
                      .calls(("click", ["x": 10, "y": 20, "button": "left", "count": 1, "modifiers": "", "say": ""])),   // 3: picture
                      .calls(("open", ["target": "https://example.com", "say": ""])),                                // 4: text only
@@ -78,19 +78,19 @@ import Testing
     }
 
     @Test func aCutOffReplyRunsNothing() async {
-        rig.show(fiveButtons)
+        rig.show(fiveLinks)
         rig.llm.then(.calls(("press_element", ["element": 1, "say": ""]), text: "half a thought", stop: .maxTokens),
                      .calls(("press_element", ["element": 2, "say": ""]), stop: .other("pause_turn")),
                      .calls(("press_element", ["element": 3, "say": ""]), stop: .end),   // complete, whatever the provider called it
                      .says("Done."))
         let outcome = await rig.engine.run(task: "press")
-        #expect(rig.desktop.inputs == [.press(element: 3)])
+        #expect(rig.desktop.inputs == [.pressElement(3)])
         #expect(rig.llm.text(2).contains("1. (your reply was cut off before it ended, so nothing ran: write less)"))
         #expect(outcome.state == .done)
     }
 
     @Test func theModelsStatusAndPlanAreKept() async {
-        rig.show(fiveButtons)
+        rig.show(fiveLinks)
         rig.llm.then(.calls(("press_element", ["element": 1, "say": "Looking for the button"]), text: "PLAN: 1. Find it\n2. Press it\n\nStarting now."),
                      .calls(("press_element", ["element": 2, "say": ""]), text: "Step 2: pressing"),
                      .says("Plan: nothing left\n\nAll pressed."))

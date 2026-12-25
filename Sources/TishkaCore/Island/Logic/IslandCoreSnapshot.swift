@@ -29,7 +29,7 @@ extension Island.Core {
                                          text: asked.text ?? tr("Waiting for you", "Ждёт вас"), kind: kind)
         }
         snapshot.waitingCount = waiting.count
-        snapshot.work = work
+        snapshot.work = workShown(at: now)
         snapshot.chat = chat.shown
 
         snapshot.revealed = reveal.isOn(now)
@@ -44,7 +44,7 @@ extension Island.Core {
         snapshot.speaking = speaking
         snapshot.mic = handsFree || dictatingSince != nil
         snapshot.mirror = mirrorUntil != nil
-        let cardOpen = asking != nil || work != nil || chat.shown != nil
+        let cardOpen = asking != nil || snapshot.work != nil || chat.shown != nil
         snapshot.line = line(at: now, cardOpen: cardOpen, folded: waiting.first, waiting: waiting.count, soon: &soon)
         return (snapshot, soon.date)
     }

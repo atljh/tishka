@@ -62,13 +62,14 @@ import TishkaCore
             island.setSpeaking(on)
             self?.speaking = on
         }
-        effects.confirmAsked = {
-            if case .confirm(let asked, _, answered: false)? = island.snapshot.question?.kind { return asked }
-            return nil
+        effects.confirmPending = {
+            if case .confirm(_, _, answered: false)? = island.snapshot.question?.kind { return true }
+            return false
         }
-        // A voice can stop him; it can never let him go on: a sound does not say whose it is. Allow takes a hand.
-        effects.answerConfirm = { if !$0 { island.handle(.answer(false)) } }
+        effects.cancelConfirm = { island.handle(.answer(false)) }
+        effects.handsAtWork = { island.handsAtWork }
         effects.chatBusy = { chat.isBusy }
+        effects.interject = { chat.interject($0) }
         effects.send = { [speaker] text, onText, onEnd in
             if settings.value.speak { speaker.prepare() }   // the reply is at least a moment away
             chat.send(text, onText: onText, onEnd: onEnd)
@@ -87,6 +88,7 @@ import TishkaCore
         effects.stopSpeaking = { [speaker] in speaker.stop() }
         effects.paste = { [paster] in await paster.paste($0, into: $1) }
         effects.watchKeys = { [keys] in keys.watchKeys($0) }
+        effects.untouched = { IdleProbe.seconds }
         effects.schedule = { [weak self] in self?.schedule($0) }
         flow.effects = effects
 
@@ -166,8 +168,8 @@ import TishkaCore
         }
     }
 
-    /// While hands-free waits for a reply it listens only if Tishka's hands ask "May I?". The
-    /// island knows when they do; it is watched only then.
+    /// While hands-free waits for a reply it listens only if Tishka's hands are at work, or ask "May I?".
+    /// The island knows when they are; it is watched only then.
     private func watchIsland() {
         guard handsFree, !watchingIsland else { return }
         watchingIsland = true

@@ -36,10 +36,8 @@ public struct KeyCombo: Sendable, Equatable {
             }
         }
         // On a Mac's keyboard Fn turns Delete into forward delete. A synthetic Fn does not, so the key is named outright.
-        if combo.key == "backspace", combo.modifiers.contains(.function) {
-            combo.key = "forwarddelete"
-            combo.modifiers.remove(.function)
-        }
+        // With a letter it is a shortcut of the system's own that would be judged as that letter, so it is never pressed.
+        if combo.modifiers.remove(.function) != nil, combo.key == "backspace" { combo.key = "forwarddelete" }
         return combo
     }
 
@@ -52,11 +50,14 @@ public struct KeyCombo: Sendable, Equatable {
 
     /// One spelling per combo, for the risk rules: "super+BackSpace" is "cmd+delete", "KP_Enter" is
     /// "return". It is read off the parsed combo, so what the rules judge is what gets pressed.
-    /// Modifiers come in a fixed order, Fn changes nothing, and both delete keys count as one.
+    /// Modifiers come in a fixed order, and both delete keys count as one.
     public var normalized: String { written(plain) }
 
     /// The same without its modifiers.
     var plain: String { ["backspace": "delete", "forwarddelete": "delete", "kpenter": "return"][key ?? ""] ?? key ?? "" }
+
+    /// It types a character rather than doing something.
+    var isLetter: Bool { plain.count == 1 && modifiers.isDisjoint(with: [.command, .control]) }
 
     /// As the user reads it: "cmd+Delete", "Return", "ctrl+c". Never the way the model spelled it, which can hold more.
     var shown: String { written(plain.count > 1 ? plain.prefix(1).uppercased() + plain.dropFirst() : plain) }

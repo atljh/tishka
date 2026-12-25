@@ -65,6 +65,8 @@ import TishkaCore
         #expect(try await buttons("setup")["Open Settings"] == [.openQuestion])
         #expect(try await buttons("work")["Stop"] == [.stopWork])
         #expect(try await buttons("chat-replying")["Stop answering"] == [.stopReply])
+        let steering = try await buttons("work-chat")
+        #expect(steering["Ask by voice"] == [.talk] && steering["Stop"] == [.stopWork] && steering["Stop answering"] == nil, "one Stop is enough")
         let chat = try await buttons("chat-long")
         #expect(chat["Ask by voice"] == [.talk] && chat["Close the chat"] == [.closeChat])
     }

@@ -17,7 +17,7 @@ final class HandsScriptedLLM: LLMClient, @unchecked Sendable {
     private var seen: [LLMRequest] = []
     private var checks: [LLMRequest] = []
     private var caps = LLMCapabilities(provider: .claude, images: true, tools: true)
-    private var check: Step = .reply(.says(#"{"consequential": false, "question": ""}"#))
+    private var check: Step = .reply(.says(#"{"consequential": false}"#))
     private var hook: (@Sendable (Int) async -> Void)?
     private var checking: (@Sendable () async -> Void)?
 
@@ -134,8 +134,15 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     var requested: [SetupState] = []
     /// 2 pt per px: a 1024 x 576 screenshot.
     var screenSize = CGSize(width: 2048, height: 1152)
-    var front: HandsApp? = HandsApp(name: "TextEdit", bundleID: "com.apple.TextEdit", pid: 10)
+    private static let textEdit = HandsApp(name: "TextEdit", bundleID: "com.apple.TextEdit", pid: 10)
+    var front: HandsApp? = textEdit { didSet { if let front { seen.append(front) } } }
+    private var seen = [textEdit]
+    /// The user at the mouse and the keyboard.
+    var user = HandsUser()
     var active: HandsApp?
+    /// How many times an app that runs does not come forward when it is told to.
+    var slowToCome = 0
+    /// Empty: every app that has been in front, unless he quit it.
     var running: [HandsApp] = []
     /// What each app shows, by name.
     var lists: [String: HandsScreen] = [:]
@@ -144,22 +151,32 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     var hit: (CGPoint) -> HandsTarget? = { _ in nil }
     /// What has the keyboard.
     var focus: HandsTarget?
+    /// The element of the list that has it.
+    var focused: Int?
     /// Whether an app moves the keyboard when it is asked to. It answers "done" either way.
     var movesFocus = true
+    /// The window's default button, and a menu that is open.
+    var button: HandsTarget?, menu: HandsTarget?
+    /// Runs while he looks at something, which takes as long as the app needs to answer.
+    var whileInspecting: () -> Void = {}
     /// What element #n has become since the list was read; nil: it is gone.
     var became: [Int: HandsTarget?] = [:]
     /// Tishka's own window gives the keyboard back when it is asked to.
     var letsGo = true
     var freed = 0
     var inspected: [CGPoint?] = []
-    var pointer = CGPoint(x: 7, y: 9)
     var pointed: [CGPoint] = []
+    /// Where the pointer itself went before he looked, and what that sets off.
+    var hovered: [CGPoint] = []
+    var whileHovering: () -> Void = {}
     /// Runs while the drop is on its way there.
     var whilePointing: () -> Void = {}
     var shots: [CGRect?] = []
     var shotFails = false
-    var inputs: [HandsInput] = []
-    var refuse: (HandsInput) -> String? = { _ in nil }
+    var inputs: [HandsAction] = []
+    /// The app each of them was meant for.
+    var meant: [String?] = []
+    var refuse: (HandsAction) -> String? = { _ in nil }
     var opened: [OpenPlace] = []
     var opens: HandsApp?
     /// What `open` names comes to the front at once. A slow launch does not.
@@ -168,36 +185,50 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     /// Paths that exist on no Mac, so that nothing here depends on the one the tests run on.
     var installed: [String: String] = ["Safari": "/Applications/Test Safari.app", "Notes": "/System/Applications/Test Notes.app"]
     var quitted: [String] = []
-    var clip = HandsClipboard(text: "", change: 0)
+    var clip = HandsClipboard()
+    /// How often its text was read, which the system tells the user about.
+    var clipReads = 0
+    /// What opens a path. Unless a test says otherwise a name without an ending is a folder, and everything else opens as usual.
+    var opener: (String) -> HandsOpener? = { path in
+        URL(fileURLWithPath: path).pathExtension.isEmpty ? HandsOpener(name: "Finder", usual: true, folder: true) : HandsOpener(name: "Preview", usual: true)
+    }
     var began = 0, ended = 0
     var said: [String] = []
     var onStop: (@MainActor () -> Void)?
     /// Runs inside `perform`, before it returns: the place to stop a task mid-action.
-    var during: (HandsInput) async throws -> Void = { _ in }
+    var during: (HandsAction) async throws -> Void = { _ in }
 
     func permissions() -> SetupState { granted }
     func requestPermissions(_ state: SetupState) { requested.append(state) }
     func frontApp() -> HandsApp? { front }
     func activate(_ app: HandsApp) async -> Bool {
-        guard running.isEmpty || running.contains(where: { $0.isSame(as: app) }) else { return false }
+        guard running.isEmpty && !quitted.contains(app.name) || running.contains(where: { $0.isSame(as: app) }) else { return false }
+        if front?.isSame(as: app) != true, slowToCome > 0 {
+            slowToCome -= 1
+            return false
+        }
         active = app
         front = app
         return true
     }
-    func elements(of app: HandsApp) async -> HandsScreen {
-        reads.append(app.name)
+    func elements(of app: HandsApp, menus: Bool) async -> HandsScreen {
+        reads.append(menus ? "\(app.name) and its menus" : app.name)
         listed = lists[app.name] ?? HandsScreen()
         return listed
     }
     private var listed = HandsScreen()
     func inspect(at point: CGPoint?) async -> HandsTarget? {
         inspected.append(point)
+        whileInspecting()
         return point.map(hit) ?? focus
     }
+    func hasKeyboard(element id: Int) async -> Bool { focused == id }
+    func defaultButton() async -> HandsTarget? { button }
+    func openMenu() async -> HandsTarget? { menu }
     func inspect(element id: Int) async -> HandsTarget? {
         if let now = became[id] { return now }
         let element = listed.elements[id - 1]
-        return HandsTarget(role: element.role, subrole: element.subrole, name: element.name)
+        return HandsTarget(role: element.role, subrole: element.subrole, name: element.name, value: element.value)
     }
     func freeKeyboard() async -> Bool {
         freed += 1
@@ -211,11 +242,38 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         return HandsShot(jpeg: Data([0xFF, 0xD8, 0xFF, UInt8(shots.count)]),
                          size: CGSize(width: (Double(size.width) * scale).rounded(), height: (Double(size.height) * scale).rounded()))
     }
-    func perform(_ input: HandsInput) async throws {
-        if let reason = refuse(input) { throw HandsError(reason) }
-        try await during(input)
-        inputs.append(input)
-        if case .focus(let id) = input, movesFocus { focus = await inspect(element: id) }
+    func focus(element id: Int) async throws {
+        guard movesFocus else { return }
+        focus = await inspect(element: id)
+        focused = id
+    }
+    /// Where element #n is by now, when that is not where the list says; nil: it is gone.
+    var moved: [Int: CGRect?] = [:]
+    func frame(of element: Int) async -> CGRect? {
+        moved[element] ?? (listed.elements.indices.contains(element - 1) ? listed.elements[element - 1].frame : nil)
+    }
+    /// The rings so far; how each went: nil while it is up; and whether the one that is up outlives the task.
+    var rings: [CGRect] = [], left: [Bool?] = [], stays = false
+    /// Runs while the drop is on its way to the ring.
+    var whileCircling: () -> Void = {}
+    func circle(_ frame: CGRect, _ text: String, stays: Bool) async {
+        rings.append(frame)
+        left.append(nil)
+        self.stays = stays
+        said.append(text)
+        whileCircling()
+    }
+    func uncircle(pressed: Bool) {
+        if left.last == .some(nil) { left[left.count - 1] = pressed }
+        stays = false
+    }
+    func perform(_ action: HandsAction, in app: HandsApp?) async throws {
+        if let reason = refuse(action) { throw HandsError(reason) }
+        try await during(action)
+        inputs.append(action)
+        meant.append(app?.name)
+        // What he types stands in the field afterwards, and can be read there.
+        if let text = action.text, let value = focus?.value { focus?.value = value + text }
     }
     func open(_ place: OpenPlace) async throws -> HandsApp? {
         opened.append(place)
@@ -226,14 +284,22 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     func locateApp(_ name: String) async -> String? {
         AppMatch.pick(name.hasSuffix(".app") ? String(name.dropLast(4)) : name, among: installed.map { ($0.key, $0.value) })
     }
-    func runningApps() -> [HandsApp] { running }
+    func runningApps() -> [HandsApp] { running.isEmpty ? seen.filter { !quitted.contains($0.name) } : running }
     func quit(_ app: HandsApp) -> Bool {
         quitted.append(app.name)
         running.removeAll { $0.isSame(as: app) }
+        if front?.isSame(as: app) == true { front = running.first }
         return true
     }
-    func clipboard() -> HandsClipboard { clip }
-    var clipboardChange: Int { clip.change }
+    func opener(of path: String) async -> HandsOpener? { opener(path) }
+    func clipboard(reading: Bool) -> HandsClipboard {
+        if reading { clipReads += 1 }
+        return HandsClipboard(change: clip.change, isText: clip.isText, text: reading ? clip.text : nil)
+    }
+    func hover(at point: CGPoint) {
+        hovered.append(point)
+        whileHovering()
+    }
     func point(at point: CGPoint) async {
         pointed.append(point)
         whilePointing()
@@ -280,6 +346,10 @@ final class ManualClock: HandsClock, @unchecked Sendable {
 }
 
 // MARK: - Everything wired together
+
+extension HandsPauses {
+    static let none: HandsPauses = { var p = HandsPauses(); p.settle = 0; p.hover = 0; p.afterOpen = 0; p.afterStop = 0; return p }()
+}
 
 @MainActor final class Rig {
     let llm = HandsScriptedLLM()
@@ -351,16 +421,22 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     }
 }
 
+extension HandsEngine {
+    /// A task in the user's own words.
+    func run(task: String) async -> HandsOutcome { await run(task: task, asked: task) }
+}
+
 func button(_ id: Int, _ name: String, window: Int = 0, role: String = "AXButton") -> HandsElement {
     HandsElement(id: id, window: window, role: role, name: name, frame: CGRect(x: 100 * id, y: 40, width: 60, height: 20))
 }
 
-func field(_ id: Int, _ name: String, window: Int = 0) -> HandsElement {
-    HandsElement(id: id, window: window, role: "AXTextField", name: name, frame: CGRect(x: 0, y: 30 * id, width: 90, height: 20))
+/// - Parameter value: what stands in it; nil when the app does not say.
+func field(_ id: Int, _ name: String, window: Int = 0, value: String? = nil) -> HandsElement {
+    HandsElement(id: id, window: window, role: "AXTextField", name: name, value: value, frame: CGRect(x: 0, y: 30 * id, width: 90, height: 20))
 }
 
-/// Five plain buttons: enough of a list that a step needs no screenshot.
-let fiveButtons = (1...5).map { button($0, "Item \($0)") }
+/// Five plain links, which need no question and no check: enough of a list that a step needs no screenshot.
+let fiveLinks = (1...5).map { button($0, "Item \($0)", role: "AXLink") }
 
 let mail = HandsApp(name: "Mail", bundleID: "com.apple.mail", pid: 30)
 let terminal = HandsTarget(role: "AXTextArea", name: "shell", app: "Terminal", appID: "com.apple.Terminal")
@@ -384,4 +460,11 @@ enum Tool {
     static func quit(_ app: String) -> (String, JSONValue) { ("quit_app", ["app": .string(app), "say": ""]) }
     static func wait(_ seconds: Double) -> (String, JSONValue) { ("wait", ["seconds": JSONValue(seconds), "say": ""]) }
     static let screenshot: (String, JSONValue) = ("screenshot", ["say": ""])
+    static func show(_ element: Int, _ text: String = "Press this", last: Bool = false) -> (String, JSONValue) {
+        ("show_element", ["element": JSONValue(element), "text": .string(text), "last": .bool(last)])
+    }
+    static func showArea(_ left: Int, _ top: Int, _ right: Int, _ bottom: Int, _ text: String = "Press this", last: Bool = false) -> (String, JSONValue) {
+        ("show_area", ["left": JSONValue(left), "top": JSONValue(top), "right": JSONValue(right), "bottom": JSONValue(bottom),
+                       "text": .string(text), "last": .bool(last)])
+    }
 }

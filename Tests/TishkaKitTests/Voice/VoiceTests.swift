@@ -8,19 +8,28 @@ import Testing
 /// The guards, and the parts of the shell that are plain logic. No microphone is opened, no
 /// recogniser is run, nothing is played and no permission is asked for.
 @MainActor @Suite struct VoiceTests {
-    private let chat = SilentChat()
-
-    private final class SilentChat: ChatPort {
+    /// Takes a message, and is told by the test what to answer.
+    final class Chat: ChatPort {
         var sent: [String] = []
-        var isBusy: Bool { false }
+        var isBusy = false
+        private var onText: (@MainActor (String) -> Void)?
+        private var onEnd: (@MainActor () -> Void)?
         func send(_ text: String, onText: (@MainActor (String) -> Void)?, onEnd: (@MainActor () -> Void)?) {
             sent.append(text)
+            isBusy = true
+            self.onText = onText
+            self.onEnd = onEnd
+        }
+        func interject(_ text: String) -> Bool { false }
+        func cancel() {}
+        func reply(_ text: String) { onText?(text) }
+        func end() {
+            isBusy = false
             onEnd?()
         }
-        func cancel() {}
     }
 
-    private struct NoModel: LLMClient {
+    struct NoModel: LLMClient {
         func capabilities() async -> LLMCapabilities { LLMCapabilities(provider: .claude, images: false, tools: false) }
         func complete(_ request: LLMRequest, onText: (@Sendable (String) -> Void)?) async throws -> LLMReply {
             throw LLMError(kind: .noKey, provider: .claude, message: "no model in tests")
@@ -44,6 +53,7 @@ import Testing
 
     @Test func withoutAccessNothingStartsAndNothingCrashes() async {
         guard bare else { return }
+        let chat = Chat()
         let voice = Voice(island: Island(), settings: SettingsStore(file: nil), chat: chat, llm: NoModel())
         #expect(!voice.handsFree)
         #expect(!voice.speaking)

@@ -31,6 +31,7 @@ import TishkaCore
     @Test func theKeyCodesAreTheOnesTheSpecNames() {
         // Carbon's numbers: Space 49, M 46, Return 36, Enter on the number pad 76, Esc 53; cmd 256, shift 512, option 2048.
         #expect(HotKey.handsFree.keyCode == 49 && HotKey.handsFree.carbonModifiers == 256 + 512)
+        #expect(HotKey.chat.keyCode == 49 && HotKey.chat.carbonModifiers == 2048 + 512)
         #expect(HotKey.micMute.keyCode == 46 && HotKey.micMute.carbonModifiers == 2048 + 512)
         #expect(HotKey.allow.keyCode == 36 && HotKey.allow.carbonModifiers == 256)
         #expect(HotKey.allowKeypad.keyCode == 76 && HotKey.allowKeypad.carbonModifiers == 256)

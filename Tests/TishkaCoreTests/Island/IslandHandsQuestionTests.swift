@@ -37,6 +37,30 @@ struct IslandHandsQuestionTests {
         #expect(rig.snapshot.mood == .working)
     }
 
+    /// Typing takes a hand, as a click does: under his question a typed yes or no is the answer.
+    @Test(arguments: [("да", [true], false), ("Yes, please!", [true], false), ("ок", [true], false), ("нет", [false], false), ("No, to Ivan", [false], true),
+                      ("стоп", [false], true), ("да, но сначала добавь Марину", [], true), ("and add Marina", [], true), ("тишка", [], true)] as [(String, [Bool], Bool)])
+    func aTypedYesOrNoIsTheAnswer(typed: String, answers: [Bool], passedOn: Bool) {
+        let rig = IslandRig()
+        rig.post(.hands(.needsYou, "Send the message to Anna?", confirm: ConfirmRequest(id: "c1", deadline: IslandRig.start.addingTimeInterval(120))))
+        rig.to(1)
+        rig.take()
+        #expect(rig.snapshot.takesWords)
+        rig.handle(.sendChat(typed))
+        let expected: [Island.Effect] = answers.map { .answerConfirm("c1", $0) } + (passedOn ? [.sendChat(typed)] : [])
+        #expect(rig.take().filter { $0 != .holdConfirmKeys(false) } == expected)
+    }
+
+    @Test func aTypedYesWithNothingToAnswerIsAMessage() {
+        let rig = IslandRig()
+        rig.handle(.sendChat("да"))
+        #expect(rig.take() == [.sendChat("да")])
+        rig.post(.hands(.needsYou, "Send it?", confirm: ConfirmRequest(id: "c1", deadline: IslandRig.start.addingTimeInterval(120))))
+        rig.take()
+        rig.handle(.sendChat("да"))
+        #expect(rig.take() == [.sendChat("да")], "the question has only just come up: nobody can have read it")
+    }
+
     @Test func anUnansweredConfirmLapsesAtItsDeadline() {
         let rig = IslandRig()
         rig.watch = Self.openOrFolded

@@ -20,17 +20,23 @@ import TishkaCore
         if let problem = VoiceAccess.microphone() { return problem }
         opening += 1
         let opening = self.opening
-        return await engine.start(
-            frame: { [weak self] frame, rms in
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated { if let self, self.opening == opening { self.onFrame?(frame, rms) } }
-                }
-            },
-            lost: { [weak self] in
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated { if let self, self.opening == opening { self.onLost?() } }
-                }
-            })
+        // An input device that hangs would have him listen to nothing for good.
+        let result = await withLimit(5) { [engine] in
+            await engine.start(
+                frame: { [weak self] frame, rms in
+                    DispatchQueue.main.async { [weak self] in
+                        MainActor.assumeIsolated { if let self, self.opening == opening { self.onFrame?(frame, rms) } }
+                    }
+                },
+                lost: { [weak self] in
+                    DispatchQueue.main.async { [weak self] in
+                        MainActor.assumeIsolated { if let self, self.opening == opening { self.onLost?() } }
+                    }
+                })
+        }
+        if let result { return result }
+        if self.opening == opening { close() }   // should it open after all: this waits in the same queue
+        return .noMicrophone
     }
 
     func close() {
@@ -67,15 +73,9 @@ private final class Engine: @unchecked Sendable {
         }
         let wanted = AVAudioFrameCount(format.sampleRate * Endpointer.frameMs / 1000)
         input.installTap(onBus: 0, bufferSize: wanted, format: format) { buffer, _ in tap.take(buffer) }
-        engine.prepare()
-        do {
-            try engine.start()
-        } catch {
-            input.removeTap(onBus: 0)
-            Log.error("voice: the microphone did not start")
-            return .noMicrophone
-        }
-        // Headphones plugged in, a device unplugged: the engine has stopped and its format is stale.
+        self.engine = engine
+        // Headphones plugged in, a device unplugged: the engine has stopped and its format is stale. Watched from
+        // before the start: a headset changes to call mode, and with that its format, as its microphone opens.
         let id = ObjectIdentifier(engine)
         observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
             self?.queue.async { [weak self] in
@@ -84,7 +84,14 @@ private final class Engine: @unchecked Sendable {
                 lost()
             }
         }
-        self.engine = engine
+        engine.prepare()
+        do {
+            try engine.start()
+        } catch {
+            close()
+            Log.error("voice: the microphone did not start")
+            return .noMicrophone
+        }
         return nil
     }
 

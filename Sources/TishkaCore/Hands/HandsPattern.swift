@@ -6,8 +6,8 @@ struct HandsPattern: @unchecked Sendable {   // NSRegularExpression is immutable
 
     /// Patterns are literals of this module, so one that does not compile is a programming error
     /// that the first test touching it reports.
-    init(_ pattern: String, caseInsensitive: Bool = true) {
-        do { regex = try NSRegularExpression(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : []) }
+    init(_ pattern: String) {
+        do { regex = try NSRegularExpression(pattern: pattern, options: .caseInsensitive) }
         catch { preconditionFailure("bad pattern \(pattern): \(error)") }
     }
 
@@ -28,9 +28,14 @@ struct HandsPattern: @unchecked Sendable {   // NSRegularExpression is immutable
 }
 
 extension String {
-    /// At most `limit` characters, ending in "…" when cut. Counts `Character`s, so nothing is split.
+    /// At most `limit` code points, ending in "…" when cut. No character is split, however many marks it carries.
     func clipped(_ limit: Int) -> String {
-        count > limit ? String(prefix(max(0, limit - 1))) + "…" : self
+        guard unicodeScalars.count > limit else { return self }
+        var room = limit - 1
+        return prefix { character in
+            room -= character.unicodeScalars.count
+            return room >= 0
+        } + "…"
     }
 
     /// One line: line breaks and runs of spaces become a single space.
@@ -54,6 +59,9 @@ extension String {
             return hidden && ![0x200C, 0x200D, 0xFE0F].contains(scalar.value) ? "\\u{\(String(scalar.value, radix: 16))}" : String(scalar)
         }.joined()
     }
+
+    /// Whether the island can show all of it as a question. Spelling out never makes it shorter, so a whole document needs none.
+    var fitsAQuestion: Bool { unicodeScalars.count <= HandsLimits.questionScalars && visible.unicodeScalars.count <= HandsLimits.questionScalars }
 
     /// As a double-quoted JSON string: quotes, backslashes and control characters escaped, the rest as is.
     var jsonQuoted: String { JSONValue.string(self).serialized() }

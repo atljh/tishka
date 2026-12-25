@@ -37,9 +37,10 @@ import TishkaCore
     /// `app`, the one the text was dictated into. Then it is on the clipboard, and stays there.
     func paste(_ text: String, into app: FrontApp?) async -> VoiceProblem? {
         let front = self.front()
-        guard front?.bundleID == app?.bundleID, front?.name == app?.name else {
+        guard let app, app.bundleID ?? app.name != nil, front?.bundleID == app.bundleID, front?.name == app.name else {
             pasteboard.clearContents()
-            pasteboard.setString(text, forType: .string)
+            // Without the space that parts it from the dictation before: it will not land behind that one.
+            pasteboard.setString(text.trimmingCharacters(in: .whitespaces), forType: .string)
             return .anotherApp
         }
         let problem = self.problem()
@@ -53,7 +54,10 @@ import TishkaCore
         // ponytail: the whole clipboard is copied on the main actor; one holding hundreds of
         // megabytes stalls a paste. If that shows up, stop restoring above a size limit.
         let saved = (pasteboard.pasteboardItems ?? []).map { item in
-            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+            item.types.compactMap { type in
+                // What marks a copied password for the clipboard managers says so by being there, often without any data.
+                (item.data(forType: type) ?? (type.rawValue.hasPrefix("org.nspasteboard.") ? Data() : nil)).map { (type, $0) }
+            }
         }
         let item = NSPasteboardItem()
         item.setString(text, forType: .string)

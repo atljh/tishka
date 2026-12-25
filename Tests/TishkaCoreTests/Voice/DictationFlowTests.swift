@@ -115,9 +115,7 @@ import Testing
     @Test func anotherKeyMakesItAShortcut() async {
         let rig = VoiceRig.raw()
         rig.transcripts = [.success("should never appear")]
-        rig.flow.keyDown(app: mail, at: 100)
-        rig.advance(0.3)
-        await rig.untilMicOpens()
+        await rig.press(mail)
         rig.speech(0.5)
         rig.flow.keyCancelled()
         #expect(rig.dictating == [true, false])
@@ -132,9 +130,7 @@ import Testing
     @Test func afterAMinuteItEndsByItselfAndTheLateReleaseDoesNothing() async {
         let rig = VoiceRig.raw()
         rig.transcripts = [.success("a very long thought")]
-        rig.flow.keyDown(app: mail, at: 100)
-        rig.advance(0.3)
-        await rig.untilMicOpens()
+        await rig.press(mail)
         rig.speech(59.9)
         #expect(rig.dictating == [true])
         rig.speech(0.2)                         // frame 938: sixty seconds
@@ -155,9 +151,7 @@ import Testing
     @Test func aPauseDoesNotEndADictation() async {
         let rig = VoiceRig.raw()
         rig.transcripts = [.success("first, and after a long think, second")]
-        rig.flow.keyDown(app: mail, at: 100)
-        rig.advance(0.3)
-        await rig.untilMicOpens()
+        await rig.press(mail)
         rig.speech(1)
         rig.quiet(8)                            // far past both of the endpointer's limits
         rig.speech(1)
@@ -177,6 +171,17 @@ import Testing
         #expect(rig.llm.requests.count == 1)
         #expect(request?.system.contains("It goes into Mail, written as an email") == true)
         #expect(request?.messages == [.user("<dictation>\num hello world\n</dictation>")])
+    }
+
+    /// bash and sh run the first of two pasted lines at once.
+    @Test(arguments: [("com.apple.Terminal", "1. one 2. two"), ("co.zeit.hyper", "1. one 2. two"), ("dev.warp.Warp-Preview", "1. one 2. two"),
+                      ("com.apple.mail", "1. one\n2. two")], [false, true])
+    func nothingDictatedIntoATerminalRunsByItself(into: (app: String, typed: String), tidied: Bool) async {
+        let rig = VoiceRig(llm: VoiceTestLLM(saying: "1. one\n2. two\n"))
+        rig.store.update { $0.dictationTidy = tidied }
+        rig.transcripts = [.success("1. one\n2. two\n")]
+        await rig.dictate(into: FrontApp(bundleID: into.app))
+        #expect(rig.pasted == [into.typed])
     }
 
     @Test func inABrowserThePageSaysWhatIsBeingWritten() async {
@@ -235,9 +240,7 @@ import Testing
     @Test func holdingTheKeyInSilenceDoesNothingButUnclearSpeechSaysSo() async {
         let rig = VoiceRig.raw()
         rig.transcripts = [.success(""), .success("[BLANK_AUDIO]")]
-        rig.flow.keyDown(app: mail, at: 100)
-        rig.advance(0.3)
-        await rig.untilMicOpens()
+        await rig.press(mail)
         rig.quiet(2)
         rig.flow.keyUp(at: 102.3)
         await rig.settle()

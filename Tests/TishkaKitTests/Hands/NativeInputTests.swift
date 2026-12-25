@@ -7,10 +7,24 @@ import Testing
 /// Collects events instead of sending them: nothing in these tests reaches the system.
 @MainActor final class EventSink {
     var events: [CGEvent] = []
+    /// Runs right after event number n: the place to stop something half way, however busy the machine is.
+    var after: (Int) -> Void = { _ in }
 
     func input(pace: NativeInput.Pace = NativeInput.Pace(key: 0.001, chunk: 0.001, click: 0.001, scroll: 0.001, drag: 0.001),
                layout: KeyLayout = KeyLayout()) -> NativeInput {
-        NativeInput(pace: pace, layout: { layout }, post: { [unowned self] in events.append($0) })
+        NativeInput(pace: pace, layout: { layout }, post: { [unowned self] in
+            events.append($0)
+            after(events.count)
+        })
+    }
+
+    /// Lets `act` go on until event number `last` is out, and stops it there.
+    func stopping(at last: Int, _ act: @escaping @MainActor () async throws -> Void) async {
+        events = []
+        var going: Task<Void, any Error>?
+        after = { if $0 == last { going?.cancel() } }
+        going = Task { try await act() }   // it begins once this waits for it
+        _ = await going?.result
     }
 
     var types: [CGEventType] { events.map(\.type) }
@@ -40,6 +54,32 @@ extension CGEvent {
 
     // MARK: - Keys
 
+    /// By the keys it takes on this keyboard: one of them turns the microphone on for every app.
+    @Test func hisOwnShortcutsAreTheUsersToPress() async throws {
+        let layout = KeyLayout(current: ["m": .init(code: UInt16(HotKey.micMute.keyCode)), "t": .init(code: 17)])
+        for own in [HotKey.handsFree, .chat, .micMute] {
+            let combo = KeyCombo(modifiers: own.modifiers, key: own == .micMute ? "m" : "space")
+            await #expect(throws: HandsError.self, "\(combo)") { try await sink.input(layout: layout).key(combo, repeats: 1) }
+            await #expect(throws: HandsError.self, "\(combo)") { try await sink.input(layout: layout).hold(combo, seconds: 1) }
+        }
+        #expect(sink.events.isEmpty)
+        try await sink.input(layout: layout).key(KeyCombo(modifiers: .command, key: "t"), repeats: 1)
+        #expect(sink.events.count == 2)
+    }
+
+    /// The first key can make a page bring another tab forward, where the rest would be sent line by line.
+    @Test func theRestOfATextIsNotTypedOnceTheKeyboardHasGoneElsewhere() async throws {
+        for text in ["ok\n#\n", String(repeating: "abcdefgh", count: 500)] {
+            sink.events = []
+            await #expect(throws: HandsError("the keyboard went to something else, so the rest was not typed; look again first", partly: true)) {
+                try await sink.input().type(text) { sink.events.count < 2 }
+            }
+            #expect(sink.types == [.keyDown, .keyUp])
+        }
+        await #expect(throws: HandsError("the keyboard went to something else, so the rest was not typed; look again first")) { try await sink.input().type("ok") { false } }
+        #expect(sink.types == [.keyDown, .keyUp])
+    }
+
     @Test func aShortcutPressesTheKeyThisKeyboardTypesTheLetterWith() async throws {
         // A French keyboard: A sits where Q does on a US one.
         let azerty = KeyLayout(current: ["a": .init(code: 12), "q": .init(code: 0), "1": .init(code: 18, shift: true)])
@@ -66,10 +106,10 @@ extension CGEvent {
     @Test func namedKeysSitInTheSamePlaceOnEveryKeyboard() async throws {
         let input = sink.input(layout: KeyLayout(current: ["a": .init(code: 12)]))
         for name in ["return", "kpenter", "tab", "escape", "backspace", "forwarddelete", "pagedown", "f5", "left"] {
-            try await input.key(KeyCombo(modifiers: name == "tab" ? [.control, .option, .function] : [], key: name), repeats: 1)
+            try await input.key(KeyCombo(modifiers: name == "tab" ? [.control, .option] : [], key: name), repeats: 1)
         }
         #expect(sink.events.filter { $0.type == .keyDown }.map(\.keyCode) == [36, 76, 48, 53, 51, 117, 121, 96, 123])
-        #expect(sink.events[4].modifiers == [.maskControl, .maskAlternate, .maskSecondaryFn])
+        #expect(sink.events[4].modifiers == [.maskControl, .maskAlternate])
     }
 
     @Test func aComboThatNamesNoKeyPressesNothing() async {
@@ -102,7 +142,8 @@ extension CGEvent {
             withUnsafeCurrentTask { $0?.cancel() }
             try? await input.hold(KeyCombo(key: "a"), seconds: 1)
             try? await input.key(KeyCombo(key: "a"), repeats: 2)
-            try? await input.type("a\nb")
+            try? await input.type("a")
+            try? await input.type("\n")
         }
         await stopped.value
         #expect(sink.events.isEmpty)
@@ -134,12 +175,9 @@ extension CGEvent {
     }
 
     @Test func typingStopsBetweenChunksAndNeverInsideAPress() async {
-        let input = sink.input(pace: NativeInput.Pace(chunk: 0.05))
-        let typing = Task { try await input.type(String(repeating: "abcdefgh", count: 40)) }
-        await sink.eventually { sink.events.count >= 2 }
-        typing.cancel()
-        _ = await typing.result
-        #expect(sink.events.count < 40 && sink.events.count % 2 == 0 && sink.types.last == .keyUp)
+        let input = sink.input()
+        await sink.stopping(at: 5) { try await input.type(String(repeating: "abcdefgh", count: 40)) }
+        #expect(sink.types == [.keyDown, .keyUp, .keyDown, .keyUp, .keyDown, .keyUp])
     }
 
     // MARK: - Pointer
@@ -151,6 +189,18 @@ extension CGEvent {
         #expect(sink.events.allSatisfy { $0.location == point && $0.isTishkas })
         #expect(sink.events.dropFirst().map(\.clicks) == [1, 1, 2, 2, 3, 3])
         #expect(sink.events.dropFirst().allSatisfy { $0.modifiers == [.maskCommand, .maskShift] })
+    }
+
+    @Test func aStopComesBetweenTwoClicksAndTwoNotches() async {
+        let input = sink.input()
+        let rows: [(events: Int, act: @MainActor () async throws -> Void)] = [
+            (3, { try await input.click(at: .zero, button: .left, count: 3, modifiers: []) }),
+            (2, { try await input.scroll(at: .zero, direction: .down, amount: 3, modifiers: []) }),
+        ]
+        for row in rows {
+            await sink.stopping(at: row.events, row.act)
+            #expect(sink.events.count == row.events, "moved there, and did it once")
+        }
     }
 
     @Test func rightAndMiddleClicksUseTheirOwnButtons() async throws {
@@ -170,14 +220,10 @@ extension CGEvent {
     }
 
     @Test func aDragThatIsStoppedHalfWayStillLetsGoOfTheButton() async {
-        let input = sink.input(pace: NativeInput.Pace(drag: 0.05))
-        let dragging = Task { try await input.drag(from: .zero, to: CGPoint(x: 120, y: 0), modifiers: []) }
-        await sink.eventually { sink.types.contains(.leftMouseDragged) }
-        dragging.cancel()
-        _ = await dragging.result
-        #expect(sink.types.last == .leftMouseUp && sink.types.filter { $0 == .leftMouseDragged }.count < 12)
-        #expect(sink.events.last?.location == sink.events.dropLast().last?.location, "it lets go where it got to")
-        #expect(sink.types.filter { $0 == .leftMouseDown }.count == 1 && sink.types.filter { $0 == .leftMouseUp }.count == 1)
+        let input = sink.input()
+        await sink.stopping(at: 5) { try await input.drag(from: .zero, to: CGPoint(x: 120, y: 0), modifiers: []) }
+        #expect(sink.types == [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseDragged, .leftMouseDragged, .leftMouseUp])
+        #expect(sink.events.last?.location == CGPoint(x: 30, y: 0), "it lets go where it got to")
     }
 
     @Test func scrollingIsNotchesOfThreeLines() async throws {

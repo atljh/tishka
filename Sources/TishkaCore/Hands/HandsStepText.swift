@@ -22,13 +22,8 @@ public struct HandsHistory: Sendable, Equatable {
         lines.append(Line(text: "\(step). \(line)", risk: risk.map { "\(step). \($0)" }))
     }
 
-    public func forModel(_ count: Int = HandsLimits.historyLines) -> String {
-        lines.suffix(count).map(\.text).joined(separator: "\n")
-    }
-
-    public func forQuickCheck(_ count: Int = HandsLimits.riskLines) -> String {
-        lines.compactMap(\.risk).suffix(count).joined(separator: "\n")
-    }
+    public var forModel: String { lines.suffix(HandsLimits.historyLines).map(\.text).joined(separator: "\n") }
+    public var forQuickCheck: String { lines.compactMap(\.risk).suffix(HandsLimits.riskLines).joined(separator: "\n") }
 }
 
 /// The text of one step, as the model reads it. None of it is shown to the user.
@@ -41,7 +36,8 @@ public enum HandsStepText {
             if screen.windows.indices.contains(element.window), index == 0 || screen.elements[index - 1].window != element.window {
                 let window = screen.windows[element.window]
                 let title = window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)"
-                lines.append("\(index == 0 ? "" : "\n")== \(window.front ? "Front window" : "Other window"): \(window.app)\(title)")
+                let kind = window.menuBar ? "Menu bar" : window.front ? "Front window" : "Other window"
+                lines.append("\(index == 0 ? "" : "\n")== \(kind): \(window.app)\(title)")
             }
             let name = element.name.map { " \($0.jsonQuoted)" } ?? ""
             let value = element.value.map { " = \($0.jsonQuoted)" } ?? ""
@@ -56,11 +52,11 @@ public enum HandsStepText {
         (role.hasPrefix("AX") ? String(role.dropFirst(2)) : role).lowercased()
     }
 
-    /// The six paragraphs of a step. `screen` is the screenshot's size in px.
-    public static func block(task: String, plan: String, history: HandsHistory, app: String, screen: CGSize, table: String, screenshot: Bool) -> String {
-        let done = history.forModel()
+    /// The six paragraphs of a step. `screen` is the screenshot's size in px, `added` what the user has said since the task began.
+    public static func block(task: String, added: [String] = [], plan: String, history: HandsHistory, app: String, screen: CGSize, table: String, screenshot: Bool) -> String {
+        let done = history.forModel
         return [
-            "Task: \(task)",
+            "Task: \(task)" + (added.isEmpty ? "" : "\nSince then the user has said, newest last:\n" + added.map { "- " + $0.jsonQuoted }.joined(separator: "\n")),
             "Your plan:\n\(plan.isEmpty ? "(none yet: make one this step)" : plan)",
             "Done so far:\n\(done.isEmpty ? "(nothing yet)" : done)",
             "Front app: \(app). Screen: \(Int(screen.width))x\(Int(screen.height)) pixels.",

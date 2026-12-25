@@ -8,18 +8,29 @@ import Foundation
 // into text, tidying it and typing it happen after, in the order the dictations were spoken.
 extension VoiceFlow {
     struct Hold {
+        enum Stage {
+            /// It may still be a tap of the key.
+            case pressed
+            /// The microphone is wanted.
+            case armed
+            /// "Dictating" is on the island.
+            case dictating
+            /// It was refused, or has come to its end, and the key is still down. Until that is let go of
+            /// nobody listens: what is being said is meant for the caret, a password perhaps.
+            case over
+        }
+
         /// What was in front when the key went down: the text is styled for it and typed into it.
         var app: FrontApp?
         var since: Date
         /// The key event's own time stamp: events can arrive late, the stamps do not.
         var pressedAt: TimeInterval
+        var stage = Stage.pressed
         /// Why this hold cannot become a dictation; said once it is clearly not a tap.
         var problem: VoiceProblem?
-        /// The microphone is wanted.
-        var armed = false
-        /// "Dictating" is on the island.
-        var shown = false
     }
+
+    var dictating: Bool { hold?.stage == .armed || hold?.stage == .dictating }
 
     /// The dictation key went down, by itself.
     /// - Parameters:
@@ -41,17 +52,17 @@ extension VoiceFlow {
 
     /// The dictation key was released.
     public func keyUp(at time: TimeInterval) {
-        guard let hold else { return }   // cancelled by another key, or already ended at the cap
-        if time - hold.pressedAt <= Dictation.holdThreshold {   // a tap: nothing was shown, nothing is typed
-            endHold()
-        } else if let problem = hold.problem {
-            endHold()
-            refuse(problem)
-        } else if let current = recording, current.owner == .dictation {
-            return dictationEnded(current)
-        } else {   // the microphone never opened in time: nothing was recorded
-            endHold()
+        guard let hold else { return }   // cancelled by another key
+        if time - hold.pressedAt > Dictation.holdThreshold {   // else a tap: nothing was shown, nothing is typed
+            if let current = recording, current.owner == .dictation {
+                dictationEnded(current)
+            } else if hold.stage == .pressed {   // the clock is late: whoever was listening has heard what was meant for the caret
+                holdIsOver()
+                reconcile()
+                if let problem = hold.problem { refuse(problem) }
+            }
         }
+        endHold()
         reconcile()
     }
 
@@ -70,17 +81,14 @@ extension VoiceFlow {
 
     /// The key has stayed down long enough to open the microphone.
     func arm() {
-        guard var hold, !hold.armed, hold.problem == nil else { return }
-        hold.problem = effects.problem(.dictation)
-        hold.armed = hold.problem == nil
-        self.hold = hold
-        guard hold.armed else { return }
+        guard hold?.stage == .pressed, hold?.problem == nil else { return }
+        hold?.problem = effects.problem(.dictation)
+        guard hold?.problem == nil else { return }
+        hold?.stage = .armed
         refused = nil
-        if asking {   // dictation over a question
-            conversing = false
-            endQuestion()
-        }
-        silence()   // and over his own voice, which the microphone would write down too
+        if mic != .open { quiet = 0 }   // nobody hears him yet, but he may well be talking to the caret
+        endQuestion()   // dictation over a question
+        silence()       // and over his own voice, which the microphone would write down too
     }
 
     /// Say why a hold did not become a dictation, but not the same thing twice in a row. Without
@@ -94,36 +102,36 @@ extension VoiceFlow {
 
     /// The hold is past the threshold: it is a dictation, and the island says so.
     func show() {
-        guard var hold, !hold.shown else { return }
+        guard let hold, hold.stage == .pressed || hold.stage == .armed else { return }
         if let problem = hold.problem {
-            endHold()
+            holdIsOver()
             return refuse(problem)
         }
-        hold.shown = true
-        self.hold = hold
+        self.hold?.stage = .dictating
         effects.setDictating(true)
         effects.reveal()
     }
 
+    /// Nothing more comes of it, and the key is still down.
+    func holdIsOver() {
+        if hold?.stage == .dictating { effects.setDictating(false) }
+        hold?.stage = .over
+        endQuestion()
+    }
+
     func endHold() {
-        if hold?.shown == true { effects.setDictating(false) }
+        if hold?.stage == .dictating { effects.setDictating(false) }
+        if hold?.stage == .over { quiet = 0 }   // nobody has listened: for all he knows the sentence is still going on
         hold = nil
         watchKeys()
     }
 
-    /// The key was let go after a real hold, or the recording reached its cap with the key still down.
+    /// The key was let go after a real hold; or the recording has reached its cap, or lost its microphone.
     func dictationEnded(_ current: Recording) {
-        let app = hold?.app, spoke = current.take.spoke
-        endHold()   // "Dictating" ends here; the release that follows a cap finds nothing left to end
+        let app = hold?.app
         release(current)
-        guard let session = current.session else { return reconcile() }   // not one frame arrived
-        let before = typing
-        typing = run { [self] in
-            let result = await session.finish()
-            await before?.value   // text lands in the order it was spoken
-            await type(result, spoke: spoke, app: app)
-        }
-        reconcile()
+        guard let session = current.session else { return }   // not one frame arrived
+        typing = inTurn(after: typing, session) { [self] in await type($0, spoke: current.take.spoke, app: app) }
     }
 
     private func type(_ result: Result<String, VoiceProblem>, spoke: Bool, app: FrontApp?) async {
@@ -142,6 +150,7 @@ extension VoiceFlow {
             effects.status(tr("Writing…", "Пишу…"))
             text = await Dictation.tidy(heard, app: app, llm: llm, sleep: effects.sleep)
         }
+        if AppStyles.style(for: app) == .terminal { text = text.oneLine }
         if let last = lastTyped, last.app == app?.bundleID, effects.now().timeIntervalSince(last.at) < Dictation.joinWindow {
             text = Dictation.joined(text, after: last.text)
         }

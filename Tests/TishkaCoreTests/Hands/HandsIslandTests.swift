@@ -21,13 +21,13 @@ import Testing
 
     @Test(arguments: End.allCases) func aQuestionLeavesTheIslandHoweverItEnds(_ how: End) async {
         let task = Rig(), taskIsland = task.onIsland()
-        task.show([button(1, "Send")] + fiveButtons.dropFirst())
+        task.show([button(1, "Send")] + fiveLinks.dropFirst())
         task.llm.then(.calls(Tool.press(1)))
         async let outcome = task.engine.run(task: "send it")
-        await task.eventually("asked") { taskIsland.snapshot.question?.text == "Click “Send”?" }
+        await task.eventually("asked") { taskIsland.snapshot.question?.text == "Click “Send” in TextEdit?" }
         end(task, taskIsland, how)
         #expect(await outcome.state == (how == .stop || how == .dark ? .stopped : .done))
-        #expect(task.desktop.inputs == (how == .allow ? [.press(element: 1)] : []))
+        #expect(task.desktop.inputs == (how == .allow ? [.pressElement(1)] : []))
         #expect(taskIsland.snapshot.question == nil && taskIsland.snapshot.work == nil && !task.engine.isBusy)
 
         // An instant command says nothing on the island but its question.
@@ -63,7 +63,7 @@ import Testing
     /// The island is told something, and the answer to that is Stop, before the call has even returned.
     @Test func aStopFromInsideAnyEventEndsTheTask() async {
         func script(_ rig: Rig) {
-            rig.show([button(1, "Send")] + fiveButtons.dropFirst())
+            rig.show([button(1, "Send")] + fiveLinks.dropFirst())
             rig.answers = [true]
             rig.llm.then(.calls(Tool.press(2), Tool.press(1), text: "Sending"), .calls(Tool.press(3)))
         }

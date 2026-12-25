@@ -40,69 +40,28 @@ import Testing
     }
 }
 
-/// The lock on his hands. A row that has to change here is a decision about what may be done without a click.
+/// One no-word anywhere is a no. There is no yes to test: nothing said lets his hands go on.
 @Suite struct VoiceAnswerTests {
     @Test(arguments: [
-        "yes", "Yes.", "yeah", "Yep!", "yup", "sure", "OK", "Okay.", "allow", "allow it", "go ahead", "do it", "do that",
-        "confirm", "approved", "yes please", "Yes, go ahead.", "sure thing", "I approve", "yes, Tishka", "Yes, thank you.",
-        "yes yes yes yes yes", "Of course!",
-        "да", "Да.", "да, давай", "ага", "конечно", "давай", "разрешаю", "можно", "ок", "окей", "хорошо", "ладно", "ладно, делай",
-        "ну давай", "ну да", "ну хорошо", "да можно", "да, пожалуйста", "Тишка, да", "Да-да", "да-да-да!", "подтверждаю",
+        "no", "No.", "nope", "nah", "cancel", "stop", "don't", "dont", "don’t do that", "deny", "never mind", "wait", "hold on", "leave it", "that's enough",
+        "нет", "Нет.", "не надо", "неа", "отмена", "отмени", "стоп", "стой", "нельзя", "подожди", "ни в коем случае", "хватит", "довольно", "перестань", "я против",
+        // However much is said around it.
+        "ok, don't", "yes... no", "I'm not sure yet", "да нет", "давай не будем", "Oh no, please don't do that",
+        "Do not delete my build folder", "Please do not delete the whole build folder", "I don't think you should do that", "I don't want you to delete that",
+        "Actually I would rather you did not do that", "Hey, no, that is the wrong folder", "You must not touch the photos folder",
+        "Я не хочу, чтобы ты это делал", "Лучше не удаляй мои фотографии прямо сейчас", "Ты что, не трогай мою папку сборки",
+        "Слушай, не надо пока ничего удалять", "Давай ты не будешь этого сейчас делать", "Ой нет, это совсем не та папка",
+        "You cannot do that", "These aren't the right files", "Остановите это", "Постойте", "Nein, stopp!", "Non, arrête !", "Ні, зупинись",
+        // By mistake: that costs a question, and no more.
+        "we could not find the place yesterday", "no problem", "почему бы и нет",
     ])
-    func aClearYesAllows(_ text: String) {
-        #expect(VoiceAnswer.parse(text) == true)
+    func aNoIsHeardWhereverItIs(_ text: String) {
+        #expect(VoiceAnswer.isNo(text))
     }
 
-    @Test(arguments: [
-        // Disbelief and irony, made of the same words as consent.
-        "Да ладно", "да ладно?", "Да ладно!", "да ну", "Да ну!", "Да ну?!", "да ну это", "ну да ну", "да так", "да уж", "да уже",
-        "да, конечно", "ага, конечно", "ага, щас", "да что ты", "ну ладно", "ну-ну", "yeah right", "yeah, sure", "oh sure", "okay then",
-        // A question, not an answer.
-        "Do I?", "do I", "Yes?", "Okay?", "ok?", "Sure?!", "Да?", "можно?", "уже можно?", "давай?", "Go ahead?", "yes to what",
-        // Cut short by a pause, or going on to a condition.
-        "Да, это…", "ладно, это", "Okay, I…", "Yes, that…", "Yes, that", "Yes…", "Yes...", "Да,", "Ok —", "Yes, but", "yes, if",
-        "да, но", "давай, только", "хорошо, но сначала", "go ahead and", "ok do it but",
-        // A bare verb is as often the end of something else.
-        "go", "do", "go go", "разреши",
-        // Said to or about somebody else.
-        "that's okay", "it's okay", "I'm okay", "ok Google", "yes sir", "say yes", "he said yes", "скажи да", "он сказал да",
-        // Something else was in the air.
-        "[laughs] yes", "(music) okay", "yes [inaudible]",
-        // Agreeing over and over is not listening.
-        "yes yes yes yes yes yes", "да да да да да да", "yes да",
-        // A yes with a no inside.
-        "no problem", "нет проблем", "why not", "почему бы и нет", "yes or no", "да или нет",
-    ])
-    func nothingDoubtfulIsAYes(_ text: String) {
-        #expect(VoiceAnswer.parse(text) != true)
-    }
-
-    @Test(arguments: [
-        "no", "No.", "No?", "nope", "nah", "cancel", "stop", "don't", "dont", "don’t do that", "deny", "never mind", "nevermind",
-        "not now", "no thanks", "wait", "hold on", "leave it", "no no no", "please don't", "I said no", "Tishka, stop", "Oh no, please don't do that",
-        "нет", "Нет.", "не надо", "не нужно", "неа", "отмена", "отмени", "стоп", "стой", "нельзя", "не сейчас", "нет, спасибо", "подожди",
-        "Тишка, стой", "ну нет", "ни в коем случае", "хватит", "пожалуйста, не надо",
-        // However long it goes on.
-        "no I really do not want that", "Не надо этого делать, я сам всё удалю потом",
-    ])
-    func aNoCancels(_ text: String) {
-        #expect(VoiceAnswer.parse(text) == false)
-    }
-
-    // The reference tested "yes" first and by its opening word only, so every one of these allowed.
-    @Test(arguments: ["ok, don't", "okay, stop", "sure, cancel it", "yes... no", "yeah no", "ok not now", "go ahead and stop", "I'm not sure yet",
-                      "да нет", "давай не будем", "хорошо, не надо", "ок, отмена", "да, стоп"])
-    func yesAndNoTogetherIsNotAYes(_ text: String) {
-        #expect(VoiceAnswer.parse(text) == false)
-    }
-
-    @Test(arguments: [
-        "", "hmm", "ok what is this", "okay so what now", "yes and delete the rest", "sure why",
-        "what's the weather", "open Safari", "I'm thinking", "it", "please", "we could not find the place yesterday",
-        "да что это такое", "хорошо бы узнать", "а что там", "какая погода", "я так и не понял, где он живёт",
-    ])
-    func anythingElseIsNotAnAnswer(_ text: String) {
-        #expect(VoiceAnswer.parse(text) == nil)
+    @Test(arguments: ["", "hmm", "yes", "okay", "go ahead", "да", "ладно", "what's the weather", "I know nothing about it", "какая погода", "[no] (stop)"])
+    func theRestIsNotOne(_ text: String) {
+        #expect(!VoiceAnswer.isNo(text))
     }
 }
 

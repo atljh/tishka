@@ -98,17 +98,15 @@ import Testing
         let room = [Float](repeating: 0.0005, count: 8000)   // half a second before, as when a recording starts
         var framer = Framer()
         var endpointer = Endpointer()
-        var spoke = false, endedAt: Int?
+        var endedAt: Int?
         let frames = framer.add(room + speech + [Float](repeating: 0.0005, count: 32_000))
         for (index, frame) in frames.enumerated() {
-            let decision = endpointer.feed(rms: Endpointer.rms(frame))
-            spoke = spoke || decision.spoke
-            if decision.done {
+            if endpointer.feed(rms: Endpointer.rms(frame)).done {
                 endedAt = index
                 break
             }
         }
-        #expect(spoke)
+        #expect(endpointer.spoke)
         let spoken = (room.count + speech.count) / Endpointer.frameSize
         // Done about a second after the last word, and not before it.
         #expect(endedAt.map { $0 >= spoken && $0 <= spoken + 20 } == true)

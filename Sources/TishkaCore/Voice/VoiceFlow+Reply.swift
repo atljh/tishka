@@ -1,34 +1,58 @@
 import Foundation
 
-// A turn of the conversation: what was heard goes to the chat (or answers Tishka's hands), and
+// A turn of the conversation: what was heard goes to the chat (or stops Tishka's hands), and
 // the reply is read out loud as it arrives, one sentence after another.
 extension VoiceFlow {
-    /// A spoken yes or no answers Tishka's hands while they ask, instead of going to the chat. A no
-    /// always counts: stopping is safe. A yes counts only if every sound of it came after the
-    /// question had been up for a moment, and nothing of it was cut off: words on their way out as
-    /// the question appeared were meant for somebody else, and approve nothing.
-    func answered(_ text: String, in current: Recording) -> Bool {
-        guard let from = yesCountsFrom, let yes = VoiceAnswer.parse(text), !yes || (current.since >= from && current.take.whole) else { return false }
-        effects.answerConfirm(yes)
-        return true
+    /// What is said while Tishka's hands ask "May I?" does not go to the chat, and nothing answers
+    /// it. A no in it stops them: also one that began before they asked, or was meant for the
+    /// question before; and what it says beside the no is for them too. Nothing said can let them go on (`VoiceAnswer`).
+    func wasForHands(_ text: String, in current: Recording) -> Bool {
+        let pending = effects.confirmPending()
+        if pending || current.refused, VoiceAnswer.isNo(text) {
+            if pending { effects.cancelConfirm() }
+            if VoiceAnswer.saysMore(text) { _ = effects.interject(text) }
+        }
+        return pending || current.asked
     }
 
-    /// The same moment at which the island begins to take Allow. nil: his hands ask nothing.
-    var yesCountsFrom: Date? { effects.confirmAsked()?.addingTimeInterval(Island.QuestionCard.armsAfter) }
+    /// The same for what is not wanted any more: a no in it counts, and nothing that stands beside it.
+    func onlyItsNo(_ result: Result<String, VoiceProblem>) {
+        if case .success(let text) = result, effects.confirmPending(), VoiceAnswer.isNo(text) { effects.cancelConfirm() }
+    }
 
-    /// False when the chat is busy with another turn. The chat echoes what it accepts by itself.
+    /// While the chat is busy with a turn it is for his hands, if they are at work. False: it was for nobody.
+    /// The chat echoes what it accepts by itself.
     @discardableResult func send(_ text: String) -> Bool {
-        guard !effects.chatBusy() else { return false }
         let text = String(text.prefix(Self.chatLimit))
+        if effects.chatBusy() {
+            guard effects.interject(text) else { return false }
+            if replying { spoken = settings().speak && !asking && !dictating }   // a click to say it had silenced the reply
+            return true
+        }
+        guard somebodyIsThere() else { return true }
         turn += 1
         let turn = self.turn
-        spoken = settings().speak
+        spoken = settings().speak && !asking && !dictating   // it took a while to become text: he does not talk into what is being said by now
         voiced = false
         splitter = SentenceSplitter()
         replying = true
         replyDue = effects.now().addingTimeInterval(Self.replyWait)
         effects.send(text, { [weak self] in self?.replyText($0, turn: turn) }, { [weak self] in self?.replyEnded(turn: turn) })
         return true
+    }
+
+    /// False: only a voice has been here for a long time. He stops listening, and says so.
+    private func somebodyIsThere() -> Bool {
+        let now = effects.now()
+        if now.addingTimeInterval(-effects.untouched()) > alone.last { alone.questions = 0 }
+        alone = (alone.questions + 1, now)
+        guard alone.questions > Self.questionsAlone else { return true }
+        alone.questions = 0
+        conversing = false
+        setHandsFree(false)
+        effects.chatNotice(tr("That was \(Self.questionsAlone) questions with nobody at the mouse or the keyboard, so I stopped listening.",
+                              "Я ответил уже на \(Self.questionsAlone) вопросов, а мышь и клавиатуру никто не трогал, поэтому больше не слушаю."))
+        return false
     }
 
     private func replyText(_ piece: String, turn: Int) {

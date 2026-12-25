@@ -124,6 +124,11 @@ public final class Island {
     /// What Tishka's hands are doing; nil when they stop.
     public func setWork(_ work: WorkStatus?) { change { core.setWork(work, now: $0) } }
 
+    /// He shows the user something on the screen, or no longer: until then the island keeps out of its way.
+    public func setPointing(_ on: Bool) { change { _ in core.setPointing(on) } }
+    /// A task of his hands is under way, whether the island shows it or not.
+    public var handsAtWork: Bool { core.work != nil }
+
     public func setHandsFree(_ on: Bool) { change { _ in core.handsFree = on } }
     /// He began, or stopped, reading a reply aloud. The chat does not fold while he does: the reply
     /// stays for its half minute from his last word.
@@ -150,8 +155,8 @@ public final class Island {
     /// while one is still on its way: end that turn first (`chatReplyEnded`).
     public func chatHeard(_ text: String) { change(stir: true) { _ in core.chat.heard(Text.clamp(text, Text.question)) } }
     /// A voice question is being recorded, or no longer.
-    public func chatListening(_ on: Bool) { change(stir: true) { core.chat.listening(on, now: $0) } }
-    public func chatReplyBegan() { change(stir: true) { _ in core.chat.replyBegan() } }
+    public func chatListening(_ on: Bool) { change(stir: true) { core.chatListening(on, now: $0) } }
+    public func chatReplyBegan() { change(stir: true) { _ in core.chatReplyBegan() } }
     public func chatReply(appending text: String) { change { core.chatReply(appending: text, now: $0) } }
     /// The reply is complete: the chat folds away a while later, unless the user is typing or talking.
     public func chatReplyEnded() { change { core.chatReplyEnded(now: $0) } }

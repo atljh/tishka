@@ -15,7 +15,7 @@ public struct FrontApp: Sendable, Equatable {
 
 /// The kind of writing an app wants.
 public enum WritingStyle: String, Sendable, CaseIterable {
-    case email, chat, markdownNotes, plainNotes, prompt, plain
+    case email, chat, markdownNotes, plainNotes, prompt, terminal, plain
 
     /// How to write for it, in the words the tidy prompt uses.
     public var clause: String {
@@ -26,6 +26,7 @@ public enum WritingStyle: String, Sendable, CaseIterable {
         case .markdownNotes: "notes: Markdown headings and bullet lists where the speaker listed things, with no greeting or sign-off"
         case .plainNotes: "notes in plain text, never Markdown (no #, * or - marks): a heading is a short line of its own and every listed thing gets its own line starting with \"• \", with no greeting or sign-off"
         case .prompt: "a prompt for an AI assistant: clear and direct, with a numbered or bulleted list where the speaker listed things"
+        case .terminal: "one line for a terminal, a command or a prompt for an AI assistant: clear and direct, with no line breaks and no lists"
         case .plain: "plain, well-punctuated sentences"
         }
     }
@@ -48,9 +49,6 @@ public enum AppStyles {
         "com.anthropic.claudefordesktop": .prompt, "com.openai.chat": .prompt,
         "com.todesktop.230313mzl4w4u92": .prompt, "com.microsoft.vscode": .prompt, "com.vscodium": .prompt,
         "com.exafunction.windsurf": .prompt, "com.apple.dt.xcode": .prompt, "dev.zed.zed": .prompt,
-        "com.apple.terminal": .prompt, "com.googlecode.iterm2": .prompt, "dev.warp.warp-stable": .prompt,
-        "com.mitchellh.ghostty": .prompt, "net.kovidgoyal.kitty": .prompt, "org.alacritty": .prompt,
-        "com.github.wez.wezterm": .prompt,
     ]
 
     /// By a whole word of the app's name, for apps not listed above; the first row that matches wins.
@@ -60,7 +58,7 @@ public enum AppStyles {
         (.chat, ["slack", "messages", "whatsapp", "telegram", "discord", "teams", "signal", "messenger"]),
         (.markdownNotes, ["notion", "obsidian", "bear", "craft"]),
         (.plainNotes, ["notes", "goodnotes", "pages", "word"]),
-        (.prompt, ["claude", "chatgpt", "codex", "cursor", "code", "terminal", "iterm", "iterm2", "warp", "ghostty", "xcode", "zed"]),
+        (.prompt, ["claude", "chatgpt", "codex", "cursor", "code", "xcode", "zed"]),
     ]
 
     static let browsers: Set<String> = [
@@ -89,6 +87,8 @@ public enum AppStyles {
     public static func style(for app: FrontApp?) -> WritingStyle {
         guard let app else { return .plain }
         if isBrowser(app.bundleID) { return match(app.windowTitle, in: byPageWord) ?? .plain }
+        // Here a line break runs the line before it. His hands know one when they see one.
+        if RiskRules.place(HandsTarget(app: app.name, appID: app.bundleID)) == .terminal { return .terminal }
         if let id = app.bundleID?.lowercased(), let style = byBundleID[id] { return style }
         return match(app.name, in: byNameWord) ?? .plain
     }

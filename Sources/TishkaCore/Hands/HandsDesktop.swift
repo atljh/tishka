@@ -22,39 +22,60 @@ public struct HandsShot: Sendable, Equatable {
     var screenSize: CGSize { get }
     /// The app in front, Tishka aside.
     func frontApp() -> HandsApp?
+    /// What the user has been doing since `begin`.
+    var user: HandsUser { get }
     /// Bring it forward so keys reach it. false: it did not come forward, or is not running any more.
     func activate(_ app: HandsApp) async -> Bool
     /// Its windows and what is in them. Element ids are valid until the next call.
-    func elements(of app: HandsApp) async -> HandsScreen
+    /// - Parameter menus: its menu bar as well, and what the menu that is open says.
+    func elements(of app: HandsApp, menus: Bool) async -> HandsScreen
+    /// Where element #n of the last list is now, in pt; nil when it is gone.
+    func frame(of element: Int) async -> CGRect?
     /// What is at a point (pt), or with nil what has the keyboard. The app is filled in whenever it is known.
     func inspect(at point: CGPoint?) async -> HandsTarget?
+    /// The menu that is open. It takes every key, whatever the app says has the keyboard.
+    func openMenu() async -> HandsTarget?
     /// Element #n of the last list as it is now; nil when it is gone.
     func inspect(element id: Int) async -> HandsTarget?
+    /// Whether that very element has the keyboard now.
+    func hasKeyboard(element id: Int) async -> Bool
+    /// The button that Return presses in the window with the keyboard; nil when it names none.
+    func defaultButton() async -> HandsTarget?
     /// Takes the keyboard from whichever window of Tishka's own has it, so that keys reach the app in front.
     /// false: a window kept it.
     func freeKeyboard() async -> Bool
-    /// Where the pointer is, in pt.
-    var pointer: CGPoint { get }
     /// Shows where he is about to act, in pt, and returns once that is shown. The pointer itself stays where it is.
     func point(at point: CGPoint) async
+    /// Moves the pointer itself there, in pt, for whatever shows only under it.
+    func hover(at point: CGPoint)
+    /// Puts a ring round a part of the screen (pt) with a line beside it, and returns once it is there.
+    /// - Parameter stays: he is done with it, and the user may not be: it goes only once they do something, also after `end`.
+    func circle(_ frame: CGRect, _ text: String, stays: Bool) async
+    /// The ring goes. `pressed`: because the user did what it said.
+    func uncircle(pressed: Bool)
     /// The main display or a part of it (pt), without Tishka's own windows. Throws `HandsError`.
     func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot
-    /// Throws `HandsError` with a reason the model can read. Ends early, with everything let go, when the task is cancelled.
-    func perform(_ input: HandsInput) async throws
+    /// Gives element #n the keyboard, or throws `HandsError`.
+    func focus(element id: Int) async throws
+    /// What goes through the pointer, the keyboard or an element; the gate has already said yes to it.
+    /// Throws `HandsError` with a reason the model can read. Ends early, with everything let go, when the task is cancelled,
+    /// and for keys as soon as anything but `app` would get them: another app, or a window of Tishka's own.
+    func perform(_ action: HandsAction, in app: HandsApp?) async throws
     /// Returns the app that came forward, when the system says which.
     func open(_ place: OpenPlace) async throws -> HandsApp?
+    /// Which app opens what is at `path`; nil when nothing does, or nothing is there.
+    func opener(of path: String) async -> HandsOpener?
     /// The bundle path of the installed app someone called `name`.
     func locateApp(_ name: String) async -> String?
     /// The apps with a Dock presence.
     func runningApps() -> [HandsApp]
     /// Ask it to quit, the way its own Quit command would. false: it did not take the request.
     func quit(_ app: HandsApp) -> Bool
-    func clipboard() -> HandsClipboard
-    /// Its change count alone: reading that never makes the system tell the user that his clipboard was read.
-    var clipboardChange: Int { get }
-    /// A task that uses the keyboard and the pointer begins: show where he acts, listen for Esc twice.
+    /// - Parameter reading: its text too, which can make the system tell the user that his clipboard was read.
+    func clipboard(reading: Bool) -> HandsClipboard
+    /// A task that uses the keyboard and the pointer begins: show where he acts, listen for Esc twice, see what the user does.
     func begin(onStop: @escaping @MainActor () -> Void)
-    /// It is over, however it ended: the drop goes away and nobody listens for Esc any more. Keys
+    /// It is over, however it ended: the drop goes away, unless a ring stays, and nobody listens for Esc any more. Keys
     /// and buttons need no letting go here: `perform` never returns with one held.
     func end()
     /// A line beside the drop while he works.

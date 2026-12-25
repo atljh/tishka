@@ -39,13 +39,15 @@ public enum Dictation {
 
     /// The tidied text, if the reply is one: finished normally, not empty, not our own
     /// instructions echoed back, and not far longer than what was said (then it answered instead).
+    /// Nor with a control character in it: to a terminal that is a key, or the end of a paste.
     static func accepted(_ reply: LLMReply, heard: String) -> String? {
         let text = reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = text.lowercased()
         let echoed = lower.contains("<dictation>") || lower.contains("</dictation>")
             || lower.hasPrefix("it goes into") || lower.hasPrefix("going into")
-            || ["an email", "a chat", "a prompt", "notes", "plain"].contains { lower.contains("written as \($0)") }
-        guard reply.stop == .end, !text.isEmpty, !echoed, text.count <= heard.count * 2 + 100 else { return nil }
+            || ["an email", "a chat", "a prompt", "notes", "one line", "plain"].contains { lower.contains("written as \($0)") }
+        let keys = text.unicodeScalars.contains { $0.properties.generalCategory == .control && $0 != "\n" && $0 != "\t" }
+        guard reply.stop == .end, !text.isEmpty, !echoed, !keys, text.count <= heard.count * 2 + 100 else { return nil }
         return text
     }
 

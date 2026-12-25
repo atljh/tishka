@@ -93,6 +93,20 @@ import TishkaCore
         #expect(asked == ["and the one after it?"] && words == "")
     }
 
+    /// His hands are at work for the reply, and can be told what to do otherwise.
+    @Test func whileHisHandsWorkTheWordsAreForThem() async {
+        await open()
+        island.chatReplyBegan()
+        island.setWork(WorkStatus(doing: "Opening Mail", task: "open the mail", step: 1))
+        #expect(await eventually { field?.placeholderAttributedString?.string == tr("Correct me as I go…", "Поправьте на ходу…") })
+        type("no, the calendar")
+        pressReturn()
+        #expect(asked == ["no, the calendar"] && words == "")
+        type("stop")
+        pressReturn()
+        #expect(asked.count == 1 && told.contains(.stopReply) && words == "")
+    }
+
     /// Whatever his reason.
     @Test func whatHeDoesNotTakeStaysInTheField() async {
         island.effects.sendChat = { [weak self] _ in self?.island.chatNotice("Still thinking about the last one.") }

@@ -8,10 +8,9 @@ public enum HandsDoing {
         switch action {
         case .pressElement:
             return onto.map { tr("Pressing \($0)", "Нажимаю \($0)") } ?? tr("Pressing", "Нажимаю")
-        case .typeInto(_, let text):
+        case .typeInto(_, let text), .type(let text):
             let typing = tr("Typing “\(short(text))”", "Печатаю «\(short(text))»")
             return onto.map { tr("\(typing) into \($0)", "\(typing) в \($0)") } ?? typing
-        case .type(let text): return tr("Typing “\(short(text))”", "Печатаю «\(short(text))»")
         case .key(let combo, _), .holdKey(let combo, _): return tr("Pressing \(combo.shown)", "Нажимаю \(combo.shown)")
         case .open(let target): return tr("Opening \(short(target, 60))", "Открываю \(short(target, 60))")
         case .quitApp(let app): return tr("Quitting \(app)", "Закрываю \(app)")
@@ -29,6 +28,7 @@ public enum HandsDoing {
         case .click: return tr("Clicking", "Щёлкаю")
         case .plan: return tr("Planning", "Составляю план")
         case .move: return tr("Working", "Работаю")
+        case .show(_, let text, _): return text
         }
     }
 

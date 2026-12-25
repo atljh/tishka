@@ -6,16 +6,14 @@ import Testing
     /// Feeds stretches of one loudness, each rounded to whole 64 ms frames as the reference's
     /// tests do; returns the time at which it said "done", if it did.
     private func run(_ stretches: [(ms: Double, rms: Double)], _ endpointer: Endpointer = Endpointer()) -> (doneAt: Double?, spoke: Bool) {
-        var endpointer = endpointer, frames = 0.0, spoke = false
+        var endpointer = endpointer, frames = 0.0
         for stretch in stretches {
             for _ in 0..<Int((stretch.ms / Endpointer.frameMs).rounded()) {
                 frames += 1
-                let decision = endpointer.feed(rms: stretch.rms)
-                spoke = decision.spoke
-                if decision.done { return (frames * Endpointer.frameMs, spoke) }
+                if endpointer.feed(rms: stretch.rms).done { return (frames * Endpointer.frameMs, endpointer.spoke) }
             }
         }
-        return (nil, spoke)
+        return (nil, endpointer.spoke)
     }
 
     @Test func aFrameIs64Milliseconds() {
@@ -92,14 +90,11 @@ import Testing
         #expect(endpointer.feed(rms: level * 5).speech)
     }
 
-    @Test func whereItIsKnownToBeLoudAnyLevelIsTheRoom() {
-        // After a minute of "speech" without a pause the room is measured again, and this time not taken for a voice.
-        var endpointer = Endpointer(noise: .infinity)
-        for _ in 0..<94 { #expect(!endpointer.feed(rms: 0.3).speech) }
-        #expect(endpointer.noise == 0.3)
-        var unknown = Endpointer()
-        for _ in 0..<3 { _ = unknown.feed(rms: 0.3) }
-        #expect(unknown.feed(rms: 0.3).speech)       // where nothing is known, that is somebody talking
+    @Test func oneQuietFrameDoesNotDecideTheRoom() {
+        // Two people at the next table, and between two of their words nothing for a moment.
+        let babble = [0.05, 0.03, 0.06, 0.04, 0.03, 0.05, 0.07, 0.04].map { (ms: Endpointer.frameMs, rms: $0) }
+        let result = run([(64, 0.002)] + (0..<12).flatMap { _ in babble })
+        #expect((result.doneAt ?? .infinity) < 5000)         // heard for the room after two seconds, and not at the cap
     }
 
     @Test func onAnotherMicrophoneTheRoomIsMeasuredAgainAndTheWordsStillCount() {
@@ -142,11 +137,21 @@ import Testing
         #expect(frames == 5)                         // still one second after the voice
     }
 
-    @Test func noiseThatStartsLaterCountsAsSpeechUntilTheCap() {
-        // A known limit of the reference's detector, kept: the cap is what ends it.
+    @Test func aNoiseThatStartsLaterIsTheRoomAfterTwoSeconds() {
+        // A fan comes on. Until then it is a voice: the reference took it for one until the cap.
         let result = run([(500, 0.002), (70_000, 0.2)])
         #expect(result.spoke)
-        #expect(result.doneAt == 60_032)
+        #expect(result.doneAt == 3584)               // 512 of silence, two seconds of it, and a second of pause
+    }
+
+    @Test func aVoiceThatGoesOnAndOnIsNotTheRoom() {
+        for sentence in Self.spoken {
+            let frames = (0..<8).flatMap { _ in sentence }.map { (ms: Endpointer.frameMs, rms: max(0.002, $0 * 0.3)) }
+            #expect(run([(500, 0.002)] + frames).doneAt == nil)
+        }
+        // A fluent one: two seconds without a dip, and then a softer second.
+        let fluent = (0..<16).flatMap { _ in [(ms: Endpointer.frameMs, rms: 0.06), (ms: Endpointer.frameMs, rms: 0.2)] }
+        #expect(run([(500, 0.002)] + fluent + [(1500, 0.15)]).doneAt == nil)
     }
 
     @Test func theRoomIsTrackedOnlyWhileNobodyTalks() {
@@ -265,60 +270,19 @@ import Testing
     }
 
     @Test func theEndOfASentenceForSomebodyElseIsLetGoBy() {
-        var take = Take<Int>(mode: .auto, feed: .fromSpeech, endpointer: Endpointer(noise: 0.002), amid: true)
+        var take = Take<Int>(mode: .auto, feed: .fromSpeech, endpointer: Endpointer(noise: 0.002, quiet: 300))
+        #expect(take.tail)
         #expect(feed(&take, 10, rms: 0.2).transcribed.isEmpty)
-        #expect(feed(&take, 7, rms: 0.002, from: 10).transcribed.isEmpty)    // a gap between two words
-        #expect(feed(&take, 10, rms: 0.2, from: 17).transcribed.isEmpty)
-        #expect(feed(&take, 8, rms: 0.002, from: 27).transcribed.isEmpty)    // half a second: that sentence is over
-        #expect(!take.spoke)
-        #expect(feed(&take, 10, rms: 0.2, from: 35).transcribed == Array(35..<45))
+        #expect(feed(&take, 15, rms: 0.002, from: 10).transcribed.isEmpty)   // almost a second: he may be thinking
+        #expect(feed(&take, 1000, rms: 0.2, from: 25).endedAt == nil)
+        #expect(feed(&take, 47, rms: 0.002, from: 1025).transcribed.isEmpty)
+        #expect(!take.tail)
+        #expect(!take.spoke)                         // the other sentence is no part of this one
+        #expect(feed(&take, 10, rms: 0.2, from: 1072).transcribed == Array(1064..<1082))
         #expect(take.spoke)
-        _ = feed(&take, 5, rms: 0.002, from: 45)
-        #expect(take.whole)                          // the other sentence is no part of this one
-    }
 
-    @Test func whetherSomebodyIsInTheMiddleOfASentenceTakesHalfASecondToKnow() {
-        var take = Take<Int>(mode: .auto, feed: .fromSpeech)
-        #expect(take.talking == nil)
-        _ = feed(&take, 9, rms: 0.002)
-        #expect(take.talking == nil)                 // two hundred milliseconds of it said nothing at all
-        _ = feed(&take, 2, rms: 0.002, from: 9)
-        #expect(take.talking == false)
-        _ = feed(&take, 500, rms: 0.002, from: 11)
-        #expect(take.talking == false)               // and it stays so, however often its clock starts over
-        _ = feed(&take, 2, rms: 0.2, from: 511)
-        #expect(take.talking == true)
-        _ = feed(&take, 7, rms: 0.002, from: 513)
-        #expect(take.talking == true)                // the gap between two words
-        _ = feed(&take, 1, rms: 0.002, from: 520)
-        #expect(take.talking == false)
-
-        // Until then it goes by what was known before it.
-        var after = Take<Int>(mode: .auto, feed: .all, amid: true)
-        _ = feed(&after, 7, rms: 0.002)
-        #expect(after.talking == true)
-        _ = feed(&after, 4, rms: 0.002, from: 7)
-        #expect(after.talking == false)
-    }
-
-    @Test func aTakeIsWholeWhenNothingOfItWasCutOff() {
-        func take(_ stretches: [(Int, Double)], amid: Bool? = nil) -> Take<Int> {
-            var take = Take<Int>(mode: .auto, feed: .all, amid: amid), index = 0
-            for (count, rms) in stretches {
-                _ = feed(&take, count, rms: rms, from: index)
-                index += count
-            }
-            return take
-        }
-        #expect(take([(8, 0.002), (10, 0.2), (3, 0.002)]).whole)
-        #expect(!take([(8, 0.002), (10, 0.2)]).whole)                 // ended in the middle of a word
-        #expect(!take([(3, 0.2), (12, 0.002), (10, 0.2), (3, 0.002)]).whole)   // somebody was talking as the microphone opened
-        #expect(!take([(8, 0.002), (10, 0.2), (3, 0.002)], amid: true).whole)  // or, on an open one, right before it
-        #expect(take([(4, 0.002), (10, 0.2), (3, 0.002)], amid: false).whole)
-        #expect(!take([(8, 0.002), (3, 0.2), (3, 0.002)]).whole)      // hardly a sound
-        var soft = take([(8, 0.002), (10, 0.011), (3, 0.002)])
-        soft.heardWords()
-        #expect(soft.spoke && !soft.whole)                            // read by the recogniser alone
+        #expect(!Take<Int>(mode: .auto, feed: .fromSpeech, endpointer: Endpointer(noise: 0.002, quiet: 1000)).tail)
+        #expect(!Take<Int>(mode: .auto, feed: .all, endpointer: Endpointer(noise: 0.002, quiet: 0)).tail)   // a question was asked for
     }
 
     @Test func itReportsTheLevelOfEveryFrame() {

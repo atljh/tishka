@@ -8,33 +8,6 @@ import Testing
 /// `Voice` with a real island and a real timer, but no microphone, recogniser, sound or keyboard:
 /// those effects are swapped for notes before anything is started.
 @MainActor @Suite struct VoiceShellTests {
-    /// A chat that takes a message and is told by the test what to answer.
-    private final class Chat: ChatPort {
-        var sent: [String] = []
-        var isBusy = false
-        private var onText: (@MainActor (String) -> Void)?
-        private var onEnd: (@MainActor () -> Void)?
-        func send(_ text: String, onText: (@MainActor (String) -> Void)?, onEnd: (@MainActor () -> Void)?) {
-            sent.append(text)
-            isBusy = true
-            self.onText = onText
-            self.onEnd = onEnd
-        }
-        func cancel() {}
-        func reply(_ text: String) { onText?(text) }
-        func end() {
-            isBusy = false
-            onEnd?()
-        }
-    }
-
-    private struct NoModel: LLMClient {
-        func capabilities() async -> LLMCapabilities { LLMCapabilities(provider: .claude, images: false, tools: false) }
-        func complete(_ request: LLMRequest, onText: (@Sendable (String) -> Void)?) async throws -> LLMReply {
-            throw LLMError(kind: .noKey, provider: .claude, message: "no model in tests")
-        }
-    }
-
     private final class Words: TranscriptSession {
         let text: String
         init(_ text: String) { self.text = text }
@@ -48,14 +21,14 @@ import Testing
     private let clock = Clock()
     private let island: Island
     private let settings = SettingsStore(file: nil)
-    private let chat = Chat()
+    private let chat = VoiceTests.Chat()
     private let voice: Voice
 
     init() {
         // No key monitor in tests: the real keyboard is nobody's business here.
         settings.update { $0.dictation = false }
         island = Island(now: { [clock] in clock.now })
-        voice = Voice(island: island, settings: settings, chat: chat, llm: NoModel())
+        voice = Voice(island: island, settings: settings, chat: chat, llm: VoiceTests.NoModel())
         voice.flow.effects.problem = { _ in nil }
         voice.flow.effects.openMic = { nil }
         voice.flow.effects.closeMic = {}
@@ -117,12 +90,12 @@ import Testing
         island.post(IslandEvent(session: SessionID.hands, mood: .needsYou, text: "Delete it?",
                                 confirm: ConfirmRequest(id: "1", deadline: clock.now + 60)))
         #expect(await until { voice.flow.recording != nil })   // told by the island, not by asking it
-        #expect(voice.flow.effects.confirmAsked() == clock.now)
+        #expect(voice.flow.effects.confirmPending())
         frames(16, rms: 0.002)
         await utter()
         #expect(answers == reaches)
         #expect(chat.sent.count == 1)
-        #expect((voice.flow.effects.confirmAsked() == nil) == !reaches.isEmpty)
+        #expect(voice.flow.effects.confirmPending() == reaches.isEmpty)
         #expect(await until { (voice.flow.recording == nil) == !reaches.isEmpty }, "answered, or he listens on")
     }
 
@@ -150,20 +123,7 @@ import Testing
         #expect(!voice.speaking)
     }
 
-    @Test func whenNobodyIsAtTheMacNobodyIsListenedTo() async {
-        await working(thenHears: "")
-        #expect(voice.handsFree)
-        #expect(island.snapshot.handsFree)
-        voice.away(true)
-        #expect(!voice.handsFree)
-        #expect(!island.snapshot.handsFree)
-        #expect(!island.snapshot.mic)
-        voice.away(false)
-        await voice.flow.idle()
-        #expect(!voice.handsFree)                       // nothing starts again by itself
-    }
-
-    @Test func onWakingTheClockIsLookedAtAtOnce() async {
+    @Test func onWakingTheClockIsLookedAtAndWhenNobodyIsAtTheMacNobodyIsListenedTo() async {
         await working(thenHears: "")
         var scheduled: [Date?] = []
         voice.flow.effects.schedule = { scheduled.append($0) }
@@ -171,6 +131,14 @@ import Testing
         voice.away(false)
         #expect(scheduled == [])                        // nothing is pending any more…
         #expect(voice.flow.recording != nil)            // …and he listens again
+
+        voice.away(true)
+        #expect(!voice.handsFree)
+        #expect(!island.snapshot.handsFree)
+        #expect(!island.snapshot.mic)
+        voice.away(false)
+        await voice.flow.idle()
+        #expect(!voice.handsFree)                       // nothing starts again by itself
     }
 }
 
@@ -213,18 +181,13 @@ import Testing
                                         subtype: subtype, data1: state << 8, data2: -1))
     }
 
-    @Test func theKeyGoesDownAndUpAtItsOwnTimes() throws {
-        monitor.handle(try modifier(63, 0x80_0000, at: 10))
-        monitor.handle(try modifier(63, 0, at: 11.5))
+    @Test(arguments: [(HoldKey.Key.fn, 63, 0x80_0000), (.rightOption, 61, 0x8_0040)] as [(HoldKey.Key, UInt16, UInt)])
+    func theKeyGoesDownAndUpAtItsOwnTimes(key: HoldKey.Key, code: UInt16, flags: UInt) throws {
+        monitor.key = key
+        monitor.handle(try modifier(58, 0x8_0020, at: 1))   // the left Option is neither
+        monitor.handle(try modifier(code, flags, at: 10))
+        monitor.handle(try modifier(code, 0, at: 11.5))
         #expect(log.events == ["down 10.0", "up 11.5"])
-    }
-
-    @Test func theRightOptionIsNotTheLeft() throws {
-        monitor.key = .rightOption
-        monitor.handle(try modifier(58, 0x8_0020, at: 1))
-        monitor.handle(try modifier(61, 0x8_0040, at: 2))
-        monitor.handle(try modifier(61, 0, at: 3))
-        #expect(log.events == ["down 2.0", "up 3.0"])
     }
 
     @Test func anotherKeyEndsAHoldButNotHisOwnNorTheGlobesEcho() throws {
@@ -330,6 +293,8 @@ import Testing
     @Test func aShortSentenceIsSaidInTheLanguageOfItsReply() {
         say("Готово, файл сохранён на рабочем столе.")
         say("OK.")
-        #expect(mute.given.map { $0.voice?.language.prefix(2) } == ["ru", "ru"])
+        speaker.stop()
+        say("OK.")                                      // another reply
+        #expect(mute.given.map { $0.voice?.language.prefix(2) } == ["ru", "ru", "en"])
     }
 }

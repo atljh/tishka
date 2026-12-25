@@ -22,7 +22,7 @@ import Testing
         #expect(try KeyCombo.parse(" Cmd + Opt + ESC ") == KeyCombo(modifiers: [.command, .option], key: "escape"))
         #expect(try KeyCombo.parse("a+Return") == KeyCombo(key: "return"), "the last key named is the one pressed")
         #expect(try KeyCombo.parse("ctrl++o") == KeyCombo(modifiers: .control, key: "o"), "empty parts are dropped")
-        #expect(try KeyCombo.parse("fn+F13") == KeyCombo(modifiers: .function, key: "f13"))
+        #expect(try KeyCombo.parse("fn+F13") == KeyCombo(key: "f13"))
         #expect(try KeyCombo.parse("cmd+shift") == KeyCombo(modifiers: [.command, .shift], key: nil))
         #expect(try KeyCombo.parse("") == KeyCombo())
     }
@@ -38,6 +38,7 @@ import Testing
         #expect(try KeyCombo.parse("cmd+BackSpace") == KeyCombo.parse("cmd+delete"))
         #expect(try KeyCombo.parse("Forward_Delete").key == "forwarddelete" && KeyCombo.fixedCodes["forwarddelete"] == 117)
         #expect(try KeyCombo.parse("fn+Delete") == KeyCombo(key: "forwarddelete"), "as Fn and Delete do on the keyboard itself")
+        #expect(try KeyCombo.parse("fn+d") == KeyCombo(key: "d"), "fn+d starts dictation: what is pressed is the letter that was judged")
     }
 
     @Test(arguments: [("cmd+plus", "+"), ("cmd++", "+"), ("cmd+minus", "-"), ("cmd+comma", ","), ("cmd+,", ","), ("period", "."),

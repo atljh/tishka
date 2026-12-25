@@ -15,11 +15,13 @@ public struct AccessibilityInfo<Node> {
     public var value: String?
     /// In pt.
     public var frame: CGRect?
+    /// Of the address it leads to.
+    public var scheme: String?
     public var children: [Node]
     public init(role: String? = nil, subrole: String? = nil, title: String? = nil, description: String? = nil,
-                placeholder: String? = nil, value: String? = nil, frame: CGRect? = nil, children: [Node] = []) {
+                placeholder: String? = nil, value: String? = nil, frame: CGRect? = nil, scheme: String? = nil, children: [Node] = []) {
         self.role = role; self.subrole = subrole; self.title = title; self.description = description
-        self.placeholder = placeholder; self.value = value; self.frame = frame; self.children = children
+        self.placeholder = placeholder; self.value = value; self.frame = frame; self.scheme = scheme; self.children = children
     }
 }
 
@@ -29,8 +31,10 @@ public enum AccessibilityWalk {
         public var title: String
         public var frame: CGRect?
         public var minimized: Bool
-        public init(root: Node, title: String, frame: CGRect?, minimized: Bool = false) {
-            self.root = root; self.title = title; self.frame = frame; self.minimized = minimized
+        /// It is the app's menu bar.
+        public var menuBar: Bool
+        public init(root: Node, title: String, frame: CGRect?, minimized: Bool = false, menuBar: Bool = false) {
+            self.root = root; self.title = title; self.frame = frame; self.minimized = minimized; self.menuBar = menuBar
         }
     }
 
@@ -41,23 +45,24 @@ public enum AccessibilityWalk {
     static let textLimit = 60
     public static let actionable: Set<String> = [
         "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXComboBox", "AXTextField", "AXTextArea",
-        "AXLink", "AXMenuItem", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXTab", "AXSwitch",
+        "AXLink", "AXMenuItem", "AXMenuBarItem", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXTab", "AXSwitch",
     ]
     static let secureField = "AXSecureTextField"
 
     /// The list the model works from: the controls and labels of an app's windows that are visible
     /// on the main display. `nodes[n - 1]` is element #n.
     /// - Parameters:
-    ///   - windows: the app's windows in its own order, the focused one first.
+    ///   - windows: the app's windows in its own order, the focused one first; before them its menu bar, if that is wanted.
     ///   - display: the main display, in pt.
     public static func list<Node>(windows: [Window<Node>], app: String, display: CGRect,
                                   read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node]) {
         var screen = HandsScreen()
         var nodes: [Node] = []
         let shown = windows.filter { !$0.minimized && ($0.frame.map { visible($0, on: display) != nil && $0.width > 40 } ?? false) }
-        for (index, window) in shown.prefix(windowLimit).enumerated() {
-            let cap = caps(front: index == 0)
-            screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == 0))
+        let bars = shown.prefix { $0.menuBar }.count
+        for (index, window) in shown.prefix(bars + windowLimit).enumerated() {
+            let cap = caps(front: index <= bars)
+            screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == bars, menuBar: window.menuBar))
             var count = 0, labels = 0, visited = 0
             var stack = [window.root]
             while let node = stack.popLast(), count < cap.elements, visited < nodeLimit {
@@ -65,10 +70,12 @@ public enum AccessibilityWalk {
                 let info = read(node)
                 // A password field is not listed, and neither is anything inside it.
                 if info.subrole == secureField { continue }
+                // A menu that is closed has all its items, and no size.
+                if info.role == "AXMenu", let size = info.frame?.size, size.width < 4 || size.height < 4 { continue }
                 if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: display) }), frame.width >= 4, frame.height >= 4 {
                     let name = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
-                    let value = RiskRules.isSecret(HandsTarget(name: ownName(info))) ? nil : tidy(info.value)
+                    let value = RiskRules.mayBeSecret(HandsTarget(role: role, name: ownName(info))) ? nil : tidy(info.value)
                     // A link's own text, said again by the label inside it.
                     let echo = value != nil && value == screen.elements.last?.name
                     let label = role == "AXStaticText" && value != nil && !echo && labels < cap.labels
@@ -88,21 +95,22 @@ public enum AccessibilityWalk {
 
     /// The part of a frame that is on the display, nil when there is none. An app can report any numbers at all, and
     /// `CGRect.intersection` is not for them: outside the Mac it stops the program on one that is no number.
-    static func visible(_ frame: CGRect, on display: CGRect) -> CGRect? {
-        let sides = [frame.origin.x, frame.origin.y, frame.size.width, frame.size.height].map { Double($0) }
-        guard sides.allSatisfy({ !$0.isNaN }), sides[0].isFinite, sides[1].isFinite, sides[2] > 0, sides[3] > 0 else { return nil }
-        let left = max(sides[0], Double(display.minX)), right = min(sides[0] + sides[2], Double(display.maxX))
-        let top = max(sides[1], Double(display.minY)), bottom = min(sides[1] + sides[3], Double(display.maxY))
+    public static func visible(_ frame: CGRect, on display: CGRect) -> CGRect? {
+        // `min` keeps its first number where that is none at all, and nothing is smaller than that.
+        let left = max(frame.origin.x, display.minX), right = min(frame.origin.x + frame.size.width, display.maxX)
+        let top = max(frame.origin.y, display.minY), bottom = min(frame.origin.y + frame.size.height, display.maxY)
         return right > left && bottom > top ? CGRect(x: left, y: top, width: right - left, height: bottom - top) : nil
     }
 
     /// What an action lands on, from the element under the pointer or the one with the keyboard. A
     /// click usually hits the label inside a button, so the control that owns it is looked for one
     /// and two levels up.
-    /// - Parameter secretive: the app is one whose contents are never read: only the kind of control is.
-    public static func target<Node>(hit: Node, secretive: Bool, parent: (Node) -> Node?,
+    /// - Parameter app: whose it is. In a password manager, and where nobody knows (nil), only the kind of control is read.
+    public static func target<Node>(hit: Node, in app: HandsApp?, parent: (Node) -> Node?,
                                     read: (Node) -> AccessibilityInfo<Node>) -> HandsTarget {
-        var target = HandsTarget()
+        var target = HandsTarget(app: app?.name, appID: app?.bundleID)
+        let secretive = app.map(NeverRead.matches) ?? true
+        var value: String?
         var node: Node? = hit
         for _ in 0..<3 {
             guard let current = node else { break }
@@ -112,14 +120,22 @@ public enum AccessibilityWalk {
             if target.role == nil || control {
                 target.role = role ?? target.role
                 target.subrole = tidy(info.subrole) ?? target.subrole
+                value = info.value
                 // The name is the control's own, or failing that the label that was hit. Never what a
                 // field holds: it goes into questions, and into the quick check's prompt.
                 // In full: what it is judged by, and what a question quotes, may stand at its very end.
                 if !secretive { target.name = ownName(info) ?? (role == "AXStaticText" ? line(info.value) : nil) ?? target.name }
+                if role == "AXLink" { target.scheme = info.scheme?.lowercased() }
                 if control { break }
+            } else if !secretive, role == "AXRow", let whole = ownName(info) {
+                target.name = whole   // "setup.command Completed" says more than the "Completed" that was hit
             }
             node = parent(current)
         }
+        // In Finder and the file panels a file is a field without a title, and what stands in it is the file's name.
+        if !secretive, target.name == nil, target.role == "AXTextField", target.subrole != secureField, RiskRules.place(target) == .lists { target.name = line(value) }
+        // What stands in a field, as it is: empty is an answer too. Never a secret, and never a terminal's whole screen.
+        if !secretive, RiskRules.isText(target), !RiskRules.isSecret(target), RiskRules.place(target) == nil { target.value = value }
         return target
     }
 
@@ -149,7 +165,7 @@ public enum NeverRead {
     }
 
     private static let ids = [
-        "password", "keychain", "1password", "agilebits", "bitwarden", "lastpass", "dashlane", "enpass", "keepass", "keepersecurity",
+        "password", "keychain", "agilebits", "bitwarden", "lastpass", "dashlane", "enpass", "keepass", "keepersecurity",
         "callpod", "nordpass", "roboform", "macpass", "strongbox", "protonpass", "proton.pass", "secrets",
     ]
     private static let names = HandsPattern(

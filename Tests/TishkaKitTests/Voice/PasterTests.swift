@@ -45,6 +45,32 @@ import Testing
         #expect(pasteboard.types?.contains(Paster.transient) == false)
     }
 
+    /// The system names no app in front, neither when the key went down nor now: two unknowns are not one place.
+    @Test(arguments: [nil, FrontApp()])
+    func whereNobodyKnowsTheAppNothingIsPressed(app: FrontApp?) async {
+        let pasteboard = clipboard()
+        defer { pasteboard.releaseGlobally() }
+        var pressed = false
+        let problem = await typist(pasteboard, front: app) {
+            pressed = true
+            return true
+        }.paste("dictated text", into: app)
+        #expect(problem == .anotherApp && !pressed)
+        #expect(pasteboard.string(forType: .string) == "dictated text")
+    }
+
+    @Test func aCopiedPasswordStaysMarkedAsOne() async {
+        // Password managers declare the mark and put nothing in it: that it is there is what counts.
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.declareTypes([.string, Paster.concealed], owner: nil)
+        pasteboard.setString("hunter2", forType: .string)
+        #expect(pasteboard.pasteboardItems?.first?.data(forType: Paster.concealed) == nil)
+        #expect(await typist(pasteboard).paste("dictated text", into: mail) == nil)
+        #expect(pasteboard.string(forType: .string) == "hunter2")
+        #expect(pasteboard.types?.contains(Paster.concealed) == true)
+    }
+
     @Test func somethingCopiedInTheMeantimeIsNotOverwritten() async {
         let pasteboard = clipboard()
         defer { pasteboard.releaseGlobally() }
@@ -98,7 +124,7 @@ import Testing
             pressed = true
             return true
         }
-        #expect(await paster.paste("rm nothing", into: mail) == .anotherApp)
+        #expect(await paster.paste(" rm nothing", into: mail) == .anotherApp)    // the space was to part it from the dictation before
         #expect(!pressed)
         #expect(pasteboard.string(forType: .string) == "rm nothing")
         #expect(pasteboard.types?.contains(Paster.transient) == false)   // the user will want to find it again

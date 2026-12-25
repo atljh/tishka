@@ -35,6 +35,8 @@ extension Island {
         var reveal = Reveal()
         var chat = ChatBox()
         var work: WorkStatus?
+        /// He shows the user something on the screen, and the chat was put away for that before its answer had come.
+        var pointing = false, chatMadeWay = false
         var handsFree = false
         /// He reads a reply aloud.
         var speaking = false
@@ -120,6 +122,28 @@ extension Island {
             stirredAt = now
         }
 
+        /// What he points at may be under the chat, so it goes out of sight, unless the user is in the middle of a sentence.
+        /// If he ends with words instead, they come back to where the user asked.
+        mutating func setPointing(_ on: Bool) {
+            pointing = on
+            if on, let open = chat.shown, !chat.composing, !open.listening {
+                chatMadeWay = chatMadeWay || open.replying
+                chat.close()
+            } else if !on {
+                if chatMadeWay, work != nil { chat.open(typing: false) }
+                chatMadeWay = false
+            }
+        }
+
+        /// The working view. While he points at something it comes with the pointer, or with the chat, and not by itself.
+        func workShown(at now: Date) -> WorkStatus? { pointing && chat.shown == nil && !reveal.isOn(now) ? nil : work }
+
+        /// In a talk without hands he listens again and again by himself: the orange dot says so, and is enough while he points.
+        mutating func chatListening(_ on: Bool, now: Date) {
+            guard !on || !pointing || !handsFree || chat.shown != nil else { return }
+            chat.listening(on, now: now)
+        }
+
         mutating func setSpeaking(_ on: Bool, now: Date) {
             guard on != speaking else { return }
             speaking = on
@@ -139,6 +163,11 @@ extension Island {
             mirrorUntil = now.addingTimeInterval(min(seconds, Self.longestMirror))
         }
 
+        mutating func chatReplyBegan() {
+            chatMadeWay = false
+            chat.replyBegan()
+        }
+
         /// Once the chat has been tucked away the reply goes on out of sight: it does not open it again halfway.
         mutating func chatReply(appending text: String, now: Date) {
             guard chat.isReplying else { return }
@@ -148,7 +177,7 @@ extension Island {
         }
 
         mutating func chatReplyEnded(now: Date) {
-            if chat.replyEnded(now: now) { say(tr("The answer is ready", "Ответ готов"), icon: .check, mood: nil, now: now) }
+            if chat.replyEnded(now: now), !chatMadeWay { say(tr("The answer is ready", "Ответ готов"), icon: .check, mood: nil, now: now) }
         }
 
         // MARK: Time
@@ -174,7 +203,7 @@ extension Island {
             } while Sessions.waiting(shown, now: now).first?.id != first?.id
             soon.add(due)
             soon.add(chat.advance(held: held || speaking, now: now))
-            let cardOpen = QuestionCard.isOpen(asked, now: now) || work != nil || chat.shown != nil
+            let cardOpen = QuestionCard.isOpen(asked, now: now) || workShown(at: now) != nil || chat.shown != nil
             soon.add(messages.advance(canShow: !cardOpen && dictatingSince == nil, now: now))
 
             let base = baseMood(waiting: first != nil, now: now)

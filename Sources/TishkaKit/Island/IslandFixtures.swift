@@ -148,6 +148,14 @@ public enum IslandFixtures {
                                                                                    "найти мартовский счёт и переслать его в бухгалтерию"), step: 0)
             },
 
+            make("work-chat", mood: .working) {
+                $0.work = WorkStatus(doing: t("Opening Ana’s letter", "Открываю письмо от Анны"), task: t("find the letter from Ana", "найти письмо от Анны"), step: 2)
+                var chat = ChatSnapshot()
+                chat.heard = t("no, not that one, the one from Monday", "нет, не это, а то, что в понедельник")
+                chat.replying = true
+                chat.typing = true
+                $0.chat = chat
+            },
             make("chat-typing") { $0.chat = { var chat = ChatSnapshot(); chat.typing = true; return chat }() },
             make("chat-listening", mood: .listening, level: 0.6) { $0.chat = { var chat = ChatSnapshot(); chat.listening = true; return chat }() },
             make("chat-replying", mood: .working) {
@@ -200,13 +208,6 @@ public enum IslandFixtures {
                 $0.question = Question(session: "api", title: "api", text: t("Needs your OK: running swift test", "Нужно ваше OK: запуск swift test"), kind: .open)
                 $0.waitingCount = 1
                 $0.revealed = true; $0.tiles = [waiting, working]; $0.summary = t("1 working · 1 needs you", "1 работает · 1 ждёт вас")
-            },
-            make("work-chat", mood: .working) {
-                $0.work = WorkStatus(doing: t("Typing “On my way!”", "Печатаю «Уже еду!»"), task: t("text Jev that I’m on my way", "написать Жене, что я уже еду"), step: 5)
-                var chat = ChatSnapshot()
-                chat.heard = t("text Jev that I’m on my way", "напиши Жене, что я уже еду")
-                chat.reply = t("On it.", "Делаю.")
-                $0.chat = chat
             },
             make("mirror") { $0.mirror = true },
         ]

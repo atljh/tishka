@@ -9,6 +9,7 @@ enum DropGeometry {
     static let tip = CGPoint(x: 5, y: 23)
     static let glide: TimeInterval = 0.22
     static let textWidth: CGFloat = 300
+    static let blue = NSColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 1)
 
     /// The drop window's origin when its tip is at `point`.
     /// - Parameter screenHeight: the main display's height, in pt.
@@ -68,7 +69,7 @@ private final class DropView: NSView {
         shadow.shadowBlurRadius = 5
         shadow.shadowOffset = CGSize(width: 0, height: -1.5)
         shadow.set()
-        NSColor(srgbRed: 0.04, green: 0.52, blue: 1, alpha: 1).setFill()
+        DropGeometry.blue.setFill()
         drop.fill()
         NSGraphicsContext.restoreGraphicsState()
 
@@ -134,14 +135,18 @@ private final class DropView: NSView {
     }
 
     /// A line beside the drop for a few seconds. Text from a model is shown as it is, never as markup.
-    func say(_ text: String, for seconds: TimeInterval = 4) {
+    /// - Parameter ring: what the line is about, as AppKit has it: it keeps clear of that, and stays until the next one.
+    func say(_ text: String, ring: CGRect? = nil) {
         fading?.cancel()
         guard isShown, !text.isEmpty else { return bubble.orderOut(nil) }
         let size = layOut(text)
-        bubble.setFrame(CGRect(origin: DropGeometry.bubbleOrigin(drop: drop.frame, size: size, visible: visible), size: size), display: true)
+        let origin = ring.map { RingGeometry.bubble(size, ring: $0, drop: drop.frame, visible: visible) }
+            ?? DropGeometry.bubbleOrigin(drop: drop.frame, size: size, visible: visible)
+        bubble.setFrame(CGRect(origin: origin, size: size), display: true)
         bubble.orderFrontRegardless()
+        guard ring == nil else { return }
         fading = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(seconds))
+            try? await Task.sleep(for: .seconds(4))
             if !Task.isCancelled { self?.bubble.orderOut(nil) }
         }
     }

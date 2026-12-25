@@ -86,9 +86,10 @@ import Testing
 
 @Suite @MainActor struct ChatToolsTests {
     private let hands = FakeHands()
+    private func run(_ call: LLMToolCall) async -> ChatTools.Ran { await ChatTools.run(call, asked: "please send that draft", with: hands) }
 
     @Test func lookingAtTheScreenReturnsThePictureAndRecordsOnlyThatHeLooked() async {
-        let ran = await ChatTools.run(lookAtScreen(id: "c1"), with: hands)
+        let ran = await run(lookAtScreen(id: "c1"))
         #expect(ran.result == LLMToolResult(id: "c1", parts: [.jpeg(Data([0xFF, 0xD8, 0xFF, 0xE0]))]))
         #expect(ran.line == "looked at the screen")
         #expect(ran.steps.isEmpty && ran.error == nil)
@@ -96,7 +97,7 @@ import Testing
 
     @Test func notBeingAllowedToLookIsAnErrorTheModelCanTalkAbout() async {
         hands.picture = nil
-        let ran = await ChatTools.run(lookAtScreen(id: "c1"), with: hands)
+        let ran = await run(lookAtScreen(id: "c1"))
         #expect(ran.result == LLMToolResult(id: "c1", text: "I am not allowed to look at the screen yet.", isError: true))
         #expect(ran.line == "look_at_screen: FAILED I am not allowed to look at the screen yet.")
         #expect(ran.error == "I am not allowed to look at the screen yet.")
@@ -104,8 +105,8 @@ import Testing
 
     @Test func aTaskReportsWhatWasDoneAndRecordsOnlyTheSteps() async throws {
         hands.outcomes = [HandsOutcome(state: .done, actions: ["Opening Mail", "Pressing <Send>"], notes: ["The message is sent."], app: "Mail")]
-        let ran = await ChatTools.run(useComputer("  send <the> draft\n", id: "c1"), with: hands)
-        #expect(hands.tasks == ["send <the> draft"])
+        let ran = await run(useComputer("  send <the> draft\n", id: "c1"))
+        #expect(hands.tasks == ["send <the> draft"] && hands.asked == ["please send that draft"])
         #expect(ran.result.id == "c1" && !ran.result.isError)
         #expect(try JSONValue.parse(ran.result.parts.first.flatMap { if case .text(let text) = $0 { return text } else { return nil } } ?? "")
             == json(#"{"state":"done","actions":["Opening Mail","Pressing <Send>"],"notes":["The message is sent."],"app":"Mail"}"#))
@@ -115,32 +116,52 @@ import Testing
         #expect(ran.error == nil)
     }
 
+    /// The same port, another promise: what the record says of it must not read as something he did.
+    @Test func toShowIsNotToDo() async {
+        hands.outcomes = [HandsOutcome(state: .done, actions: ["Showed: Open the File menu"], notes: ["Open the File menu"])]
+        let ran = await run(LLMToolCall(id: "c1", name: "show_on_screen", arguments: ["task": "where is the export?"]))
+        #expect(hands.shown == ["where is the export?"])
+        #expect(ran.line == "hands, asked to show \"where is the export?\": done. looked at the screen. Steps that ran: Showed: Open the File menu")
+        _ = await run(useComputer("export it"))
+        #expect(hands.shown.count == 1 && hands.tasks.count == 2)
+        #expect(await run(LLMToolCall(id: "c2", name: "show_on_screen", arguments: [:])).error == "I did not get what to do." && hands.tasks.count == 2)
+    }
+
+    /// The model wrote the task before the user said that, and answers to the words he knows.
+    @Test func whatTheUserSaidMeanwhileIsReportedAndRecorded() async {
+        hands.outcomes = [HandsOutcome(state: .done, actions: ["Opening Calendar"], added: ["no, the <calendar>", "tomorrow"])]
+        let ran = await run(useComputer("open the mail"))
+        #expect(ran.result.parts == [.text(#"{"state":"done","actions":["Opening Calendar"],"notes":[],"user_said_meanwhile":["no, the <calendar>","tomorrow"]}"#)])
+        #expect(ran.line == "hands, asked for \"open the mail\", then the user said \"no, the calendar\", then the user said \"tomorrow\": done. "
+            + "looked at the screen. Steps that ran: Opening Calendar")
+    }
+
     @Test func aTaskThatDidNothingSaysSo() async {
         hands.outcomes = [HandsOutcome(state: .refused), HandsOutcome(state: .stopped, actions: (1...12).map { "step \($0)" }, notes: (1...8).map { "note \($0)" })]
-        let refused = await ChatTools.run(useComputer("delete everything"), with: hands)
+        let refused = await run(useComputer("delete everything"))
         #expect(refused.line == "hands, asked for \"delete everything\": refused. looked at the screen. Steps that ran: none")
         #expect(!refused.result.isError)
-        let stopped = await ChatTools.run(useComputer("tidy up"), with: hands)
+        let stopped = await run(useComputer("tidy up"))
         #expect(stopped.steps == (3...12).map { "step \($0)" })
         #expect(stopped.result.parts == [.text(#"{"state":"stopped","actions":["step 3","step 4","step 5","step 6","step 7","step 8","step 9","step 10","step 11","step 12"],"notes":["note 3","note 4","note 5","note 6","note 7","note 8"]}"#)])
     }
 
     @Test func aFailedTaskIsAnErrorResultWithItsSentence() async throws {
         hands.outcomes = [HandsOutcome(state: .failed, actions: ["Opening Mail"], error: "Mail did not open."), HandsOutcome(state: .failed)]
-        let ran = await ChatTools.run(useComputer("send it", id: "c1"), with: hands)
+        let ran = await run(useComputer("send it", id: "c1"))
         #expect(ran.result == LLMToolResult(id: "c1", text: #"{"state":"failed","actions":["Opening Mail"],"notes":[],"error":"Mail did not open."}"#, isError: true))
         #expect(ran.line == "hands, asked for \"send it\": FAILED Mail did not open. Steps that ran: Opening Mail")
         #expect(ran.error == "Mail did not open.")
-        #expect(await ChatTools.run(useComputer("again"), with: hands).error == "My hands did not work.")
+        #expect(await run(useComputer("again")).error == "My hands did not work.")
     }
 
     @Test func aCallWithoutATaskOrWithAnUnknownNameNeverReachesTheHands() async {
         for arguments in [JSONValue.object([]), ["task": "   "], ["task": 5], "send it"] {
-            let ran = await ChatTools.run(LLMToolCall(id: "c1", name: "use_computer", arguments: arguments), with: hands)
+            let ran = await run(LLMToolCall(id: "c1", name: "use_computer", arguments: arguments))
             #expect(ran.result == LLMToolResult(id: "c1", text: "I did not get what to do.", isError: true))
             #expect(ran.line == "use_computer: FAILED I did not get what to do.")
         }
-        let unknown = await ChatTools.run(LLMToolCall(id: "c2", name: "format_disk", arguments: [:]), with: hands)
+        let unknown = await run(LLMToolCall(id: "c2", name: "format_disk", arguments: [:]))
         #expect(unknown.result == LLMToolResult(id: "c2", text: "I have no tool called format_disk.", isError: true))
         #expect(unknown.line == "format_disk: FAILED I have no tool called format_disk.")
         #expect(hands.tasks.isEmpty && hands.looks == 0)

@@ -116,10 +116,49 @@ import Testing
         #expect(DropGeometry.bubbleSize(text: CGSize(width: 800, height: 4)) == CGSize(width: 324, height: 26))
     }
 
+    @Test func theRingStaysOnTheDisplayAndNothingLiesOverIt() {
+        let display = CGRect(x: 0, y: 0, width: 1440, height: 900), visible = CGRect(x: 0, y: 70, width: 1440, height: 806)   // the Dock, the menu bar
+        #expect(RingGeometry.ring(around: CGRect(x: 100, y: 100, width: 60, height: 20), on: display) == CGRect(x: 95, y: 95, width: 70, height: 30))
+        #expect(RingGeometry.ring(around: CGRect(x: 0, y: 0, width: 60, height: 24), on: display) == CGRect(x: 2, y: 2, width: 63, height: 27))
+        for size in [CGSize(width: 60, height: 26), CGSize(width: 324, height: 80), CGSize(width: 324, height: 292)] {
+            for x in stride(from: 0.0, to: 1440, by: 45) {
+                for y in stride(from: 0.0, to: 900, by: 30) {
+                    let frame = CGRect(x: x, y: y, width: 60, height: 24).intersection(display)
+                    let ring = RingGeometry.ring(around: frame, on: display), tip = RingGeometry.tip(at: ring, on: display)
+                    let drop = CGRect(origin: DropGeometry.origin(tipAt: tip, screenHeight: 900), size: DropGeometry.size)
+                    let line = RingGeometry.flip(ring, screenHeight: 900)
+                    let bubble = CGRect(origin: RingGeometry.bubble(size, ring: line, drop: drop, visible: visible), size: size)
+                    #expect(display.contains(drop.insetBy(dx: 4, dy: 4)) && visible.contains(bubble) && !bubble.intersects(line), "\(frame) \(size)")
+                }
+            }
+        }
+    }
+
+    /// Round something as large as the screen there is no room beside it: then the line stands where it always does.
+    @Test func aRingRoundEverythingStillHasItsLine() {
+        let display = CGRect(x: 0, y: 0, width: 1440, height: 900), ring = RingGeometry.ring(around: display, on: display)
+        #expect(display.contains(ring))
+        let drop = CGRect(origin: DropGeometry.origin(tipAt: RingGeometry.tip(at: ring, on: display), screenHeight: 900), size: DropGeometry.size)
+        #expect(display.contains(CGRect(origin: RingGeometry.bubble(CGSize(width: 200, height: 28), ring: ring, drop: drop, visible: display), size: CGSize(width: 200, height: 28))))
+    }
+
+    /// It begins at the drop, half-way round, and ends at the opposite corner. Small things get a round one.
+    @Test func theRingIsOneClosedLineThatGoesRoundOnce() {
+        for size in [CGSize(width: 60, height: 40), CGSize(width: 700, height: 500), CGSize(width: 36, height: 36)] {
+            let path = RingGeometry.path(in: size)
+            #expect(path.boundingBoxOfPath.insetBy(dx: -0.01, dy: -0.01).contains(CGRect(origin: .zero, size: size).insetBy(dx: 14, dy: 14)))
+            #expect(CGRect(origin: .zero, size: size).insetBy(dx: 13.99, dy: 13.99).contains(path.boundingBoxOfPath))
+            #expect(path.currentPoint.x < size.width / 2 && path.currentPoint.y > size.height / 2, "it closes at the upper left")
+        }
+    }
+
     /// The panels are made but never put on screen here.
     @Test func hisPanelsTakeNeitherTheKeyboardNorThePointerNorAPlaceInScreenshots() {
-        let cursor = DropCursor()
-        for panel in [cursor.drop, cursor.bubble] {
+        let cursor = DropCursor(), ring = Ring()
+        ring.lay(CGRect(x: 100, y: 100, width: 70, height: 30))
+        #expect(ring.panel.frame == CGRect(x: 86, y: 86, width: 98, height: 58) && !ring.isUp)
+        ring.hide(pressed: true)
+        for panel in [cursor.drop, cursor.bubble, ring.panel] {
             #expect(!panel.canBecomeKey && !panel.canBecomeMain, "keys he types must never land in his own window")
             #expect(panel.styleMask.contains(.nonactivatingPanel) && panel.styleMask.contains(.borderless))
             #expect(panel.ignoresMouseEvents && panel.sharingType == .none && !panel.hidesOnDeactivate)
@@ -148,17 +187,65 @@ import Testing
     }
 }
 
-@Suite struct EscMonitorTests {
-    @Test func onlyAPlainEscByTheUserCounts() {
-        func counts(_ keyCode: UInt16 = 53, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false, tag: Int64 = 0) -> Bool {
-            EscMonitor.counts(keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat, tag: tag)
+/// The events are handed to it, never posted, and it listens to nothing here.
+@MainActor @Suite struct UserMonitorTests {
+    private let monitor = UserMonitor()
+
+    private func event(_ type: CGEventType, moved: Int64 = 0, his: Bool = false) throws -> NSEvent {
+        let event = try #require(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: .zero, mouseButton: .left))
+        event.setIntegerValueField(.mouseEventDeltaX, value: moved)
+        if his { event.setIntegerValueField(.eventSourceUserData, value: NativeInput.tag) }
+        return try #require(NSEvent(cgEvent: event))
+    }
+
+    private func key(_ code: CGKeyCode, his: Bool = false) throws -> NSEvent {
+        let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true))
+        if his { event.setIntegerValueField(.eventSourceUserData, value: NativeInput.tag) }
+        return try #require(NSEvent(cgEvent: event))
+    }
+
+    @Test func whatTheUserDoesIsToldFromWhatHeDoesHimself() throws {
+        for event in [try event(.leftMouseDown, his: true), try event(.mouseMoved, moved: 90, his: true), try key(0, his: true)] { monitor.saw(event, elsewhere: true) }
+        #expect(monitor.user == HandsUser())
+        monitor.saw(try event(.mouseMoved, moved: 1), elsewhere: true)
+        #expect(monitor.user.last == nil, "a mouse that only trembles")
+
+        monitor.saw(try event(.mouseMoved, moved: -9), elsewhere: true)
+        #expect(abs(monitor.user.last?.timeIntervalSinceNow ?? 9) < 5 && monitor.user.acts == 0, "a pointer on its way changes nothing on the screen")
+        monitor.saw(try event(.leftMouseDragged, moved: 9), elsewhere: true)
+        #expect(monitor.user.acts == 0)
+        for event in [try event(.leftMouseDown), try event(.rightMouseDown), try key(0)] { monitor.saw(event, elsewhere: true) }
+        #expect(monitor.user.acts == 3)
+        monitor.saw(try event(.leftMouseDown), elsewhere: false)
+        #expect(monitor.user.acts == 3, "a click on the island is an answer to him")
+    }
+
+    /// The system keeps ⌘Tab to itself, and all that anyone else sees of it is the ⌘.
+    @Test func goingToAnotherAppByKeyIsSeenByTheKeyThatIsHeld() throws {
+        func modifiers(_ flags: CGEventFlags) throws -> NSEvent {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 55, keyDown: true))
+            (event.type, event.flags) = (.flagsChanged, flags)
+            return try #require(NSEvent(cgEvent: event))
+        }
+        monitor.saw(try modifiers(.maskShift), elsewhere: true)
+        #expect(monitor.user.acts == 0, "a capital letter")
+        monitor.saw(try modifiers(.maskCommand), elsewhere: true)
+        #expect(monitor.user.acts == 1 && monitor.user.clicks == 0)
+        monitor.saw(try modifiers([]), elsewhere: true)
+        #expect(monitor.user.acts == 1, "letting go of it is nothing more")
+        monitor.saw(try modifiers(.maskCommand), elsewhere: true)
+        #expect(monitor.user.acts == 2)
+    }
+
+    @Test func onlyAPlainEscCounts() {
+        func counts(_ keyCode: UInt16 = 53, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false) -> Bool {
+            UserMonitor.counts(keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat)
         }
         #expect(counts())
         #expect(counts(53, [.capsLock, .function, .numericPad]), "Caps Lock being on changes nothing")
         #expect(!counts(53, .command), "⌘⎋ answers a question; it does not stop the task")
         #expect(!counts(53, .shift) && !counts(53, .option) && !counts(53, .control))
         #expect(!counts(isRepeat: true), "a held key is one press")
-        #expect(!counts(tag: NativeInput.tag), "an Esc he pressed himself never stops him")
         #expect(!counts(36) && !counts(49))
     }
 }

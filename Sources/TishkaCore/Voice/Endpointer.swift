@@ -19,7 +19,7 @@ public struct Endpointer: Sendable {
     static let spokeMs = 250.0       // this much talking before a pause may end it: a cough is not a question
     static let silenceMs = 1000.0    // this long quiet after talking: done
     static let wordsMs = 2000.0      // the same where only the recogniser hears the voice: its words come late, and in bursts
-    static let gapMs = 500.0         // two words of one sentence are closer together than this
+    static let unbrokenMs = 2000.0   // a voice dips every few hundred milliseconds: what goes on this long without a dip is the room
     static let nothingMs = 6000.0    // never started talking: give up
     static let maxMs = 60_000.0      // nothing records longer than this
 
@@ -50,8 +50,6 @@ public struct Endpointer: Sendable {
     public struct Decision: Sendable, Equatable {
         /// This frame is speech.
         public var speech: Bool
-        /// Enough has been said for a pause to mean "finished".
-        public var spoke: Bool
         /// Stop recording: a pause after speech, nothing said for too long, or the cap.
         public var done: Bool
     }
@@ -60,52 +58,58 @@ public struct Endpointer: Sendable {
     /// The room's loudness as tracked so far.
     public private(set) var noise: Double
     /// The room has been measured: `noise` is not that of somebody who was already talking.
-    public var settled: Bool { carried || total > Self.settleMs }
-    /// Loud enough to be speech in this room.
-    public var threshold: Double { max(thresholds.minSpeech, noise * thresholds.overNoise) }
+    public var settled: Bool { measured > Self.settleMs }
     /// Enough talking stood out from the room to be sure of it.
     public var loud: Bool { talked >= Self.spokeMs }
     /// Enough has been said for a pause to mean "finished".
     public var spoke: Bool { loud || worded }
-    /// Whether somebody is in the middle of a sentence: a gap between two words is not the end of
-    /// it. nil: nobody was heard, but not for long enough to be sure of it.
-    public var talking: Bool? { quiet >= Self.gapMs ? false : talked > 0 ? true : nil }
     /// The cap was reached: whatever was said, the recording is over.
     public var full: Bool { total >= Self.maxMs }
-    /// How long nobody has talked, in milliseconds.
+    /// How long nobody has talked, in milliseconds. Infinite: nobody is known to have.
     public private(set) var quiet: Double
-    private var carried: Bool
+    /// How long the room has been measured for; infinite when its level was handed in.
+    private var measured: Double
     private var talked = 0.0, total = 0.0, worded = false
+    /// The sound that has gone on without a dip until now: for how long, and its quietest moment.
+    private var unbroken = (ms: 0.0, lowest: Double.infinity)
 
     /// - Parameter noise: the room's level from the recording before, when the microphone stayed
     ///   open in between: nothing is measured again, so the first word is not taken for the room.
-    ///   Infinite: it is loud here, nobody knows how loud. nil: nothing is known, and a first
-    ///   moment louder than most rooms is taken for a voice.
+    ///   nil: nothing is known, and a first moment louder than most rooms is taken for a voice.
     /// - Parameter quiet: how long nobody has talked there.
-    public init(thresholds: Thresholds = Thresholds(), noise: Double? = nil, quiet: Double = 0) {
+    public init(thresholds: Thresholds = Thresholds(), noise: Double? = nil, quiet: Double = .infinity) {
         self.thresholds = thresholds
         self.quiet = quiet
         self.noise = noise ?? thresholds.unknownRoom
-        carried = noise?.isFinite == true
+        measured = noise == nil ? 0 : .infinity
     }
 
     /// The next frame's loudness (`rms(_:)` of its samples).
     public mutating func feed(rms: Double) -> Decision {
         total += Self.frameMs
+        measured += Self.frameMs
         // A voice has a dip every few hundred milliseconds, a fan has none: the quietest moment is the room.
-        if !carried, total <= Self.settleMs { noise = min(noise, rms) }
-        if !carried, total <= Self.calibrateMs { return Decision(speech: false, spoke: false, done: false) }
-        let speech = rms > threshold
+        if measured <= Self.settleMs { noise = min(noise, rms) }
+        if measured <= Self.calibrateMs { return Decision(speech: false, done: full) }
+        let speech = rms > max(thresholds.minSpeech, noise * thresholds.overNoise)
         if speech {
             talked += Self.frameMs
             quiet = 0
+            unbroken = (unbroken.ms + Self.frameMs, min(unbroken.lowest, rms))
+            if unbroken.ms >= Self.unbrokenMs {
+                // The room is louder than was thought: a fan has come on, or one quiet moment between other people's
+                // words was taken for it. A bit less than what was heard, so that a fluent voice still stands out.
+                noise = unbroken.lowest / 1.5
+                unbroken = (0, .infinity)
+            }
         } else {
             quiet += Self.frameMs
+            unbroken = (0, .infinity)
             noise += (rms - noise) * (rms < noise ? 0.3 : 0.05)   // settles fast when it gets quieter, slowly when louder
         }
-        // A sound that has only just begun is never cut off: it may be the first word.
-        let over = spoke ? quiet >= (loud ? Self.silenceMs : Self.wordsMs) : total >= Self.nothingMs && quiet >= Self.silenceMs
-        return Decision(speech: speech, spoke: spoke, done: over || full)
+        // Also where nobody seems to have talked: a sound that has only just begun may be the first word.
+        let paused = quiet >= (loud ? Self.silenceMs : Self.wordsMs)
+        return Decision(speech: speech, done: full || paused && (spoke || total >= Self.nothingMs))
     }
 
     /// The recogniser has read new words. Where little or nothing of them stood out from the
@@ -116,11 +120,13 @@ public struct Endpointer: Sendable {
         quiet = 0
     }
 
-    /// The sound comes from another microphone now: the room is measured again. What was said so far still counts.
+    /// The sound comes from another microphone now: the room is measured again. What was said so
+    /// far still counts, and so does the time it took. A pause begins anew: nobody heard what was said meanwhile.
     public mutating func remeasure() {
         noise = thresholds.unknownRoom
-        carried = false
-        total = 0
+        measured = 0
+        quiet = 0
+        unbroken = (0, .infinity)
     }
 
     /// Loudness of a frame: the root mean square of its samples.
