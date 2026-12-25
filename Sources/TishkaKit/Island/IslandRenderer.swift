@@ -5,41 +5,44 @@ import TishkaCore
 /// Draws the island offscreen, to look at every state (`tishka snapshot`) without putting a window
 /// on screen. The views are the panel's own, with stand-ins where
 /// offscreen drawing has none (the text field, a scrolling reply, the camera).
-public enum IslandRenderer {
+enum IslandRenderer {
     /// What a snapshot does not say but a picture needs.
-    public struct Options: Sendable {
+    struct Options: Sendable {
         /// The moment to draw: the mascot's pose and a confirm's countdown depend on it.
-        public var now = Date()
+        var now = Date()
         /// The microphone's loudness, 0…1.
-        public var level = 0.0
+        var level = 0.0
         /// A tile to draw as if the pointer were on it.
-        public var hoveredTile: String?
+        var hoveredTile: String?
         /// His look, and which key the hint row names.
-        public var settings = TishkaCore.Settings()   // not SwiftUI's scene of that name
-        public init() {}
+        var settings = TishkaCore.Settings()   // not SwiftUI's scene of that name
     }
 
     /// A PNG of the island showing `snapshot`.
     /// - Parameters:
-    ///   - notch: around a MacBook's notch, or as the capsule of a display without one.
+    ///   - layout: around a MacBook's notch, beside macOS' own island, or as the capsule of a display without a camera.
     ///   - scale: pixels per point.
     ///   - backdrop: draw the top of a screen behind it (wallpaper, menu bar, the notch itself);
     ///     otherwise the picture is the shape alone on a transparent background.
-    @MainActor public static func png(_ snapshot: IslandSnapshot, notch: Bool, scale: Double,
-                                      backdrop: Bool = false, options: Options = Options()) -> Data? {
-        guard let image = image(snapshot, notch: notch, scale: scale, backdrop: backdrop, options: options) else { return nil }
+    @MainActor static func png(_ snapshot: IslandSnapshot, _ layout: IslandMetrics.Layout, scale: Double,
+                               backdrop: Bool = false, options: Options = Options()) -> Data? {
+        guard let image = image(snapshot, layout, scale: scale, backdrop: backdrop, options: options) else { return nil }
         return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
     }
 
-    /// The two displays pictures are drawn for: a 14-inch MacBook Pro, and an external display on macOS 26 or later.
-    static func metrics(notch: Bool, aspect: CGFloat = 1) -> IslandMetrics {
-        notch
-            ? NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1512, height: 982), menuBar: 32, safeTop: 32, auxLeft: 663.5, auxRight: 663.5), aspect: aspect)
-            : NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 2560, height: 1440), menuBar: 30), aspect: aspect)
+    /// The displays pictures are drawn for: a 14-inch MacBook Pro with a notch, the one of late 2026, and an external display
+    /// on macOS 26 or later.
+    static func metrics(_ layout: IslandMetrics.Layout, aspect: CGFloat = 1) -> IslandMetrics {
+        let screen = switch layout {
+        case .notch: ScreenFacts(size: CGSize(width: 1512, height: 982), menuBar: 32, safeTop: 32, auxLeft: 663.5, auxRight: 663.5)
+        case .island: ScreenFacts(size: CGSize(width: 1512, height: 993), menuBar: 45, safeTop: 40, auxLeft: 726.5, auxRight: 726.5)
+        case .capsule: ScreenFacts(size: CGSize(width: 2560, height: 1440), menuBar: 30)
+        }
+        return NotchGeometry.metrics(for: screen, aspect: aspect)
     }
 
-    @MainActor static func image(_ snapshot: IslandSnapshot, notch: Bool, scale: Double, backdrop: Bool, options: Options) -> CGImage? {
-        let metrics = metrics(notch: notch, aspect: options.settings.look.form.aspect)
+    @MainActor static func image(_ snapshot: IslandSnapshot, _ layout: IslandMetrics.Layout, scale: Double, backdrop: Bool, options: Options) -> CGImage? {
+        let metrics = metrics(layout, aspect: options.settings.look.form.aspect)
         var ctx = IslandContext(metrics: metrics)
         ctx.now = options.now
         ctx.level = options.level
@@ -53,7 +56,8 @@ public enum IslandRenderer {
         let renderer = ImageRenderer(content: ZStack(alignment: .top) {
             if backdrop { ScreenBackdrop(metrics: metrics).frame(width: canvas.width, height: canvas.height) }
             island
-            if backdrop, metrics.layout == .notch { CameraLens().offset(y: metrics.bar / 2 - 5) }
+            if backdrop, metrics.layout == .island { SystemIsland(metrics: metrics, grown: snapshot.mood == .listening || snapshot.work != nil) }
+            if backdrop, metrics.notch > 0 { CameraLens().offset(y: metrics.top + metrics.bar / 2 - 5) }
         })
         renderer.scale = scale
         renderer.isOpaque = false
@@ -71,7 +75,11 @@ struct ScreenBackdrop: View {
     var metrics: IslandMetrics
 
     var body: some View {
-        let bar = metrics.layout == .notch ? metrics.bar : metrics.bar + 2 * metrics.top
+        let bar = switch metrics.layout {
+        case .notch: metrics.bar
+        case .island: 45 / 34 * metrics.bar
+        case .capsule: metrics.bar + 2 * metrics.top
+        }
         ZStack(alignment: .top) {
             LinearGradient(colors: [RGBA(hex: 0xA9C6F5).color, RGBA(hex: 0xC9B8EE).color, RGBA(hex: 0xF3C4C0).color],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -100,6 +108,23 @@ struct ScreenBackdrop: View {
             }
         }
         .environment(\.colorScheme, .light)
+    }
+}
+
+/// macOS' own island, which lies over everything and is in no screenshot: at rest, and at its widest, as it is while the
+/// microphone is on or the screen is looked at.
+private struct SystemIsland: View {
+    var metrics: IslandMetrics
+    var grown: Bool
+
+    var body: some View {
+        let unit = metrics.bar / 34
+        Capsule().fill(.black)
+            .overlay(alignment: .leading) {
+                if grown { Image(systemName: "mic.circle.fill").font(.system(size: 18 * unit)).foregroundStyle(.white, .orange).padding(.leading, 8 * unit) }
+            }
+            .frame(width: (grown ? 143 : 60) * unit, height: 33 * unit)
+            .offset(x: grown ? 5.5 * unit : 0, y: 6.5 * unit)
     }
 }
 

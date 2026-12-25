@@ -9,8 +9,10 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
 /// Where the shape goes for each fixture. Nothing here depends on the width of a particular
 /// string, so the suite holds in either language.
 @MainActor @Suite struct IslandLayoutTests {
-    private let capsule = IslandRenderer.metrics(notch: false)
-    private let notch = IslandRenderer.metrics(notch: true)
+    private let capsule = IslandRenderer.metrics(.capsule)
+    private let notch = IslandRenderer.metrics(.notch)
+    /// Every kind of display, for a face as wide as it is high and for a pair of eyes.
+    private let all = IslandMetrics.Layout.allCases.flatMap { [IslandRenderer.metrics($0), IslandRenderer.metrics($0, aspect: 2)] }
 
     private func place(_ name: String, _ metrics: IslandMetrics, _ language: Language = .en) throws -> IslandPlacement {
         let fixture = try #require(IslandFixtures.named(name, language), "no fixture named \(name)")
@@ -20,17 +22,18 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
     @Test func atRestItIsTheSmallestShape() throws {
         #expect(try place("rest", capsule) == IslandPlacement(rect: CGRect(x: -20, y: 3, width: 40, height: 24)))
         #expect(try place("rest", notch) == IslandPlacement(rect: CGRect(x: -131, y: 0, width: 262, height: 32)))
+        #expect(try place("rest", IslandRenderer.metrics(.island)) == IslandPlacement(rect: CGRect(x: -118, y: 6, width: 34, height: 34)))
     }
 
     @Test(arguments: Language.allCases) func everyFixtureFitsItsDisplay(_ language: Language) throws {
-        for metrics in [capsule, notch, IslandRenderer.metrics(notch: false, aspect: 2), IslandRenderer.metrics(notch: true, aspect: 2)] {
+        for metrics in all {
             let stage = CGRect(x: -metrics.stage.width / 2, y: 0, width: metrics.stage.width, height: metrics.stage.height)
             let widest = metrics.closed(trailing: metrics.maxTrailing).width
             for fixture in IslandFixtures.all(language) {
                 let snapshot = fixture.snapshot
                 let place = IslandLayout.place(snapshot, ctx: IslandContext(metrics: metrics))
                 #expect(stage.contains(place.rect), "\(fixture.name): \(place.rect) leaves the stage")
-                #expect(place.rect.minY == metrics.top)
+                #expect(place.rect.minY == metrics.top - (place.open ? metrics.rise : 0))
                 #expect(place.trailing == !TrailingView.isEmpty(snapshot))
                 #expect(place.open == (snapshot.isOpen || snapshot.mirror), "\(fixture.name)")
                 if place.open {
@@ -52,7 +55,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
     /// A pointer comes to rest on the bar and the tiles open. Were any of the bar left outside the open shape, the island
     /// would fold under a pointer that never moved, come back under it and open again, for ever.
     @Test(arguments: Language.allCases) func openingLeavesNoneOfTheBarOutside(_ language: Language) {
-        for metrics in [capsule, notch, IslandRenderer.metrics(notch: false, aspect: 2), IslandRenderer.metrics(notch: true, aspect: 2)] {
+        for metrics in all {
             for fixture in IslandFixtures.all(language) {
                 var snapshot = fixture.snapshot
                 snapshot.revealed = false
@@ -66,8 +69,8 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
 
     /// The same beside a housing with the island's own rules at work: the pointer rests on the far end of a line, and the line
     /// ends, or gives way to a card, while it is there.
-    @Test(arguments: [1, 2]) func aPointerOnTheFarEndOfTheLineStaysOnTheIsland(_ aspect: Int) {
-        let metrics = IslandRenderer.metrics(notch: true, aspect: CGFloat(aspect)), clock = Clock()
+    @Test(arguments: [IslandMetrics.Layout.notch, .island], [1, 2]) func aPointerOnTheFarEndOfTheLineStaysOnTheIsland(_ layout: IslandMetrics.Layout, _ aspect: Int) {
+        let metrics = IslandRenderer.metrics(layout, aspect: CGFloat(aspect)), clock = Clock()
         var waiting = IslandEvent(session: "agent:claude:1", mood: .needsYou, text: "Needs your OK: running swift test")
         waiting.project = "a-rather-long-project-name"
         // A message lasts four seconds; a question folds after twelve and comes back after thirty.
@@ -196,7 +199,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             func height(_ kind: Question.Kind) -> CGFloat {
                 var snapshot = IslandSnapshot()
                 snapshot.question = Question(session: SessionID.hands, title: "Mac", text: "OK?", kind: kind)
-                return IslandLayout.place(snapshot, ctx: IslandContext(metrics: IslandRenderer.metrics(notch: false, aspect: aspect))).rect.height
+                return IslandLayout.place(snapshot, ctx: IslandContext(metrics: IslandRenderer.metrics(.capsule, aspect: aspect))).rect.height
             }
             return height(.setup(setup)) - height(.open)
         }
@@ -249,10 +252,10 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
 
 /// The offscreen renderer: every state draws, at the size the layout says.
 @MainActor @Suite struct IslandRendererTests {
-    private func bitmap(_ snapshot: IslandSnapshot, notch: Bool, scale: Double, backdrop: Bool = false) throws -> NSBitmapImageRep {
+    private func bitmap(_ snapshot: IslandSnapshot, _ layout: IslandMetrics.Layout, scale: Double, backdrop: Bool = false) throws -> NSBitmapImageRep {
         var options = IslandRenderer.Options()
         options.now = IslandFixtures.now
-        let data = try #require(IslandRenderer.png(snapshot, notch: notch, scale: scale, backdrop: backdrop, options: options))
+        let data = try #require(IslandRenderer.png(snapshot, layout, scale: scale, backdrop: backdrop, options: options))
         #expect(data.prefix(4) == Data([0x89, 0x50, 0x4E, 0x47]))
         return try #require(NSBitmapImageRep(data: data))
     }
@@ -263,7 +266,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
 
     @Test func theCapsuleAtRestIsABlackPillOnNothing() throws {
         for scale in [1.0, 2.0] {
-            let image = try bitmap(IslandSnapshot(), notch: false, scale: scale)
+            let image = try bitmap(IslandSnapshot(), .capsule, scale: scale)
             #expect(image.pixelsWide == Int(40 * scale) && image.pixelsHigh == Int(24 * scale))
             let middle = try #require(image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh - 2))
             #expect(middle.alphaComponent > 0.99 && middle.redComponent < 0.01 && middle.blueComponent < 0.01)
@@ -273,7 +276,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
     }
 
     @Test func aroundAHousingItHangsFromTheTopEdge() throws {
-        let image = try bitmap(IslandSnapshot(), notch: true, scale: 2)
+        let image = try bitmap(IslandSnapshot(), .notch, scale: 2)
         #expect(image.pixelsWide == 524 && image.pixelsHigh == 64)
         #expect(alpha(image, 262, 32) > 0.99)
         #expect(alpha(image, 6, 0) > 0.9)                      // the flare reaches along the edge
@@ -284,8 +287,8 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
     /// Only the live panel has it: the faint strip that makes the gap above a capsule, and one
     /// row above the display, the island's for a click.
     @Test func theLiveStageReachesTheDisplaysEdgeAndARowAboveIt() throws {
-        for notch in [false, true] {
-            let metrics = IslandRenderer.metrics(notch: notch)
+        for layout in IslandMetrics.Layout.allCases {
+            let metrics = IslandRenderer.metrics(layout)
             var ctx = IslandContext(metrics: metrics)
             ctx.live = true
             let model = IslandModel(snapshot: IslandSnapshot(), ctx: ctx)
@@ -294,26 +297,27 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             renderer.isOpaque = false
             let image = NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
             // Row 0 is the overhang; the display starts at row 1.
-            let middle = image.pixelsWide / 2, first = Int(metrics.top) + 1
+            let centre = image.pixelsWide / 2, rect = model.place.rect
+            let middle = centre + Int(rect.midX), first = Int(metrics.top) + 1
             for row in 0..<first {
-                #expect(abs(alpha(image, middle, row) - 0.02) < 0.005, "notch \(notch), row \(row)")
+                #expect(abs(alpha(image, middle, row) - 0.02) < 0.005, "\(layout), row \(row)")
             }
-            #expect(alpha(image, middle, first) > 0.99, "notch \(notch): the shape")
-            if !notch {
+            #expect(alpha(image, middle, first) > 0.99, "\(layout): the shape")
+            if layout != .notch {
                 // The strip ends one row inside the shape: seen where a capsule's round end leaves its box's corner free.
-                let corner = middle + Int(model.place.rect.minX) + 1
+                let corner = centre + Int(rect.minX) + 1
                 #expect(abs(alpha(image, corner, first) - 0.02) < 0.005 && alpha(image, corner, first + 1) == 0)
             }
-            #expect(alpha(image, middle + Int(model.place.rect.maxX) + 2, 0) == 0)   // nothing beside the island
+            #expect(alpha(image, centre + Int(rect.maxX) + 2, 0) == 0)   // nothing beside the island
         }
     }
 
-    @Test func everyFixtureDrawsInBothLayouts() throws {
+    @Test func everyFixtureDrawsInEveryLayout() throws {
         for fixture in IslandFixtures.all(.en) {
-            for notch in [false, true] {
-                let metrics = IslandRenderer.metrics(notch: notch)
+            for layout in IslandMetrics.Layout.allCases {
+                let metrics = IslandRenderer.metrics(layout)
                 let place = IslandLayout.place(fixture.snapshot, ctx: IslandContext(metrics: metrics))
-                let image = try bitmap(fixture.snapshot, notch: notch, scale: 1)
+                let image = try bitmap(fixture.snapshot, layout, scale: 1)
                 #expect(image.pixelsWide == Int(place.rect.width) && image.pixelsHigh == Int(place.rect.height), "\(fixture.name)")
             }
         }
@@ -325,7 +329,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             var snapshot = IslandSnapshot()
             snapshot.revealed = true
             snapshot.tiles = [Tile(id: "a", kind: kind, mark: .dot(hue: 120), tint: .neutral, title: "Draft the changelog", subtitle: "blog", status: "Idle")]
-            let image = try bitmap(snapshot, notch: false, scale: 1)
+            let image = try bitmap(snapshot, .capsule, scale: 1)
             // The row alone: under the bar, above the hints.
             let row = (32..<74).flatMap { y in (0..<image.pixelsWide).compactMap { image.colorAt(x: $0, y: y)?.brightnessComponent } }
             return row.reduce(0, +)
@@ -353,7 +357,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             default: snapshot.line = StatusLine(kind: .message, icon: .check, tint: .done, text: text)
             }
             if place.hasPrefix("tile") { snapshot.revealed = true; snapshot.tiles = [tile] }
-            return try bitmap(snapshot, notch: true, scale: 1).tiffRepresentation
+            return try bitmap(snapshot, .notch, scale: 1).tiffRepresentation
         }
         #expect(try shown("2*3") == shown("2*3"))
         #expect(try shown("2\\*3") != shown("2*3"))
@@ -367,7 +371,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             options.settings.motion = motion
             return Set([5.0, 5.4, 6.1].map { second -> Data? in
                 options.now = IslandFixtures.now + second
-                return IslandRenderer.png(snapshot, notch: true, scale: 1, options: options)
+                return IslandRenderer.png(snapshot, .notch, scale: 1, options: options)
             }).count
         }
         #expect(try pictures("reduced") == 1)
@@ -375,7 +379,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
     }
 
     @Test func theBackdropIsTheTopOfAScreen() throws {
-        let image = try bitmap(IslandSnapshot(), notch: false, scale: 1, backdrop: true)
+        let image = try bitmap(IslandSnapshot(), .capsule, scale: 1, backdrop: true)
         #expect(image.pixelsWide == 920 && image.pixelsHigh == 27 + 44)
         #expect(alpha(image, 5, 60) > 0.99)   // wallpaper everywhere
     }

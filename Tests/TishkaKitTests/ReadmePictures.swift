@@ -27,7 +27,7 @@ import Testing
     @Test(.enabled(if: env["TISHKA_STORY"] != nil)) func story() async throws {
         try await speaking {
             let folder = Self.env["TISHKA_STORY"]!, length = 14.5, size = CGSize(width: 1000, height: 320)
-            let metrics = IslandRenderer.metrics(notch: true), island = Island(stateFile: nil)
+            let metrics = IslandRenderer.metrics(.notch), island = Island(stateFile: nil)
             var ctx = IslandContext(metrics: metrics)
             ctx.island = island
             ctx.now = Date()

@@ -21,7 +21,8 @@ enum OpenAIWire {
     // MARK: Request
 
     static func body(_ request: LLMRequest, model: String, provider: LLMProviderID) -> JSONValue {
-        var body: JSONValue = ["model": .string(model), "max_tokens": .init(request.maxTokens)]
+        // A model on the user's own Mac does not think first and needs no room for that, and a small one may never find its end.
+        var body: JSONValue = ["model": .string(model), "max_tokens": .init(provider == .local ? min(request.maxTokens, 4000) : request.maxTokens)]
 
         var system = request.system
         if let schema = request.jsonSchema {

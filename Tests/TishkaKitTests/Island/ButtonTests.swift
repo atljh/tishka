@@ -12,7 +12,7 @@ import TishkaCore
     private func buttons(_ name: String) async throws -> [String: [IslandAction]] {
         _ = NSApplication.shared
         let sent = Sent()
-        var ctx = IslandContext(metrics: IslandRenderer.metrics(notch: false))
+        var ctx = IslandContext(metrics: IslandRenderer.metrics(.capsule))
         ctx.live = true
         ctx.send = { sent.actions.append($0) }
         let stage = ctx.metrics.stage, snapshot = try #require(IslandFixtures.named(name, .en)).snapshot

@@ -240,6 +240,15 @@ it is a capsule centred in the menu bar: height `max(22, menuBar - 6)`, vertical
 first, then the line. Geometry comes from `NSScreen` (`safeAreaInsets`, `auxiliaryTopLeftArea`,
 `auxiliaryTopRightArea`), never from a guess, and is recomputed when screens change.
 
+The MacBook Pro of late 2026 has its camera in an island of macOS' own. That one lies over every window, whatever its
+level, is in no screenshot, and grows with music, a timer or the microphone in use, and no window is told how wide it is.
+So he keeps out of its reach **[ours]**. At rest he is a circle at its left, as high as it is, and the island stays the
+user's to click and to pull Spotlight from. A line or a card goes round it and leaves 84 pt free to either side of the
+camera; he himself never moves. The `NSScreen` numbers tell it from a notch: that is about six times as wide as it is deep,
+this one and a half times. How far it reaches (33 pt high, up to 77 to a side, 4 more all round under the pointer) others
+have [measured](https://github.com/vorssaint/vorssaint-utils/issues/3998) on that Mac, and everything scales with the
+display's mode. There are ways to draw over it: private ones, and they would hide the light that says the microphone is on.
+
 **Open.** 420 pt wide (wider only if the notch demands it), bottom corners 24, content padding 14, sections in
 this order, each present only when its data is:
 
@@ -284,7 +293,7 @@ before, and a test says so. The public way, coming to the front and going back, 
 On macOS 27 the menu of the app in front, too, gives the keyboard back to the chat as it closes, and what the user writes
 next would stand there. So, from the moment the panel gets the keyboard until it lets go of it, and at no other time, a
 global monitor tells it that the user has clicked in another app, and it lets go at the click. Measured with real keys:
-five ways to lose every one of them on 27.0.1 and four on 26.7.3, and none lost since in 27 cases on either.
+five ways to lose every one of them on 27.0.1 and four on 26.7.3 and 15.8.3, and none lost since in 27 cases on each.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times
@@ -453,6 +462,8 @@ them, those in the background included, by their names.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.
+  Every step is a request of its own: the task, his plan, what he has done, and the screen as it is now. The model keeps
+  nothing else, so what it will need from a screen it leaves goes into the plan.
   One gate for every action: he points, looks
   afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
   rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
@@ -556,9 +567,9 @@ them, those in the background included, by their names.
     about the user; a shortcut or a button he does not know; letters in an app that does not say what has the keyboard; a
     web address that he opens, or that a Return or a click may open; a link that another app opens (`shortcuts:` runs
     what it names); a row or a label named like a file that is no plain document. It hears the kind of action, the name
-    of what it lands on, the app, the task and what kind the last steps were; never what stands in a field, only how long
-    that is, whether it has several lines (there a Return begins a new one, but in a chat it sends), and of an address only
-    the site and the length. That a document is saved is no reason to ask where the user's own words want it saved. It
+    of what it lands on, the app, the window's title (which tells a form from a chat), the task and what kind the last steps
+    were; never what stands in a field, only how long that is, whether it has several lines (there a Return begins a new
+    one, but in a chat it sends), and of an address only the site and the length. That a document is saved is no reason to ask where the user's own words want it saved. It
     answers yes or no and nothing more: others wrote what it reads, so no sentence of its own gets into a question. A model
     on the user's own machine is not asked, they are: the ones that fit there let a "Send" or a "Publish" pass now and then.
   - *Free everywhere*: looking, scrolling, pointing and waiting; opening a folder or a plain document (a list of

@@ -116,6 +116,8 @@ public struct LLMReply: Sendable, Equatable {
         case maxTokens
         case refusal
         case other(String)
+        /// Claude's own word for a reply that never took the shape its tools or its schema ask for. Nothing in it counts.
+        static let misshapen = Self.other("schema_enforcement_failed")
     }
     public var turn: LLMAssistantTurn
     public var stop: Stop

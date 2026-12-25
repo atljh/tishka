@@ -1,5 +1,6 @@
 import AppKit
 import TishkaCore
+import os
 
 /// What the quick Mac commands do to the system, one call each. `HandsEngine` decides when, asks
 /// first where it matters and words the reply; nothing here runs on the main thread for long.
@@ -107,7 +108,6 @@ import TishkaCore
 
     /// Runs a system tool off the main thread and returns what it printed. When the task is cancelled it is ended: what it
     /// has already asked of another app goes on, only nobody waits for that any more.
-    // ponytail: a cancel in the instant before it runs is missed; then it ends by itself, AppleScript after two minutes at the latest.
     @discardableResult
     nonisolated static func run(_ tool: String, _ arguments: [String], fine: Set<Int32> = [0]) async throws -> String {
         try Task.checkCancellation()
@@ -116,6 +116,7 @@ import TishkaCore
         process.arguments = arguments
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
+        let stopped = OSAllocatedUnfairLock(initialState: false)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -123,6 +124,8 @@ import TishkaCore
                     process.standardOutput = output
                     do {
                         try process.run()
+                        // The stop may have come while it was being started, and found nothing to end.
+                        if stopped.withLock({ $0 }) { process.terminate() }
                         let printed = output.fileHandleForReading.readDataToEndOfFile()
                         process.waitUntilExit()
                         guard fine.contains(process.terminationStatus) else { throw CocoaError(.executableLoad) }
@@ -133,6 +136,7 @@ import TishkaCore
                 }
             }
         } onCancel: {
+            stopped.withLock { $0 = true }
             if process.isRunning { process.terminate() }
         }
     }
