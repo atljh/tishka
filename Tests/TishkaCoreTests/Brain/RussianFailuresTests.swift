@@ -21,7 +21,7 @@ import Testing
             #expect(LLMError.transport(.unreachable, provider: .claude).message == "Не могу достучаться до Claude.")
             #expect(LLMError.cutOff(.claude).message == "Ответ оборвался. Попробуйте ещё раз.")
             #expect(said(401) == "Ключ Claude не подошёл. Проверьте ANTHROPIC_API_KEY.")
-            #expect(said(402) == "Claude сообщает, что на счёте закончились средства.")
+            #expect(said(402) == "Claude сообщает, что на счёте нет средств. Пополните его на platform.claude.com, в разделе Billing. В планы Max, Ultra и Team кредиты уже входят: их забирают на claude.ai, в Settings › Billing.")
             #expect(said(404) == "Модель claude-haiku-5-5 не найдена у Claude. Проверьте её название в \(settingsFile).")
             #expect(said(413) == "Это слишком много за один раз.")
             #expect(said(429) == "Упёрся в лимит запросов. Попробуйте через минуту.")

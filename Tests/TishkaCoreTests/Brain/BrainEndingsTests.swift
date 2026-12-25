@@ -32,7 +32,7 @@ import Testing
 
     /// The provider says so itself: what came is not what the tools ask for.
     @Test func aMisshapenReplyIsSaidToBeOne() async throws {
-        let chat = try Chat(ScriptedLLM(.claude, [.says("", stop: .other("schema_enforcement_failed"))]))
+        let chat = try Chat(ScriptedLLM(.claude, [.says("", stop: .misshapen)]))
         #expect(await chat.say("hello") == 1)
         #expect(chat.screen.reply == "The reply came out in the wrong shape. Try me again." && ended(chat))
     }

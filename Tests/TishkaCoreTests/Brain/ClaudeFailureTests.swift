@@ -49,7 +49,9 @@ import Testing
             _ = try reply.take(try json(event))
         }
         let finished = try reply.finished()
-        #expect(finished.stop == .other("schema_enforcement_failed") && finished.turn.toolCalls.isEmpty)
+        #expect(finished.stop == .misshapen && finished.turn.toolCalls.isEmpty)
+        let verdict = LLMAssistantTurn(text: #"{"shown": true}"#)
+        #expect(LLMReply(turn: verdict, stop: .misshapen).json == nil && LLMReply(turn: verdict, stop: .end).json != nil)
     }
 
     @Test func aMissingKeyIsSaidBeforeAnythingIsSent() async throws {
@@ -67,7 +69,7 @@ import Testing
         let expected: [(Int, String, LLMError.Kind, String)] = [
             (401, "authentication_error", .keyRejected, "My Claude key was rejected. Check ANTHROPIC_API_KEY."),
             (403, "permission_error", .keyRejected, "My Claude key was rejected. Check ANTHROPIC_API_KEY."),
-            (402, "billing_error", .other, "Claude says the account is out of credit."),
+            (402, "billing_error", .other, outOfCredit),
             (404, "not_found_error", .modelMissing, "Claude doesn't know the model claude-haiku-5-5. Check its name in \(settingsFile)."),
             (413, "request_too_large", .tooLong, "That is too much for me to take in at once."),
             (400, "invalid_request_error", .other, "Something broke on Claude's side (400)."),
@@ -101,10 +103,20 @@ import Testing
         #expect(try await client(recovered).complete(hi).stop == .end)
     }
 
+    private let outOfCredit = "Claude says the account is out of credit. Add some at platform.claude.com, under Billing. "
+        + "A Max, Ultra or Team plan includes some: claim them on claude.ai, under Settings › Billing."
+
+    /// It comes as a mistake in the request, with nothing but its words to tell.
+    @Test func anEmptyAccountIsToldApart() async throws {
+        let body = #"{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}"#
+        #expect(try await failure([.respond(400, body)]) == LLMError(kind: .other, provider: .claude, status: 400, message: outOfCredit))
+    }
+
     @Test func aSpentMonthIsNotARateLimit() async throws {
         let body = #"{"type":"error","error":{"type":"rate_limit_error","message":"m","details":{"error_code":"enforced_spend_limit_reached"}}}"#
         let error = try await failure(Array(repeating: .respond(429, body), count: 3))
-        #expect(error == LLMError(kind: .other, provider: .claude, status: 429, message: "Claude says the account is out of credit."))
+        #expect(error == LLMError(kind: .other, provider: .claude, status: 429,
+                                  message: "Claude says the account has reached its spending limit for this month. See Limits at platform.claude.com."))
     }
 
     @Test func noAnswerAtAllBecomesASentence() async throws {

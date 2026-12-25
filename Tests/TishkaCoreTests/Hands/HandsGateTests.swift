@@ -429,7 +429,8 @@ import Testing
 
     @Test func aQuickCheckThatFailsAsks() async {
         for broken in [HandsScriptedLLM.Step.fail(LLMError(kind: .unreachable, provider: .claude, message: "offline")), .says("Sure, go ahead!"),
-                       .says(#"{"consequential": "maybe"}"#), .reply(LLMReply(turn: LLMAssistantTurn(text: #"{"consequential": false}"#), stop: .maxTokens))] {
+                       .says(#"{"consequential": "maybe"}"#), .reply(LLMReply(turn: LLMAssistantTurn(text: #"{"consequential": false}"#), stop: .maxTokens)),
+                       .reply(LLMReply(turn: LLMAssistantTurn(text: #"{"consequential": false}"#), stop: .misshapen))] {
             let rig = Rig()
             rig.show(fiveLinks)
             rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Send message", value: "")

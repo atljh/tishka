@@ -197,7 +197,7 @@ public final class Brain: ChatPort {
             try Task.checkCancellation()
             if answer.stop == .refusal { throw Refused() }
             // Its tools' shape was never met. Asking again can help: the hands' next step does, here the user decides.
-            if answer.stop == .other("schema_enforcement_failed") { throw LLMError.misshapen(.claude) }
+            if answer.stop == .misshapen { throw LLMError.misshapen(.claude) }
             let calls = round < Brain.rounds && answer.stop == .toolUse ? answer.turn.toolCalls : []
             let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
 
