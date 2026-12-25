@@ -31,8 +31,10 @@ class Film:
 ASIDE = 1240, 140   # right of the island, over the desktop
 
 
-def go(x, y):
-    """The hand goes there and clicks."""
+def go(x, y, down=None):
+    """The hand goes there and clicks. In a menu it first goes straight `down`: across the corner it would brush the next
+    title in the menu bar, and that one's menu would open."""
+    if down is not None: user("glide", down, round(y), 0.5)
     user("glide", round(x), round(y), 0.8)
     time.sleep(0.25)
     user("click", round(x), round(y))
@@ -53,13 +55,14 @@ def scene(name, title, script, words, during=lambda: None, tool="use_computer", 
         model.task.began = ask(words, pace=0.06)
         during()
         ended = finish(before, 90)
-        check(f"{name}: ended by itself", ended and model.over.wait(10) and not model.failure, model.failure or "")
         time.sleep(3)
+        return check(f"{name}: ended by itself", ended and model.over.wait(10) and not model.failure, model.failure or "")
     except Exception:
-        check(f"{name}: the driver did its part", False, traceback.format_exc())
+        return check(f"{name}: the driver did its part", False, traceback.format_exc())
     finally:
         film.end()
         picture(f"{name}-last")
+        if model.failure: note("   what is in front:\n" + (user("tree", user("front"), 16) or "")[:20000])
 
 
 # --- the scenes ------------------------------------------------------------------------------------------------------
@@ -103,7 +106,7 @@ def dark(v):
 
 def follow():
     """The person presses what the ring is round, until the last one."""
-    seen = 0
+    seen, x = 0, None
     fresh = lambda: model.ring and model.ring[0] > seen
     while True:
         until(lambda: fresh() or model.over.is_set(), 40)
@@ -112,7 +115,8 @@ def follow():
         seen, e = model.ring
         time.sleep(2)
         note("   the ring is round", e, "| his windows\n" + listed(windows("tishka")))
-        go(e.x * width() / model.view.width, e.y * width() / model.view.width)
+        down, x = x if e.role == "menuitem" else None, round(e.x * width() / model.view.width)
+        go(x, e.y * width() / model.view.width, down)
         if (e.name or e.value) == "Dark":
             return time.sleep(2)
 
@@ -171,8 +175,11 @@ def main():
             ask("sign it from all of us", pace=0.06)
         scene("film-correction", "Write a thank-you note to Ana", thanks, "Write a thank-you note to Ana", correct, says="The note is ready, from all of you.")
 
-        scene("film-where", "Show where dark mode is", dark, "Where do I switch to dark mode?", follow, tool="show_on_screen", says="Here it is.")
-        check("film-where: he knew each press for one", model.view.done.count("the user pressed it") == 3, model.view.done)
+        if scene("film-where", "Show where dark mode is", dark, "Where do I switch to dark mode?", follow, tool="show_on_screen", says="Here it is."):
+            check("film-where: he knew each press for one", model.view.done.count("the user pressed it") == 3, model.view.done)
+        else:   # as far as the way is known to go
+            close("System Settings")
+            scene("film-where-short", "Show where the settings are", where, "Where are the system settings?", follow, tool="show_on_screen", says="Here they are.")
     except Exception:
         check("the films came to their end", False, traceback.format_exc())
     finally:

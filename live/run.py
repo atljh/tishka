@@ -172,13 +172,13 @@ class Model:
 
     def step(self, text, pictures):
         now, task = time.time(), self.task
+        self.view.read(text, bool(pictures))
         if self.answered is None:
             if task.began: task.own.append((now - task.began, 0, "Return in the chat"))
         elif now >= self.answered:   # or else he has let that request go
-            since = max(self.answered, self.person)
-            task.own.append((now - since - self.scripted - questions.between(since, now), task.steps, self.reply_was))
+            since = max(self.answered + (0 if "cut short" in self.view.last else self.scripted), self.person)
+            task.own.append((now - since - questions.between(since, now), task.steps, self.reply_was))
         task.steps += 1
-        self.view.read(text, bool(pictures))
         for picture in pictures[:1]:
             (OUT / "seen").mkdir(exist_ok=True)
             (OUT / "seen" / f"{task.name}-{task.steps}.jpg").write_bytes(base64.b64decode(picture.split(",", 1)[1]))
@@ -678,7 +678,7 @@ def main():
 
 def scenarios(app):
     def quits(): leaving(app)
-    for part in (basics, whereabouts, his_menu, interference, corrections, terminal, quits, guarded):
+    for part in (basics, whereabouts, his_menu, interference, corrections, terminal, newest, quits, guarded):
         try:
             part()
         except Exception:
@@ -880,30 +880,31 @@ def interference():
 
 def corrections():
     """The person writes to him while he works."""
-    was = []
-    def stop():
-        until(lambda: model.task.steps == 1, 20)
-        time.sleep(0.5)
-        was.append(text())
-        before = len(tasks_over())
-        at = ask("stop")
-        until(lambda: len(tasks_over()) > before, 10)
-        note(f"   the task was over {time.time() - at:.2f} s after the Return")
-        picture("stop-by-word-said")
-        time.sleep(6)
-    scenario("stop by word", waits("after the word. ", 6), "write a last line", stop, app="TextEdit", asks=0, stopped=True)
-    check("stop by word: nothing written", text() == was[0], repr(text()[-80:]))
-    check("stop by word: the model was not asked again", model.task.steps == 1, model.task.steps)
+    for name, words in (("stop by word", "stop"), ("stop by more words", "No, stop!")):
+        was = []
+        def stop():
+            until(lambda: model.task.steps == 1, 20)
+            time.sleep(0.5)
+            was.append(text())
+            before = len(tasks_over())
+            at = ask(words)
+            until(lambda: len(tasks_over()) > before, 10)
+            note(f"   the task was over {time.time() - at:.2f} s after the Return")
+            picture(name.replace(" ", "-") + "-said")
+            time.sleep(6)
+        scenario(name, waits("after the word. ", 6), "write a last line", stop, app="TextEdit", asks=0, stopped=True)
+        check(f"{name}: nothing written", text() == was[0], repr(text()[-80:]))
+        check(f"{name}: the model was not asked again", model.task.steps == 1, model.task.steps)
 
     def correct(name, words, wrong, right, waited):
         def act():
             until(lambda: model.task.steps == 2, 20)
             time.sleep(0.7)
             due = model.answered + model.scripted
-            said = ask("write it in capitals")
+            said = model.person = ask("write it in capitals")
             came = until(lambda: model.task.steps >= 3, 30) and time.time()
             if check(f"{name}: there is a next step", came):
-                note(f"   the next step came {came - said:.2f} s after the Return" + (f", {came - max(said, due):.2f} s after the wait was over as well" if waited else ""))
+                note(f"   the next step came {came - said:.2f} s after the Return" + (f"; the wait he was in had {due - said:.2f} s to go then" if waited else ""))
                 check(f"{name}: it stands under the task", 'Since then the user has said, newest last:\n- "write it in capitals"' in model.view.task, repr(model.view.task))
                 note("   his record then:", model.view.done.replace("\n", " / "))
             picture(f"{name}-said")
@@ -936,6 +937,89 @@ def terminal():
     close("Terminal")
 
 
+def long(v):
+    yield [plan("Write the list"), write("".join(f"{n} of a long list\n" for n in range(1, 121)))]
+    return "I stopped where you came in."
+
+
+def field(v):
+    yield [plan("Write the name", "Send it"), show(v.need("textfield", "Your name"), "Write your name here")]
+    yield [show(v.need("button", "Send"), "Press this now", last=True)]
+    return "There it is."
+
+
+def closes(v):
+    yield [plan("Close it"), call("quit_app", app="Calculator")]
+    return "It is closed."
+
+
+def follows(v):
+    yield [plan("Wait", "Look"), wait(4)]
+    return f"I see {v.front}."
+
+
+def newest():
+    """What his newest version does in another way than the one before: he makes room for their hands and their words."""
+    lines = lambda: text().count("of a long list")
+    def comes_in():
+        if not check("cut short: he is writing", until(lambda: lines() >= 4, 30), lines()):
+            return
+        user("type", "x")
+        model.person = time.time()
+        time.sleep(0.5)
+        some = lines()
+        time.sleep(1.5)
+        check("cut short: one key of theirs, and he writes no more", some == lines() < 120, f"{some}, then {lines()} of 120 lines")
+    scenario("cut short", long, "write the long list", comes_in, app="TextEdit", asks=0)
+    check("cut short: he knows it", "cut short" in model.view.done, model.view.done[-300:])
+
+    subprocess.run(["open", "-a", "Safari", f"{BASE}/page.html"])
+    until(lambda: user("find", "Safari", "AXTextField", "Your name", quiet=True), 20)
+    def writes():
+        if not check("field: the ring came", until(lambda: model.ring, 20)):
+            return
+        time.sleep(1.5)
+        picture("ring-field")
+        user("click", *(n * width() / model.view.width for n in (model.ring[1].x, model.ring[1].y)))
+        time.sleep(1.5)
+        check("field: the click into it is not the end yet", model.task.steps == 1, model.view.done)
+        user("type", "Boris", 0.1)
+        model.person = time.time()
+        until(lambda: model.task.steps >= 2, 15)
+        note(f"   the next step came {time.time() - model.person:.1f} s after the last letter; the field holds", user("find", "Safari", "AXTextField", "Your name"))
+        check("field: he knows that they wrote there", "the user wrote there" in model.view.done, model.view.done)
+    scenario("field", field, "where do I put my name", writes, app="Safari", tool="show_on_screen", asks=0)
+
+    # Whose is the keyboard after a click on Allow? Before it, it was with their note.
+    subprocess.run(["open", "-a", "Calculator"])
+    until(lambda: user("front") == "Calculator", 15)
+    def allow():
+        if check("whose keyboard: he asks", until(lambda: questions.up, 20)):
+            answer(True, by="click")
+            user("move", width() - 60, 560)
+    scenario("whose keyboard", closes, "close the calculator", allow, app="TextEdit", asks=1)
+    was = text()
+    user("type", "mine")
+    time.sleep(1)
+    typed = user("value", "tishka", quiet=True)
+    check("whose keyboard: what they type after a click on Allow goes into their note", text() != was, f"in front {user('front')}; the chat's field holds {typed!r}")
+    if typed:
+        picture("whose-keyboard")
+        user("key", *["delete"] * 4)
+
+    def elsewhere():
+        until(lambda: model.task.steps == 1, 20)
+        time.sleep(1)
+        subprocess.run(["open", "-a", "Calculator"])
+        if check("words for an answer: he asks before he goes back", until(lambda: questions.up, 15), questions.up):
+            time.sleep(1)
+            ask("leave the note and look here")
+            check("words for an answer: the question goes", until(lambda: not questions.up, 5), questions.up)
+    ready("Calculator")   # it was just closed, and a cold start takes longer than he waits
+    scenario("words for an answer", follows, "have a look", elsewhere, app="TextEdit", asks=1)
+    check("words for an answer: he goes on where they are", model.view.front == "Calculator" and "look here" in model.view.task, (model.view.front, model.view.task))
+
+
 def guarded():
     """The same paste as it will be once macOS guards the clipboard: Apple has a switch for developers that does it for one app."""
     subprocess.run(["defaults", "write", "app.tishka.Tishka", "EnablePasteboardPrivacyDeveloperPreview", "-bool", "yes"])
@@ -959,6 +1043,7 @@ def guarded():
         close("Terminal")
     finally:
         app.terminate()
+        subprocess.run(["defaults", "delete", "app.tishka.Tishka", "EnablePasteboardPrivacyDeveloperPreview"])   # the films are of him as he is
 
 
 def leaving(app):
