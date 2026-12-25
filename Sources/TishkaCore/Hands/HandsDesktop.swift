@@ -6,7 +6,7 @@ import CoreGraphics
 /// A screenshot as the model gets it. It lives in memory only.
 public struct HandsShot: Sendable, Equatable {
     public var jpeg: Data
-    /// In px.
+    /// Of the screen in it, in px. The rest of the square is black.
     public var size: CGSize
     public init(jpeg: Data, size: CGSize) { self.jpeg = jpeg; self.size = size }
 }
@@ -55,8 +55,8 @@ public struct HandsShot: Sendable, Equatable {
     func circle(_ ring: HandsRing, _ text: String, stays: Bool) async
     /// The ring goes. `pressed`: because the user did what it said.
     func uncircle(pressed: Bool)
-    /// The main display or a part of it (pt), without Tishka's own windows. Throws `HandsError`.
-    func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot
+    /// The main display or a part of it (pt), without Tishka's own windows, in a square of `side` pixels. Throws `HandsError`.
+    func screenshot(region: CGRect?, side: Int) async throws -> HandsShot
     /// Gives element #n the keyboard, or throws `HandsError`.
     func focus(element id: Int) async throws
     /// What goes through the pointer, the keyboard or an element; the gate has already said yes to it.

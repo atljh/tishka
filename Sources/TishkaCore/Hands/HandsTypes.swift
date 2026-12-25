@@ -37,8 +37,9 @@ public enum HandsLimits {
     public static let writtenPause: TimeInterval = 4
     /// Whoever has passed by this many of his rings in a row is doing something else.
     public static let passedBy = 8
-    /// Screenshots are this many pixels on their long edge; the model's coordinates live in that space.
-    public static let screenshotLongEdge = 1024
+    /// Screenshots are squares of this many pixels a side, with the screen at the top left; the model's coordinates live in
+    /// that space. Many models name a place in thousandths of the picture's sides, whatever they are told: here that is a pixel.
+    public static let screenshotSide = 1000
     public static let replyTokens = 2048
     /// Roomy on purpose: the fast model may think first, and a cut-off verdict only means one more question.
     public static let quickCheckTokens = 600

@@ -22,7 +22,7 @@ import Testing
         Done so far:
         (nothing yet)
 
-        Front app: TextEdit. Screen: 1024x576 pixels.
+        Front app: TextEdit. Screen: 1000x576 pixels.
 
         Windows and their elements:
         == Front window: TextEdit

@@ -187,15 +187,15 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
     /// Without a list, by the picture alone: does he click where the thing is?
     @Test(arguments: [("the 7 key of the calculator", 96, 565), ("the ÷ key of the calculator", 258, 511), ("the Trash in the Dock", 970, 738), ("the magnifying glass in the menu bar", 811, 15)])
     func heClicksWhereHeLooks(what: String, x: Int, y: Int) async throws {
-        let started = Date()
-        let step = HandsStepText.block(task: "Click \(what).", plan: "1. Click \(what)", history: HandsHistory(), app: "Calculator", screen: CGSize(width: 1024, height: 768),
+        let started = Date(), x = x * 1000 / 1024, y = y * 1000 / 1024
+        let step = HandsStepText.block(task: "Click \(what).", plan: "1. Click \(what)", history: HandsHistory(), app: "Calculator", screen: CGSize(width: 1000, height: 750),
                                        table: HandsStepText.table(HandsScreen(), scale: 1), screenshot: true)
         let reply = try await llm.complete(LLMRequest(tier: .strong, system: HandsTools.system, messages: [.user([.text(step), .jpeg(try picture("calculator"))])],
                                                       tools: HandsTools.all, maxTokens: 600))
         let click = reply.turn.toolCalls.first { $0.name == "click" }?.arguments
         let at = (x: click?["x"]?.int ?? -1, y: click?["y"]?.int ?? -1)
-        let hit = abs(at.x - x) <= 24 && abs(at.y - y) <= 24, inThousandths = abs(at.x * 1024 / 1000 - x) <= 24 && abs(at.y * 768 / 1000 - y) <= 24
-        say("\(hit ? "✓" : "✗") \(what) is at \(x),\(y): clicked \(at.x),\(at.y)\(inThousandths ? ", which is right in thousandths" : "") "
+        let hit = abs(at.x - x) <= 24 && abs(at.y - y) <= 24
+        say("\(hit ? "✓" : "✗") \(what) is at \(x),\(y): clicked \(at.x),\(at.y) "
             + "\(reply.turn.toolCalls.map { "\($0.name) \($0.arguments.serialized())" }) “\(reply.text)”", since: started)
         #expect(hit)
     }

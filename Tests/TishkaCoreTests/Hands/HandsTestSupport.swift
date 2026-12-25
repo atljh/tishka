@@ -140,8 +140,8 @@ final class ManualClock: HandsClock, @unchecked Sendable {
 @MainActor final class FakeDesktop: HandsDesktop {
     var granted = SetupState(accessibility: true, screen: true)
     var requested: [SetupState] = []
-    /// 2 pt per px: a 1024 x 576 screenshot.
-    var screenSize = CGSize(width: 2048, height: 1152)
+    /// 2 pt per px: 1000 x 576 px of a screenshot.
+    var screenSize = CGSize(width: 2000, height: 1152)
     private static let textEdit = HandsApp(name: "TextEdit", bundleID: "com.apple.TextEdit", pid: 10)
     var front: HandsApp? = textEdit { didSet { if let front { seen.append(front) } } }
     private var seen = [textEdit]
@@ -245,11 +245,11 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         freed += 1
         return letsGo
     }
-    func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot {
+    func screenshot(region: CGRect?, side: Int) async throws -> HandsShot {
         if shotFails { throw HandsError("no picture") }
         shots.append(region)
         let size = region?.size ?? screenSize
-        let scale = Double(longEdge) / Double(max(size.width, size.height))
+        let scale = Double(side) / Double(max(size.width, size.height))
         return HandsShot(jpeg: picture ?? Data([0xFF, 0xD8, 0xFF, UInt8(shots.count)]),
                          size: CGSize(width: (Double(size.width) * scale).rounded(), height: (Double(size.height) * scale).rounded()))
     }

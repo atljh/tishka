@@ -174,8 +174,8 @@ import Testing
         rig.llm.then(.calls(Tool.click(700, 500), Tool.click(720, 520)))
         rig.llm.then(.calls(Tool.click(700, 500)))
         _ = await rig.engine.run(task: "click")
-        #expect(rig.llm.text(2).contains("the display changed") && rig.llm.text(2).contains("Screen: 1024x665 pixels."))
-        #expect(rig.desktop.inputs.compactMap { if case .click(let at, _, _, _) = $0 { at.x.rounded() } else { nil } } == [1034], "once, where the new picture has it")
+        #expect(rig.llm.text(2).contains("the display changed") && rig.llm.text(2).contains("Screen: 1000x649 pixels."))
+        #expect(rig.desktop.inputs.compactMap { if case .click(let at, _, _, _) = $0 { at.x.rounded() } else { nil } } == [1058], "once, where the new picture has it")
     }
 
     @Test func thirtyStepsIsTheLimit() async {

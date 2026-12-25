@@ -76,7 +76,7 @@ extension HandsEngine {
         let size = desktop.screenSize
         guard size != run.display else { return }
         run.display = size
-        run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotLongEdge), 0.01)
+        run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotSide), 0.01)
         run.screen = CGSize(width: (Double(size.width) / run.scale).rounded(), height: (Double(size.height) / run.scale).rounded())
     }
 
@@ -262,7 +262,7 @@ extension HandsEngine {
     /// A screenshot, or the sentence that says why there is none.
     func capture(_ region: CGRect?) async throws -> HandsShot {
         do {
-            return try await desktop.screenshot(region: region, longEdge: HandsLimits.screenshotLongEdge)
+            return try await desktop.screenshot(region: region, side: HandsLimits.screenshotSide)
         } catch is CancellationError {
             throw CancellationError()
         } catch {

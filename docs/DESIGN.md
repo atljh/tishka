@@ -431,7 +431,10 @@ them, those in the background included, by their names.
   while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one
   line, because a line break there runs what stands before it. While the key is down nobody else listens, also after a
   refusal and after the minute's cap: what was meant for the caret never reaches the chat.
-- **Hands.** Start on the strong model; needs a provider that sees images. One gate for every action: he points, looks
+- **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
+  pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
+  thousandths of the picture's sides whatever they are told, and there both name the same place.
+  One gate for every action: he points, looks
   afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
   rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
   two: a yes for the one is none for the other when the list has moved meanwhile. What stands on the screen may be
