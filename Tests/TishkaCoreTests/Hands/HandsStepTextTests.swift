@@ -282,14 +282,17 @@ import Testing
         for (name, open) in [("File", false), ("Edit", true)] {
             let item = tree.add("AXMenuBarItem", name, under: bar)
             let menu = tree.add("AXMenu", frame: open ? CGRect(x: 60, y: 24, width: 200, height: 300) : CGRect(x: 0, y: 900, width: 0, height: 0), under: item)
-            tree.add("AXMenuItem", "\(name) item", under: menu)
+            // Under an item lies what it turns into while ⌥ is held, and between items a divider: neither is there to be pressed.
+            for (row, title) in [(1, "\(name) item"), (1, "\(name) item, and no question"), (2, nil), (3, "\(name) more")] {
+                tree.add("AXMenuItem", title, frame: CGRect(x: 60, y: 24 * row, width: 200, height: 20), under: menu)
+            }
         }
         let root = tree.add("AXWindow")
         tree.add("AXButton", "Send", under: root)
         let other = tree.add("AXWindow")
         let bars = AccessibilityWalk.Window(root: bar, title: "", frame: CGRect(x: 0, y: 0, width: 1440, height: 24), menuBar: true)
         let (screen, nodes, _) = AccessibilityWalk.list(windows: [bars, tree.window(root, "Draft"), tree.window(other)], app: "Mail", display: display, read: tree.read)
-        #expect(screen.elements.map(\.name) == ["File", "Edit", "Edit item", "Send"] && nodes.count == 4)
+        #expect(screen.elements.map(\.name) == ["File", "Edit", "Edit item", "Edit more", "Send"] && nodes.count == 5)
         #expect(screen.windows.map(\.menuBar) == [true, false, false] && screen.windows.map(\.front) == [false, true, false])
         let table = HandsStepText.table(screen, scale: 1)
         #expect(table.hasPrefix("== Menu bar: Mail\n") && table.contains("\n== Front window: Mail"), "\(table)")

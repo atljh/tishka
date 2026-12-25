@@ -88,7 +88,10 @@ public enum AccessibilityWalk {
                     // A link's own text, said again by the label inside it.
                     let echo = value != nil && value == screen.elements.last?.name
                     let label = role == "AXStaticText" && value != nil && !echo && labels < cap.labels
-                    if actionable.contains(role) || label {
+                    // A menu's dividers, and what an item turns into while ⌥ is held: it lies where the item does ("Restart"
+                    // without a question, under "Restart…").
+                    let unseen = role == "AXMenuItem" && (name == nil || screen.elements.last.map { $0.role == role && $0.frame == frame } == true)
+                    if actionable.contains(role) && !unseen || label {
                         if role == "AXStaticText" { labels += 1 }
                         count += 1
                         nodes.append(node)
