@@ -138,6 +138,8 @@ public struct HandsElement: Sendable, Equatable {
     public var center: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
     /// Something can be written in it.
     var isField: Bool { HandsTarget(role: role).isText }
+    /// It may know no press, and a click does what a press would.
+    var takesClicks: Bool { role == "AXStaticText" || role == AccessibilityWalk.file || isField }
     /// What to call it: a label is its own text, and a field without a name is told by what stands in it.
     var label: String? { name ?? (role == "AXStaticText" || isField ? value : nil) }
 }

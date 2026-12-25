@@ -45,8 +45,10 @@ public enum AccessibilityWalk {
     static let textLimit = 60
     public static let actionable: Set<String> = [
         "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXComboBox", "AXTextField", "AXTextArea",
-        "AXLink", "AXMenuItem", "AXMenuBarItem", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXTab", "AXSwitch",
+        "AXLink", "AXMenuItem", "AXMenuBarItem", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXTab", "AXSwitch", file,
     ]
+    /// His own word for a file among the icons of the Finder. To Accessibility it is a picture, told from others by its address.
+    static let file = "AXFile"
     static let secureField = "AXSecureTextField"
 
     /// These hide whatever of their contents lies outside of them, and it says where it is all the same.
@@ -87,7 +89,7 @@ public enum AccessibilityWalk {
                 if info.subrole == secureField || info.role == "AXColumn" { continue }
                 // A menu that is closed has all its items, and no size.
                 if info.role == "AXMenu", let size = info.frame?.size, size.width < 4 || size.height < 4 { continue }
-                if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: sight) }), frame.width >= 4, frame.height >= 4 {
+                if let role = role(info), let frame = info.frame.flatMap({ visible($0, on: sight) }), frame.width >= 4, frame.height >= 4 {
                     let name = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
                     let target = HandsTarget(role: role, name: ownName(info))
@@ -139,7 +141,7 @@ public enum AccessibilityWalk {
         for _ in 0..<3 {
             guard let current = node else { break }
             let info = read(current)
-            let role = tidy(info.role)
+            let role = role(info)
             let control = role.map(actionable.contains) ?? false
             if target.role == nil || control {
                 target.role = role ?? target.role
@@ -161,6 +163,10 @@ public enum AccessibilityWalk {
         // What stands in a field, as it is: empty is an answer too. Never a secret, and never a terminal's whole screen.
         if !secretive, RiskRules.isText(target), !RiskRules.isSecret(target), RiskRules.place(target) == nil { target.value = value }
         return target
+    }
+
+    private static func role<Node>(_ info: AccessibilityInfo<Node>) -> String? {
+        info.role == "AXImage" && info.scheme == "file" && line(info.title) != nil ? file : tidy(info.role)
     }
 
     static func ownName<Node>(_ info: AccessibilityInfo<Node>) -> String? {

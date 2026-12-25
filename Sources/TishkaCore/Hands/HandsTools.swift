@@ -6,7 +6,7 @@ public enum HandsTools {
     public static let all: [LLMTool] = [
         tool("plan", "Write or replace your plan for the task: the steps, numbered, one short line each. Call it first on your first step.",
              [("steps", string("The numbered steps."))], say: false),
-        tool("press_element", "Press a button, link, tab, checkbox, menu item, row or label from the element list.",
+        tool("press_element", "Press a button, link, tab, checkbox, menu item, row, file or label from the element list.",
              [("element", integer("The #number from the element list."))]),
         tool("type_into", "Put the cursor in a text field from the element list and type into it: after what stands there (end), before it (start) or in its place (replace).",
              [("element", integer("The #number of the field.")), ("place", choice(TextPlace.allCases.map(\.rawValue))), ("text", string("A line break presses Return. No Tabs: press those with key."))]),

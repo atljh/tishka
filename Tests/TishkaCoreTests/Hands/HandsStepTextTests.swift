@@ -155,8 +155,9 @@ import Testing
         var parents: [Int: Int] = [:]
         @discardableResult
         func add(_ role: String?, _ name: String? = nil, subrole: String? = nil, description: String? = nil, placeholder: String? = nil,
-                 value: String? = nil, frame: CGRect? = CGRect(x: 10, y: 10, width: 50, height: 20), under parent: Int? = nil) -> Int {
-            nodes.append(AccessibilityInfo(role: role, subrole: subrole, title: name, description: description, placeholder: placeholder, value: value, frame: frame))
+                 value: String? = nil, frame: CGRect? = CGRect(x: 10, y: 10, width: 50, height: 20), scheme: String? = nil, under parent: Int? = nil) -> Int {
+            nodes.append(AccessibilityInfo(role: role, subrole: subrole, title: name, description: description, placeholder: placeholder, value: value, frame: frame,
+                                           scheme: scheme))
             let id = nodes.count - 1
             if let parent {
                 nodes[parent].children.append(id)
@@ -188,6 +189,20 @@ import Testing
             "1 AXButton Back -", "2 AXStaticText - Inbox (3)", "3 AXTextField Search cats", "4 AXTextArea Message -", "5 AXCheckBox Remember 1",
         ])
         #expect(nodes == [2, 3, 4, 5, 7], "element #n is nodes[n - 1]")
+    }
+
+    /// Among icons a file is a picture: the desktop had nothing on it.
+    @Test func aFileAmongTheIconsOfTheFinderIsListed() {
+        let tree = Tree(), finder = HandsApp(name: "Finder", bundleID: "com.apple.finder")
+        let root = tree.add("AXScrollArea"), icons = tree.add("AXGroup", under: root)
+        let report = tree.add("AXImage", "report.pdf", scheme: "file", under: icons)
+        tree.add("AXImage", "A picture on a page", scheme: "https", under: icons)
+        tree.add("AXImage", description: "A badge", scheme: "file", under: icons)
+        let screen = AccessibilityWalk.list(windows: [tree.window(root, "")], app: "Finder", display: display, read: tree.read).screen
+        #expect(HandsStepText.table(screen, scale: 1).contains("#1 file \"report.pdf\"") && screen.elements.count == 1)
+        let hit = AccessibilityWalk.target(hit: report, in: finder, parent: { tree.parents[$0] }, read: tree.read)
+        #expect(hit.name == "report.pdf" && RiskRules.check(.click(at: .zero, button: .left, count: 1, modifiers: []), HandsScene(target: hit)) == .allow, "it selects it")
+        #expect(RiskRules.check(.click(at: .zero, button: .left, count: 2, modifiers: []), HandsScene(target: hit)) == .ask("Click “report.pdf” ×2 in Finder?"), "that opens it")
     }
 
     @Test func aPasswordFieldAndEverythingInsideItStayOut() {

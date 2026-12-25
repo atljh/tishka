@@ -73,7 +73,7 @@ enum RiskRules {
     /// empty folder or shows another one. Neither opens a file, nor does it touch what is selected.
     private static func browses(_ action: HandsAction, _ target: HandsTarget) -> Bool {
         switch action {
-        case .click(_, .left, 1, []): ["AXRow", "AXCell", "AXStaticText", "AXTextField"].contains(target.role ?? "")
+        case .click(_, .left, 1, []): ["AXRow", "AXCell", "AXStaticText", "AXTextField", AccessibilityWalk.file].contains(target.role ?? "")
         case .key(let combo, 1): browsing.matches(combo.normalized) && target.role?.hasPrefix("AXMenu") != true
         default: false
         }

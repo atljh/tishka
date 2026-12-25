@@ -473,7 +473,8 @@ them, those in the background included, by their names.
   read nowhere brings a picture with the next step.
 
   The model works from a list of what the app's windows hold: names, and of what stands in a field its lines, sixty
-  characters of an entry and two hundred at either end of a text. It sees the user's own words beside the task that the
+  characters of an entry and two hundred at either end of a text. A file among the icons of the Finder is a picture to
+  Accessibility, and is told from others by its address. The model sees the user's own words beside the task that the
   chat has made of them, and answers in their language. To add a line to a text it need not write the text anew: it says
   whether its words go after what stands there, before it or in its place. A label or the name of a row takes a click and
   knows no press, and those in System Settings say that they were pressed when nothing has happened: so he asks them first,
@@ -522,7 +523,7 @@ them, those in the background included, by their names.
     launchers, script apps, code editors, the apps of other agents, which carry out what is written to them, the
     screens of other computers, the system's own dialogs, System Settings, Control Center, Finder and the file panels.
     Two things are free in the last four, since neither opens a file or touches what is selected: a plain click on a
-    row, a cell, a text or a field, which selects it or turns a page, and the keys for a new folder, window or tab, for
+    row, a cell, a file, a text or a field, which selects it or turns a page, and the keys for a new folder, window or tab, for
     back, forward and up, and for the ways to list the files. A question about a prompt sends the user to the line
     itself, and in a question the system's dialogs are "macOS": nobody knows the helpers behind them by name. An app
     missing from this list loses the lock and is treated like any other: what follows still holds there.

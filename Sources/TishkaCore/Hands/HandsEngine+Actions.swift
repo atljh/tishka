@@ -56,8 +56,8 @@ extension HandsEngine {
         doing(HandsDoing.phrase(action, element: element), run)
         var did = Did(line: "\(call.label): ok")
         do {
-            // A label, the name of a row: it takes a click, and some say that they were pressed when nothing has happened.
-            if case .pressElement(let id) = action, let element, element.role == "AXStaticText" || element.isField, let at = try await desktop.clickSpot(of: id) {
+            // A label, the name of a row, a file: some of them say that they were pressed when nothing has happened.
+            if case .pressElement(let id) = action, let element, element.takesClicks, let at = try await desktop.clickSpot(of: id) {
                 action = .click(at: at, button: .left, count: 1, modifiers: [])
                 did.line = "clicked \(HandsStepText.named(element))"
             }
