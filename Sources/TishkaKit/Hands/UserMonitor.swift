@@ -6,6 +6,12 @@ import TishkaCore
 /// which a global monitor never sees.
 @MainActor final class UserMonitor {
     private(set) var user = HandsUser()
+    /// Where his own key presses got to: another app, or Tishka himself, who has no use for them.
+    struct Keys: Equatable { var arrived = 0, lost = 0 }
+    var keys = Keys()
+    /// Posted with every one of them.
+    static let sawHisKey = Notification.Name("TishkaSawHisKey")
+    var isListening: Bool { !monitors.isEmpty }
     private var monitors: [Any] = []
     private var presses = DoublePress()
     private var held: NSEvent.ModifierFlags = []
@@ -25,7 +31,8 @@ import TishkaCore
         (user, presses, held, self.onStop) = (HandsUser(), DoublePress(), [], onStop)
         rested = CGEvent(source: nil)?.location
         if let global = NSEvent.addGlobalMonitorForEvents(matching: Self.watched, handler: { [weak self] in self?.saw($0, elsewhere: true) }) { monitors.append(global) }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: Self.watched, handler: { [weak self] in self?.saw($0, elsewhere: false); return $0 }) { monitors.append(local) }
+        // A key of his own is no use to his own windows.
+        if let local = NSEvent.addLocalMonitorForEvents(matching: Self.watched, handler: { [weak self] in self?.saw($0, elsewhere: false); return Self.isHisKey($0) ? nil : $0 }) { monitors.append(local) }
     }
 
     func stop() {
@@ -35,10 +42,17 @@ import TishkaCore
         onAct = nil
     }
 
+    private static func isHis(_ event: NSEvent) -> Bool { event.cgEvent?.getIntegerValueField(.eventSourceUserData) == NativeInput.tag }
+    private static func isHisKey(_ event: NSEvent) -> Bool { event.type == .keyDown && isHis(event) }
+
     /// - Parameter elsewhere: outside Tishka's own windows.
     func saw(_ event: NSEvent, elsewhere: Bool) {
         let at = event.cgEvent?.location
-        guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != NativeInput.tag else { return rested = at }   // his own doing
+        if Self.isHisKey(event) {
+            if elsewhere { keys.arrived += 1 } else { keys.lost += 1 }
+            NotificationCenter.default.post(name: Self.sawHisKey, object: self)
+        }
+        guard !Self.isHis(event) else { return rested = at }
         let moved = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].contains(event.type)
         if moved, let at {
             // A mouse on a bad surface trembles by a point or two for ever. A careful hand moves no faster, but it gets somewhere.

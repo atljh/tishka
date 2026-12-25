@@ -309,10 +309,20 @@ import UniformTypeIdentifiers
     }
 
     /// Keys go to whatever has the keyboard, and the user can bring another app there at any moment, in the middle of a long
-    /// text too, or click into one of Tishka's own windows: from then on nothing more is sent.
+    /// text too, or click into one of Tishka's own windows: from then on nothing more is sent. Nor is it once a key has come
+    /// back to Tishka, which happens with none of his windows having the keyboard as well (macOS 27, after a menu).
     private func whileInFront(_ app: HandsApp?, _ keys: @escaping @MainActor () async throws -> Void) async throws {
-        let news = [(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification), (.default, NSWindow.didBecomeKeyNotification)]
-        try await Self.send(keys, unless: news) { NSApplication.shared.keyWindow != nil || app.map { !self.isFront($0.pid) } == true }
+        let news = [(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification), (.default, NSWindow.didBecomeKeyNotification),
+                    (.default, UserMonitor.sawHisKey)]
+        let monitor = monitor
+        monitor.keys = UserMonitor.Keys()
+        let lost = { HandsError("the keys did not get to the app: the system gave them to \(AppInfo.name) instead", partly: monitor.keys.arrived > 0) }
+        do {
+            try await Self.send(keys, unless: news) { monitor.keys.lost > 0 || NSApplication.shared.keyWindow != nil || app.map { !self.isFront($0.pid) } == true }
+        } catch is HandsError where monitor.keys.lost > 0 { throw lost() }
+        // The first of them may still be on its way.
+        if monitor.isListening { _ = await Self.settles(UserMonitor.sawHisKey, from: .default, within: 0.25) { monitor.keys != UserMonitor.Keys() } }
+        if monitor.keys.lost > 0 { throw lost() }
     }
 
     /// Sends `keys` until `elsewhere` holds. It is asked before the first of them and at each of the `news`.

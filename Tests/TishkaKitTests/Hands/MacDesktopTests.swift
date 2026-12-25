@@ -208,6 +208,31 @@ import Testing
         }
     }
 
+    /// On macOS 27, once the user had opened a menu and closed it, every key went to Tishka himself, and "Written." he said.
+    @Test func aKeyThatComesBackToHimIsNotSaidToBePressed() async throws {
+        let desktop = MacDesktop(input: sink.input()), monitor = desktop.monitor
+        func seen(elsewhere: Bool, late: Bool = false) {
+            sink.after = { [sink] number in
+                guard let event = NSEvent(cgEvent: sink.events[number - 1]) else { return }
+                if late { Task { monitor.saw(event, elsewhere: elsewhere) } } else { monitor.saw(event, elsewhere: elsewhere) }
+            }
+        }
+        let long = String(repeating: "abcdefgh", count: 50), lost = HandsError("the keys did not get to the app: the system gave them to Tishka instead")
+        monitor.start {}
+        defer { monitor.stop() }
+
+        seen(elsewhere: true, late: true)
+        try await desktop.perform(.key(KeyCombo(modifiers: .command, key: "s"), repeats: 1), in: nil)
+        #expect(sink.types == [.keyDown, .keyUp])
+        for late in [false, true] {
+            seen(elsewhere: false, late: late)
+            await #expect(throws: lost) { try await desktop.perform(.key(KeyCombo(modifiers: .command, key: "s"), repeats: 1), in: nil) }
+            sink.events = []
+            await #expect(throws: lost) { try await desktop.perform(.type(long), in: nil) }
+            #expect(sink.events.count < 20 && sink.types.last == .keyUp, "the rest stays unsent")
+        }
+    }
+
     @Test func stoppingTheTaskIsNotAnotherAppsDoing() async {
         let desktop = MacDesktop(input: sink.input())
         let holding = Task { try await desktop.perform(.holdKey(KeyCombo(key: "down"), seconds: 300), in: nil) }

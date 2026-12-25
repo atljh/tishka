@@ -250,6 +250,17 @@ import Testing
         #expect(monitor.user.acts == 3, "a click on the island is an answer to him")
     }
 
+    /// The system can hand his keys to himself, though none of his windows has the keyboard.
+    @Test func whereHisOwnKeysGotToIsSeen() throws {
+        monitor.saw(try key(0), elsewhere: false)
+        monitor.saw(try event(.leftMouseDown, his: true), elsewhere: false)
+        #expect(monitor.keys == UserMonitor.Keys(), "the user's own, and a click")
+        monitor.saw(try key(0, his: true), elsewhere: true)
+        monitor.saw(try key(0, his: true), elsewhere: false)
+        monitor.saw(try key(0, his: true), elsewhere: false)
+        #expect(monitor.keys == UserMonitor.Keys(arrived: 1, lost: 2) && monitor.user.acts == 0)
+    }
+
     /// Whoever writes is still at it. Return, Tab, Esc and a shortcut end that or go elsewhere.
     @Test func whatIsWrittenIsToldFromOtherKeys() throws {
         for code: CGKeyCode in [0, 49, 51, 123] { monitor.saw(try key(code), elsewhere: true) }   // a, a space, one letter back, an arrow
