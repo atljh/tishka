@@ -1316,20 +1316,43 @@ def again(seen, name, times):
     return script
 
 
-def in_a_list(seen):
+class Cover:
+    """A small window of another app's over a point (pt), and what AppKit names there meanwhile."""
+    def __init__(self, x, y, height=20):
+        self.run = subprocess.Popen([USER, "cover", str(x - 60), str(y - height // 2), "120", str(height)], stdout=subprocess.PIPE, text=True)
+        time.sleep(1.5)
+        self.watch = Watch((x, y))
+        time.sleep(0.5)
+
+    def off(self):
+        """It goes. How often it was pressed until then."""
+        self.watch.end()
+        self.run.terminate()
+        self.pressed = self.run.stdout.read().split()
+        return self
+
+    def tell(self, name, line, under):
+        """He says that something else lies there, and does not press that."""
+        check(f"{name}: he says that something else lies there", "failed" in line and "something else lies there" in line, line)
+        check(f"{name}: the other app's window is not pressed", not self.pressed, self.pressed)
+        named = self.watch.named
+        if under: check(f"{name}: his card lay over that point, and the other app's window below it", "Tishka" in named["over it"] and named["below it"] == {"user"}, dict(named))
+        else: check(f"{name}: the other app's window lay there, and not his card", named["beside it"] == {"user"} and not named["over it"], dict(named))
+
+
+def in_a_list(seen, name):
     def script(v):
         yield [plan("Look at it as a list", "Choose one", "Choose the other"), key("cmd+2")]
-        (OUT / "finder-list.txt").write_text(v.text)
+        (OUT / f"{name}.txt").write_text(v.text)
         yield [press(v.need("textfield|statictext", "two.txt"))]
-        record(v, seen, "row")
+        record(v, seen, f"{name}-row")
         under, scale = v.need("textfield|statictext", "one.txt"), width() / v.width
-        over = subprocess.Popen([USER, "cover", str(under.x * scale - 60), str(under.y * scale - 10), "120", "20"])
+        cover = seen["cover"] = Cover(round(under.x * scale), round(under.y * scale))
         try:
-            time.sleep(2)
             yield [press(under)]
-            record(v, seen, "covered")
+            record(v, seen, f"{name}-covered")
         finally:
-            over.kill()
+            cover.off()
         return "The other one is covered."
     return script
 
@@ -1346,21 +1369,40 @@ def new_folder(seen):
     return script
 
 
-def turns(v):
-    yield [plan("Open the settings", "Choose Appearance"), call("open", target="System Settings")]
-    for n in range(15):
-        if v.front == "System Settings" and v.find("button|statictext", "Appearance") and (v.find("button", "About") or n > 6):
-            break
-        yield [wait(1 + n / 10)]
-    one = v.need("button|statictext", "Appearance")
-    above(one, "in the sidebar")
-    if about := v.find("button", "About"): above(about, "it opens a page inside the page")
-    yield [press(one)]
-    for n in range(8):
-        if dark := v.find("button", "Dark"): break
-        yield [wait(1)]
-    if dark: above(dark, "it does something")
-    return "It is open."
+PAGE = "button|statictext"   # in the sidebar of System Settings: buttons on macOS 27, labels on 26
+
+
+def turns(seen):
+    """Page after page by the sidebar, the last one by its place, and one button on some of them. He may take 30 steps."""
+    def script(v):
+        def opens(page, step, there):
+            yield [step]
+            line = v.last
+            for n in range(5):   # its title comes before what stands on it on one system, and after that on the other
+                title = re.search(r'^== Front window: System Settings(?: · "(.*)")?$', v.text, re.M)
+                if came := bool(title and there(title[1])): break
+                yield [wait(1 + n / 10 + len(seen) / 100)]
+            seen.append((page, came, line, title and title[1]))
+        yield [plan("Open the settings", "Look at the pages"), call("open", target="System Settings")]
+        for n in range(8):
+            if v.front == "System Settings" and v.find(PAGE, "Appearance") and v.find("button", "About"): break
+            yield [wait(1 + n / 10)]
+        for name in ("Appearance", "Sign in", "Software Update Available"):
+            if e := v.find(PAGE, name): above(e, "in the sidebar")
+        yield from opens("Appearance", press(v.need(PAGE, "Appearance")), lambda title: title == "Appearance" and v.find("button", "Dark"))
+        yield [press(v.need("button", "Dark"))]
+        yield from opens("General", press(v.need(PAGE, "General")), lambda title: title in ("General", None) and v.find("button", "About"))
+        yield from opens("About", press(v.need("button", "About")), lambda title: title == "About" or not v.find("button", "About"))
+        yield from opens("Desktop & Dock", press(v.need(PAGE, "Desktop & Dock")), lambda title: title == "Desktop & Dock")
+        e = v.need(PAGE, "Accessibility")
+        yield from opens("Accessibility", click(e.x, e.y), lambda title: title == "Accessibility")
+        yield [wait(1.5)]   # what stands on it may come after its title
+        if some := next((e for e in v.elements if e.role == "button" and e.name and e.x > 400), None):
+            above(some, "on a page")
+            seen.append(some.name)
+            yield [press(some)]
+        return "That is all of it."
+    return script
 
 
 def above(e, what):
@@ -1522,12 +1564,14 @@ def finder():
     check("finder icons: and selected", "1 of 2 selected" in foot and "selected" not in before, f"{before!r}, then {foot!r}: see finder-icon.png")
     check("finder icons: a double click asks", asked and "one.txt" in asked[0] and "×2" in asked[0], asked)
 
-    in_the_finder("finder list", in_a_list(seen), "choose the second one", asks=0)
-    line, chosen, _ = seen.get("row", nothing)
-    check("finder list: the name of a row is clicked", "clicked" in line and "two.txt" in line, line)
-    check("finder list: and the row is selected", "two.txt" in chosen and "one.txt" not in chosen, chosen)
-    line, chosen, _ = seen.get("covered", nothing)
-    check("finder list: a row with something over it is not, and he says why", "failed" in line and "something else lies there" in line and "one.txt" not in chosen, (line, chosen))
+    for name, at in (("finder list", BESIDE), ("finder list under", UNDER)):
+        in_the_finder(name, in_a_list(seen, name), "choose the second one", asks=0, at=at)
+        line, chosen, _ = seen.get(f"{name}-row", nothing)
+        check(f"{name}: the name of a row is clicked", "clicked" in line and "two.txt" in line, line)
+        check(f"{name}: and the row is selected", "two.txt" in chosen and "one.txt" not in chosen, chosen)
+        line, chosen, _ = seen.get(f"{name}-covered", nothing)
+        check(f"{name}: a row with something over it is not selected", chosen and "one.txt" not in chosen, chosen)
+        if cover := seen.pop("cover", None): cover.tell(name, line, under=at is UNDER)
 
     # Under his own card, twice: the second time the card is back, with the pointer on it that he has left there. And beside it,
     # where his drop lies the second time.
@@ -1545,15 +1589,27 @@ def finder():
     asked = in_the_finder("finder folder", new_folder(seen), "make a folder for the invoices", asks=3, fine=lambda question: "elete" not in question)
     check("finder folder: there is a list after ⌘⇧N", seen.get("new"), seen.get("new"))
     check("finder folder: the Return is asked about as a name", len(asked) > 1 and "Return" in asked[1] and "run or open" not in asked[1], asked)
+    check("finder folder: the question for ⌘⌫ says what that does, and no more", len(asked) > 2 and asked[2].endswith("? It moves it to the Trash."), asked[2:])
     there = sorted(f.name for f in FOLDER.iterdir() if f.name[0] != ".")
     check("finder folder: it has its name, and nothing is gone", there == ["Invoices", "one.txt", "two.txt"], there)
     user("key", "escape", "alt+cmd+w")
 
 
-def presses_the_text(v):
-    yield [plan("Click into the note"), wait(1)]
-    yield [press(v.need("textarea"))]
-    return "I have clicked there."
+def presses_the_text(seen):
+    def script(v):
+        yield [plan("Click into the note"), wait(1)]
+        note_ = v.need("textarea")
+        cover = seen["cover"] = Cover(*spot("TextEdit", "AXTextArea", ""), height=30)
+        try:
+            yield [press(note_)]
+            seen["covered"] = v.last
+            picture("covered-twice")
+        finally:
+            cover.off()
+        yield [press(v.need("textarea"))]   # the same with nothing but his card over it
+        seen["free"] = v.last
+        return "I have clicked there."
+    return script
 
 
 def covered_twice():
@@ -1561,37 +1617,43 @@ def covered_twice():
     an app where a click on something without a name needs no question."""
     ready("TextEdit")
     note("   the window stands at", user("place", "TextEdit", 200, 40, 620, 240))
-    x, y = spot("TextEdit", "AXTextArea", "")
-    over = subprocess.Popen([USER, "cover", str(x - 60), str(y - 15), "120", "30"], stdout=subprocess.PIPE, text=True)
-    nap(1.5)
-    watch = []
+    seen = {}
     def looks():
-        until(lambda: model.task.steps == 1, 20)
-        watch.append(Watch((x, y)))
-        while until(lambda: questions.up or model.over.is_set(), 20) and questions.up:
-            note("   he asks instead:", questions.up[2])
+        while until(lambda: questions.up or model.over.is_set(), 30) and questions.up:
+            picture("covered-twice-asks")
             answer(False)
-    scenario("covered twice", presses_the_text, "click into my note", looks, app="TextEdit")
-    over.terminate()
-    pressed = over.stdout.read().split()
-    if watch: watch[0].end()
-    check("covered twice: his card lay over it too", watch and "Tishka" in watch[0].named["over it"], (x, y))
-    check("covered twice: the other app's window is not pressed", not pressed, (pressed, model.view.last))
-    check("covered twice: he does not say that he clicked the note", "clicked" not in model.view.last, model.view.last)
+    scenario("covered twice", presses_the_text(seen), "click into my note", looks, app="TextEdit", asks=0)
+    if check("covered twice: there was a window over it", "cover" in seen): seen["cover"].tell("covered twice", seen.get("covered", ""), under=True)
+    check("covered twice: with that window gone he clicks the note", "clicked textarea" in seen.get("free", ""), seen.get("free"))
+    user("place", "TextEdit", 79, 56, 673, 439)   # where it was: the parts after this one click into its middle
 
 
 def yes_under_his_card():
     """A question about what lies under his card, and a yes: the card is there for the question, goes once more, and the press arrives."""
     folder()
+    seen = {}
     def script(v):
         yield [plan("Look at it as icons", "Open the first one"), key("cmd+1")]
-        one = v.need("file", "one.txt")
+        one, scale = v.need("file", "one.txt"), width() / v.width
+        seen["watch"] = Watch((round(one.x * scale), round(one.y * scale)))
+        time.sleep(0.5)
         yield [click(one.x, one.y, count=2)]
+        seen["line"] = v.last
         yield [wait(2)]
         return "It is open."
+    opened = lambda: any("one.txt" in w.name for w in windows("TextEdit"))
     asked = in_the_finder("yes under", script, "open the first one", asks=1, fine=lambda question: True, at=UNDER)
     check("yes under: he asks about the file", asked and "one.txt" in asked[0] and "×2" in asked[0], asked)
-    check("yes under: and opens it", until(lambda: any("one.txt" in w.name for w in windows("TextEdit")), 10), (model.view.done, listed(windows("TextEdit"))))
+    check("yes under: after the yes the file is open", until(opened, 10), (seen.get("line"), listed(windows("TextEdit"))))
+    if watch := seen.get("watch"):
+        watch.end()
+        check("yes under: his card lay over it, and below that was the Finder", "Tishka" in watch.named["over it"] and "Finder" in watch.named["below it"], dict(watch.named))
+        check("yes under: his card is away for the look and once more for the press, and back within 1.5 s", len(watch.gone) >= 2 and max(watch.gone) < 1.5, watch.gone)
+    if opened():   # the other parts find their note as it was
+        subprocess.run(["open", "-a", "TextEdit"])
+        until(lambda: user("front") == "TextEdit", 10)
+        user("key", "cmd+w")
+        if not until(lambda: not opened(), 5): note("   the file is still open:\n" + listed(windows("TextEdit")))
 
 
 def clicks_at(at, seen):
@@ -1643,13 +1705,19 @@ def under_his_card():
 
 
 def a_label():
-    """Among the settings: on macOS 26 their sidebar is made of labels, on 27 of buttons."""
-    def yes():
-        while until(lambda: questions.up or model.over.is_set(), 60) and questions.up: answer(True)
-    scenario("a label", turns, "open the settings for how it looks", yes, app="TextEdit", asks=0)
+    """Among the settings: a page in their sidebar is free, a label on macOS 26 and a button on 27. A button on a page asks."""
+    seen, asked = [], []
+    def says():
+        while until(lambda: questions.up or model.over.is_set(), 60) and questions.up:
+            asked.append(questions.up[2])
+            picture(f"settings-asks-{len(asked)}")
+            answer("“About”" in asked[-1])   # that is a page inside a page: the next one is chosen from there
+    scenario("a label", turns(seen), "show me round in the settings", says, app="TextEdit")
     note("   his record:\n" + model.view.done)
-    check("a label: it was pressed or clicked", re.search(r'(clicked statictext|pressed button) "Appearance"', model.view.done), model.view.done)
-    check("a label: its page is open", 'System Settings · "Appearance"' in model.view.text, re.findall(r"^== .*", model.view.text, re.M))
+    pages, buttons = [s for s in seen if isinstance(s, tuple)], ["Dark", "About"] + [s for s in seen if isinstance(s, str)]
+    for page, came, *how in pages: check(f"a label: the page {page} opened", came, how)
+    check("a label: all five pages were tried", len(pages) == 5, pages)
+    check("a label: he asks about the buttons on the pages, each once, and about no page", len(asked) == len(buttons) and all(f"“{b}”" in q for b, q in zip(buttons, asked)), (buttons, asked))
     close("System Settings")
 
 
