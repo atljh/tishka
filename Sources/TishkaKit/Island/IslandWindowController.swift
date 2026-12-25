@@ -54,7 +54,7 @@ public final class IslandWindowController {
         host.sizingOptions = []   // the stage has one size; SwiftUI's wishes must not resize the panel
 
         let content = HoverView(frame: .zero)
-        content.onHover = { [weak self] in self?.setHover($0) }
+        content.onHover = { [weak self] in self?.pointer(isOn: $0) }
         panel.contentView = content
         panel.title = AppInfo.name
         panel.onSecondaryClick = { [weak island] in island?.handle(.menu) }
@@ -206,6 +206,14 @@ public final class IslandWindowController {
     }
 
     // MARK: - Pointer and keyboard
+
+    /// What the window server says. macOS' own island lies over the card round it: a pointer that goes onto that has left the
+    /// panel, and not the card.
+    private func pointer(isOn on: Bool) {
+        if !on, let own = model.ctx.metrics.systemsIsland, let screen,
+           Self.pointer(panel.pointer, isOver: panel.frame.intersection(screen.global(own))) { return }
+        setHover(on)
+    }
 
     private func setHover(_ on: Bool) {
         guard on != hovering else { return }

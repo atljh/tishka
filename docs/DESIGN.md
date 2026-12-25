@@ -240,6 +240,15 @@ it is a capsule centred in the menu bar: height `max(22, menuBar - 6)`, vertical
 first, then the line. Geometry comes from `NSScreen` (`safeAreaInsets`, `auxiliaryTopLeftArea`,
 `auxiliaryTopRightArea`), never from a guess, and is recomputed when screens change.
 
+The MacBook Pro of late 2026 has its camera in an island of macOS' own. That one lies over every window, whatever its
+level, is in no screenshot, and grows with music, a timer or the microphone in use, and no window is told how wide it is.
+So he keeps out of its reach **[ours]**. At rest he is a circle at its left, as high as it is, and the island stays the
+user's to click and to pull Spotlight from. A line or a card goes round it and leaves 84 pt free to either side of the
+camera; he himself never moves. The `NSScreen` numbers tell it from a notch: that is about six times as wide as it is deep,
+this one and a half times. How far it reaches (33 pt high, up to 77 to a side, 4 more all round under the pointer) others
+have [measured](https://github.com/vorssaint/vorssaint-utils/issues/3998) on that Mac, and everything scales with the
+display's mode. There are ways to draw over it: private ones, and they would hide the light that says the microphone is on.
+
 **Open.** 420 pt wide (wider only if the notch demands it), bottom corners 24, content padding 14, sections in
 this order, each present only when its data is:
 

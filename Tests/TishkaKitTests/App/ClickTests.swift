@@ -14,7 +14,7 @@ import TishkaCore
     private func clicks(on snapshot: IslandSnapshot, step: Double = 7) async throws -> [(y: Double, actions: [IslandAction])] {
         _ = NSApplication.shared
         let sent = Sent()
-        var ctx = IslandContext(metrics: IslandRenderer.metrics(notch: false))
+        var ctx = IslandContext(metrics: IslandRenderer.metrics(.capsule))
         ctx.live = true
         ctx.send = { sent.actions.append($0) }
         let model = IslandModel(snapshot: snapshot, ctx: ctx), stage = ctx.metrics.stage

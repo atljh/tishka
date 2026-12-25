@@ -97,7 +97,7 @@ import TishkaCore
 
 @Suite struct MirrorTests {
     @Test func theCameraIsLetGoWhileNobodySeesTheIsland() {
-        var ctx = IslandContext(metrics: IslandRenderer.metrics(notch: false))
+        var ctx = IslandContext(metrics: IslandRenderer.metrics(.capsule))
         ctx.live = true
         #expect(MirrorView.access(ctx) == .unavailable, "the test runner has no usage text for the camera, like `swift run tishka`")
         ctx.visible = false   // hidden, or covered
@@ -207,7 +207,7 @@ import TishkaCore
 
     @MainActor @Test func nobodyFollowsTheMicrophoneWhileTheIslandIsNotSeen() {
         let island = Island(stateFile: nil)
-        var ctx = IslandContext(metrics: IslandRenderer.metrics(notch: false))
+        var ctx = IslandContext(metrics: IslandRenderer.metrics(.capsule))
         ctx.island = island
         for (visible, level) in [(true, 0.8), (false, 0.4)] {
             ctx.visible = visible

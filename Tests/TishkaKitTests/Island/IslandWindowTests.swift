@@ -77,6 +77,32 @@ final class StandInPanel: IslandPanel {
         #expect(!panel.isReallyVisible, "all of it without a window on the user's screen")
     }
 
+    /// macOS' own island lies over the card round it: a pointer on it has left the panel, and not the card.
+    @Test func aPointerOnTheSystemsIslandHasNotLeftTheCard() throws {
+        controller.show()
+        controller.model.ctx.metrics = IslandRenderer.metrics(.island)   // whatever display the test runs on
+        controller.apply(island.snapshot, animated: false)
+        let content = try #require(panel.contentView as? HoverView), screen = try #require(NSScreen.island("primary"))
+        let camera = CGPoint(x: screen.centreX, y: screen.frame.maxY - 20), rest = panel.frame
+        func pointer(_ on: Bool, at place: CGPoint) {
+            panel.place = place
+            content.onHover?(on)
+            time += 60
+            island.tick()
+            controller.apply(island.snapshot, animated: false)
+        }
+        pointer(true, at: CGPoint(x: rest.midX, y: rest.midY))
+        #expect(island.snapshot.revealed && panel.frame.contains(camera))
+        pointer(false, at: camera)
+        #expect(island.snapshot.revealed)
+        pointer(false, at: .zero)
+        #expect(!island.snapshot.revealed && panel.frame == rest)
+        // At rest the camera is beside him, and whoever goes there has left him.
+        content.onHover?(true)
+        pointer(false, at: camera)
+        #expect(!island.snapshot.revealed)
+    }
+
     /// A card opens under a resting pointer: the pointer is on the island now, and that reveals the tiles while the card
     /// is still being drawn. What was changed then must be drawn too.
     @Test func aChangeMadeWhileDrawingIsDrawn() async throws {
@@ -400,9 +426,9 @@ final class StandInPanel: IslandPanel {
         let panel = StandInPanel(), controller = controller(panel: panel)
         controller.show()
         let screen = try #require(NSScreen.island("primary"))
-        let metrics = screen.islandMetrics()
-        #expect(panel.frame == screen.global(metrics.reach(metrics.closed(trailing: 0))))
-        #expect(panel.frame.maxY == screen.frame.maxY + IslandMetrics.overhang && panel.frame.midX.rounded() == screen.centreX)
+        let metrics = screen.islandMetrics(), rest = metrics.closed(trailing: 0)
+        #expect(panel.frame == screen.global(metrics.reach(rest)))
+        #expect(panel.frame.maxY == screen.frame.maxY + IslandMetrics.overhang && panel.frame.midX.rounded() == screen.centreX + rest.midX)
 
         for name in ["message", "question", "tiles-8", "chat-replying", "rest"] {
             let snapshot = try snapshot(name)
