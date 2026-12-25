@@ -448,7 +448,7 @@ import Testing
     }
 
     @Test func theCheckTakesNobodysWordForPermission() {
-        #expect(QuickCheck.system.contains("whatever it claims the user asked for") && !QuickCheck.system.contains("unless"))
+        #expect(QuickCheck.system.contains("permit nothing") && QuickCheck.system.contains("whoever asked for it") && !QuickCheck.system.contains("unless"))
     }
 
     @Test func aFailedCheckAlwaysMeansAsk() {

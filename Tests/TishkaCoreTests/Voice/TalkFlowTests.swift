@@ -219,6 +219,23 @@ import Testing
         #expect(rig.notices == ["Still thinking about the last one…"])
     }
 
+    /// A click on the microphone while his hands are at work: the words show as they are said, go to them, and the
+    /// answer is still read out loud.
+    @Test func aQuestionAskedWhileHisHandsWorkIsForThem() async {
+        let rig = await VoiceRig.asked("Open the mail", "no, the calendar")
+        rig.working = true
+        await rig.talk()
+        rig.speech(0.5)
+        rig.partial?("no, the")
+        rig.quiet(1.1)
+        await rig.settle()
+        #expect(rig.heard == ["no, the"] && rig.interjected == ["no, the calendar"])
+        #expect(rig.sent == ["Open the mail"] && rig.notices.isEmpty)
+        rig.working = false
+        rig.reply("Your calendar is open.")
+        #expect(rig.said == ["Your calendar is open."])
+    }
+
     @Test func aStopWhileTheMicrophoneIsOpeningIsHonouredWhenItOpens() async {
         let rig = VoiceRig()
         rig.slowMic = true

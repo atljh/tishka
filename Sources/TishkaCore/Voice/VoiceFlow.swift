@@ -245,9 +245,8 @@ import Foundation
             setHandsFree(false)
         case .success(let heard):
             let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
-            // Said while he is still on the last one, it goes nowhere. A chat busy with someone
-            // else's turn drops it without a word too: nothing to wait for.
-            if !wasForHands(text, in: current), !awaitingReply, !NoiseFilter.isNoise(text, overheard: true) { send(text) }
+            // Said while he is still on the last one, it is for his hands, or goes nowhere without a word.
+            if !wasForHands(text, in: current), !NoiseFilter.isNoise(text, overheard: true) { send(text) }
         }
     }
 

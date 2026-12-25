@@ -127,6 +127,30 @@ import Testing
         #expect(rig.sent == ["What time is it?"])   // and the second was said while he is on it
     }
 
+    /// "Open the mail." He is at it. "No, the calendar." That is what being talked to while he works is for.
+    @Test func whileHisHandsAreAtWorkWhatIsSaidIsForThem() async {
+        let rig = await VoiceRig.listening()
+        rig.transcripts = ["Open the mail", "no, the calendar", "Thank you.", "and find Monday"].map { .success($0) }
+        await rig.utter()
+        rig.speech(1)
+        #expect(rig.sessions.count == 1, "he is still thinking about what to do: nobody listens yet")
+        rig.quiet(1.1)
+        rig.working = true
+        rig.flow.refresh()
+        for _ in 0..<3 { await rig.utter() }
+        #expect(rig.interjected == ["no, the calendar", "and find Monday"], "and not what is said in passing")
+        #expect(rig.sent == ["Open the mail"] && rig.notices.isEmpty)
+
+        rig.working = false
+        rig.flow.refresh()
+        rig.speech(1)
+        #expect(rig.sessions.count == 4, "his hands are done, and he is at his answer")
+        rig.reply("Done.")
+        rig.transcripts = [.success("thanks, what is next?")]
+        await rig.utter()
+        #expect(rig.sent == ["Open the mail", "thanks, what is next?"])
+    }
+
     @Test func whatIsDroppedHoldsNobodyUp() async {
         let rig = await VoiceRig.listening()
         rig.slowTranscripts = true
@@ -171,6 +195,7 @@ import Testing
         #expect(rig.sessions.count == 1)   // still waiting
 
         rig.advance(1)
+        rig.chatBusy = false   // it is free again, and nobody said so
         await rig.utter()
         #expect(rig.sent == ["Anyone there?", "Hello?"])
     }

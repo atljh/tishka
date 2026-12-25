@@ -7,7 +7,7 @@ enum ChatTools {
         description: "Do something on the user's Mac with your hands: open an app, click, type, read what a window says. "
             + "Call it only when the user asks for something to be done. Your hands ask the user themselves before "
             + "anything that sends, deletes or pays. The result says how it ended (state), what was really done "
-            + "(actions) and what was found (notes). Call it once for a request; never call it again to check or to redo.",
+            + "(actions), what was found (notes) and what the user told your hands meanwhile. Call it once for a request; never call it again to check or to redo.",
         schema: ["type": "object",
                  "properties": ["task": ["type": "string", "description": "The request in plain words, as the user put it."]],
                  "required": ["task"], "additionalProperties": false])
@@ -34,7 +34,8 @@ enum ChatTools {
     }
 
     /// Carries out one call. Never throws: a failure is a result the model can talk about.
-    @MainActor static func run(_ call: LLMToolCall, with hands: any HandsPort) async -> Ran {
+    /// - Parameter asked: the user's message.
+    @MainActor static func run(_ call: LLMToolCall, asked: String, with hands: any HandsPort) async -> Ran {
         switch call.name {
         case lookAtScreen.name:
             guard let picture = await hands.screenshot() else {
@@ -47,14 +48,16 @@ enum ChatTools {
             guard !task.isEmpty else {
                 return failed(call, what: call.name, tr("I did not get what to do.", "Я не понял, что нужно сделать."))
             }
+            let outcome = await hands.run(task: task, asked: asked)
             let what = "hands, asked for \"\(ChatMemory.plain(task, 200))\""
-            let outcome = await hands.run(task: task)
+                + outcome.added.suffix(5).map { ", then the user said \"\(ChatMemory.plain($0, 200))\"" }.joined()
             let steps = outcome.actions.suffix(10).map { ChatMemory.plain($0, 100) }
             let ranSteps = "Steps that ran: \(steps.isEmpty ? "none" : steps.joined(separator: ", "))"
             var report: JSONValue = ["state": .string(outcome.state.rawValue),
                                      "actions": .array(outcome.actions.suffix(10).map(JSONValue.string)),
                                      "notes": .array(outcome.notes.suffix(6).map(JSONValue.string))]
             if let app = outcome.app { report["app"] = .string(app) }
+            if !outcome.added.isEmpty { report["user_said_meanwhile"] = .array(outcome.added.suffix(5).map(JSONValue.string)) }
             guard outcome.state != .failed else {
                 let error = outcome.error ?? tr("My hands did not work.", "Руки не послушались.")
                 report["error"] = .string(error)

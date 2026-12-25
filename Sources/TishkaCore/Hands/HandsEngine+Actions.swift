@@ -16,9 +16,9 @@ extension HandsEngine {
         }
         for raw in calls {
             try checkpoint(run)
-            // The user comes first. The model wrote this about another app than the one he is in now.
+            // The user comes first. The model wrote this without knowing what they have said or done since.
             if let astray = self.astray(run) {
-                note(Did(line: "\(astray), so nothing more of your reply ran: look again first", failed: true), "another app came to the front: nothing ran")
+                note(Did(line: "\(astray), so nothing more of your reply ran: look again first", failed: true), "the user said or did something: nothing ran")
                 break
             }
             let call: HandsCall

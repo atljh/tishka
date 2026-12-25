@@ -5,17 +5,25 @@ import Foundation
 extension VoiceFlow {
     /// What is said while Tishka's hands ask "May I?" does not go to the chat, and nothing answers
     /// it. A no in it stops them: also one that began before they asked, or was meant for the
-    /// question before. Nothing said can let them go on (`VoiceAnswer`).
+    /// question before; and what it says beside the no is for them too. Nothing said can let them go on (`VoiceAnswer`).
     func wasForHands(_ text: String, in current: Recording) -> Bool {
         let pending = effects.confirmPending()
-        if pending, VoiceAnswer.isNo(text) { effects.cancelConfirm() }
+        if pending, VoiceAnswer.isNo(text) {
+            effects.cancelConfirm()
+            if VoiceAnswer.saysMore(text) { _ = effects.interject(text) }
+        }
         return pending || current.asked
     }
 
-    /// False when the chat is busy with another turn. The chat echoes what it accepts by itself.
+    /// While the chat is busy with a turn it is for his hands, if they are at work. False: it was for nobody.
+    /// The chat echoes what it accepts by itself.
     @discardableResult func send(_ text: String) -> Bool {
-        guard !effects.chatBusy() else { return false }
         let text = String(text.prefix(Self.chatLimit))
+        if effects.chatBusy() {
+            guard effects.interject(text) else { return false }
+            if replying { spoken = settings().speak && !asking && !dictating }   // a click to say it had silenced the reply
+            return true
+        }
         turn += 1
         let turn = self.turn
         spoken = settings().speak && !asking && !dictating   // it took a while to become text: he does not talk into what is being said by now

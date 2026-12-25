@@ -22,6 +22,8 @@ import CoreGraphics
     var run: HandsRun?
     /// Why nobody is at the Mac right now.
     private var absences: Set<Absence> = []
+    /// He was told to stop since the last task was asked for, whatever he was at: the task, or a question of a Mac command.
+    private var stopped = false
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
@@ -49,13 +51,34 @@ import CoreGraphics
         if let command = MacCommand.match(text) { return await runMac(command, own: true).reply }
         guard let quick = InstantCommand.match(text), let command = await resolve(quick) else { return nil }
         if let obstacle { return HandsReply(obstacle) }
-        let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), own: true) { try await self.instantly(command, $0) }
+        let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), asked: text, own: true) { try await self.instantly(command, $0) }
         return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."))
     }
 
     /// Do something on the Mac, step by step, with a model that sees the screen. Never throws:
     /// whatever happens comes back as the outcome, and the island has been told already.
-    public func run(task: String) async -> HandsOutcome {
+    /// - Parameter asked: the user's own words. The task is a model's, and a model reads what others wrote.
+    public func run(task: String, asked: String) async -> HandsOutcome {
+        stopped = false
+        var outcome = await attempt(task, asked: asked)
+        outcome.halted = stopped
+        return outcome
+    }
+
+    /// Something the user says while he works. It counts from now on: what the model is thinking out, what he asks and what
+    /// is left to do of the last reply were thought out without it, and are dropped.
+    /// - Returns: false when no model is at a task, so that it was not for his hands.
+    public func hear(_ words: String) -> Bool {
+        let words = words.oneLine.clipped(HandsLimits.addedCharacters)
+        guard let run, !run.own, !run.instant, run.stop == nil, !words.isEmpty else { return false }
+        run.added.append(words)
+        run.thinking?.cancel()
+        questions.takeBack()
+        status(tr("Got it", "Понял"))
+        return true
+    }
+
+    private func attempt(_ task: String, asked: String) async -> HandsOutcome {
         let task = String(task.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
         if let obstacle { return HandsOutcome(state: .failed, error: obstacle) }
         guard !task.isEmpty else {
@@ -65,7 +88,7 @@ import CoreGraphics
             let (reply, ok) = await runMac(command, own: false)
             return ok ? HandsOutcome(state: .done, notes: [reply.text]) : HandsOutcome(state: .failed, error: reply.text)
         }
-        return await lifecycle(task, own: false) { run in
+        return await lifecycle(task, asked: asked, own: false) { run in
             if let quick = InstantCommand.match(task), let command = await self.resolve(quick) {
                 run.instant = true
                 return try await self.instantly(command, run)
@@ -83,6 +106,7 @@ import CoreGraphics
     /// Stop at once: the request to the model, a wait, a held key and a pending question all end here.
     /// - Parameter away: nobody is at the Mac any more (the screen locked or went dark), so it was not his choice.
     public func stop(away: Bool = false) {
+        stopped = true
         if let run { halt(run, away ? .away : .user) } else { questions.cancel() }
     }
 
@@ -103,13 +127,15 @@ import CoreGraphics
 
     /// Runs `body` as the one task in progress. The first thing the island hears is "Getting
     /// ready", the last is that the work is over, on every way out.
-    private func lifecycle(_ task: String, own: Bool, _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
-        let run = HandsRun(task: task, own: own, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
+    private func lifecycle(_ task: String, asked: String, own: Bool,
+                           _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
+        let run = HandsRun(task: task, asked: asked, own: own, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
         self.run = run
         doing(tr("Getting ready", "Готовлюсь"), run)
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
         let job = Task {
-            let outcome = await self.outcome(of: run, body)
+            var outcome = await self.outcome(of: run, body)
+            outcome.added = run.added
             self.desktop.end()
             self.run = nil
             if !own {
@@ -235,6 +261,12 @@ import CoreGraphics
     enum Stop { case user, time, away }
 
     let task: String
+    /// What the user said, in their own words.
+    let asked: String
+    /// What they have said since, and how much of it the model knew when it last answered.
+    var added: [String] = [], known = 0
+    /// The request the model is working on.
+    var thinking: Task<LLMReply, any Error>?
     /// The user said it himself: the answer goes back to where he asked, and what he asked for in so many words needs no question.
     let own: Bool
     /// Five minutes from the start, questions and setup included.
@@ -274,7 +306,7 @@ import CoreGraphics
     /// The title of the control a click landed on, for the record.
     var hit: String?
 
-    init(task: String, own: Bool, deadline: Date, llm: any LLMClient) {
-        self.task = task; self.own = own; self.deadline = deadline; self.llm = llm
+    init(task: String, asked: String, own: Bool, deadline: Date, llm: any LLMClient) {
+        self.task = task; self.asked = asked; self.own = own; self.deadline = deadline; self.llm = llm
     }
 }

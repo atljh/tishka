@@ -389,6 +389,11 @@ extension HandsPauses {
     }
 }
 
+extension HandsEngine {
+    /// A task in the user's own words.
+    func run(task: String) async -> HandsOutcome { await run(task: task, asked: task) }
+}
+
 func button(_ id: Int, _ name: String, window: Int = 0, role: String = "AXButton") -> HandsElement {
     HandsElement(id: id, window: window, role: role, name: name, frame: CGRect(x: 100 * id, y: 40, width: 60, height: 20))
 }

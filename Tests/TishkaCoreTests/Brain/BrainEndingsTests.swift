@@ -239,6 +239,23 @@ import Testing
         chat.brain.cancel()
     }
 
+    @Test func whatIsSaidWhileHisHandsWorkIsForThem() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("On it.", useComputer("open the mail")), .says("Done.")]))
+        let hands = try #require(chat.hands)
+        hands.waitsForStop = true
+        let ends = chat.begin("open the mail")
+        await chat.until { hands.isBusy }
+        #expect(hands.asked == ["open the mail"])
+        #expect(await chat.say(" no, the calendar ") == 1, "it has no reply of its own")
+        #expect(chat.brain.interject("and find Monday"), "or by voice")
+        #expect(hands.heard == ["no, the calendar", "and find Monday"])
+        #expect(chat.screen.events.suffix(2) == [.heard("no, the calendar"), .heard("and find Monday")] && chat.screen.notices.isEmpty)
+        #expect(chat.brain.interject("стоп"))
+        await chat.until { ends.count > 0 }
+        #expect(hands.stops == 1 && hands.heard.count == 2)
+        #expect(!chat.brain.interject("and find Tuesday"), "nothing is running: that would be a message")
+    }
+
     @Test func cancellingAfterPartOfAnAnswerKeepsThatPart() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("Looking.", lookAtScreen()), .hang]))
         let ends = chat.begin("what's on my screen?")

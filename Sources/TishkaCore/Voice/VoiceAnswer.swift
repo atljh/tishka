@@ -16,6 +16,11 @@ public enum VoiceAnswer {
     /// Politeness and his name: beside a "stop" typed into the chat they change nothing (`Brain`).
     static let beside: Set<String> = ["please", "thanks", "tishka", "пожалуйста", "спасибо", "тишка"]
 
+    /// Beside a no there is more in it for his hands: what to do instead ("no, to Ivan"), or to stop altogether.
+    static func saysMore(_ text: String) -> Bool {
+        Brain.isStop(text) || !NoiseFilter.words(text).allSatisfy { no.contains($0) || beside.contains($0) }
+    }
+
     /// Somebody said no.
     public static func isNo(_ text: String) -> Bool { NoiseFilter.words(text).contains(where: no.contains) }
 }

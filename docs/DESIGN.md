@@ -206,11 +206,13 @@ beside him but the microphone's dot while it is open: how many sessions there ar
   or not the voice listens again). **[ours]** A chat closed in the middle of a reply does not lose it: he goes on out
   of sight, says "The answer is ready", and it is there when the chat is opened again. **[ours]** While he answers, the
   microphone's place is taken by a Stop (`stopReply`): it ends the reply, whatever his hands were doing for it, and the
-  reading aloud. A typed "stop" does the same; any other message waits in the field until he has finished.
+  reading aloud. A typed "stop" does the same; any other message waits in the field until he has finished, except while
+  his hands are at work (`takesWords`): then what is typed or said is for them, the field says "Correct me as I go…", and
+  the microphone is back in its place. Under a question of his hands a typed yes or no is the answer.
   Typing cancels a voice question being recorded (`cancelVoice`). What the user said or typed is echoed by the brain
   alone (`chatHeard`), and only once it has accepted the message: a message refused because a turn is running must not
   touch the reply on screen. The voice uses `chatHeard` only for the words of a question asked by click while they are
-  being said, and not while a reply is arriving. A notice ("I didn't catch that.") folds after 4 s.
+  being said, and not for words that go nowhere. A notice ("I didn't catch that.") folds after 4 s.
 - `summary`: "2 working · 1 needs you", "All quiet".
 
 ### Sounds, persistence, time
@@ -244,7 +246,7 @@ this order, each present only when its data is:
    Settings". A thin yellow outline on the whole shape.
 2. Work: what he is doing (15, semibold), "Stop" on the right, "Step 3 · task" in grey 11 below, a quiet progress line.
 3. Chat: what was heard (grey 12), the reply (white 14, grows to 6 lines then scrolls), then the input row: text
-   field, microphone button (while he answers, a Stop in its place **[ours]**), a chevron to close.
+   field, microphone button (while he answers and his hands rest, a Stop in its place **[ours]**), a chevron to close.
 4. Tiles: one row each, 44 pt: mark (project dot or icon), title (13, semibold, one line) over the activity or
    subtitle (grey 11, one line), status at the right in its tint, × on hover. Emphasised rows get a tinted hairline.
    Above the first row, the summary in small grey capitals.
@@ -427,9 +429,13 @@ them, those in the background included, by their names.
   afresh at what is really there, judges it by the rules, asks or has the fast model check it, looks again after any
   wait, and only then acts. What stands on the screen may be written to steer him, so a yes to the model's own question
   never answers the gate's. A voice can stop him, never let him go on: a sound does not say whose it is, so Allow takes
-  a click or ⌘↩, and a spoken no counts at any time: one no-word anywhere in what was said is a no, and nothing else said
-  while he asks goes anywhere. The user comes first: another app in front, a locked or dark
-  screen, Esc twice, and nothing more runs; while the screen is locked or dark, no task begins.
+  a click, ⌘↩ or a typed yes, and a spoken no counts at any time: one no-word anywhere in what was said is a no, and
+  nothing else said while he asks goes anywhere. The user comes first: another app in front, a locked or dark screen, Esc
+  twice, and nothing more runs; while the screen is locked or dark, no task begins.
+
+  He can be corrected as he goes ("no, not that one, the next"), by voice or in the chat's field. The words count from
+  that moment: the request to the model is dropped, so is whatever was left to do of its last reply, and a question that
+  was up is taken back; the next step sees them under the task. They permit nothing, like everything a model reads.
 
   The gate's rule: an action is judged by what it lands on at that moment, never by what he remembers of the steps
   before, and where a key can run something nothing is free.

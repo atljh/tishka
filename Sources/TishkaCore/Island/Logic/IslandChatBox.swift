@@ -46,10 +46,13 @@ extension Island {
             away = chat
         }
 
-        /// The last reply makes way for what the user says next, but not while it is still on its way:
-        /// the brain ends a turn before it takes another message, so this one is not being answered.
+        /// The last reply makes way for what the user says next. While it is still on its way the words are for what his
+        /// hands are at, because the brain ends a turn before it takes another message: they show, and the reply goes on.
         mutating func heard(_ text: String?) {
-            guard !isReplying else { return }
+            if isReplying {
+                if let text { current?.heard = text }
+                return
+            }
             open(typing: false)
             shown?.heard = text
             shown?.reply = ""

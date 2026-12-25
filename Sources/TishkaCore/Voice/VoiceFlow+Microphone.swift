@@ -11,7 +11,7 @@ extension VoiceFlow {
         if asking { return .question }
         guard handsFree, !speaking else { return nil }
         if let quietUntil, effects.now() < quietUntil { return nil }
-        if awaitingReply, !effects.confirmPending() { return nil }
+        if awaitingReply, !effects.confirmPending(), !effects.handsAtWork() { return nil }
         return .handsFree
     }
 
@@ -146,8 +146,8 @@ extension VoiceFlow {
         // is known to be talked to: in a question, and while his hands ask, because a no may be like that.
         // Hands-free hears everything, and there they are as often a television's.
         if current.owner == .question || current.asked { recording?.take.endpointer.heardWords() }
-        // A question shows while it is being asked, unless a reply is arriving: showing it would wipe that off the screen.
-        if current.owner == .question, !effects.chatBusy() { effects.chatHeard(String(text.prefix(Self.chatLimit))) }
+        // A question shows while it is being asked, but not what goes nowhere: said over a reply, or while his hands ask.
+        if current.owner == .question, !current.asked, !effects.chatBusy() || effects.handsAtWork() { effects.chatHeard(String(text.prefix(Self.chatLimit))) }
     }
 
     /// The recording is over; what it heard may still become text.

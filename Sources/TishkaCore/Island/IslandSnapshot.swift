@@ -44,6 +44,9 @@ public struct IslandSnapshot: Sendable, Equatable {
 
     public init() {}
 
+    /// What is typed now reaches him: he is not at a reply, or his hands are at work, or ask, and it is for them.
+    public var takesWords: Bool { chat?.replying != true || work != nil || question?.awaited != nil }
+
     /// The island is more than a bar.
     public var isOpen: Bool { question != nil || work != nil || chat != nil || revealed }
 }

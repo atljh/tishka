@@ -84,6 +84,9 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     var chatOpen = true
     var confirmPending = false
     var chatBusy = false
+    /// His hands are at work for the chat, and what they were told meanwhile.
+    var working = false
+    var interjected: [String] = []
     var sent: [String] = []
     private var replies: [(onText: @MainActor (String) -> Void, onEnd: @MainActor () -> Void)] = []
     // The Mac.
@@ -130,9 +133,15 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
             cancels += 1
             confirmPending = false
         }
+        fx.handsAtWork = { [self] in working }
         fx.chatBusy = { [self] in chatBusy }
+        fx.interject = { [self] in
+            if working { interjected.append($0) }
+            return working
+        }
         fx.send = { [self] text, onText, onEnd in
             sent.append(text)
+            chatBusy = true
             replies.append((onText, onEnd))
         }
         fx.problem = { [self] _ in problems.isEmpty ? nil : problems.removeFirst() }
@@ -267,7 +276,10 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     func reply(_ pieces: String..., turn: Int? = nil, end: Bool = true) {
         guard let reply = turn.map({ replies[$0] }) ?? replies.last else { return }
         for piece in pieces { reply.onText(piece) }
-        if end { reply.onEnd() }
+        if end {
+            chatBusy = false
+            reply.onEnd()
+        }
     }
 
     /// Somebody says something and stops: the room, speech, then more than a second of pause.

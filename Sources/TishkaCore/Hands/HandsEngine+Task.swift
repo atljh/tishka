@@ -116,7 +116,8 @@ extension HandsEngine {
                 }
                 shot = taken
             }
-            let text = HandsStepText.block(task: run.task, plan: run.plan, history: run.history, app: app, screen: run.screen,
+            run.known = run.added.count
+            let text = HandsStepText.block(task: run.task, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
                                            table: HandsStepText.table(run.list, scale: run.scale), screenshot: shot != nil)
             var parts: [LLMPart] = [.text(text)]
             if let shot { parts.append(.jpeg(shot.jpeg)) }
@@ -125,8 +126,7 @@ extension HandsEngine {
                                      maxTokens: HandsLimits.replyTokens)
             request.effort = run.plan.isEmpty ? .medium : .low
             request.cacheSystem = true
-            let reply = try await run.llm.complete(request)
-            try checkpoint(run)
+            guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
 
             let did: [Did]
             switch reply.stop {
@@ -150,6 +150,16 @@ extension HandsEngine {
             try await pause(pauses.settle)
         }
         return ended(run, .stopped, tr("I stopped after \(HandsLimits.steps) steps.", "Я остановился после \(HandsLimits.steps) шагов."))
+    }
+
+    /// The model's reply. nil: the user has said something more meanwhile, so it is no answer to what they want now.
+    private func think(_ request: LLMRequest, _ run: HandsRun) async throws -> LLMReply? {
+        let thinking = Task { [llm = run.llm] in try await llm.complete(request) }
+        run.thinking = thinking
+        defer { run.thinking = nil }
+        let reply = await withTaskCancellationHandler { await thinking.result } onCancel: { thinking.cancel() }
+        try checkpoint(run)
+        return run.added.count > run.known ? nil : try reply.get()
     }
 
     /// The model stopped calling tools: what it said last is the result.

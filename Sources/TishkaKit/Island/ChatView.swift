@@ -5,6 +5,8 @@ import TishkaCore
 /// Talking to Tishka: what was heard, what he says, and a row to type or speak the next thing.
 struct ChatView: View {
     var chat: ChatSnapshot
+    /// His hands are at work for it: what is typed or said now is for them.
+    var working = false
     var ctx: IslandContext
     @Environment(\.ink) private var ink
 
@@ -19,13 +21,13 @@ struct ChatView: View {
             said
             HStack(spacing: 8) {
                 if chat.typing {
-                    ChatField(ctx: ctx)
+                    ChatField(prompt: working ? tr("Correct me as I go…", "Поправьте на ходу…") : tr("Ask Tishka…", "Спросите Тишку…"), ctx: ctx)
                 } else {
                     Text(verbatim: chat.listening ? tr("Listening…", "Слушаю…") : "")
                         .font(.island(13)).foregroundStyle(ink.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                if chat.replying, !chat.listening {
+                if chat.replying, !chat.listening, !working {   // at work he has a Stop of his own
                     Button { ctx.send(.stopReply) } label: { Image(systemName: "stop.fill") }
                         .buttonStyle(IconButtonStyle())
                         .help(tr("Stop answering", "Остановить ответ"))
@@ -45,7 +47,7 @@ struct ChatView: View {
     }
 
     private var hasWords: Bool {
-        chat.heard?.isEmpty == false || chat.notice?.isEmpty == false || !chat.reply.isEmpty || chat.replying
+        chat.heard?.isEmpty == false || chat.notice?.isEmpty == false || !chat.reply.isEmpty || chat.replying && !working
     }
 
     @ViewBuilder private var said: some View {
@@ -55,7 +57,7 @@ struct ChatView: View {
                 .fixedSize(horizontal: false, vertical: true)
         } else if !chat.reply.isEmpty {
             ReplyText(text: chat.reply, live: ctx.live)
-        } else if chat.replying {
+        } else if chat.replying, !working {   // what he is at stands right above
             Text(verbatim: tr("Thinking…", "Думаю…")).font(.island(14)).foregroundStyle(ink.tertiary)
         }
     }
@@ -104,11 +106,11 @@ struct ReplyText: View {
 
 /// The text field. It exists only while the chat is open for typing; the panel is key for exactly that long.
 struct ChatField: View {
+    var prompt: String
     var ctx: IslandContext
     @Environment(\.ink) private var ink
 
     var body: some View {
-        let prompt = tr("Ask Tishka…", "Спросите Тишку…")
         Group {
             if ctx.live {
                 TypingField(draft: ctx.draft, prompt: prompt, ink: ink, onEdit: edit, onReturn: send) { ctx.send(.closeChat) }
@@ -131,12 +133,13 @@ struct ChatField: View {
     }
 
     /// He takes one message at a time. One he takes he begins to answer at once; one he does not stays in the field.
-    /// While he answers only "stop" is meant for him.
+    /// While he answers only "stop" is meant for him, and whatever is for his hands when they are at work.
     private func send() {
         guard let island = ctx.island else { return }
         if island.snapshot.chat?.replying == true {
-            guard Brain.isStop(ctx.draft.text) else { return }
-            ctx.send(.stopReply)
+            let stop = Brain.isStop(ctx.draft.text)
+            guard stop || island.snapshot.takesWords else { return }
+            ctx.send(stop ? .stopReply : .sendChat(ctx.draft.text))
             ctx.draft.text = ""
         } else {
             ctx.send(.sendChat(ctx.draft.text))   // the island trims it, cuts it to size and passes over blanks

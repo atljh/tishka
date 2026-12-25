@@ -67,7 +67,9 @@ import TishkaCore
             return false
         }
         effects.cancelConfirm = { island.handle(.answer(false)) }
+        effects.handsAtWork = { island.snapshot.work != nil }
         effects.chatBusy = { chat.isBusy }
+        effects.interject = { chat.interject($0) }
         effects.send = { [speaker] text, onText, onEnd in
             if settings.value.speak { speaker.prepare() }   // the reply is at least a moment away
             chat.send(text, onText: onText, onEnd: onEnd)
@@ -165,8 +167,8 @@ import TishkaCore
         }
     }
 
-    /// While hands-free waits for a reply it listens only if Tishka's hands ask "May I?". The
-    /// island knows when they do; it is watched only then.
+    /// While hands-free waits for a reply it listens only if Tishka's hands are at work, or ask "May I?".
+    /// The island knows when they are; it is watched only then.
     private func watchIsland() {
         guard handsFree, !watchingIsland else { return }
         watchingIsland = true

@@ -19,6 +19,8 @@ import Testing
     var quotesScreen = false
     private(set) var instants: [String] = []
     private(set) var tasks: [String] = []
+    /// The user's words that came with each task, and those that came while one ran.
+    private(set) var asked: [String] = [], heard: [String] = []
     private(set) var looks = 0
     private(set) var stops = 0
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -30,8 +32,14 @@ import Testing
         return HandsReply(line, quotesScreen: quotesScreen)
     }
 
-    func run(task: String) async -> HandsOutcome {
+    func hear(_ words: String) -> Bool {
+        if isBusy { heard.append(words) }
+        return isBusy
+    }
+
+    func run(task: String, asked: String) async -> HandsOutcome {
         tasks.append(task)
+        self.asked.append(asked)
         whileRunning()
         await pause()
         if stops > 0, waitsForStop { return HandsOutcome(state: .stopped, actions: ["Opening Mail"]) }

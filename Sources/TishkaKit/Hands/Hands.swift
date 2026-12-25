@@ -35,9 +35,11 @@ import TishkaCore
         await engine.instant(text)
     }
 
-    public func run(task: String) async -> HandsOutcome {
-        await engine.run(task: task)
+    public func run(task: String, asked: String) async -> HandsOutcome {
+        await engine.run(task: task, asked: asked)
     }
+
+    public func hear(_ words: String) -> Bool { engine.hear(words) }
 
     public func screenshot() async -> Data? {
         await engine.screenshot()

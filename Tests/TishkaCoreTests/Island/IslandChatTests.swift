@@ -89,7 +89,8 @@ struct IslandChatTests {
         #expect(rig.diary == ["0.0 closed", "0.0 open", "90.0 closed"], "open while it streams, then its half minute")
     }
 
-    @Test func aVoiceQuestionAskedOverAReplyLeavesItAlone() {
+    /// The words show, because his hands may be at work for that very reply and then they are for them.
+    @Test func whatIsSaidOverAReplyLeavesItAlone() {
         let rig = IslandRig()
         rig.act { $0.chatHeard("What's next?"); $0.chatReplyBegan(); $0.chatReply(appending: "Standup ") }
         rig.to(2)
@@ -99,7 +100,7 @@ struct IslandChatTests {
         rig.to(10)
         rig.act { $0.chatReply(appending: "in 5 minutes.") }
         var expected = ChatSnapshot()
-        expected.heard = "What's next?"
+        expected.heard = "and after"
         expected.reply = "Standup in 5 minutes."
         expected.replying = true
         #expect(rig.snapshot.chat == expected)

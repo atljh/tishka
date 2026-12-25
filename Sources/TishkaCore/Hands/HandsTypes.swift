@@ -34,6 +34,8 @@ public enum HandsLimits {
     public static let historyLines = 15
     public static let riskLines = 5
     public static let noteCharacters = 160
+    /// Of what the user says while he works.
+    public static let addedCharacters = 1000
     /// With fewer elements than this the list is not enough to work from: the step gets a screenshot.
     public static let fewElements = 5
     public static let typedCharacters = 4000

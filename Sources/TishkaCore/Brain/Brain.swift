@@ -43,12 +43,12 @@ public final class Brain: ChatPort {
     }
 
     /// `onEnd` runs once for every call, after `send` has returned: also when the message is
-    /// empty or a turn is already running (then nothing else happens but a short notice, or that turn's end if it says "stop").
+    /// empty or a turn is already running (then it is an interjection, or nothing happens but a short notice).
     /// A message sent right after `cancel()` is taken and shown at once, and answered when the stopped turn has unwound.
     public func send(_ text: String, onText: (@MainActor (String) -> Void)?, onEnd: (@MainActor () -> Void)?) {
         let words = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Brain.longestMessage))
         guard !words.isEmpty, !isBusy else {
-            if Brain.isStop(words) { cancel() } else if !words.isEmpty {
+            if !words.isEmpty, !interject(words) {
                 surface.notice(tr("Still thinking about the last one.", "Ещё думаю над прошлым."))
             }
             Task { onEnd?() }
@@ -79,6 +79,17 @@ public final class Brain: ChatPort {
         }
     }
 
+    @discardableResult public func interject(_ text: String) -> Bool {
+        guard isBusy else { return false }
+        if Brain.isStop(text) {
+            cancel()
+            return true
+        }
+        guard handsAtWork, hands?.hear(text) == true else { return false }
+        surface.heard(text)
+        return true
+    }
+
     public func cancel() {
         guard let task else { return }
         task.cancel()
@@ -87,11 +98,11 @@ public final class Brain: ChatPort {
     }
 
     /// Whether a message is nothing but "stop", in one of its forms. While he is busy it is meant for him.
-    public static func isStop(_ text: String) -> Bool {
+    public nonisolated static func isStop(_ text: String) -> Bool {
         let words = NoiseFilter.words(text).filter { !VoiceAnswer.beside.contains($0) }
         return words.count <= 2 && words.first.map(stops.contains) == true
     }
-    private static let stops: Set<String> = ["stop", "cancel", "abort", "enough", "стоп", "стой", "стойте", "хватит", "отмена", "довольно",
+    private nonisolated static let stops: Set<String> = ["stop", "cancel", "abort", "enough", "стоп", "стой", "стойте", "хватит", "отмена", "довольно",
                                              "прекрати", "прекратите", "перестань", "перестаньте", "остановись", "остановитесь"]
 
     // MARK: A turn
@@ -212,7 +223,7 @@ public final class Brain: ChatPort {
                 try Task.checkCancellation()
                 guard results.count < Brain.callsAtOnce else { results.append(ChatTools.tooMany(call)); continue }
                 handsAtWork = true
-                let ran = await ChatTools.run(call, with: hands)
+                let ran = await ChatTools.run(call, asked: turn.words, with: hands)
                 handsAtWork = false
                 results.append(ran.result)
                 // It is the model that wants a picture of the screen, whatever the user has said: they are told, once a turn.

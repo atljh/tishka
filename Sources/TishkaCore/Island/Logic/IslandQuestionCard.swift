@@ -22,6 +22,15 @@ extension Island {
             return confirm
         }
 
+        /// A yes or a no in typed words; nil: something else. A voice has no yes (`VoiceAnswer`), a keyboard does.
+        static func typed(_ text: String) -> Bool? {
+            if VoiceAnswer.isNo(text) { return false }
+            let words = NoiseFilter.words(text).filter { !VoiceAnswer.beside.contains($0) }
+            return !words.isEmpty && words.allSatisfy(yes.contains) ? true : nil
+        }
+        private static let yes: Set<String> = ["yes", "y", "yep", "yeah", "ok", "okay", "sure", "allow", "да", "ага", "угу", "ок", "окей", "хорошо",
+                                               "давай", "давайте", "можно", "конечно", "разрешаю", "разрешить"]
+
         static func isOpen(_ question: Asked?, now: Date) -> Bool {
             guard let question else { return false }
             if let confirm = question.confirm, now < confirm.deadline { return true }   // up until answered for, or void

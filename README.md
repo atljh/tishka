@@ -111,8 +111,8 @@ allow it.
 - **Voice.** Hold <kbd>fn</kbd> to dictate into any app; press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> to talk without
   touching anything.
 - **Hands.** Ask him to do something on the Mac. He looks at the screen, clicks and types, shows every step, and asks
-  before anything that matters; <kbd>Esc</kbd> twice stops him. It takes a model that sees pictures: Claude, Gemini, or
-  a local one with vision.
+  before anything that matters. Correct him as he goes ("no, the next one"), by voice or in the chat; <kbd>Esc</kbd>
+  twice stops him. It takes a model that sees pictures: Claude, Gemini, or a local one with vision.
 - **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery,
   the memory or the disk runs low, or it is time for bed. What you do not want can be switched off.
 - **Awake while they work.** The Mac does not fall asleep by itself in the middle of a session, as long as its lid is

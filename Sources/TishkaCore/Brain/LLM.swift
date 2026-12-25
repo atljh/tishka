@@ -171,8 +171,11 @@ public struct HandsOutcome: Sendable, Equatable {
     /// The user called a halt: Stop, Esc twice, a screen that was locked or went dark. It ends more than this task:
     /// nothing else they had asked for may run after it.
     public var halted: Bool
-    public init(state: State, actions: [String] = [], notes: [String] = [], app: String? = nil, error: String? = nil, halted: Bool = false) {
-        self.state = state; self.actions = actions; self.notes = notes; self.app = app; self.error = error; self.halted = halted
+    /// What the user said while it ran, each changing what was wanted.
+    public var added: [String]
+    public init(state: State, actions: [String] = [], notes: [String] = [], app: String? = nil, error: String? = nil, halted: Bool = false,
+                added: [String] = []) {
+        self.state = state; self.actions = actions; self.notes = notes; self.app = app; self.error = error; self.halted = halted; self.added = added
     }
 }
 
@@ -192,7 +195,10 @@ public struct HandsReply: Sendable, Equatable {
     func instant(_ text: String) async -> HandsReply?
     /// Do something on the Mac. Reports progress to the island itself, asks before anything
     /// consequential, never throws.
-    func run(task: String) async -> HandsOutcome
+    /// - Parameter asked: the user's own words: the task is a model's.
+    func run(task: String, asked: String) async -> HandsOutcome
+    /// Something the user says while a task runs: it counts from then on. false: none does, so it was not for his hands.
+    func hear(_ words: String) -> Bool
     /// The screen right now, as a JPEG at most 1024 px on its long edge. nil: not allowed to look.
     func screenshot() async -> Data?
     func stop()
@@ -206,6 +212,9 @@ public struct HandsReply: Sendable, Equatable {
     /// streams after it. `onText` gets the same pieces (to speak them); `onEnd` runs exactly once when the turn is
     /// over, however it ended.
     func send(_ text: String, onText: (@MainActor (String) -> Void)?, onEnd: (@MainActor () -> Void)?)
+    /// Something said while a turn runs: "stop" ends it, anything else goes to the task his hands are at, and shows.
+    /// false: it was for nobody.
+    @discardableResult func interject(_ text: String) -> Bool
     /// Stop the turn in progress, if any.
     func cancel()
 }

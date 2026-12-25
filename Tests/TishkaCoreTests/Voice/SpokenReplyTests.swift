@@ -197,6 +197,7 @@ import Testing
         let rig = await VoiceRig.asked("Tell me a story", "What time is it?")
         rig.reply("Once upon a time. ", end: false)
         await rig.talk()                                            // talked over, with a new question
+        rig.chatBusy = false                                        // a turn that was stopped gives way at once, and unwinds later
         await rig.utter()
         #expect(rig.sent.count == 2)
         rig.reply("There was a house spirit. ", turn: 0)            // the chat was not done with the first one

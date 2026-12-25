@@ -88,6 +88,7 @@ import Testing
     func aQuestionAskedByClickMeanwhileIsNeitherShownNorAnswered(said: String) async {
         let rig = VoiceRig()
         rig.chatBusy = true
+        rig.working = true
         rig.transcripts = [.success(said)]
         rig.ask()
         await rig.talk()
@@ -96,8 +97,19 @@ import Testing
         rig.quiet(1.1)
         await rig.settle()
         #expect(rig.listening == [true, false])
-        #expect(rig.heard + rig.notices + rig.sent == [])
+        #expect(rig.heard + rig.notices + rig.sent + rig.interjected == [])
         #expect(rig.cancels == 0)
+    }
+
+    /// The no is the answer; what stands beside it is for his hands all the same, and so is a stop of everything.
+    @Test(arguments: [("No, to Ivan", true), ("нет, не этот, а соседний", true), ("стоп", true), ("нет", false), ("No, please don't!", false), ("to Ivan", false)])
+    func whatIsSaidBesideTheNoIsForHisHands(said: String, passedOn: Bool) async {
+        let rig = await listening(said)
+        rig.working = true
+        rig.ask()
+        await rig.utter()
+        #expect(rig.interjected == (passedOn ? [said] : []))
+        #expect(rig.cancels == (said == "to Ivan" ? 0 : 1) && rig.sent.isEmpty)
     }
 
     /// A command that has its yes from the button is done in no time, and the chat is free again.

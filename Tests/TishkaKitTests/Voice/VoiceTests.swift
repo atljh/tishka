@@ -20,6 +20,7 @@ import Testing
             self.onText = onText
             self.onEnd = onEnd
         }
+        func interject(_ text: String) -> Bool { false }
         func cancel() {}
         func reply(_ text: String) { onText?(text) }
         func end() {

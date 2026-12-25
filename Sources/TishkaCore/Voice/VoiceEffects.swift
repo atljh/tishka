@@ -37,6 +37,8 @@ public struct VoiceEffects {
     public var confirmPending: @MainActor () -> Bool = { false }
     /// Tell them no. There is no way to tell them yes from here: Allow takes a hand.
     public var cancelConfirm: @MainActor () -> Void = {}
+    /// They are at work for the chat, and can be told something meanwhile.
+    public var handsAtWork: @MainActor () -> Bool = { false }
 
     // MARK: The chat
     /// `ChatPort.isBusy`: a turn is running, and another cannot be sent.
@@ -45,6 +47,9 @@ public struct VoiceEffects {
     /// It shows the message by itself.
     public var send: @MainActor (_ text: String, _ onText: @escaping @MainActor (String) -> Void,
                                  _ onEnd: @escaping @MainActor () -> Void) -> Void = { _, _, onEnd in onEnd() }
+
+    /// `ChatPort.interject`: something said while a turn runs. false: it was for nobody.
+    public var interject: @MainActor (String) -> Bool = { _ in false }
 
     // MARK: The Mac
     /// What stands in the way (a permission, a missing usage string). nil: go ahead.

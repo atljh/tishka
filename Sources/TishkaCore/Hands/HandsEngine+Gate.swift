@@ -147,7 +147,8 @@ extension HandsEngine {
         return scene
     }
 
-    /// Throws when the task is over, or when the user has gone to another app than the one this step was thought out for.
+    /// Throws when the task is over, or when the user has gone to another app than the one this step was thought out for,
+    /// or has said something more.
     private func inFront(_ run: HandsRun) throws {
         try checkpoint(run)
         if let astray = self.astray(run) { throw HandsError("\(astray); look again first") }
@@ -162,8 +163,9 @@ extension HandsEngine {
         }
     }
 
-    /// Another app in front than the task's own: the user's doing, and he comes first.
+    /// The user has said something more, or another app than the task's own is in front, which is their doing too.
     func astray(_ run: HandsRun) -> String? {
+        if run.added.count > run.known { return "the user said something more" }
         let front = desktop.frontApp()
         if let front, let app = run.app, front.isSame(as: app) { return nil }
         if front == nil, run.app == nil { return nil }
@@ -194,24 +196,25 @@ extension HandsEngine {
     // MARK: - Asking
 
     /// The only way a question reaches the user: whole, with everything in it to be seen, or not at all.
-    /// He has two minutes, and never longer than the task. false: he said no, or nothing.
+    /// He has two minutes, and never longer than the task. false: he said no, or nothing. Throws when he said something else.
     /// - Parameter run: nil for a Mac command, which no task stands behind.
     func ask(_ question: String, _ run: HandsRun?) async throws -> Bool {
         guard question.fitsAQuestion else { throw HandsError(RiskRules.tooLong, refused: true) }
         let question = question.visible
         let deadline = min(run?.deadline ?? .distantFuture, clock.now.addingTimeInterval(HandsLimits.answerSeconds))
-        let allowed = await questions.ask(until: deadline, clock: clock) { id in
+        let answer = await questions.ask(until: deadline, clock: clock) { id in
             post(IslandEvent(session: SessionID.hands, mood: .needsYou, text: question, confirm: ConfirmRequest(id: id, deadline: deadline)))
         }
         if run?.own != false { closeCard() }   // a task's next status line closes it, or its last word does
         if let run { try checkpoint(run) }
+        guard let allowed = answer else { throw HandsError("the user said something more; look again first") }
         status(allowed ? tr("Thanks, going ahead", "Спасибо, продолжаю") : tr("OK, not doing that", "Хорошо, не буду"))
         return allowed
     }
 
     /// Allow, or a question. Whatever goes wrong means the question.
     private func quickCheck(_ description: String, _ fallback: String, _ run: HandsRun) async -> Verdict {
-        let request = QuickCheck.request(description: description, task: run.task, app: run.app?.name ?? "none", recent: run.history.forQuickCheck)
+        let request = QuickCheck.request(description: description, asked: ([run.asked] + run.added).joined(separator: "\n"), task: run.task, app: run.app?.name ?? "none", recent: run.history.forQuickCheck)
         let reply = try? await run.llm.complete(request)
         guard let reply, reply.stop == .end, let answer = QuickCheck.parse(reply.text) else { return .ask(fallback) }
         guard answer.consequential else { return .allow }

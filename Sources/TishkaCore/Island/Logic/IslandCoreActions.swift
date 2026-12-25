@@ -24,6 +24,8 @@ extension Island.Core {
             // takes it, the brain says (`chatHeard`): until then the reply on screen is none the worse.
             guard let text = Island.Text.clamp(text, Self.longestChat) else { return }
             chat.compose(false, now: now)
+            // Typed under his question, a yes or a no is the answer to it: typing takes a hand, as a click does.
+            if let approved = Island.QuestionCard.typed(text), answer(approved, now: now), approved || !VoiceAnswer.saysMore(text) { break }
             effects.append(.sendChat(text))
         case .stopReply:
             effects += [.cancelVoice, .stopReply]   // neither another word, nor one more read out loud
@@ -102,10 +104,12 @@ extension Island.Core {
     }
 
     /// Allow or Cancel. Counts once, only while the request stands, and Allow only once the card has been up a moment.
-    private mutating func answer(_ approved: Bool, now: Date) {
+    /// - Returns: whether it counted.
+    @discardableResult private mutating func answer(_ approved: Bool, now: Date) -> Bool {
         guard let top = Island.Sessions.waiting(shown, now: now).first, let asked = top.asked,
-              let confirm = Island.QuestionCard.answerable(asked, approving: approved, now: now) else { return }
+              let confirm = Island.QuestionCard.answerable(asked, approving: approved, now: now) else { return false }
         sessions.asked(top.id) { $0.answered = true }
         effects.append(.answerConfirm(confirm.id, approved))
+        return true
     }
 }

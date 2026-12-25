@@ -307,9 +307,9 @@ private struct BlindModel: LLMClient {
         #expect(await hands.instant("pause the music")?.text == "I can't control music yet.")
         hands.musicControl = { $0 == "pause" ? "Midnight City" : nil }
         #expect(await hands.instant("pause the music")?.text == "Paused Midnight City.")
-        #expect(await hands.run(task: "  ").error == "Tell me what to do on your Mac.")
+        #expect(await hands.run(task: "  ", asked: "  ").error == "Tell me what to do on your Mac.")
         // A task with a model that cannot see ends before anything on the Mac is asked for or touched.
-        let outcome = await hands.run(task: "tidy up my desktop files")
+        let outcome = await hands.run(task: "tidy up my desktop files", asked: "tidy up my desktop files")
         #expect(outcome.state == .failed && outcome.error?.contains("a model that sees the screen") == true)
         #expect(!hands.isBusy)
         hands.answer("nobody asked", approved: true)

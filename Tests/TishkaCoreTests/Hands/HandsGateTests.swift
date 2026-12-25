@@ -362,6 +362,7 @@ import Testing
         #expect(text == """
         Action: press Return in "To", which holds 31 characters
 
+        The user's own words: "write to Ana"
         Task: write to Ana
         Front app: TextEdit
         Recent actions:
