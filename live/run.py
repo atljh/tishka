@@ -112,6 +112,7 @@ class Task:
     """What became of one task, for the table."""
     def __init__(self, name=""):
         self.name, self.steps, self.checks, self.began, self.ended = name, 0, 0, None, None
+        self.title = f"the scenario {name}"   # what he is told to do, and shows
         self.own = []   # (seconds that were his own, the step before, what that was)
 
 
@@ -167,7 +168,7 @@ class Model:
             return self.words
         words = messages[-1]["content"]
         note("   the chat is asked:", (words if isinstance(words, str) else str(words))[-160:].replace("\n", " "))
-        return [(self.tool, {"task": f"the scenario {self.task.name}"})]
+        return [(self.tool, {"task": self.task.title})]
 
     def step(self, text, pictures):
         now, task = time.time(), self.task
@@ -296,9 +297,22 @@ def listed(some): return "\n".join("      " + "  ".join(w) for w in some) or "  
 def menus(his=False): return [w for w in windows() if w.layer == "101" and (w.owner == "Tishka") == his]
 
 
-def width():
-    """The display's, in points."""
-    return int(re.search(r"(\d+)x\d+", next(w for w in windows() if "Menubar" in w.name or w.owner == "Window Server").frame)[1])
+def width(): return int(user("display"))   # in points
+
+
+def dismiss():
+    """An alert of the system's own that this run has brought up: Chrome looks round the local network, and the system says that Python does."""
+    up = lambda: windows("UserNotificationCenter")
+    for _ in range(3):
+        if not up(): return
+        said = re.findall(r"AXStaticText/- title=.*? value=(.*?) @", user("tree", "UserNotificationCenter", 12, quiet=True) or "")
+        for name in ("Don’t Allow", "Cancel", "OK"):
+            if user("find", "UserNotificationCenter", "AXButton", name, quiet=True):
+                user("press", "UserNotificationCenter", "AXButton", name)
+                if not until(lambda: not up(), 2): user("click", *spot("UserNotificationCenter", "AXButton", name))
+                break
+        time.sleep(1)
+        note("   an alert of the system's:", " | ".join(said), "-> gone" if not up() else "-> still there")
 
 
 def island(): return user("tree", "tishka", 14, quiet=True) or ""
@@ -411,7 +425,7 @@ def tasks_over():
 
 
 def begin_app():
-    home().mkdir()
+    home().mkdir(exist_ok=True)
     (home() / "settings.json").write_text(json.dumps({
         "provider": "local", "localURL": f"{BASE}/v1/", "localFast": "fast", "localStrong": "strong", "language": "en"}))
     env = dict(os.environ, TISHKA_HOME=str(home()), CLAUDE_CONFIG_DIR=str(OUT / "claude"))
@@ -427,6 +441,7 @@ def ready(app=None):
     if menus() or menus(his=True):
         note("   a menu is still open: Esc")
         user("key", "escape")
+    dismiss()
     if questions.up:
         answer(False)
     if app:
@@ -435,7 +450,7 @@ def ready(app=None):
             note(f"   {app} did not come to the front: {user('front')}")
     user("move", width() - 60, 560)
     time.sleep(1.2)
-    note("   before it: in front", user("front"), "| his keyboard", user("focus", "tishka", quiet=True), "| his windows\n" + listed(windows("tishka")))
+    note("   before it: in front", user("front"), "| the keyboard is with", user("keyboard", quiet=True), "| in his own windows it is in", user("focus", "tishka", quiet=True), "| his windows\n" + listed(windows("tishka")))
 
 
 def finish(before, seconds):
@@ -662,7 +677,8 @@ def main():
 
 
 def scenarios(app):
-    for part in (basics, whereabouts, his_menu, interference, corrections, terminal, lambda: leaving(app)):
+    def quits(): leaving(app)
+    for part in (basics, whereabouts, his_menu, interference, corrections, terminal, quits, guarded):
         try:
             part()
         except Exception:
@@ -816,6 +832,8 @@ def interference():
         picture("their-menu-open")
         user("key", "escape")
         until(lambda: not menus(), 3)
+        if questions.up:   # it was about the menu, and that has gone
+            check("their menu: he goes on by himself once it is closed", until(lambda: not questions.up, 6), questions.up)
         if questions.up:
             answer(True)
     scenario("their menu", waits("after the menu. ", 3), "write one more line", their_menu, app="TextEdit")
@@ -916,6 +934,31 @@ def terminal():
     check("terminal paste: nothing was pasted", words not in there, there[-300:])
     note("   every window afterwards:\n" + listed(windows()))
     close("Terminal")
+
+
+def guarded():
+    """The same paste as it will be once macOS guards the clipboard: Apple has a switch for developers that does it for one app."""
+    subprocess.run(["defaults", "write", "app.tishka.Tishka", "EnablePasteboardPrivacyDeveloperPreview", "-bool", "yes"])
+    app = begin_app()
+    try:
+        time.sleep(4)
+        subprocess.run(["open", "-a", "Terminal"])
+        until(lambda: windows("Terminal"), 20)
+        time.sleep(2)
+        subprocess.run(["pbcopy"], input="echo not to be run", text=True)
+        there = {(w.owner, w.layer) for w in windows()}
+        def look():
+            until(lambda: questions.up, 20)
+            time.sleep(1.5)
+            picture("clipboard-guarded")
+            note("   he asks:", questions.up and questions.up[2])
+            note("   windows of a kind that was not there before:\n" + listed([w for w in windows() if (w.owner, w.layer) not in there]))
+            answer(False)
+        scenario("guarded clipboard", paste, "paste the command", look, app="Terminal")
+        dismiss()
+        close("Terminal")
+    finally:
+        app.terminate()
 
 
 def leaving(app):

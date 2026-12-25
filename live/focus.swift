@@ -9,12 +9,14 @@ import SwiftUI
 setvbuf(stdout, nil, _IONBF, 0)
 guard ProcessInfo.processInfo.environment["CI"] == "true" else { print("only on a machine that nobody uses"); exit(1) }
 
+var tells = false   // of whoever puts it back, too
+
 final class Panel: NSPanel {
     override var canBecomeKey: Bool { true }
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         let done = super.makeFirstResponder(responder)
         print("   makeFirstResponder(\(responder.map { String(describing: type(of: $0)) } ?? "nil")) -> \(done)")
-        if responder == nil || responder === self { print(Thread.callStackSymbols.dropFirst(1).prefix(14).map { "      " + $0.split(separator: " ", maxSplits: 3).dropFirst(3).joined() }.joined(separator: "\n")) }
+        if responder == nil || responder === self || tells { print(Thread.callStackSymbols.dropFirst(1).prefix(14).map { "      " + $0.split(separator: " ", maxSplits: 3).dropFirst(3).joined() }.joined(separator: "\n")) }
         return done
     }
 }
@@ -40,7 +42,7 @@ func say(_ what: String) {
 }
 func after(_ s: Double, _ f: @escaping () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: f) }
 after(0.1) { panel.orderFrontRegardless(); panel.makeKey(); say("shown") }
-after(0.5) { say("shown, later"); panel.orderOut(nil); say("out"); panel.orderFrontRegardless(); say("front") }
+after(0.5) { say("shown, later"); panel.orderOut(nil); say("out"); tells = true; panel.orderFrontRegardless(); say("front") }
 after(0.9) { say("front, later"); panel.makeKey(); say("key again") }
 after(1.3) { say("key again, later"); panel.orderOut(nil); exit(0) }
 app.run()

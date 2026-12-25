@@ -28,6 +28,9 @@ class Film:
         check(f"{self.name}: filmed", self.rolls and self.file.exists() and self.file.stat().st_size > 100_000, said)
 
 
+ASIDE = 1240, 140   # right of the island, over the desktop
+
+
 def go(x, y):
     """The hand goes there and clicks."""
     user("glide", round(x), round(y), 0.8)
@@ -36,13 +39,14 @@ def go(x, y):
     model.person = time.time()
 
 
-def scene(name, script, words, during=lambda: None, tool="use_computer", says="Done.", app="TextEdit"):
+def scene(name, title, script, words, during=lambda: None, tool="use_computer", says="Done.", app="TextEdit"):
     note(f"== {name}")
     folded = lambda: all(int(w.frame.split("x")[-1]) < 60 for w in windows("tishka"))
     note("   the chat of the scene before has folded:", bool(until(folded, 45)))
     ready(app)
-    user("move", width() * 0.62, 700)
+    user("move", *ASIDE)
     model.begin(name, script, tool, says)
+    model.task.title = title
     before, film = len(tasks_over()), Film(name)
     try:
         time.sleep(1)
@@ -128,9 +132,12 @@ def main():
     signal.alarm(14 * 60)
     for app in ("TextEdit", "Safari", "Google Chrome", "Calculator", "Terminal", "System Settings"):
         close(app)
+    subprocess.run(["open", "-a", "Finder"])   # its windows would stand behind the others
+    until(lambda: user("front") == "Finder", 10)
+    user("key", "alt+cmd+w")
     note("a larger display:", user("mode", 1600, 900))
     time.sleep(4)
-    note(user("modes"), "| pictures for the desktop:", sorted(p.name for p in pathlib.Path("/System/Library/Desktop Pictures").iterdir())[:40])
+    note(user("modes"))
     painted = OUT / "browser.txt"
     painted = painted.read_text() if painted.exists() else "Safari"
     backdrop = subprocess.Popen([USER, "backdrop"])
@@ -140,15 +147,17 @@ def main():
     try:
         browser = browse(painted, f"{BASE}/order.html")
         note("   the browser came:", comes(browser, 40))
-        time.sleep(4)
+        until(lambda: windows("UserNotificationCenter"), 8)
+        dismiss()
         user("place", browser, 830, 225, 720, 590)
         note_file("Friday", "For Friday")
         user("place", "TextEdit", 50, 225, 740, 590)
         user("key", "cmd+down")
         def allow():
-            if until(lambda: questions.up, 60):
+            while until(lambda: questions.up or model.over.is_set(), 60) and questions.up:
                 answer(True, by="click", after=2.5)
-        scene("film-order", order(browser), "Write down coffee, oat milk and paper cups, then order them", allow,
+                user("glide", *ASIDE, 0.7)
+        scene("film-order", "Write the list and order it", order(browser), "Write down coffee, oat milk and paper cups, then order them", allow,
               says="The list is in your note, and the order is sent.")
         close(browser)
         close("TextEdit")
@@ -160,9 +169,10 @@ def main():
             until(lambda: model.task.steps == 2, 30)
             time.sleep(1)
             ask("sign it from all of us", pace=0.06)
-        scene("film-correction", thanks, "Write a thank-you note to Ana", correct, says="The note is ready, from all of you.")
+        scene("film-correction", "Write a thank-you note to Ana", thanks, "Write a thank-you note to Ana", correct, says="The note is ready, from all of you.")
 
-        scene("film-where", dark, "Where do I switch to dark mode?", follow, tool="show_on_screen", says="Here it is.")
+        scene("film-where", "Show where dark mode is", dark, "Where do I switch to dark mode?", follow, tool="show_on_screen", says="Here it is.")
+        check("film-where: he knew each press for one", model.view.done.count("the user pressed it") == 3, model.view.done)
     except Exception:
         check("the films came to their end", False, traceback.format_exc())
     finally:

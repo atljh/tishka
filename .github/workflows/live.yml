@@ -46,6 +46,10 @@ jobs:
           defaults write -g ApplePersistenceIgnoreState -bool true
           /tmp/live/user modes
           killall TextEdit || true
+          # Nobody has ever opened Chrome there. He asks before he is the first to, and the system holds it back: as on a Mac in use.
+          chrome="/Applications/Google Chrome.app"
+          xattr -p com.apple.quarantine "$chrome" || true
+          xattr -d com.apple.quarantine "$chrome" || sudo xattr -d com.apple.quarantine "$chrome" || true
       - name: Probes
         continue-on-error: true
         timeout-minutes: 15

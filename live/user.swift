@@ -9,7 +9,7 @@ import ScreenCaptureKit
 //   user front | key cmd+a | type "text" [seconds a letter] | click x y [right] | move x y | glide x y [seconds]
 //   user wiggle seconds | crawl points | drag x y x y | scroll x y lines | held
 //   user windows [owner] | tree app [depth] | value app | focus app | keyboard | find app role name | press app role name | at x y [press]
-//   user watch app | trusted | modes | mode width height | backdrop | place app x y width height | film file | frames folder
+//   user watch app | trusted | modes | mode width height | display | backdrop | place app x y width height | film file | frames folder
 
 setvbuf(stdout, nil, _IONBF, 0)
 let args = Array(CommandLine.arguments.dropFirst())
@@ -187,6 +187,7 @@ case "modes":
     let all = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode] ?? []
     print(Set(all.map { "\($0.width)x\($0.height)@\($0.pixelWidth / max(1, $0.width))" }).sorted().joined(separator: " "))
     print("motion reduced:", NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, "GPU:", MTLCreateSystemDefaultDevice()?.name ?? "none")
+case "display": print(Int(CGDisplayBounds(CGMainDisplayID()).width))
 case "mode":
     let all = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode] ?? []
     guard let mode = all.filter({ $0.width == Int(arg(1)) && $0.height == Int(arg(2)) }).max(by: { $0.pixelWidth < $1.pixelWidth }) else { fail("no such mode") }
