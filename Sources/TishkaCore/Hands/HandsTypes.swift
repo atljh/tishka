@@ -21,8 +21,10 @@ public struct HandsError: Error, Sendable, Equatable {
 
 /// The numbers a task lives by.
 public enum HandsLimits {
-    /// Wall clock for a whole task, questions and permission setup included.
+    /// Wall clock for a whole task, questions included.
     public static let taskSeconds: TimeInterval = 300
+    /// How long he waits for his permissions before a task: since macOS 27.3 they take a search in a list, five OKs and a password.
+    public static let setupSeconds: TimeInterval = 240
     /// A step is one model request and the actions it returns.
     public static let steps = 30
     /// How long a question waits. No answer is a no.
@@ -125,7 +127,7 @@ public struct HandsElement: Sendable, Equatable {
     }
     public var center: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
     /// Something can be written in it.
-    var isField: Bool { RiskRules.isText(HandsTarget(role: role)) }
+    var isField: Bool { HandsTarget(role: role).isText }
 }
 
 public struct HandsWindow: Sendable, Equatable {
@@ -168,6 +170,7 @@ public struct HandsTarget: Sendable, Equatable {
         self.role = role; self.subrole = subrole; self.name = name; self.app = app; self.appID = appID; self.value = value
         self.scheme = scheme; self.element = element
     }
+    public var isText: Bool { RiskRules.isText(self) }
 }
 
 public enum MouseButton: String, Sendable, Equatable, CaseIterable { case left, right, middle }

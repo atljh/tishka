@@ -134,6 +134,12 @@ public enum IslandFixtures {
                                        kind: .setup(SetupState(accessibility: true, screen: false)))
                 $0.waitingCount = 1
             },
+            make("setup-whole-mac", mood: .needsYou) {
+                $0.question = Question(session: SessionID.hands, title: t("On your Mac", "На вашем Mac"),
+                                       text: t("I need two permissions to use your Mac", "Мне нужны два разрешения, чтобы управлять вашим Mac"),
+                                       kind: .setup(SetupState(accessibility: false, screen: false, wholeMac: "Override System Protections")))
+                $0.waitingCount = 1
+            },
             make("notice", mood: .needsYou) {
                 $0.question = Question(session: SessionID.hands, title: t("On your Mac", "На вашем Mac"),
                                        text: t("Touch ID is asking: answer it on the keyboard", "Touch ID ждёт ответа: приложите палец"), kind: .notice)

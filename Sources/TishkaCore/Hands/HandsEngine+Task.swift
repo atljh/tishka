@@ -23,7 +23,7 @@ extension HandsEngine {
 
     // MARK: - Permissions
 
-    /// Waits, for two minutes at most, until the Mac lets him act (and look, when the task needs it).
+    /// Waits, for four minutes at most, until the Mac lets him act (and look, when the task needs it).
     func setup(_ run: HandsRun, needScreen: Bool) async throws {
         // For an instant command nothing else follows the checklist, so it leaves by itself.
         var shown = false
@@ -42,7 +42,7 @@ extension HandsEngine {
                              setup: state))
         }
         show()
-        let deadline = clock.now.addingTimeInterval(HandsLimits.answerSeconds)
+        let deadline = clock.now.addingTimeInterval(HandsLimits.setupSeconds)
         while !ready() {
             try checkpoint(run)
             guard clock.now < deadline else {
@@ -50,8 +50,7 @@ extension HandsEngine {
                 throw HandsError(state.accessibility
                     ? tr("Screen Recording is still off. If you just allowed it, quit and reopen \(AppInfo.name), then ask again.",
                          "Запись экрана всё ещё выключена. Если вы только что её разрешили, закройте и снова откройте \(AppInfo.name), а потом попросите ещё раз.")
-                    : tr("I still need Accessibility permission (System Settings → Privacy & Security → Accessibility).",
-                         "Мне всё ещё нужно разрешение «Универсальный доступ» (Системные настройки → Конфиденциальность и безопасность → Универсальный доступ)."))
+                    : tr("I still can't use your Mac.", "Я всё ещё не могу управлять вашим Mac.") + " " + Permission.accessibility.allowIt)
             }
             // ponytail: polled, only while this checklist is up; macOS has no public notification for a grant.
             try await pause(HandsLimits.permissionPoll)
@@ -61,6 +60,7 @@ extension HandsEngine {
                 if !ready() { show() }
             }
         }
+        run.deadline = clock.now.addingTimeInterval(HandsLimits.taskSeconds)   // what the user did for him is not the task's time
         if !run.own { post(IslandEvent(session: SessionID.hands, mood: .working, text: tr("All set, on it", "Всё готово, приступаю"), setup: state)) }
     }
 
@@ -155,6 +155,7 @@ extension HandsEngine {
         var needShot = true
         var zoom: HandsShot?
         var circles = CircleDetector()
+        var plans = 0   // steps in a row that wrote a plan and did nothing else
         for step in 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
@@ -193,8 +194,9 @@ extension HandsEngine {
                 parts += [.text("The zoomed view you asked for, to read from. Points are given on the screenshot of the whole screen, never on this one:"),
                           .jpeg(zoom.jpeg)]
             }
+            // Some small models would plan for ever: whoever has written a plan twice running can only act on it.
             var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
-                                     tools: run.tools, maxTokens: HandsLimits.replyTokens)
+                                     tools: plans > 1 ? run.tools.filter { $0.name != "plan" } : run.tools, maxTokens: HandsLimits.replyTokens)
             request.effort = run.plan.isEmpty ? .medium : .low
             request.cacheSystem = true
             guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
@@ -217,6 +219,7 @@ extension HandsEngine {
                 }
             }
 
+            plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.wantShot }
             // Once the user has done something it is another screen, and the same step again is no circle.
@@ -279,8 +282,7 @@ extension HandsEngine {
     /// Asks the system for Screen Recording, and says so.
     func cannotSee() -> HandsError {
         desktop.requestPermissions(SetupState(accessibility: true, screen: false))
-        return HandsError(tr("I can't see your screen: allow Screen Recording for \(AppInfo.name) (System Settings → Privacy & Security → Screen Recording).",
-                             "Я не вижу экран: разрешите \(AppInfo.name) запись экрана (Системные настройки → Конфиденциальность и безопасность → Запись экрана)."))
+        return HandsError(tr("I can't see your screen.", "Я не вижу экран.") + " " + Permission.screen.allowIt)
     }
 }
 

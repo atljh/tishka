@@ -5,6 +5,24 @@ public enum Permission: String, Sendable, CaseIterable {
     case microphone, speech, accessibility, screen, calendar, camera
     /// Apple events to the music player.
     case automation
+
+    /// As its row in the menu calls it.
+    public var name: String {
+        switch self {
+        case .microphone: return tr("Microphone", "Микрофон")
+        case .speech: return tr("Speech recognition", "Распознавание речи")
+        case .accessibility: return tr("Use your Mac (mouse and keyboard)", "Управление Mac (мышь и клавиатура)")
+        case .screen: return tr("See your screen", "Видеть экран")
+        case .calendar: return tr("Calendar (meetings)", "Календарь (встречи)")
+        case .camera: return tr("Camera (check before calls)", "Камера (проверка перед звонком)")
+        case .automation: return tr("Control the music player", "Управление плеером")
+        }
+    }
+
+    /// Where a click grants it. System Settings renames its own pages with the years.
+    var allowIt: String {
+        tr("Allow it in my menu: Permissions › \(name).", "Разрешите это в моём меню: Разрешения › \(name).")
+    }
 }
 
 /// Where a permission stands. The menu's four kinds of row.
@@ -93,6 +111,8 @@ public struct MenuState: Sendable, Equatable {
     /// A permission missing here counts as never asked. Automation is the exception: macOS answers about it
     /// only while a player runs, so without an entry its row is left out.
     public var permissions: [Permission: PermissionStatus] = [:]
+    /// See `SetupState.wholeMac`.
+    public var wholeMac: String?
     /// What each brain could do when it was last asked, in the order "auto" tries them; `problem` says why one cannot answer. A brain missing here
     /// gets a plain description instead. Asking takes time (a local server is asked over HTTP), so the menu cannot
     /// do it while opening: keep the last answers, and ask again at launch, after a settings change, after

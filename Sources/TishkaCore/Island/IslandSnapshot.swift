@@ -113,6 +113,8 @@ public struct ChatSnapshot: Sendable, Equatable {
     /// The reply so far.
     public var reply = ""
     public var replying = false
+    /// The user cut the last reply short: what waits in the field for its end stays there.
+    public var stopped = false
     /// Said instead of a reply: "I didn't catch that."
     public var notice: String?
     /// The text field shows (opened to type rather than to talk).

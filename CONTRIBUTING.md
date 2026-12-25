@@ -17,6 +17,20 @@ scripts/build-app.sh   # dist/Tishka.app, release build
 The portable core also builds and is tested on Linux (`swift build && swift test`); CI runs both on every pull
 request.
 
+### Permissions that outlive a rebuild
+
+macOS ties the permissions for Accessibility (since macOS 27.3 *System & App Protection Override*), Screen Recording and
+the microphone to an app's signature. `scripts/build-app.sh` signs ad hoc, and such a signature is a new one with every
+build: afterwards the permissions name an app that is gone. A certificate of your own keeps them. Once:
+
+1. Open Keychain Access (`open -b com.apple.keychainaccess`) and choose **Keychain Access → Certificate Assistant → Create a
+   Certificate…**
+2. Name: `Tishka`. Identity type: **Self Signed Root**. Certificate type: **Code Signing**. Then **Create**.
+
+From then on build with it: `TISHKA_SIGN_IDENTITY=Tishka scripts/build-app.sh`. When macOS asks whether `codesign` may use the
+key, choose **Always Allow**. The certificate needs no account with Apple and means nothing on anybody else's Mac. Give
+the permissions once more after the first build with it; the old Tishka can go from those lists.
+
 ## How the code is laid out
 
 [docs/DESIGN.md](docs/DESIGN.md) is the map: what lives where, the rules the island follows, and why things are the

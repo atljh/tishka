@@ -201,7 +201,7 @@ import Testing
         #expect(await rig.tell("Hey Tishka, lock the screen please.") == "Locked.")
         #expect(rig.mac.calls == ["lock"])
         rig.desktop.granted.accessibility = false
-        #expect(await rig.tell("lock my mac")?.hasPrefix("I need Accessibility permission to lock the screen") == true)
+        #expect(await rig.tell("lock my mac") == "I can't lock the screen yet. Allow it in my menu: Permissions › Use your Mac (mouse and keyboard).")
         #expect(rig.mac.calls == ["lock"] && rig.desktop.inputs.isEmpty)
 
         // Locking is a key press too: not while his own window would get it.
@@ -249,7 +249,7 @@ import Testing
     @Test func lookingForTextOrACodeSaysWhichPermissionIsMissing() async {
         rig.desktop.granted.screen = false
         rig.mac.text = ["One"]
-        let sentence = "I can't see your screen: allow Screen Recording for Tishka (System Settings → Privacy & Security → Screen Recording)."
+        let sentence = "I can't see your screen. Allow it in my menu: Permissions › See your screen."
         #expect(await rig.tell("copy the text on screen") == sentence)
         #expect(await rig.tell("scan the barcode") == sentence)
         #expect(await rig.engine.run(task: "scan qr").error == sentence)

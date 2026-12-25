@@ -155,13 +155,13 @@ import Testing
         await chat.until { ends.count > 0 }
         await chat.settle()
         #expect(ends.count == 1)
-        #expect(chat.screen.events == [.heard("hello"), .began, .ended])
+        #expect(chat.screen.events == [.heard("hello"), .began, .ended] && chat.screen.stopped)
         #expect(ended(chat))
         #expect(chat.hands?.stops == 0)   // his hands were not at work: nothing to stop
         #expect(chat.brain.memory.history.isEmpty)
         // And he is ready for the next message.
         #expect(await chat.say("hello again") == 1)
-        #expect(chat.screen.reply == "Hello.")
+        #expect(chat.screen.reply == "Hello." && !chat.screen.stopped)
     }
 
     @Test func aStopAlsoEndsTheCallsThatWereStillToCome() async throws {
@@ -205,7 +205,7 @@ import Testing
         #expect(await chat.say("send my draft, then empty the trash") == 1)
         #expect(chat.hands?.tasks == ["send the draft"] && chat.llm.requests.count == 1)
         #expect(chat.screen.reply == "Opening Mail.\nOK, I stopped.")
-        #expect(ended(chat))
+        #expect(ended(chat) && chat.screen.stopped)
         #expect(chat.brain.memory.ran == ["hands, asked for \"send the draft\": stopped. looked at the screen. Steps that ran: Opening Mail"])
     }
 
@@ -214,7 +214,7 @@ import Testing
         let chat = try Chat(ScriptedLLM(.claude, [.calls("", useComputer("send the draft")), .says("Then I won't.")]))
         chat.hands?.outcomes = [HandsOutcome(state: .stopped)]
         await chat.say("send my draft")
-        #expect(chat.screen.reply == "Then I won't.")
+        #expect(chat.screen.reply == "Then I won't." && !chat.screen.stopped)
     }
 
     @Test(arguments: ["stop", "Stop!", "stop it", "Стоп.", "хватит", "Тишка, стой", "No, stop!", "OK, that's enough now", "Нет, нет, стоп!", "ну всё, хватит"])
@@ -354,7 +354,7 @@ import Testing
         await chat.settle()
         #expect(first.count == 1 && second.count == 1 && !chat.brain.isBusy)
         #expect(chat.hands?.instants == ["first"])   // not even a command of his hands
-        #expect(chat.screen.events == [.heard("first"), .began, .ended, .heard("lock the screen"), .began, .ended])
+        #expect(chat.screen.events == [.heard("first"), .began, .ended, .heard("lock the screen"), .began, .ended] && chat.screen.stopped)
     }
 
     @Test func aChatClosedAfterEverythingWasStoppedStaysClosed() async throws {

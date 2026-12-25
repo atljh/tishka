@@ -87,12 +87,15 @@ import Testing
         case heard(String), began, text(String), ended, notice(String)
     }
 
+    /// The user has cut the last reply short.
+    private(set) var stopped = false
+
     private(set) var events: [Event] = []
     var sessions: [SessionActivity] = []
 
     var surface: ChatSurface {
         ChatSurface(heard: { self.events.append(.heard($0)) }, began: { self.events.append(.began) },
-                    append: { self.events.append(.text($0)) }, ended: { self.events.append(.ended) },
+                    append: { self.events.append(.text($0)) }, ended: { self.events.append(.ended); self.stopped = $0 },
                     notice: { self.events.append(.notice($0)) }, recent: { self.sessions })
     }
 

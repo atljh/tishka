@@ -187,8 +187,8 @@ extension Island {
             if chat.shown != nil, now >= stirredAt.addingTimeInterval(1) { stirredAt = now }
         }
 
-        mutating func chatReplyEnded(now: Date) {
-            if chat.replyEnded(now: now), !chatMadeWay { answerIsReady(now: now) }
+        mutating func chatReplyEnded(stopped: Bool, now: Date) {
+            if chat.replyEnded(stopped: stopped, now: now), !chatMadeWay { answerIsReady(now: now) }
         }
 
         // MARK: Time

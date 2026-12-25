@@ -415,7 +415,8 @@ them, those in the background included, by their names.
   tool at a time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the
   chat, because it is the model that decides on it. History: 20 turns, in memory only. The claims check runs for providers that do not stream.
   Of what a model declined only what his hands did is kept, or it would get the next messages declined too. What is
-  typed stays in the field until he takes it, also across Esc, hiding and a change of language.
+  typed stays in the field until he takes it, also across Esc, hiding and a change of language. Sent while he is still
+  answering, it goes by itself when he is done, unless it is written on or he was stopped: after a stop nothing begins by itself.
 - **Voice.** Apple speech on device, streaming, in the user's language; `AVSpeechSynthesizer` for replies. One
   audio engine and one arbiter: dictation over a question over hands-free. Noise is "no letter or digit in any
   script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.
@@ -480,6 +481,12 @@ them, those in the background included, by their names.
   has opened it since they last said something: they are about to write. What he has said beside the last ring is
   announced once that has gone. A question of another session waits in its line, because its card would unfold under a
   pointer that is about to press; one of his own hands does not wait.
+
+  He begins only once he may use the whole Mac. Since macOS 27.3 an app can also be allowed to use some apps only:
+  `AXIsProcessTrusted()` says yes from the first of them, and a click anywhere else goes nowhere without an error, so he
+  asks for every application. There is no prompt and no switch for that any more, but a list with a "+" and a button that
+  the system calls by another name in every language; the card and the menu quote it from System Settings itself. What the
+  user does there takes a while: he waits four minutes, and they are not taken off the task's five.
 
   The gate's rule: an action is judged by what it lands on at that moment, never by what he remembers of the steps
   before, and where a key can run something nothing is free. The lists say what is free, and what is on none of them asks

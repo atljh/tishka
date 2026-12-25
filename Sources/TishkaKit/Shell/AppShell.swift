@@ -112,6 +112,7 @@ extension MenuState {
         self.settings = settings
         // ponytail: every permission is asked about at each opening (7 ms measured). Keep the answers between openings if that ever shows.
         for permission in Permission.allCases { permissions[permission] = Permissions.read(permission) }
+        wholeMac = Permissions.wholeMac
         loginItem = LoginItem.status
         displayCount = NSScreen.screens.count
         hasBuiltInDisplay = NSScreen.screens.contains(where: \.isBuiltIn)

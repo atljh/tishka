@@ -321,10 +321,10 @@ enum PulseForm {
                 path.addArc(center: polar(radius, tip), radius: nose, startAngle: tip, endAngle: tip + way * .pi)
                 for point in inner.reversed() { path.addLine(to: point) }
                 path.closeSubpath()
-                var marks: [(Double, RGBA, Double)] = [(angle(0), deep, 0), (angle(0.25), deep, 0.14), (angle(0.5), tint, 0.4), (angle(0.72), tint, 0.75),
+                let along: [(Double, RGBA, Double)] = [(angle(0), deep, 0), (angle(0.25), deep, 0.14), (angle(0.5), tint, 0.4), (angle(0.72), tint, 0.75),
                                                        (angle(0.88), hot, 0.95), (angle(0.96), .white, 1), (tip + way * nose / radius * 1.3, .white, 1),
                                                        (tip + way * nose / radius * 2, .white, 0)]
-                if way < 0 { marks.reverse() }
+                let marks = way < 0 ? along.reversed() : along   // a constant: Swift 6.2 dies on a variable that `paint` takes in
                 let first = marks[0].0
                 func paint(_ scale: Double) -> Paint {
                     .angular(marks.map { stop($0.1, $0.2 * k * scale, ($0.0 - first) / (2 * .pi)) } + [stop(deep, 0, 1)], center: c, angle: first)

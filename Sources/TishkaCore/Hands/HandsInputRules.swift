@@ -21,7 +21,10 @@ public struct DoublePress: Sendable, Equatable {
 public enum TypingRules {
     /// A line of text as the keyboard events that carry it: at most `units` UTF-16 units each, and
     /// never part of a character (an emoji split in two types as two question marks).
-    public static func chunks(_ line: String, units: Int = 16) -> [String] {
+    /// - Parameter intoText: whether a text takes them. Anything else, the Calculator say, takes a letter as a key and
+    ///   hears only the first of several in one event.
+    public static func chunks(_ line: String, units: Int = 16, intoText: Bool = true) -> [String] {
+        guard intoText else { return line.map(String.init) }
         var chunks: [String] = []
         var current = ""
         var size = 0

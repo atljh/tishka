@@ -117,8 +117,12 @@ final class AccessibilityReader: @unchecked Sendable {
     }
 
     /// Remembers what has the keyboard now, for `stillWriting`.
-    func startWriting() async {
-        await onQueue { self.writing = Self.focused().map { ($0, Self.field($0)) } }
+    /// - Returns: whether it is a text, as far as the app says.
+    func startWriting() async -> Bool {
+        await onQueue {
+            self.writing = Self.focused().map { ($0, Self.field($0)) }
+            return self.writing?.target.isText == true
+        }
     }
 
     /// Whether that still has the keyboard, or something that says the same of itself: a page may have made its field anew.
