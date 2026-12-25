@@ -115,6 +115,7 @@ def follow():
         seen, e = model.ring
         time.sleep(2)
         note("   the ring is round", e, "| his windows\n" + listed(windows("tishka")))
+        beside(f"film-where: {model.shown}", model.shown, menu=e.role == "menuitem")
         down, x = x if e.role == "menuitem" else None, round(e.x * width() / model.view.width)
         go(x, e.y * width() / model.view.width, down)
         if (e.name or e.value) == "Dark":

@@ -22,12 +22,13 @@ jobs:
         with:
           fetch-depth: 0
       - run: sw_vers; swift --version; uname -m; mkdir -p "$LIVE_OUT" /tmp/live
-      # Three changes to the app, and they are made here only. His drop, his ring and their words can be filmed: what the model gets
+      # Four changes to the app, and they are made here only. His drop, his ring and their words can be filmed: what the model gets
       # to see stays the same, since his windows are left out of its pictures by their owner. And his event monitor writes into
       # app.log what it is told of every click and key: when, its kind, whether it went to another app, which key, where the
       # CGEvent says it was, where the pointer is, and whether it is his own. The third: what the system says of his access to the
-      # clipboard, before he reads it and after.
-      - name: Let the drop and the ring be filmed, and him say what the system tells him of events and the clipboard
+      # clipboard, before he reads it and after. The fourth: he has the script judge what he is about to do, as he has a model of
+      # Claude's. The script comes to him as a model on the user's own Mac, and there he asks the person every time.
+      - name: Let the drop and the ring be filmed, him say what the system tells him of events and the clipboard, and the script judge
         run: |
           cd Sources/TishkaKit/Hands
           test "$(grep -c 'sharingType = \.none' DropCursor.swift)" = 1
@@ -40,8 +41,11 @@ jobs:
           sed -i '' '/static func clipboard(_ board: NSPasteboard, reading: Bool) async -> HandsClipboard {/a\
           func tell(_ when: String) { if #available(macOS 15.4, *) { FileHandle.standardError.write(Data((["clipboard", Date().timeIntervalSince1970, when, "reading", reading, "accessBehavior", board.accessBehavior.rawValue] as [Any]).map { String(describing: $0) }.joined(separator: " ").utf8) + [10]) } }; tell("before"); defer { tell("after") }
           ' MacDesktop.swift
-          git diff -- .
-          test "$(git diff --numstat -- . | wc -l)" -eq 3
+          cd ../../TishkaCore/Hands
+          test "$(grep -c 'run\.checks = can\.provider != \.local' HandsEngine+Task.swift)" = 1
+          sed -i '' 's/run\.checks = can\.provider != \.local/run.checks = true/' HandsEngine+Task.swift
+          git diff -- ../..
+          test "$(git diff --numstat | wc -l)" -eq 4
       - run: scripts/build-app.sh
       - run: xcrun vtool -show-build "$LIVE_APP/Contents/MacOS/tishka" || true   # which SDK: the system may treat him by it
       - name: Tools

@@ -5,7 +5,7 @@ It plays both ends. As the model it answers the app's requests by a scenario, fr
 As the person at the Mac it presses the hot keys, types into the chat, answers questions and gets in the way.
 probes.py and film.py beside it use the same parts.
 """
-import base64, collections, http.server, json, os, pathlib, re, signal, subprocess, sys, threading, time, traceback
+import base64, collections, http.server, json, os, pathlib, re, shutil, signal, subprocess, sys, threading, time, traceback
 
 if os.environ.get("CI") != "true":
     sys.exit("This takes over the mouse and the keyboard: it runs only on a machine that nobody uses.")
@@ -126,6 +126,7 @@ class Model:
         self.over = threading.Event()
         self.careful = lambda action: False
         self.said, self.arrivals, self.pages = [], [], []
+        self.talk, self.heard = [], []   # plain answers of the chat to come: (what he says, after how many seconds); and what it was asked
 
     def begin(self, name, script, tool="use_computer", words="That is what I did."):
         with self.lock:
@@ -133,7 +134,7 @@ class Model:
             self.task = Task(name)
             self.tasks.append(self.task)
             self.answered, self.scripted, self.reply_was, self.failure, self.result = None, 0, "", None, ""
-            self.ring = None   # (the step, the element he is told to put a ring round)
+            self.ring, self.shown = None, ""   # (the step, the element he is told to put a ring round), and the words beside it
             self.person = 0    # when the person did what he was waiting for
             self.over.clear()
 
@@ -158,7 +159,7 @@ class Model:
                 return json.dumps({"shown": True}), 0
             if "press_element" in names or "show_element" in names:
                 return self.step(text, pictures)
-            return self.chat(messages, names), 0
+            return self.chat(messages, names)
 
     def chat(self, messages, names):
         if messages[-1]["role"] == "tool" or not names:
@@ -166,10 +167,13 @@ class Model:
             note("   the chat hears:", str(result).replace("\n", " ")[:900])
             self.result, self.task.ended = str(result), time.time()
             self.over.set()
-            return self.words
+            return self.words, 0
         words = messages[-1]["content"]
         note("   the chat is asked:", (words if isinstance(words, str) else str(words))[-160:].replace("\n", " "))
-        return [(self.tool, {"task": self.task.title})]
+        if self.talk:
+            self.heard.append(str(words))
+            return self.talk.pop(0)
+        return [(self.tool, {"task": self.task.title})], 0
 
     def step(self, text, pictures):
         now, task = time.time(), self.task
@@ -204,7 +208,7 @@ class Model:
         if not isinstance(answer, str):
             for name, a in answer:
                 if name == "show_element":
-                    self.ring = task.steps, next(e for e in self.view.elements if e.n == a["element"])
+                    self.ring, self.shown = (task.steps, next(e for e in self.view.elements if e.n == a["element"])), a["text"]
         self.scripted = 0 if isinstance(answer, str) else sum(a.get("seconds", 0) for _, a in answer)
         self.reply_was, self.answered = told, time.time() + seconds
         return answer, seconds
@@ -317,6 +321,24 @@ def dismiss():
                 break
         nap(1)
         note("   an alert of the system's:", " | ".join(said), "-> gone" if not up() else "-> still there")
+
+
+def box(window): return [int(n) for n in re.match(r"(-?\d+),(-?\d+) (\d+)x(\d+)", window.frame).groups()]
+
+
+OWN = {"Open this menu": 126, "Choose this": 102, "Open the Apple menu": 163, "Choose System Settings": 180, "Choose Appearance": 154, "Choose Dark": 108}
+
+
+def beside(name, words, menu=False):
+    """The words beside a ring are as wide as they are, and stand where they belong, whatever stood there before (Ring.swift,
+    `bubble`): right of the drop, or in a menu to the left of it, under the ring."""
+    his = [box(w) for w in windows("tishka") if w.layer == "1000"]
+    said, drop = [b for b in his if b[3] == 28], [b for b in his if b[2:] == [30, 30]]
+    if not check(f"{name}: words and a drop are there", len(said) == len(drop) == 1, his): return
+    (x, y, w, _), (dx, dy, _, _) = said[0], drop[0]
+    check(f"{name}: the words are as wide as {words!r}", abs(w - OWN.get(words, w)) <= 2, f"{w} pt, {OWN.get(words)} by themselves")
+    at = dx - 4 - w if menu else dx + 28
+    check(f"{name}: they stand {'left' if menu else 'right'} of the drop", abs(x - at) <= 2 and abs(y - dy - 4) <= (24 if menu else 4), f"{said[0]}, the drop {drop[0]}, expected at x {at}")
 
 
 def island(): return user("tree", "tishka", 14, quiet=True) or ""
@@ -693,7 +715,7 @@ def main():
 
 def scenarios(app):
     def quits(): leaving(app)
-    for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, quits, guarded):
+    for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, since_then, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -731,6 +753,7 @@ def basics():
     def allow():
         if check("page: Send asks", until(lambda: questions.up, 60)):
             picture("question")
+            once_only("page: his question", questions.up[2])
             answer(True)
     scenario("page", page, "fill in the page", allow, seconds=60, asks=1)
     check("page: sent once", model.said.count("submitted Ana Petrova") == 1, model.said)
@@ -779,6 +802,7 @@ def whereabouts():
             e = model.ring[1]
             points.append((e.x * width() / model.view.width, e.y * width() / model.view.width))
             note(f"   ring {step} round {e}, his windows:\n" + listed(windows("tishka")))
+            beside(f"where: ring {step}", model.shown, menu=step == 2)
             user("click", *points[-1])
             model.person = time.time()
     scenario("where", where, "where are the system settings", follow, app="TextEdit", tool="show_on_screen", asks=0)
@@ -897,20 +921,23 @@ def busy_menu():
         was = text()
         user("click", *spot("TextEdit", "AXMenuBarItem", "Edit"))
         check("their menu: the driver opened it", until(menus, 3))
-        wants = until(lambda: model.task.steps >= 2, 20)
+        wants = until(lambda: model.task.steps >= 2, 8)
         note("   he has", "his next step" if wants else "taken no step", "with the menu open")
         nap(3)
         check("their menu: it stays open", menus(), menus())
         check("their menu: nothing is typed", text() == was, repr(text()[-80:]))
-        note("   what he does meanwhile:", questions.up or "asks nothing")
+        check("their menu: he leaves them to it and asks nothing", not questions.up, questions.up)
+        note("   his card meanwhile:", re.findall(r"AXStaticText/- title=- desc=- value=(.*?) @", island()))
         picture("their-menu-open")
         user("key", "escape")
-        until(lambda: not menus(), 3)
+        gone = until(lambda: not menus(), 3) and time.time()
+        if check("their menu: he goes on once it is closed", until(lambda: model.task.steps >= 2, 15)):
+            note(f"   his next step came {time.time() - gone:.1f} s after the menu was gone")
         if questions.up:   # it was about the menu, and that has gone
             check("their menu: he goes on by himself once it is closed", until(lambda: not questions.up, 6), questions.up)
         if questions.up:
             answer(True)
-    scenario("their menu", waits("after the menu. ", 3), "write one more line", their_menu, app="TextEdit")
+    scenario("their menu", waits("after the menu. ", 3), "write one more line", their_menu, app="TextEdit", asks=0)
     check("their menu: written afterwards", "after the menu." in text().lower(), repr(text()[-80:]))
 
 
@@ -955,6 +982,16 @@ def corrections():
 def paste_alert():
     """The system's own question about the clipboard. It comes up as a window of the app that reads it: his, or the one he pastes into."""
     return [w for w in windows() if w.layer == "8" and w.owner != "UserNotificationCenter"]
+
+
+def once_only(name, words):
+    """With the pointer on the island its rows come out. What has its card open above has no row there too."""
+    if not (at := bar()): return check(f"{name}: the island is there", False)
+    user("glide", at[0] + 60, at[1] + 20, 0.4)
+    nap(1.2)
+    lines = [line.strip() for line in island().splitlines() if words[:40] in line]
+    picture(name.split(":")[0].replace(" ", "-") + "-pointed-at")
+    check(f"{name} stands there once, with the pointer on it", len(lines) == 1, lines)
 
 
 def refuse_alert():
@@ -1071,6 +1108,15 @@ def newest():
     if typed:
         picture("whose-keyboard")
         user("key", *["delete"] * 4)
+    if at := spot("tishka", "AXTextField", "Message to Tishka"):   # the chat is still open: a click into its field is another matter
+        user("click", *at)
+        nap(0.5)
+        user("type", "yours")
+        nap(0.7)
+        typed = user("value", "tishka", quiet=True) or ""
+        check("whose keyboard: a click into the chat's field takes it there", typed == "yours", f"the field holds {typed!r}, the note ends with {text()[-20:]!r}")
+        user("key", *["delete"] * 5)
+    else: note("   the chat has folded by then")
 
     def elsewhere():
         until(lambda: model.task.steps == 1, 20)
@@ -1085,6 +1131,123 @@ def newest():
     check("words for an answer: he goes on where they are", model.view.front == "Calculator" and "calculator instead" in model.view.task, (model.view.front, model.view.task))
 
 
+def silent(v):
+    yield [plan("Wait", "Write"), wait(4)]          # it is stopped meanwhile
+    yield [wait(3)]
+    yield [write("into the silence. ")]             # a model that does not listen
+    return "TextEdit does not answer."
+
+
+def browses(v):
+    yield [plan("Look round", "Make a folder"), *(key(f"cmd+{n}") for n in range(1, 5))]
+    yield [key("cmd+t"), key("cmd+w"), key("cmd+n"), key("cmd+w")]
+    yield [key("cmd+Up"), key("cmd+["), key("cmd+]"), key("cmd+[")]
+    yield [key("cmd+shift+n")]
+    yield [key("cmd+Delete")]
+    return "There is a new folder."
+
+
+def since_then():
+    """What is new since the seventh run."""
+    # What has its card open has no row below it too.
+    def points():
+        until(lambda: model.task.steps == 1, 20)
+        nap(0.5)
+        once_only("pointed at: his task", model.task.title)
+        user("move", width() - 60, 560)
+    scenario("pointed at", follows, "have a rest", points, app="TextEdit", asks=0)
+
+    # A message sent while he still answers waits in the field, and goes by itself.
+    note("== waits its turn")
+    ready("TextEdit")
+    model.begin("waits its turn", None)
+    model.talk, model.heard, later = [("It is a long story.", 9 * SLOW), ("Blue.", 0)], [], "what is your favourite colour"
+    field = lambda: user("value", "tishka", quiet=True) or ""
+    ask("tell me a story")
+    if check("waits its turn: the first message arrives", until(lambda: model.heard, 10)):
+        first = time.time()
+        ask(later)
+        nap(1)
+        picture("waits-its-turn")
+        check("waits its turn: the second one stays in the field", field() == later and len(model.heard) == 1, f"{field()!r}, heard {len(model.heard)}")
+        came = until(lambda: len(model.heard) == 2, 20)
+        note(f"   the second came {time.time() - first:.1f} s after the first, whose answer took {9 * SLOW:.0f} s")
+        check("waits its turn: it goes by itself when he is done", came and later in model.heard[-1], [h[-80:] for h in model.heard])
+        nap(1)
+        check("waits its turn: the field is empty then", field() == "", repr(field()))
+        picture("waits-its-turn-gone")
+    model.talk = []
+
+    # A menu of theirs while the chat has the keyboard and he does nothing at all: on macOS 27 every letter was lost after one, his as well as theirs.
+    note("== a menu and no task")
+    ready("TextEdit")
+    if not field():
+        if "AXText" not in (user("focus", "tishka", quiet=True) or ""): user("key", "alt+shift+space")
+        until(lambda: "AXText" in (user("focus", "tishka", quiet=True) or ""), 5)
+    user("type", "abc")
+    if check("a menu, no task: the chat has the keyboard", until(lambda: field().endswith("abc"), 3), repr(field())):
+        was = text()
+        user("click", *spot("TextEdit", "AXMenuBarItem", "Edit"))
+        check("a menu, no task: it opened", until(menus, 3))
+        nap(1)
+        user("key", "escape")
+        until(lambda: not menus(), 3)
+        nap(1)
+        user("type", "then")
+        nap(1)
+        check("a menu, no task: what they type after it stands somewhere", field().endswith("then") or text() != was, f"the chat's field holds {field()!r}, the note ends with {text()[-20:]!r}, the keyboard is with {user('keyboard', quiet=True)}")
+        picture("a-menu-and-no-task")
+        user("key", *["delete"] * 7)
+
+    # The Finder: a new folder and another view ask nothing, everything else does.
+    folder = DOCS / "live-folder"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    (folder / "one.txt").write_text("1")
+    subprocess.run(["open", str(folder)])
+    until(lambda: any(folder.name in w.name for w in windows("Finder")), 20)
+    def refuses():
+        if check("finder: ⌘⌫ asks", until(lambda: questions.up, 60)):
+            check("finder: all the keys before it asked nothing", model.task.steps == 5, f"{questions.up[2]!r} at step {model.task.steps}: {model.view.done}")
+            picture("finder-asks")
+            answer(False)
+    scenario("finder", browses, "make a folder there", refuses, app="Finder", asks=1)
+    note("   his record:\n" + model.view.done)
+    check("finder: every key before it went through", not [line for line in model.view.done.splitlines() if "failed" in line and "cmd+Delete" not in line], model.view.done)
+    there = sorted(f.name for f in folder.iterdir() if f.name[0] != ".")
+    check("finder: there is a new folder, and nothing is gone", there == ["one.txt", "untitled folder"], there)
+    user("key", "escape")
+    user("key", "alt+cmd+w")
+
+    # An app that hangs.
+    hung = int((subprocess.run(["pgrep", "-x", "TextEdit"], capture_output=True, text=True).stdout.split() or ["0"])[0])
+    if not check("hangs: TextEdit runs", hung): return
+    model.careful = lambda action: "does not say" in action
+    def hangs():
+        until(lambda: model.task.steps == 1, 20)
+        nap(1)
+        os.kill(hung, signal.SIGSTOP)
+        note("   TextEdit is held still")
+        if check("hangs: there is a next step", until(lambda: model.task.steps >= 2, 40)):
+            check("hangs: the model hears that it does not answer", "does not answer" in model.view.text, model.view.text[-500:])
+        for _ in range(4):
+            if not until(lambda: questions.up or len(tasks_over()) > before, 40) or not questions.up: break
+            picture("hangs-asks")
+            answer(True)
+    before = len(tasks_over())
+    try:
+        scenario("hangs", silent, "write it down there", hangs, app="TextEdit")
+    finally:
+        os.kill(hung, signal.SIGCONT)
+        model.careful = lambda action: False
+    asked = questions.since(model.task.began or time.time())
+    check("hangs: one question at most", len(asked) <= 1, [q[2] for q in asked])
+    note("   his record:\n" + model.view.done)
+    check("hangs: no step takes long", max([s for s, _, _ in model.task.own] or [0]) < 10 * SLOW, [round(s, 1) for s, _, _ in model.task.own])
+    nap(2)
+    note("   TextEdit goes on. The note ends with", repr(text()[-60:]))
+
+
 def slow_finger():
     """A right click whose button is let go only after the menu has come up: what is under the pointer by then?"""
     note("== slow finger")
@@ -1094,7 +1257,8 @@ def slow_finger():
     before = files()
     def slowly(at, his):
         user("down", *at, "right")
-        down, opened = time.time(), until(lambda: menus(his=his), 5)
+        down, opened = time.time(), until(lambda: menus(his=his), 2)
+        if not opened: note("   no menu is seen among all the windows while the button is down:\n" + listed(windows()))
         time.sleep(0.5)
         if his: picture("menu-held")
         user("up", *at, "right")
