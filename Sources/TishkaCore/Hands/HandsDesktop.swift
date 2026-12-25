@@ -72,7 +72,7 @@ public struct HandsShot: Sendable, Equatable {
     /// Ask it to quit, the way its own Quit command would. false: it did not take the request.
     func quit(_ app: HandsApp) -> Bool
     /// - Parameter reading: its text too, which can make the system tell the user that his clipboard was read.
-    func clipboard(reading: Bool) -> HandsClipboard
+    func clipboard(reading: Bool) async -> HandsClipboard
     /// A task that uses the keyboard and the pointer begins: show where he acts, listen for Esc twice, see what the user does.
     func begin(onStop: @escaping @MainActor () -> Void)
     /// It is over, however it ended: the drop goes away, unless a ring stays, and nobody listens for Esc any more. Keys

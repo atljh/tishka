@@ -123,6 +123,14 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         for sleeper in due.values { sleeper.wake.resume() }
     }
 
+    /// Set back by hand. Whoever sleeps goes on for as long as they were to, as with the system's clock.
+    func setBack(by seconds: TimeInterval) {
+        lock.withLock {
+            time -= seconds
+            for id in sleepers.keys { sleepers[id]?.deadline -= seconds }
+        }
+    }
+
     /// When each sleeper wakes, as seconds from now, soonest first.
     var waits: [TimeInterval] { lock.withLock { sleepers.values.map { $0.deadline.timeIntervalSince(time) }.sorted() } }
 }
@@ -292,7 +300,7 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         return true
     }
     func opener(of path: String) async -> HandsOpener? { opener(path) }
-    func clipboard(reading: Bool) -> HandsClipboard {
+    func clipboard(reading: Bool) async -> HandsClipboard {
         if reading { clipReads += 1 }
         return HandsClipboard(change: clip.change, isText: clip.isText, text: reading ? clip.text : nil)
     }

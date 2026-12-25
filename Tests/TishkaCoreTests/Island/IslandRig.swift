@@ -88,6 +88,9 @@ final class IslandRig {
         run(until: now.addingTimeInterval(seconds), location)
     }
 
+    /// `seconds` pass and the timer is not back yet: whatever comes next comes before the tick that was due.
+    func late(_ seconds: TimeInterval) { clock.now += seconds }
+
     /// The Mac sleeps for `seconds`: nobody calls, whatever falls due, until it wakes and the shell does.
     func sleep(_ seconds: TimeInterval, _ location: SourceLocation = #_sourceLocation) {
         clock.now += seconds

@@ -17,6 +17,7 @@ extension VoiceFlow {
 
     /// Make the microphone and the recording match the state. Called after every event.
     func reconcile() {
+        quietUntil = quietUntil?.within(Self.afterSpeech, of: effects.now())   // the clock may have been set back
         let asked = effects.confirmPending()
         if asked, handsFree, speaking {   // his hands ask: he says no more, and listens
             effects.stopSpeaking()

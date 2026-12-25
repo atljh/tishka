@@ -27,6 +27,7 @@ import TishkaCore
     private var alarm: Timer?
     /// What each brain said when it was last asked: asking takes time, and a menu cannot wait.
     private var brains: [LLMCapabilities] = []
+    private var asking: Task<Void, Never>?
     /// The same for Claude Code itself: whether there is a `claude`, and its version.
     private var claudeCode: (found: Bool, version: String?) = (true, nil)
     /// Why no hook can reach him; nil when they can.
@@ -99,8 +100,9 @@ import TishkaCore
             return await ambient.music(command)?.name
         }
         mic.onChange = { [unowned self] in island.post(mic.state.event) }
-        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [island] _ in
-            MainActor.assumeIsolated { _ = island.tick() }   // timers do not count the time asleep
+        // Timers do not count the time asleep, and go off when they were to by the clock of that time.
+        for (center, name) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification), (.default, .NSSystemClockDidChange)] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [island] _ in MainActor.assumeIsolated { _ = island.tick() } }
         }
         window.onVisible = { [unowned self] in
             holdConfirmKeys()
@@ -250,7 +252,14 @@ import TishkaCore
         return state
     }
 
-    private func askBrains() { Task { brains = await router.allCapabilities() } }
+    /// One asking at a time: of an address that nobody answers at it hears long after the next one has been put in.
+    private func askBrains() {
+        asking?.cancel()
+        asking = Task {
+            let found = await router.allCapabilities()
+            if !Task.isCancelled { brains = found }
+        }
+    }
 
     func perform(_ action: MenuAction) {
         if AppShell.perform(action, settings: settings) { return }
