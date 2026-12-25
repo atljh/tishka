@@ -32,9 +32,11 @@ import TishkaCore
         self.item = item
     }
 
-    /// Shows the menu at the pointer. Returns when it has closed.
+    /// Shows the menu beside the pointer, not under it: letting go of the button would choose the first row. Returns when it
+    /// has closed.
     public func popUp() {
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        let pointer = NSEvent.mouseLocation
+        menu.popUp(positioning: nil, at: CGPoint(x: pointer.x + 8, y: pointer.y - 8), in: nil)
     }
 
     /// AppKit's call, just before the menu shows. Not for anyone else.

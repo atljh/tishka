@@ -45,8 +45,17 @@ import Testing
         #expect(rig.llm.images(1) == 1 && rig.llm.images(2) == 0)
     }
 
+    /// The time field of Reminders is folded up: he typed into it, nothing arrived, and the list looked as before.
+    @Test func whatHeHasTypedAndCannotReadIsLookedAt() async {
+        rig.show(fiveLinks + [field(6, "Time")])
+        rig.llm.then(.calls(Tool.type("at 10:00  AM")), .calls(Tool.type("at 10:00  AM")), .says("Done."))
+        rig.llm.before { [rig] n in await MainActor.run { if n == 2 { rig.show(fiveLinks + [field(6, "Time", value: "Today at 10:00 AM")]) } } }
+        _ = await rig.engine.run(task: "set the time")
+        #expect((1...3).map(rig.llm.images) == [1, 1, 0])
+    }
+
     @Test func aScreenshotComesWithStepOneAndAfterPixelsFailuresAndRequests() async {
-        rig.show(fiveLinks)
+        rig.show(fiveLinks + [field(6, "Note", value: "hi")])
         rig.llm.then(.calls(("type", ["text": "hi", "say": ""])),                                                   // 2: text only
                      .calls(("click", ["x": 10, "y": 20, "button": "left", "count": 1, "modifiers": "", "say": ""])),   // 3: picture
                      .calls(("open", ["target": "https://example.com", "say": ""])),                                // 4: text only

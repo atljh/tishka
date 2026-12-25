@@ -204,6 +204,16 @@ import Testing
         #expect(rig.llm.requests.count == 6)
     }
 
+    @Test func whoOnlyPlansIsLedOn() async {
+        rig.show(fiveLinks)
+        let plan: (String, JSONValue) = ("plan", ["steps": "1. Press Item 2"])
+        rig.llm.then(.calls(plan), .calls(plan), .calls(Tool.press(2)), .says("Pressed it."))
+        let outcome = await rig.engine.run(task: "press Item 2")
+        #expect(outcome.state == .done)
+        let mayPlan = rig.llm.requests.map { request in request.tools.contains { $0.name == "plan" } }
+        #expect(mayPlan == [true, true, false, true])
+    }
+
     @Test func anErrorBeforeAnythingWasDoneGoesToTheCaller() async {
         rig.llm.then(.fail(LLMError(kind: .rateLimited, provider: .claude, message: "Claude is busy right now. Try again in a minute.")))
         let outcome = await rig.engine.run(task: "do it")
@@ -281,6 +291,17 @@ import Testing
         #expect(!rig.desktop.reads.contains("Mail") && !rig.desktop.meant.contains("Mail"))
         #expect(!rig.llm.requests.indices.contains { rig.llm.text($0 + 1).contains("Divorce") }, "nothing of it goes to the model")
         #expect(rig.questions == ["You are in Mail now. Go back to TextEdit and carry on?"])
+    }
+
+    /// An alert of macOS stands under the name of a helper that nobody knows.
+    @Test func anAlertOfTheSystemIsCalledThat() async {
+        let alert = HandsApp(name: "UserNotificationCenter", bundleID: "com.apple.UserNotificationCenter", pid: 77)
+        rig.desktop.running = [rig.desktop.front!, alert]
+        rig.answers = [true]
+        rig.llm.then(.calls(Tool.type("a")), .calls(Tool.type("b")))
+        rig.llm.before { [rig] n in await MainActor.run { if n == 2 { rig.desktop.front = alert } } }
+        _ = await rig.engine.run(task: "write")
+        #expect(rig.questions == ["macOS is asking you something. Go back to TextEdit and carry on?"])
     }
 
     /// The user clicked, so whatever is in front now is theirs, even right after something he pressed.
@@ -392,6 +413,47 @@ import Testing
         let outcome = await rig.engine.run(task: "look something up")
         #expect(rig.desktop.reads == ["TextEdit", "Safari", "Safari"], "the app it was opened from does not take the task back")
         #expect(rig.desktop.front?.name == "Safari" && outcome.app == "Safari")
+    }
+
+    /// A few more looks take less time than a step of the model's.
+    @Test func anAppThatIsOnlyStartingIsWaitedFor() async {
+        rig.desktop.opens = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid: 2)
+        rig.show(fiveLinks)
+        var silent = HandsScreen()
+        silent.silent = true
+        rig.desktop.lists["Safari"] = silent
+        rig.llm.then(.calls(Tool.open("Safari")), .says("Done."))
+        async let running = rig.engine.run(task: "look something up")
+        await rig.eventually("waiting for it") { rig.clock.waits.contains(HandsLimits.frontPoll) }
+        rig.show(fiveLinks, app: "Safari")
+        rig.clock.advance(by: HandsLimits.frontPoll)
+        _ = await running
+        #expect(rig.desktop.reads == ["TextEdit", "Safari", "Safari"] && rig.llm.text(2).contains("Item 1"))
+
+        // One that he starts out in hangs.
+        rig.desktop.lists["Safari"] = silent
+        _ = await rig.engine.run(task: "look something up")
+        #expect(rig.desktop.reads.count == 4 && rig.llm.text(3).contains("the app does not answer"))
+    }
+
+    /// The Finder says nothing for a moment while it makes a new folder.
+    @Test func anAppBusyWithWhatHeDidIsAskedAgain() async {
+        var silent = HandsScreen()
+        silent.silent = true
+        rig.show(fiveLinks)
+        rig.desktop.during = { [rig] _ in rig.desktop.lists["TextEdit"] = silent }
+        rig.llm.then(.calls(Tool.press(1)), .calls(Tool.press(2)), .says("Done."))
+        async let running = rig.engine.run(task: "do it")
+        await rig.eventually("waiting for it") { rig.clock.waits.contains(HandsLimits.frontPoll) }
+        rig.show(fiveLinks)
+        rig.clock.advance(by: HandsLimits.frontPoll)
+        // This time it hangs, and the model hears of it soon.
+        for looks in 1...HandsLimits.busyLooks {
+            await rig.eventually("look \(looks)") { rig.desktop.reads.count == 3 + looks && rig.clock.waits.contains(HandsLimits.frontPoll) }
+            rig.clock.advance(by: HandsLimits.frontPoll)
+        }
+        #expect(await running.state == .done)
+        #expect(rig.llm.text(2).contains("Item 1") && rig.llm.text(3).contains("the app does not answer") && rig.desktop.reads.count == 4 + HandsLimits.busyLooks)
     }
 
     @Test func whenAnotherAppOpensInsteadThatOneGetsTheTask() async {

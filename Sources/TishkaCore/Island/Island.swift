@@ -158,8 +158,8 @@ public final class Island {
     public func chatListening(_ on: Bool) { change(stir: true) { core.chatListening(on, now: $0) } }
     public func chatReplyBegan() { change(stir: true) { _ in core.chatReplyBegan() } }
     public func chatReply(appending text: String) { change { core.chatReply(appending: text, now: $0) } }
-    /// The reply is complete: the chat folds away a while later, unless the user is typing or talking.
-    public func chatReplyEnded() { change { core.chatReplyEnded(now: $0) } }
+    /// The reply is complete, or the user has `stopped` it: the chat folds away a while later, unless the user is typing or talking.
+    public func chatReplyEnded(stopped: Bool = false) { change { core.chatReplyEnded(stopped: stopped, now: $0) } }
     /// Said instead of a reply ("I didn't catch that."): shown briefly, then the chat folds. A reply
     /// whose words are on their way is left alone.
     public func chatNotice(_ text: String) {

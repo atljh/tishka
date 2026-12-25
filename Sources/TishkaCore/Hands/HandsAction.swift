@@ -11,7 +11,7 @@ public enum HandsAction: Sendable, Equatable {
     /// The model's own "may I?", right before something consequential.
     case ask(String)
     case pressElement(Int)
-    case typeInto(element: Int, text: String)
+    case typeInto(element: Int, text: String, place: TextPlace = .end)
     case open(String)
     case quitApp(String)
     case click(at: CGPoint, button: MouseButton, count: Int, modifiers: KeyModifiers)
@@ -55,7 +55,7 @@ public enum HandsAction: Sendable, Equatable {
     /// What it types.
     var text: String? {
         switch self {
-        case .type(let text), .typeInto(_, let text): text
+        case .type(let text), .typeInto(_, let text, _): text
         default: nil
         }
     }
@@ -148,7 +148,8 @@ extension HandsAction {
         case "ask_user": return .ask(try a.text("question", limit: HandsLimits.questionScalars).oneLine)
         case "press_element": return .pressElement(try a.element("element", count: elements))
         case "type_into":
-            return .typeInto(element: try a.element("element", count: elements), text: try a.typed("text"))
+            // Without a word on it nothing that stands there is lost.
+            return .typeInto(element: try a.element("element", count: elements), text: try a.typed("text"), place: (try? a.choice("place", TextPlace.self)) ?? .end)
         case "open": return .open(try a.text("target", limit: 2048).oneLine)
         case "quit_app": return .quitApp(try a.text("app", limit: 100).oneLine)
         case "click":

@@ -33,6 +33,10 @@ public enum HandsLimits {
     /// He keeps still until the user's own hands have been for this long.
     public static let userPause: TimeInterval = 1
     public static let frontPoll: TimeInterval = 0.5
+    /// How many times more he looks at an app that has just come up, before the model hears that it has nothing to say.
+    public static let startLooks = 6
+    /// The same for the app he works in: what he has just told it may keep it busy for a moment.
+    public static let busyLooks = 2
     /// How often he looks whether the user has pressed what he shows.
     public static let showPoll: TimeInterval = 0.25
     /// Whoever has written something where he showed them to, and nothing more for this long, may be waiting for him.
@@ -102,8 +106,14 @@ public struct HandsUser: Sendable, Equatable {
     /// How many of them were clicks, and where the last one was, in pt.
     public var clicks = 0
     public var clicked: CGPoint?
+    /// Whether that was one with the right button, or with Control held.
+    public var right = false
+    /// How many of them only scrolled.
+    public var scrolls = 0
     /// How many of them wrote something, or took a letter back.
     public var letters = 0
+    /// How many of them were only ⌘, ⌃ or ⌥ going down, or ⌘↩, the keys that say yes to him.
+    public var signs = 0
     /// They are writing to him: a window of his own has the keyboard for that.
     public var writing = false
     public init() {}
@@ -128,6 +138,10 @@ public struct HandsElement: Sendable, Equatable {
     public var center: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
     /// Something can be written in it.
     var isField: Bool { HandsTarget(role: role).isText }
+    /// It may know no press, and a click does what a press would.
+    var takesClicks: Bool { role == "AXStaticText" || role == AccessibilityWalk.file || isField }
+    /// What to call it: a label is its own text, and a field without a name is told by what stands in it.
+    var label: String? { name ?? (role == "AXStaticText" || isField ? value : nil) }
 }
 
 public struct HandsWindow: Sendable, Equatable {
@@ -147,6 +161,8 @@ public struct HandsScreen: Sendable, Equatable {
     public var windows: [HandsWindow]
     /// How many more of its windows stand on another display, where he sees nothing.
     public var unseen = 0
+    /// Why nothing is listed, where the app says so: it does not answer at all, or it has no window open.
+    public var silent = false, windowless = false
     public init(elements: [HandsElement] = [], windows: [HandsWindow] = []) { self.elements = elements; self.windows = windows }
 }
 
@@ -175,6 +191,8 @@ public struct HandsTarget: Sendable, Equatable {
 
 public enum MouseButton: String, Sendable, Equatable, CaseIterable { case left, right, middle }
 public enum ScrollDirection: String, Sendable, Equatable, CaseIterable { case up, down, left, right }
+/// Where in a field a text goes: after what stands there, before it, or in its place.
+public enum TextPlace: String, Sendable, Equatable, CaseIterable { case end, start, replace }
 
 /// Where `open` really goes: worked out once, judged, and then opened, so the three cannot disagree.
 public enum OpenPlace: Sendable, Equatable {

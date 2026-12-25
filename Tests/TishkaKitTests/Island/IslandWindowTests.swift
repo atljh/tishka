@@ -18,8 +18,12 @@ final class StandInPanel: IslandPanel {
     override var occlusionState: NSWindow.OcclusionState { shown && !covered ? [.visible] : [] }
     override var isKeyWindow: Bool { key }
     override func orderFrontRegardless() { shown = true; log.append("front") }
-    override func orderOut(_ sender: Any?) { shown = false; key = false; log.append("out") }
+    override func orderOut(_ sender: Any?) { shown = false; key = false; log.append("out"); super.orderOut(sender) }
     override func makeKey() { key = true; log.append("key"); becomeKey() }
+    override func clicksElsewhere() -> Any? { nil }
+    override func freeKeys() { log.append("freed") }
+    /// Another app has opened a menu, and that has the keyboard now.
+    func menuOpens() { key = false }
     /// What AppKit says.
     var isReallyVisible: Bool { super.isVisible }
 }
@@ -139,7 +143,7 @@ final class StandInPanel: IslandPanel {
         #expect(panel.isKeyWindow)
         // Tishka's hands are about to press keys in the app in front.
         controller.releaseKeyboard()
-        #expect(!panel.isKeyWindow && panel.log.suffix(3) == ["key", "out", "front"])
+        #expect(!panel.isKeyWindow && panel.log.suffix(4) == ["key", "out", "freed", "front"])
         #expect(panel.frame == (try landed(try snapshot("chat-typing"))), "the chat stays")
         #expect(panel.canBecomeKey)   // a click in the field takes the keyboard again
         // The reply does not take it back, and asking again does not make the panel blink.
@@ -159,10 +163,42 @@ final class StandInPanel: IslandPanel {
         controller.apply(try snapshot("chat-typing"), animated: false)
         controller.releaseKeyboard()
         controller.takeKeyboard()
-        #expect(panel.isKeyWindow && panel.log == ["front", "key", "out", "front", "key"])
+        #expect(panel.isKeyWindow && panel.log == ["front", "key", "out", "freed", "front", "key"])
         controller.hide()
         controller.takeKeyboard()   // nobody sees it
-        #expect(!panel.isKeyWindow && panel.log == ["front", "key", "out", "front", "key", "out"])
+        #expect(!panel.isKeyWindow && panel.log == ["front", "key", "out", "freed", "front", "key", "out", "freed"])
+    }
+
+    /// On macOS 27 a menu of another app gives the keyboard back to the panel as it closes, and from then on the panel cannot
+    /// leave the screen without keeping it: every key was lost, the user's too. So it lets go at the click that opens the menu.
+    @Test func aClickElsewhereFreesTheKeyboardAtOnce() throws {
+        controller.show()
+        panel.onClickElsewhere?()
+        #expect(panel.log == ["front"], "it did not have it")
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        panel.menuOpens()   // may be heard of before the click is
+        panel.onClickElsewhere?()
+        #expect(panel.log == ["front", "key", "out", "freed", "front"])
+        panel.onClickElsewhere?()
+        #expect(panel.log.count == 5, "once is enough")
+        controller.takeKeyboard()
+        panel.onClickElsewhere?()
+        #expect(panel.log.suffix(4) == ["key", "out", "freed", "front"])
+    }
+
+    /// The menu was opened by a key, and the chat closes under it: then too the panel would get the keyboard back.
+    @Test func whateverHasTheKeyboardForNowItIsFreedWithTheField() throws {
+        controller.show()
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        panel.menuOpens()
+        controller.apply(try snapshot("rest"), animated: false)
+        #expect(panel.log == ["front", "key", "out", "freed", "front"])
+    }
+
+    /// The call is AppKit's own and may go. Then this fails, and the keyboard needs another way back (docs/DESIGN.md, "Window").
+    @Test func whatFreesTheKeysIsThere() {
+        guard #available(macOS 26, *) else { return }   // nobody has looked on an older one
+        #expect(NSApplication.shared.responds(to: NSApplication.release))
     }
 
     /// It loses its place in the field on the way, as in every window that leaves the screen with the keyboard. The first
@@ -181,7 +217,7 @@ final class StandInPanel: IslandPanel {
         controller.show()
         controller.apply(try snapshot("chat-typing"), animated: false)
         controller.apply(try snapshot("rest"), animated: false)
-        #expect(!panel.isKeyWindow && panel.isVisible && panel.log == ["front", "key", "out", "front"])
+        #expect(!panel.isKeyWindow && panel.isVisible && panel.log == ["front", "key", "out", "freed", "front"])
     }
 
     /// At work, and something is in front of him: the display's beat is not even asked for.
@@ -212,16 +248,27 @@ final class StandInPanel: IslandPanel {
         #expect(menus == 2)
     }
 
-    /// Another app has taken the keyboard while the chat was open: a click on the island asks for it again, and the first counts.
-    @Test func aClickOnTheOpenChatTakesTheKeyboardBack() throws {
-        panel.wantsKeyboard = true
-        panel.sendEvent(try click(.leftMouseDown))
-        #expect(panel.log == ["key"])
-        #expect(StageHostingView(rootView: EmptyView()).acceptsFirstMouse(for: nil))
+    /// Another app has taken the keyboard while the chat was open: a click into its text field asks for it again, and the
+    /// first counts. A click on "Allow" does not: the user is writing elsewhere, and his hands would have to give it back.
+    @Test func onlyAClickIntoTheFieldTakesTheKeyboardBack() async throws {
+        controller.show()
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        #expect(await eventually { panel.initialFirstResponder?.window === panel })
+        let field = try #require(panel.initialFirstResponder)
+        controller.releaseKeyboard()
+        let log = panel.log, there = field.convert(field.bounds, to: nil)
+        for beside in [CGPoint(x: there.midX, y: there.maxY + 20), CGPoint(x: there.minX - 30, y: there.midY)] {
+            panel.sendEvent(try click(.leftMouseDown, at: beside))
+            #expect(panel.log == log)
+        }
+        panel.sendEvent(try click(.leftMouseDown, at: CGPoint(x: there.minX - 6, y: there.midY)))
+        #expect(panel.log == log + ["key"], "on the capsule round it")
+        let stage = StageHostingView(rootView: EmptyView())
+        #expect(stage.acceptsFirstMouse(for: nil) && !stage.needsPanelToBecomeKey, "SwiftUI would take it wherever it is clicked")
     }
 
-    private func click(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
-        try #require(NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+    private func click(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags = [], at point: CGPoint = .zero) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                         windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
 

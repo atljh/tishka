@@ -13,6 +13,12 @@ class IslandPanel: NSPanel {
     var onSecondaryClick: (() -> Void)?
     /// Esc while the panel has the keyboard but the text field does not.
     var onCancel: (() -> Void)?
+    /// A click outside Tishka's windows while the panel holds the keyboard.
+    var onClickElsewhere: (() -> Void)?
+    /// It was given the keyboard and has not let go of it since. Meanwhile something else may have it, a menu of another app
+    /// for one: once that has closed the panel is key again, by itself.
+    private(set) var holdsKeyboard = false
+    private var clicks: Any?
     /// Where the pointer is on the display. Asked, never followed.
     var pointer: CGPoint { NSEvent.mouseLocation }
 
@@ -47,7 +53,7 @@ class IslandPanel: NSPanel {
         case .leftMouseDown where event.modifierFlags.contains(.control):
             onSecondaryClick?()
             return
-        case .leftMouseDown where wantsKeyboard && !isKeyWindow:
+        case .leftMouseDown where wantsKeyboard && !isKeyWindow && isOnField(event.locationInWindow):
             makeKey()
         default:
             break
@@ -55,12 +61,38 @@ class IslandPanel: NSPanel {
         super.sendEvent(event)
     }
 
+    /// On the chat's text field, or on the capsule round it. Anywhere else a click presses a button, "Allow" for one: the
+    /// keyboard stays in the app the user writes in, and where his hands are at work.
+    private func isOnField(_ point: CGPoint) -> Bool {
+        guard let field = initialFirstResponder, field.window === self else { return false }
+        return field.convert(field.bounds, to: nil).insetBy(dx: -12, dy: -8).contains(point)
+    }
+
     /// It is key for the text field alone. Leaving the screen, the only way for a key window to hand the keyboard back, takes
     /// the cursor out of the field, and nothing puts it there again by itself.
     override func becomeKey() {
         super.becomeKey()
         if !(firstResponder is NSText), let field = initialFirstResponder, field.window === self { makeFirstResponder(field) }
+        guard !holdsKeyboard else { return }
+        holdsKeyboard = true
+        clicks = clicksElsewhere()
     }
+
+    /// Not as long as it is key, but until it lets go: a menu can take the keyboard before the click that opens it is heard.
+    func clicksElsewhere() -> Any? {
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in self?.onClickElsewhere?() }
+    }
+
+    override func orderOut(_ sender: Any?) {
+        super.orderOut(sender)
+        guard holdsKeyboard else { return }
+        holdsKeyboard = false
+        if let clicks { NSEvent.removeMonitor(clicks) }
+        clicks = nil
+        freeKeys()
+    }
+
+    func freeKeys() { NSApplication.shared.freeKeys() }
 
     override func cancelOperation(_ sender: Any?) { onCancel?() }
 
@@ -90,6 +122,20 @@ class IslandPanel: NSPanel {
     }
 }
 
+extension NSApplication {
+    static let release = Selector(("_releaseKeyFocus"))
+
+    /// A key window that leaves the screen does not hand the keyboard back once something else has had it in between, be it a
+    /// menu, Spotlight or another app's panel (macOS 26 and 27). AppKit says that it has, but the window server goes on sending
+    /// every key to this process, and there is no window for it: the user's keys are lost, and his. Of all that was tried only
+    /// this frees them without a trace on the screen. It is private, so it is looked up by name; without it things are as they were.
+    func freeKeys() {
+        guard responds(to: Self.release) else { return }
+        typealias Release = @convention(c) (AnyObject, Selector) -> Int32
+        _ = unsafeBitCast(method(for: Self.release), to: Release.self)(self, Self.release)
+    }
+}
+
 /// The panel's content view: says when the pointer comes onto the panel and leaves it. A tracking
 /// area, so nothing watches the mouse anywhere else.
 final class HoverView: NSView {
@@ -108,7 +154,9 @@ final class HoverView: NSView {
     override func mouseExited(with event: NSEvent) { onHover?(false) }
 }
 
-/// Hosts the island's SwiftUI. A click reaches a button even though the panel is not key and the app not in front.
+/// Hosts the island's SwiftUI. A click reaches a button even though the panel is not key and the app not in front, and
+/// does not make it key: SwiftUI asks for the keyboard wherever it is clicked.
 final class StageHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var needsPanelToBecomeKey: Bool { false }
 }

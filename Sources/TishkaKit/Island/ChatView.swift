@@ -22,7 +22,7 @@ struct ChatView: View {
             said.transition(.content())
             HStack(spacing: 8) {
                 if chat.typing {
-                    ChatField(prompt: working ? tr("Correct me as I go…", "Поправьте на ходу…") : tr("Ask Tishka…", "Спросите Тишку…"), ctx: ctx)
+                    ChatField(prompt: working ? tr("Correct me as I go…", "Поправьте на ходу…") : tr("Ask Tishka…", "Спросите Тишку…"), chat: chat, ctx: ctx)
                 } else {
                     Text(verbatim: chat.listening ? tr("Listening…", "Слушаю…") : "")
                         .font(.island(13)).foregroundStyle(ink.secondary)
@@ -109,13 +109,16 @@ struct ReplyText: View {
 /// The text field. It exists only while the chat is open for typing; the panel is key for exactly that long.
 struct ChatField: View {
     var prompt: String
+    var chat: ChatSnapshot
     var ctx: IslandContext
+    /// Return was pressed while he was still answering: the words go as soon as he is done.
+    @Held private var waits = false
     @Environment(\.ink) private var ink
 
     var body: some View {
         Group {
             if ctx.live {
-                TypingField(draft: ctx.draft, prompt: prompt, ink: ink, onEdit: edit, onReturn: send) { ctx.send(.closeChat) }
+                TypingField(draft: ctx.draft, prompt: prompt, waits: waits, ink: ink, onEdit: edit, onReturn: send) { ctx.send(.closeChat) }
             } else {
                 Text(verbatim: prompt).foregroundStyle(ink.tertiary).frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -124,23 +127,33 @@ struct ChatField: View {
         .padding(.horizontal, 12)
         .frame(height: Dim.control)
         .background(Capsule().fill(ink.fill))
+        .onChange(of: chat.replying) {
+            guard waits, !chat.replying else { return }
+            waits = false
+            if !chat.stopped { send() }   // whoever stops him has the last word: nothing begins by itself after that
+        }
     }
 
     private func edit(_ text: String) {
         let before = ctx.draft.text
         guard text != before else { return }
         ctx.draft.text = text
+        waits = false
         // The first key, and the field emptied. While he listens any key: the user would rather type.
         if text.isEmpty != before.isEmpty || ctx.island?.snapshot.chat?.listening == true { ctx.send(.typing(!text.isEmpty)) }
     }
 
     /// He takes one message at a time. One he takes he begins to answer at once; one he does not stays in the field.
-    /// While he answers only "stop" is meant for him, and whatever is for his hands when they are at work.
+    /// While he answers only "stop" is meant for him, and whatever is for his hands when they are at work: the rest waits,
+    /// unless it is written on.
     private func send() {
         guard let island = ctx.island else { return }
         if island.snapshot.chat?.replying == true {
             let stop = Brain.isStop(ctx.draft.text)
-            guard stop || island.snapshot.takesWords else { return }
+            guard stop || island.snapshot.takesWords else {
+                waits = !ctx.draft.text.allSatisfy(\.isWhitespace)
+                return
+            }
             ctx.send(stop ? .stopReply : .sendChat(ctx.draft.text))
             ctx.draft.text = ""
         } else {
@@ -157,6 +170,7 @@ struct ChatField: View {
 private struct TypingField: NSViewRepresentable {
     var draft: ChatDraft
     var prompt: String
+    var waits: Bool
     var ink: Ink
     var onEdit: (String) -> Void
     var onReturn: () -> Void
@@ -178,7 +192,8 @@ private struct TypingField: NSViewRepresentable {
 
     func updateNSView(_ field: Field, context: Context) {
         field.owner = self
-        field.textColor = NSColor(ink.primary)
+        if field.stringValue != draft.text { field.stringValue = draft.text }   // sent by itself
+        field.textColor = NSColor(waits ? ink.secondary : ink.primary)
         field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [.foregroundColor: NSColor(ink.tertiary), .font: NSFont.systemFont(ofSize: 13)])
         field.setAccessibilityLabel(tr("Message to Tishka", "Сообщение Тишке"))
     }

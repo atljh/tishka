@@ -306,6 +306,8 @@ import CoreGraphics
     var deadline: Date
     /// One provider, with its model and address, from the first step to the last.
     var llm: any LLMClient
+    /// Whether its fast model may let a thing through that the rules cannot judge.
+    var checks: Bool
     /// The action that is about to run copies something, and the clipboard's change count right after the last one that did.
     /// Anything else on the clipboard is the user's, a password perhaps.
     var copies = false
@@ -333,6 +335,8 @@ import CoreGraphics
     /// How much the user had done when he last looked, which is how old his view of the screen is; and when they last said
     /// yes: they may have gone through the letter first that is about to be sent.
     var acts = 0, agreed = 0
+    /// How many times they had clicked when he himself last did something. A menu that is open after another click is theirs.
+    var clicks = 0
     /// The app the user is in and has agreed to leave.
     var leaving: HandsApp?
 
@@ -347,12 +351,15 @@ import CoreGraphics
     /// Where the `open` being judged really leads, and which app the `quit_app` means. What was asked about is what happens.
     var opening: OpenPlace?
     var quitting: HandsApp?
-    /// The title of the control a click landed on, for the record.
-    var hit: String?
+    /// For the record: the title of the control a click landed on, and whether the user was asked about it and said yes.
+    var hit: String?, allowed = false
+    /// The end of what he typed since he last looked. Empty after a Return, which may have sent it off.
+    var typed: String?
     /// The last thing there was to show is on the screen; and how many rings in a row the user has passed by.
     var shown = false, missed = 0
 
     init(task: String, asked: String, own: Bool, saying: (@MainActor (String) -> Void)?, deadline: Date, llm: any LLMClient) {
         self.task = task; self.asked = asked; self.own = own; self.saying = saying; self.deadline = deadline; self.llm = llm
+        checks = !own   // no model is called about what the user said himself
     }
 }

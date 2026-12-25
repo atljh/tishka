@@ -25,6 +25,7 @@ struct IslandTileTests {
         }
         #expect(rig.snapshot.tiles.isEmpty, "rows are made only while they show")
 
+        rig.handle(.openTile("ask"))   // its card is out of the way
         rig.handle(.hover(true))
         #expect(rig.snapshot.revealed)
         #expect(rig.snapshot.tiles.map(\.id) == ["ask", "m1", "red", "pr", "new", "old", "m2", "hands"])
@@ -44,6 +45,7 @@ struct IslandTileTests {
             $0.setCard(Card(id: "music", kind: .music, title: "Midnight City", note: "M83", playing: false, player: "Spotify"))
             $0.setCard(Card(id: "focus", kind: .focus, title: "Focus", at: IslandRig.start.addingTimeInterval(720), held: ["Water break"]))
         }
+        rig.handle(.openTile("ask"))
         rig.handle(.hover(true))
 
         #expect(tile("api", in: rig) == Tile(id: "api", kind: .done, mark: .dot(hue: 335), tint: .done, title: "api", status: "Done · not seen"))
@@ -73,9 +75,24 @@ struct IslandTileTests {
     @Test func handsApprovalHasItsOwnTile() {
         let rig = IslandRig()
         rig.post(.hands(.needsYou, "Send the message?", confirm: ConfirmRequest(id: "c", deadline: IslandRig.start.addingTimeInterval(120))))
+        #expect(rig.island.sessions.tiles == [Tile(id: "hands", kind: .approval, mark: .icon(.shield), tint: .attention, title: "On your Mac",
+                                                    status: "Allow or cancel", activity: "Send the message?", emphasized: true, dismissible: false)], "in the menu")
+    }
+
+    /// The same words would stand there twice, one under the other.
+    @Test func whoseCardIsOpenHasNoRowBelowIt() {
+        let rig = IslandRig()
         rig.handle(.hover(true))
-        #expect(rig.snapshot.tiles == [Tile(id: "hands", kind: .approval, mark: .icon(.shield), tint: .attention, title: "On your Mac",
-                                             status: "Allow or cancel", activity: "Send the message?", emphasized: true, dismissible: false)])
+        rig.post(.session("api", .needsYou, "needs your OK: git push"))
+        #expect(rig.snapshot.question?.session == "api" && rig.snapshot.tiles.isEmpty && rig.snapshot.summary.isEmpty, "all is not quiet, and it says so above")
+        rig.post(.session("web", .working))
+        rig.act { $0.setWork(WorkStatus(doing: "Opening Mail", task: "write to Ana", step: 1)) }
+        rig.post(.hands(.working, "Opening Mail"))
+        #expect(rig.snapshot.tiles.map(\.id) == ["hands", "web"] && rig.snapshot.summary == "2 working", "the card is api's: what his hands do is nowhere else")
+        rig.handle(.openTile("api"))
+        #expect(rig.snapshot.work != nil && rig.snapshot.tiles.map(\.id) == ["api", "web"] && rig.snapshot.summary == "1 working · 1 needs you")
+        rig.act { $0.setWork(nil) }
+        #expect(rig.snapshot.tiles.map(\.id) == ["api", "hands", "web"])
     }
 
     @Test func minutesStayFreshWhileTheTilesShowAndCostNothingOtherwise() {
@@ -259,7 +276,8 @@ struct IslandTileTests {
         rig.post(.session("a", .working))
         rig.post(.session("b", .working))
         rig.post(.session("c", .needsYou, "needs your OK"))
-        #expect(rig.snapshot.summary == "2 working · 1 needs you")
+        rig.handle(.openTile("c"))
+        #expect(rig.snapshot.summary == "2 working · 1 needs you" && rig.island.sessions.summary == rig.snapshot.summary)
         rig.post(.session("a", .done))
         #expect(rig.snapshot.summary == "1 working · 1 needs you · 1 finished")
     }

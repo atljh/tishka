@@ -213,7 +213,7 @@ public enum IslandFixtures {
             make("question-tiles", mood: .needsYou) {
                 $0.question = Question(session: "api", title: "api", text: t("Needs your OK: running swift test", "Нужно ваше OK: запуск swift test"), kind: .open)
                 $0.waitingCount = 1
-                $0.revealed = true; $0.tiles = [waiting, working]; $0.summary = t("1 working · 1 needs you", "1 работает · 1 ждёт вас")
+                $0.revealed = true; $0.tiles = [working]; $0.summary = t("1 working", "1 работает")
             },
             make("mirror") { $0.mirror = true },
         ]

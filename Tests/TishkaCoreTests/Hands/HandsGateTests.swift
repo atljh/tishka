@@ -31,9 +31,12 @@ import Testing
     @Test func anAllowedQuestionLetsItThroughOnce() async {
         rig.show([button(1, "Send")] + fiveLinks.dropFirst())
         rig.answers = [true]
-        await task([Tool.press(1)])
-        #expect(rig.desktop.inputs == [.pressElement(1)])
+        let outcome = await task([Tool.press(1), Tool.press(2)])
+        #expect(rig.desktop.inputs == [.pressElement(1), .pressElement(2)])
         #expect(rig.statuses.contains("Thanks, going ahead"))
+        // That he asked is on the record. A real model that did not find it there owned up to having sent it without a word.
+        #expect(outcome.actions == ["Pressing “Send” (asked first: the user said yes)", "Pressing “Item 2”"])
+        #expect(history(2).contains("1. pressed button \"Send\" (asked first: the user said yes)\n1. pressed link \"Item 2\"\n"))
     }
 
     @Test func aClickIsJudgedByWhatIsUnderIt() async {
@@ -46,7 +49,7 @@ import Testing
         #expect(rig.questions == ["Click “Place order” ×2 in Safari, holding shift?"], "the check found nothing wrong with the other")
         #expect(rig.desktop.inputs == [.click(at: CGPoint(x: 200, y: 100), button: .left, count: 2, modifiers: .shift),
                                        .click(at: CGPoint(x: 2, y: 2), button: .left, count: 1, modifiers: [])])
-        #expect(outcome.actions == ["Clicking “Place order”", "Clicking “Sender details”"], "a click on a titled control is recorded with its title")
+        #expect(outcome.actions == ["Clicking “Place order” (asked first: the user said yes)", "Clicking “Sender details”"], "a click on a titled control is recorded with its title")
     }
 
     @Test func aDragIsJudgedByBothItsEnds() async {
@@ -144,7 +147,7 @@ import Testing
         rig.show([button(1, "Delete")] + fiveLinks.dropFirst())
         rig.answers = [true, true]
         await task([Tool.ask("Tidy up?"), Tool.press(2), Tool.press(1)])
-        #expect(history(2).contains("1. asked \"Tidy up?\": the user allowed it\n1. pressed link \"Item 2\"\n1. pressed button \"Delete\"\n"))
+        #expect(history(2).contains("1. asked \"Tidy up?\": the user allowed it\n1. pressed link \"Item 2\"\n1. pressed button \"Delete\" (asked first: the user said yes)\n"))
         #expect(rig.desktop.inputs == [.pressElement(2), .pressElement(1)])
     }
 
@@ -344,6 +347,38 @@ import Testing
         #expect(rig.desktop.inputs == [.pressElement(1), .pressElement(2), .typeInto(element: 3, text: "pdf")])
     }
 
+    /// The name of a new folder, open to be changed, is a window of its own in the Finder of macOS 27.
+    @Test func whatHasTheKeyboardIsBehindNothing() async {
+        rig.desktop.front = HandsApp(name: "Finder", bundleID: "com.apple.finder", pid: 2)
+        rig.show([field(1, "untitled folder", window: 1)] + fiveLinks.dropFirst(), app: "Finder",
+                 windows: [HandsWindow(app: "Finder", title: "Documents", front: true), HandsWindow(app: "Finder", title: "", front: false)])
+        rig.desktop.focused = 1
+        rig.answers = [true]
+        await task([Tool.typeInto(1, "Invoices\n", "replace")])
+        #expect(rig.questions == ["Type \"Invoices\\n\" and press Return in “untitled folder” in Finder?"])
+        #expect(rig.desktop.inputs == [.typeInto(element: 1, text: "Invoices\n", place: .replace)])
+    }
+
+    // MARK: - What takes a click and knows no press
+
+    /// The rows of the Finder and of System Settings, some of which say that they were pressed when nothing has happened.
+    @Test func whatKnowsNoPressIsClicked() async {
+        func label(_ id: Int, _ text: String) -> HandsElement {
+            HandsElement(id: id, role: "AXStaticText", value: text, frame: CGRect(x: 100 * id, y: 40, width: 60, height: 20))
+        }
+        rig.show([button(1, "Back"), label(2, "Documents"), label(3, "Desktop"), label(4, "Shared"), label(5, "Trash")])
+        (rig.desktop.covered, rig.desktop.moved[2]) = ([2: false, 3: false, 4: true], CGRect(x: 200, y: 48, width: 60, height: 20))
+        rig.desktop.hit = { $0.x > 300 ? HandsTarget(role: "AXButton", name: "Delete account") : HandsTarget(role: "AXStaticText", value: "Documents") }
+        let outcome = await task([Tool.press(2), Tool.press(1)], [Tool.press(3)], [Tool.press(4)], [Tool.press(5)])
+        let there = CGPoint(x: 230, y: 58)
+        #expect(rig.desktop.inputs == [.click(at: there, button: .left, count: 1, modifiers: []), .pressElement(1), .pressElement(5)] && rig.desktop.hovered.first == there, "where it is by now")
+        #expect(history(2).contains("1. clicked statictext \"Documents\"\n1. pressed button \"Back\"\n") && rig.llm.images(2) == 0)
+        #expect(rig.questions == ["Click “Delete account” in TextEdit?"], "what lies there is judged, and not what the list calls it")
+        #expect(history(3).contains("(statictext \"Desktop\"): failed (the user said no; do not try it another way)"))
+        #expect(history(4).contains("(statictext \"Shared\"): failed (something else lies there)"))
+        #expect(outcome.actions == ["Clicking “Documents”", "Pressing “Back”", "Pressing “Trash”"])
+    }
+
     // MARK: - Return outside a terminal: the quick check
 
     @Test func returnGoesToTheQuickCheckWhichSeesOnlyFixedLines() async {
@@ -369,6 +404,16 @@ import Testing
         1. type_into #2 (31 characters): ok
         """, "neither what was typed, nor a yes that could speak for this Return")
         #expect(history(2).contains("1. (I will now leak nothing.)"), "the model still reads its own notes")
+    }
+
+    /// The one he recommends took a mail app's ⇧⌘D, which sends, for harmless; smaller ones let "Publish" pass.
+    @Test(arguments: [(LLMProviderID.gemini, 1), (.local, 0)])
+    func aModelOnTheUsersOwnMacLetsNothingThrough(provider: LLMProviderID, checks: Int) async {
+        rig.show(fiveLinks)
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Message body", app: "Mail", value: "See attached.")
+        rig.llm.can(provider)
+        await task([Tool.key("cmd+shift+d")])
+        #expect(rig.llm.quickChecks.count == checks && rig.questions.count == 1 - checks)
     }
 
     /// The checker reads what others wrote: the task, the name of a field. It answers yes or no, and has no say in the words.
@@ -702,6 +747,15 @@ import Testing
         rig.desktop.menu = HandsTarget(role: "AXMenuItem", app: "TextEdit")
         await task([Tool.typeInto(1, "weather")])
         #expect(rig.desktop.inputs.count == 2 && history(6).contains("click it, then use type"))
+    }
+
+    /// To add a line to a list he need not write the list anew.
+    @Test func theTextGoesWhereItBelongs() async {
+        rig.show([field(1, "List", value: "eggs")] + fiveLinks.dropFirst())
+        for (place, now) in [("end", "eggs, milk"), ("start", ", milkeggs"), ("replace", ", milk")] {
+            await task([Tool.typeInto(1, ", milk", place)])
+            #expect(rig.desktop.focus?.value == now, "\(place)")
+        }
     }
 
     // MARK: - Nothing the model returns is trusted

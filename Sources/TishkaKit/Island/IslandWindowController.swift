@@ -6,7 +6,7 @@ import TishkaCore
 ///
 /// The panel is always exactly the shape's bounding box, carried up to the display's edge and one
 /// point past it (`IslandMetrics.reach`), so a click beside the island lands on whatever is under
-/// it and nothing has to watch the mouse. It is enlarged before the shape grows into new room and
+/// it and nothing has to watch the pointer. It is enlarged before the shape grows into new room and
 /// cut back once the shape has shrunk. Inside, SwiftUI draws on a stage that keeps its place on
 /// the display while the panel resizes around it.
 ///
@@ -59,6 +59,7 @@ public final class IslandWindowController {
         panel.title = AppInfo.name
         panel.onSecondaryClick = { [weak island] in island?.handle(.menu) }
         panel.onCancel = { [weak island] in island?.handle(.closeChat) }
+        panel.onClickElsewhere = { [weak self] in self?.releaseKeyboard() }
 
         refresh()
         track()
@@ -241,10 +242,10 @@ public final class IslandWindowController {
         if !model.ctx.draft.text.isEmpty, !speaking { island.handle(.typing(isUp)) }
     }
 
-    /// Hands the keyboard back to the app in front, at once. The chat stays as it is, and a click on the island takes
+    /// Hands the keyboard back to the app in front, at once. The chat stays as it is, and a click on its text field takes
     /// the keyboard again. For Tishka's hands: they press no key while a window of his own would get it.
     public func releaseKeyboard() {
-        guard panel.isKeyWindow else { return }
+        guard panel.holdsKeyboard else { return }
         // A key window hands the keyboard back only by leaving the screen.
         panel.orderOut(nil)
         refront()

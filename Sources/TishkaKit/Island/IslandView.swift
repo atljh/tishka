@@ -38,6 +38,8 @@ struct SectionsView: View {
                     .frame(maxHeight: ctx.metrics.tallest - bar - top - Dim.pad, alignment: .top)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, Dim.pad)
+                    // Another question is another card, or its buttons would slide through the longer text. It is seen to be new, too.
+                    .id(question.session + question.text)
                     .transition(.content())
             } else if let work = snapshot.work {
                 WorkView(work: work, ctx: ctx)

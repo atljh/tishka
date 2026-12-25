@@ -48,8 +48,8 @@ final class HandsScriptedLLM: LLMClient, @unchecked Sendable {
     /// The quick-check requests so far (fast tier).
     var quickChecks: [LLMRequest] { lock.withLock { checks } }
     func then(_ steps: Step...) { lock.withLock { script += steps } }
-    func can(images: Bool = true, tools: Bool = true, problem: String? = nil) {
-        lock.withLock { caps = LLMCapabilities(provider: .apple, images: images, tools: tools, problem: problem) }
+    func can(_ provider: LLMProviderID = .apple, images: Bool = true, tools: Bool = true, problem: String? = nil) {
+        lock.withLock { caps = LLMCapabilities(provider: provider, images: images, tools: tools, problem: problem) }
     }
     /// What the quick check answers from now on.
     func quickCheck(_ step: Step) { lock.withLock { check = step } }
@@ -234,6 +234,13 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         return point.map(hit) ?? focus
     }
     func hasKeyboard(element id: Int) async -> Bool { focused == id }
+    /// Elements that know no press, and whether something else lies over them.
+    var covered: [Int: Bool] = [:]
+    func clickSpot(of element: Int) async throws -> CGPoint? {
+        guard let covered = covered[element] else { return nil }
+        if covered { throw HandsError("something else lies there") }
+        return await frame(of: element).map { CGPoint(x: $0.midX, y: $0.midY) }
+    }
     func defaultButton() async -> HandsTarget? { button }
     func openMenu() async -> HandsTarget? { menu }
     func inspect(element id: Int) async -> HandsTarget? {
@@ -253,8 +260,11 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         return HandsShot(jpeg: picture ?? Data([0xFF, 0xD8, 0xFF, UInt8(shots.count)]),
                          size: CGSize(width: (Double(size.width) * scale).rounded(), height: (Double(size.height) * scale).rounded()))
     }
-    func focus(element id: Int) async throws {
+    /// Where the cursor stands in the field that has the keyboard.
+    var cursor = TextPlace.end
+    func focus(element id: Int, at place: TextPlace) async throws {
         guard movesFocus else { return }
+        cursor = place
         focus = await inspect(element: id)
         focused = id
     }
@@ -287,7 +297,10 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         inputs.append(action)
         meant.append(app?.name)
         // What he types stands in the field afterwards, and can be read there.
-        if let text = action.text, let value = focus?.value { focus?.value = value + text }
+        if let text = action.text, let value = focus?.value {
+            focus?.value = switch cursor { case .end: value + text; case .start: text + value; case .replace: text }
+            cursor = .end
+        }
     }
     func open(_ place: OpenPlace) async throws -> HandsApp? {
         opened.append(place)
@@ -470,8 +483,8 @@ enum Tool {
     static func key(_ keys: String, times: Int = 1) -> (String, JSONValue) { ("key", ["keys": .string(keys), "repeat": JSONValue(times), "say": ""]) }
     static func type(_ text: String) -> (String, JSONValue) { ("type", ["text": .string(text), "say": ""]) }
     static func press(_ element: Int) -> (String, JSONValue) { ("press_element", ["element": JSONValue(element), "say": ""]) }
-    static func typeInto(_ element: Int, _ text: String) -> (String, JSONValue) {
-        ("type_into", ["element": JSONValue(element), "text": .string(text), "say": ""])
+    static func typeInto(_ element: Int, _ text: String, _ place: String = "end") -> (String, JSONValue) {
+        ("type_into", ["element": JSONValue(element), "place": .string(place), "text": .string(text), "say": ""])
     }
     static func ask(_ question: String) -> (String, JSONValue) { ("ask_user", ["question": .string(question)]) }
     static func open(_ target: String) -> (String, JSONValue) { ("open", ["target": .string(target), "say": ""]) }

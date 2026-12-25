@@ -53,6 +53,14 @@ final class OverlayPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
+    /// At once and for good. A frame that is set past the animator is written over by the last beat of a glide.
+    func put(_ frame: CGRect) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            animator().setFrame(frame, display: true)
+        }
+    }
+
     /// It is there, and not on its way out.
     private(set) var isUp = false
 
@@ -129,7 +137,7 @@ private final class DropView: NSView {
 
     /// Shows the drop with its tip at `point` (pt, origin top left), or where it was last.
     func show(at point: CGPoint? = nil) {
-        if let point { drop.setFrameOrigin(origin(for: point)) }
+        if let point { drop.put(CGRect(origin: origin(for: point), size: DropGeometry.size)) }
         drop.appear()
     }
 
@@ -145,9 +153,8 @@ private final class DropView: NSView {
         let target = CGRect(origin: origin(for: point), size: DropGeometry.size)
         let beside = CGRect(origin: DropGeometry.bubbleOrigin(drop: target, size: bubble.frame.size, visible: visible), size: bubble.frame.size)
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            drop.setFrame(target, display: true)
-            bubble.setFrame(beside, display: true)
-            return
+            drop.put(target)
+            return bubble.put(beside)
         }
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = DropGeometry.glide
@@ -168,7 +175,7 @@ private final class DropView: NSView {
         let size = layOut(text)
         let origin = ring.map { RingGeometry.bubble(size, ring: $0, drop: drop.frame, visible: visible, inMenu: inMenu) }
             ?? DropGeometry.bubbleOrigin(drop: drop.frame, size: size, visible: visible)
-        bubble.setFrame(CGRect(origin: origin, size: size), display: true)
+        bubble.put(CGRect(origin: origin, size: size))
         bubble.appear()
         guard ring == nil else { return }
         fading = Task { [weak self] in

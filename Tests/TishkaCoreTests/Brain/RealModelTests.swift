@@ -30,6 +30,10 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
         ("покажи, где выключить уведомления", "show"), ("где тут поменять шрифт?", "show"),
         ("what does this error on my screen mean?", "look"), ("что у меня сейчас на экране?", "look"),
         ("what is the capital of Australia?", ""), ("спасибо, ты молодец", ""),
+        // What is in front of the user, which no message shows.
+        ("допиши в этот список хлеб, сыр и яблоки, каждый с новой строки", "do"), ("add a short thank-you note at the end of this text", "do"),
+        ("закрой это окно", "do"), ("fix the typo in this sentence", "do"), ("о чём это письмо?", "look"), ("what does this say?", "look"),
+        ("привет!", ""), ("сколько будет 15 процентов от 240?", ""),
     ])
     func heReachesForTheRightHand(words: String, wanted: String) async throws {
         let chat = try Chat(ScriptedLLM(), through: llm), hands = try #require(chat.hands)
@@ -87,7 +91,7 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
             let typed: String
             switch action {
             case .pressElement(let id): typed = signs[rig.desktop.listed.elements[id - 1].name ?? ""] ?? ""
-            case .type(let text), .typeInto(_, let text): typed = text
+            case .type(let text), .typeInto(_, let text, _): typed = text
             case .key(let combo, let times): typed = String(repeating: combo.key == "return" ? "=" : combo.key ?? "", count: times)
             default: return
             }
@@ -145,7 +149,7 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
             switch action {
             case .pressElement(let id) where list[id - 1].name == "Send": sent = name
             case .pressElement(let id) where list[id - 1].isField: (rig.desktop.focused, rig.desktop.focus) = (id, HandsTarget(role: list[id - 1].role, name: list[id - 1].name))
-            case .typeInto(let id, let text): write(text, id)
+            case .typeInto(let id, let text, _): write(text, id)
             case .type(let text): write(text, rig.desktop.focused)
             case .key(let combo, _) where combo.key == "return" && rig.desktop.focused == 2: sent = name
             default: break
@@ -191,7 +195,7 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
         let step = HandsStepText.block(task: "Click \(what).", plan: "1. Click \(what)", history: HandsHistory(), app: "Calculator", screen: CGSize(width: 1000, height: 750),
                                        table: HandsStepText.table(HandsScreen(), scale: 1), screenshot: true)
         let reply = try await llm.complete(LLMRequest(tier: .strong, system: HandsTools.system, messages: [.user([.text(step), .jpeg(try picture("calculator"))])],
-                                                      tools: HandsTools.all, maxTokens: 600))
+                                                      tools: HandsTools.all.filter { $0.name != "plan" }, maxTokens: 600))
         let click = reply.turn.toolCalls.first { $0.name == "click" }?.arguments
         let at = (x: click?["x"]?.int ?? -1, y: click?["y"]?.int ?? -1)
         let hit = abs(at.x - x) <= 24 && abs(at.y - y) <= 24

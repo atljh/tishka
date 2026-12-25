@@ -31,7 +31,11 @@ public enum HandsStepText {
     /// One line per element, its centre in px; a header whenever the window changes.
     public static func table(_ screen: HandsScreen, scale: Double) -> String {
         let unseen = screen.unseen == 0 ? nil : "(its windows on another display, which you cannot see: \(screen.unseen). If it may be there, say so)"
-        guard !screen.elements.isEmpty else { return unseen ?? "(none: this app shares no accessibility list, use the screenshot)" }
+        // What is typed into an app that hangs may arrive minutes later, and he would type it again and again.
+        if screen.silent { return "(none: the app does not answer. It may still be starting, or it hangs: wait a few seconds once, and press and type nothing. If it still does not answer, stop and tell the user)" }
+        guard !screen.elements.isEmpty else {
+            return unseen ?? (screen.windowless ? "(none: the app has no window open)" : "(none: this app shares no accessibility list, use the screenshot)")
+        }
         var lines: [String] = []
         for (index, element) in screen.elements.enumerated() {
             if screen.windows.indices.contains(element.window), index == 0 || screen.elements[index - 1].window != element.window {
@@ -40,7 +44,7 @@ public enum HandsStepText {
                 let kind = window.menuBar ? "Menu bar" : window.front ? "Front window" : "Other window"
                 lines.append("\(index == 0 ? "" : "\n")== \(kind): \(window.app)\(title)")
             }
-            let name = element.name.map { " \($0.jsonQuoted)" } ?? ""
+            let name = element.name.map { " \($0.jsonQuoted)" } ?? element.subrole.map { " (\(role($0)))" } ?? ""   // a window's "closebutton"
             let value = element.value.map { " = \($0.jsonQuoted)" } ?? ""
             let x = Int((Double(element.frame.midX) / scale).rounded()), y = Int((Double(element.frame.midY) / scale).rounded())
             lines.append("#\(element.id) \(role(element.role))\(name)\(value) @\(x),\(y)")
@@ -55,13 +59,18 @@ public enum HandsStepText {
     }
 
     /// An element in the record of what was done. By its name: the next list has other numbers.
-    static func named(_ element: HandsElement) -> String { "\(role(element.role)) \(element.name?.clipped(80).jsonQuoted ?? "#\(element.id)")" }
+    static func named(_ element: HandsElement) -> String { "\(role(element.role)) \(element.label?.clipped(80).jsonQuoted ?? "#\(element.id)")" }
 
     /// The six paragraphs of a step. `screen` is the screenshot's size in px, `added` what the user has said since the task began.
-    public static func block(task: String, added: [String] = [], plan: String, history: HandsHistory, app: String, screen: CGSize, table: String, screenshot: Bool) -> String {
-        let done = history.forModel
+    /// - Parameter asked: the user's own words. The task is the chat model's, which may have put it into another language.
+    public static func block(task: String, asked: String = "", added: [String] = [], plan: String, history: HandsHistory, app: String, screen: CGSize, table: String, screenshot: Bool) -> String {
+        let done = history.forModel, words = asked.trimmingCharacters(in: .whitespacesAndNewlines)
+        var wish = "Task: \(task)"
+        if !words.isEmpty, words != task { wish += "\nThe user's own words: \(words.clipped(2000).jsonQuoted)" }
+        if !added.isEmpty { wish += "\nSince then the user has said, newest last:" }
+        for said in added { wish += "\n- " + said.jsonQuoted }
         return [
-            "Task: \(task)" + (added.isEmpty ? "" : "\nSince then the user has said, newest last:\n" + added.map { "- " + $0.jsonQuoted }.joined(separator: "\n")),
+            wish,
             "Your plan:\n\(plan.isEmpty ? "(none yet: make one this step)" : plan)",
             "Done so far:\n\(done.isEmpty ? "(nothing yet)" : done)",
             "Front app: \(app). Screen: \(Int(screen.width))x\(Int(screen.height)) pixels.",
@@ -84,7 +93,7 @@ public enum HandsStepText {
         var line = tool ?? "an unknown tool"
         switch action {
         case .pressElement(let id): line += " #\(id)"
-        case .typeInto(let id, let text): line += " #\(id) (\(text.count) characters)"
+        case .typeInto(let id, let text, _): line += " #\(id) (\(text.count) characters)"
         case .type(let text): line += " (\(text.count) characters)"
         default: break
         }

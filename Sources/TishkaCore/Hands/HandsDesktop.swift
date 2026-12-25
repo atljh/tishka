@@ -32,6 +32,9 @@ public struct HandsShot: Sendable, Equatable {
     func elements(of app: HandsApp, toShow: Bool) async -> HandsScreen
     /// Where element #n of the last list is now, in pt; nil when it is gone.
     func frame(of element: Int) async -> CGRect?
+    /// Where a click (pt) does what a press of element #n would, if it knows no press. nil: it knows one. Throws `HandsError`
+    /// when something else lies there.
+    func clickSpot(of element: Int) async throws -> CGPoint?
     /// What is at a point (pt), or with nil what has the keyboard. The app is filled in whenever it is known.
     func inspect(at point: CGPoint?) async -> HandsTarget?
     /// The menu that is open. It takes every key, whatever the app says has the keyboard.
@@ -58,7 +61,7 @@ public struct HandsShot: Sendable, Equatable {
     /// The main display or a part of it (pt), without Tishka's own windows, in a square of `side` pixels. Throws `HandsError`.
     func screenshot(region: CGRect?, side: Int) async throws -> HandsShot
     /// Gives element #n the keyboard, or throws `HandsError`.
-    func focus(element id: Int) async throws
+    func focus(element id: Int, at place: TextPlace) async throws
     /// What goes through the pointer, the keyboard or an element; the gate has already said yes to it.
     /// Throws `HandsError` with a reason the model can read. Ends early, with everything let go, when the task is cancelled,
     /// and for keys as soon as anything but `app` would get them: another app, or a window of Tishka's own.

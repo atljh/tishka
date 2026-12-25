@@ -45,14 +45,14 @@ enum RiskRules {
            action.combo?.modifiers.isSubset(of: .shift) != false { return .allow }
 
         let question = Self.question(action, scene), places = scene.touched.compactMap(place)
-        if !places.isEmpty, !own || pastes || runs(action) { return place(target) == .lists && selects(action, target) ? .allow : .ask(question) }
+        if !places.isEmpty, !own || pastes || runs(action) { return place(target) == .lists && browses(action, target) ? .allow : .ask(question) }
         if places.contains(.terminal) { return .allow }   // the user's own words: whatever else he wants there
         if writes, !own, mayBeSecret(into) { return .ask(question) }
         // "Paste it here" is all a page has to write to get a password the user copied. Only his own copy, into a text field, is free.
         if pastes, !own, !(scene.copied && isText(into) && onlyPastes(action, target)) { return .ask(question) }
 
         let verdict: Verdict = switch action {
-        case .type(let text), .typeInto(_, let text): letters(target, question).or(text.contains("\n") ? returning(scene, text, question) : .allow)
+        case .type(let text), .typeInto(_, let text, _): letters(target, question).or(text.contains("\n") ? returning(scene, text, question) : .allow)
         case .key(let combo, _), .holdKey(let combo, _): key(combo, scene, own, question)
         // It only opens a menu, and what is chosen from it is judged by itself. In that menu either button chooses.
         case .click(_, .right, _, _) where target.role != "AXMenuItem": .allow
@@ -69,11 +69,17 @@ enum RiskRules {
         return twice || !action.held.isSubset(of: .shift) || scene.behind != nil ? verdict.or(.ask(question)) : verdict
     }
 
-    /// The one thing that is free in Finder, the file panels and the Settings: it selects, or turns a page.
-    private static func selects(_ action: HandsAction, _ target: HandsTarget) -> Bool {
-        guard case .click(_, .left, 1, []) = action else { return false }
-        return ["AXRow", "AXCell", "AXStaticText", "AXTextField"].contains(target.role ?? "")
+    /// What is free in Finder, the file panels and the Settings: a click that selects or turns a page, and a key that makes an
+    /// empty folder or shows another one. Neither opens a file, nor does it touch what is selected.
+    private static func browses(_ action: HandsAction, _ target: HandsTarget) -> Bool {
+        switch action {
+        case .click(_, .left, 1, []): ["AXRow", "AXCell", "AXStaticText", "AXTextField", AccessibilityWalk.file].contains(target.role ?? "")
+        case .key(let combo, 1): browsing.matches(combo.normalized) && target.role?.hasPrefix("AXMenu") != true
+        default: false
+        }
     }
+    /// A new folder, window or tab, back, forward and up, the four ways to look at a folder, and closing the window.
+    private static let browsing = HandsPattern(#"^cmd\+([1-4ntw\[\]]|up|shift\+n)$"#)
 
     // MARK: - Keys
 
@@ -107,13 +113,20 @@ enum RiskRules {
     private static func returning(_ scene: HandsScene, _ typed: String?, _ question: String, _ own: Bool = false) -> Verdict {
         let target = scene.target, bar = isAddress(target), button = scene.button.map { press($0, question) }
         guard isText(target) else { return press(target, question).or(button ?? .ask(question)) }
-        let doing = typed.map { "type \($0.count) characters, where every line break presses Return, into" } ?? "press Return in"
+        let doing = typed.map(typing) ?? "press Return in"
         // What is typed may go on from what stands there, or take its place: an address bar has to hold one of the two.
         let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question) }
         let field: Verdict = bar && target.value?.isEmpty != (typed != nil) ? .ask(question)
             : (bar || own && target.role != "AXTextArea") && target.value != nil && !opens.contains(nil) ? .allow
             : .decide(description: "\(doing) \(described(target))", fallback: question)
         return opens.compactMap { $0 }.reduce(field) { $0.or($1) }.or(button ?? .allow)
+    }
+
+    /// For the quick check: a text with line breaks, each of which presses Return. In a chat the first of them sends it off.
+    private static func typing(_ text: String) -> String {
+        let breaks = text.count(where: \.isNewline), ends = text.last?.isNewline == true
+        return breaks == 1 && ends ? "type \(text.count - 1) characters and press Return in"
+            : "type \(text.count) characters in \(ends ? breaks : breaks + 1) lines, pressing Return after each\(ends ? "" : " but the last"), in"
     }
 
     /// A browser looks words up and opens an address. What its bar is called depends on the browser and the language, so every
@@ -203,7 +216,9 @@ enum RiskRules {
 
     private static func press(_ target: HandsTarget, _ question: String) -> Verdict {
         let name = target.name ?? "", role = target.role ?? ""
-        // A tab is named after its page, whatever that page is about.
+        // A page and a window have their titles, whatever those are about, and a click on one is a click on nothing in it.
+        if ["AXWebArea", "AXWindow"].contains(role) { return .allow }
+        // A tab is named after its page as well.
         let tab = target.subrole == "AXTabButton", control = controlRoles.contains(role) && !tab, link = role == "AXLink"
         if RiskWords.isHarmless(name), !leadsAway(target) { return .allow }
         // One click opens a file in a browser's downloads and among the recent items.
@@ -317,19 +332,26 @@ enum RiskRules {
            "Это слишком длинно, чтобы показать вам заранее, поэтому сделайте это сами.")
     }
 
+    /// An app as the user reads of it. The helpers behind the system's own dialogs, "SecurityAgent" and "UserNotificationCenter"
+    /// among them, are nobody's acquaintances: it is macOS that asks there. The Installer has a name.
+    static func shown(_ app: HandsApp) -> String {
+        place(HandsTarget(app: app.name, appID: app.bundleID)) == .system && app.bundleID != "com.apple.installer" ? "macOS" : app.name
+    }
+
     /// What it lands on, inside a question.
     private static func what(_ target: HandsTarget?) -> String { target?.name?.named ?? tr("something without a name", "что-то без названия") }
 
     /// The target as the quick check reads it: of what stands in a field, only how much that is.
     private static func described(_ target: HandsTarget) -> String {
-        (target.name?.clipped(60).jsonQuoted ?? "something without a name") + (target.value.map { ", which holds \($0.count) characters" } ?? "")
+        (target.name?.clipped(60).jsonQuoted ?? "something without a name") + (target.role == "AXTextArea" ? ", a field of several lines" : "")
+            + (target.value.map { ", which holds \($0.count) characters" } ?? "")
     }
 
     /// The whole question, whichever rule asks it: what he will do, to what, where, and what the user cannot tell from that.
     private static func question(_ action: HandsAction, _ scene: HandsScene) -> String {
         let target = scene.target, places = scene.touched.compactMap(place), returns = action.pressesReturn
-        let here = scene.app(of: target).map { tr(" in \($0.name)", " в \($0.name)") } ?? ""
-        let from = scene.crossesApps ? scene.app(of: scene.source).map { tr(" from \($0.name)", " из \($0.name)") } ?? "" : ""
+        let here = scene.app(of: target).map(shown).map { tr(" in \($0)", " в \($0)") } ?? ""
+        let from = scene.crossesApps ? scene.app(of: scene.source).map(shown).map { tr(" from \($0)", " из \($0)") } ?? "" : ""
         let times = action.times > 1 ? " ×\(action.times)" : "", held = KeyCombo(modifiers: action.held).shown
         let it = what(target) + times + here + (held.isEmpty ? "" : tr(", holding \(held)", ", удерживая \(held)"))
         // A terminal is named after whatever runs in it.
@@ -337,7 +359,7 @@ enum RiskRules {
         let at = (name.map { control ? tr(" on \($0)", " на \($0)") : tr(" in \($0)", " в \($0)") } ?? "") + here
 
         var text = switch action {
-        case .type(let words), .typeInto(_, let words):
+        case .type(let words), .typeInto(_, let words, _):
             tr("Type \(words.jsonQuoted)", "Напечатать \(words.jsonQuoted)") + (returns ? tr(" and press Return", " и нажать Return") : "") + at
         case .key(let combo, _): tr("Press \(combo.shown)", "Нажать \(combo.shown)") + times + at
         case .holdKey(let combo, let seconds):
@@ -361,8 +383,9 @@ enum RiskRules {
             } else {
                 add(tr("I can't show you what that pastes.", "Я не могу показать, что при этом вставится."))
             }
-        } else if !places.isEmpty, returns || action.combo != nil {
-            // What the screen shows there is the truth, whoever wrote it.
+        } else if !places.isEmpty, returns ? !isText(target) || places.contains(where: { $0 != .lists }) : action.combo != nil {
+            // What the screen shows there is the truth, whoever wrote it. In a field of the Finder's a Return gives a name, looks for
+            // something or presses the button that is named below.
             add(returns && places.contains(.terminal) ? tr("It runs what is on the line there.", "Это выполнит то, что набрано там в строке.")
                 : tr("It can run or open what is typed or selected there.", "Это может запустить или открыть то, что там набрано или выбрано."))
         }

@@ -99,9 +99,10 @@ extension Island {
         }
 
         /// - Returns: whether an answer now waits out of sight to be read.
-        mutating func replyEnded(now: Date) -> Bool {
+        mutating func replyEnded(stopped: Bool, now: Date) -> Bool {
             guard let chat = current, chat.replying else { return false }
             current?.replying = false
+            current?.stopped = stopped
             if shown != nil {   // stopped before his first word, he leaves the field for another try
                 foldAt = now.addingTimeInterval(chat.reply.isEmpty && !chat.typing ? Self.noticeFor : Self.lingersFor)
             } else if chat.reply.isEmpty { away = nil }

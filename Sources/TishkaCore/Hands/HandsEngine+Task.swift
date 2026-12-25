@@ -9,6 +9,8 @@ extension HandsEngine {
         run.llm = await (llm as? LLMRouter)?.current() ?? llm
         let can = await run.llm.capabilities()
         if let problem = can.problem { throw HandsError(problem) }
+        // The small ones that fit on a Mac of one's own let a "Send" or a "Publish" pass now and then.
+        run.checks = can.provider != .local
         guard can.images, can.tools else {
             throw HandsError(tr("My hands need a model that sees the screen and can use tools: Claude, Gemini, or a local model with vision. Pick one in Settings.",
                                 "Моим рукам нужна модель, которая видит экран и умеет пользоваться инструментами: Claude, Gemini или локальная модель со зрением. Выберите её в настройках."))
@@ -81,7 +83,8 @@ extension HandsEngine {
     }
 
     /// While the user's hands are at the mouse or the keyboard his own are still, and for a moment after. So they are while
-    /// the user writes to him: the next key he sends would take the keyboard from them.
+    /// the user writes to him, as the next key he sends would take the keyboard from them, and while a menu is open that they
+    /// have opened: a click of his would close it, and a key would go into it.
     func yield(_ run: HandsRun) async throws {
         // While he shows it is the user who acts. He looks once they have done nothing more for a second: whoever types or
         // scrolls is not there yet, and what they opened may still be on its way.
@@ -91,19 +94,24 @@ extension HandsEngine {
             try await pause(HandsLimits.userPause)
             try checkpoint(run)
         }
-        func left() -> TimeInterval? {
+        func left() async -> TimeInterval? {
             let user = desktop.user
             if user.writing { return HandsLimits.userPause }
-            guard let last = user.last else { return nil }
-            let left = HandsLimits.userPause - clock.now.timeIntervalSince(last)
-            return left > 0 && left <= HandsLimits.userPause ? left : nil   // more than that: the clock was set back
+            if let last = user.last {
+                let left = HandsLimits.userPause - clock.now.timeIntervalSince(last)
+                if left > 0, left <= HandsLimits.userPause { return left }   // more than that: the clock was set back
+            }
+            guard user.clicks > run.clicks else { return nil }
+            return await desktop.openMenu()?.element == nil ? nil : HandsLimits.frontPoll
         }
-        guard !run.own, !run.showing, left() != nil else { return }
+        guard !run.own, !run.showing, var seconds = await left() else { return }
         let line = run.line
         doing(tr("Waiting for you to finish", "Жду, пока вы закончите"), run)
-        while let seconds = left() {
+        while true {
             try await pause(seconds)
             try checkpoint(run)
+            guard let more = await left() else { break }
+            seconds = more
         }
         doing(line, run)
     }
@@ -129,8 +137,9 @@ extension HandsEngine {
         }
         if let front, !slow, ![app, run.leaving].contains(where: { $0?.isSame(as: front) == true }) {
             _ = try open()
-            let question = tr("You are in \(front.name) now. Go back to \(app.name) and carry on?",
-                              "Вы сейчас в \(front.name). Вернуться в \(app.name) и продолжить?")
+            let there = RiskRules.shown(front), question = there == "macOS"
+                ? tr("macOS is asking you something. Go back to \(app.name) and carry on?", "macOS о чём-то спрашивает вас. Вернуться в \(app.name) и продолжить?")
+                : tr("You are in \(there) now. Go back to \(app.name) and carry on?", "Вы сейчас в \(there). Вернуться в \(app.name) и продолжить?")
             let said = run.added.count, back: Bool
             do {
                 back = try await ask(question, run, unless: { [desktop] in desktop.frontApp()?.isSame(as: app) == true })
@@ -153,8 +162,10 @@ extension HandsEngine {
 
     private func loop(_ run: HandsRun) async throws -> HandsOutcome {
         var needShot = true
+        var seen: HandsApp?
         var zoom: HandsShot?
         var circles = CircleDetector()
+        var plans = 0   // steps in a row that wrote a plan and did nothing else
         for step in 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
@@ -164,10 +175,24 @@ extension HandsEngine {
             run.acts = desktop.user.acts
             measure(run)
             let secretive = run.app.map(NeverRead.matches) == true
-            if let app = run.app, !secretive { run.list = await desktop.elements(of: app, toShow: run.showing) } else { run.list = HandsScreen() }
+            run.list = HandsScreen()
+            if let app = run.app, !secretive {
+                run.list = await desktop.elements(of: app, toShow: run.showing)
+                // Another one than before may only be starting, and this one be busy with what it was just told. A step of the
+                // model's takes longer than waiting for that.
+                let new = seen.map { !$0.isSame(as: app) } ?? false
+                for _ in 0..<(new ? HandsLimits.startLooks : seen == nil ? 0 : HandsLimits.busyLooks) where run.list.silent || new && run.list.windowless {
+                    try await pause(HandsLimits.frontPoll)
+                    run.list = await desktop.elements(of: app, toShow: run.showing)
+                }
+            }
+            seen = run.app
             if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
-            let app = run.app?.name ?? "none"
-            doing(tr("Looking at \(app)", "Смотрю на \(app)"), run)
+            // What he has typed can be read nowhere, so a picture has to tell whether it got there.
+            if let typed = run.typed, !typed.isEmpty, !run.list.elements.contains(where: { $0.value?.contains(typed) == true }) { needShot = true }
+            run.typed = nil
+            let app = run.app?.name ?? "none", shown = run.app.map(RiskRules.shown) ?? app
+            doing(tr("Looking at \(shown)", "Смотрю на \(shown)"), run)
 
             // Every step is a new conversation of one message. No old screenshot and no tool result
             // is ever sent again: the plan and the history lines carry the task forward.
@@ -182,7 +207,7 @@ extension HandsEngine {
             }
             run.known = run.added.count
             let table = secretive ? "(none: you never see a password manager, on a screenshot neither)" : HandsStepText.table(run.list, scale: run.scale)
-            let text = HandsStepText.block(task: run.task, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
+            let text = HandsStepText.block(task: run.task, asked: run.asked, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
                                            table: table, screenshot: shot != nil)
             // The same step on another screen gets somewhere: a long page is read that way.
             // ponytail: a picture as long as the last one is the same picture; a blinking cursor makes it another, and then the steps run out.
@@ -193,8 +218,9 @@ extension HandsEngine {
                 parts += [.text("The zoomed view you asked for, to read from. Points are given on the screenshot of the whole screen, never on this one:"),
                           .jpeg(zoom.jpeg)]
             }
+            // Some small models would plan for ever: whoever has written a plan twice running can only act on it.
             var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
-                                     tools: run.tools, maxTokens: HandsLimits.replyTokens)
+                                     tools: plans > 1 ? run.tools.filter { $0.name != "plan" } : run.tools, maxTokens: HandsLimits.replyTokens)
             request.effort = run.plan.isEmpty ? .medium : .low
             request.cacheSystem = true
             guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
@@ -217,6 +243,7 @@ extension HandsEngine {
                 }
             }
 
+            plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.wantShot }
             // Once the user has done something it is another screen, and the same step again is no circle.
