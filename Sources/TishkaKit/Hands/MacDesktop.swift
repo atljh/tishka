@@ -35,18 +35,8 @@ import UniformTypeIdentifiers
 
     // MARK: - Permissions
 
-    func permissions() -> SetupState {
-        SetupState(accessibility: AXIsProcessTrusted(), screen: CGPreflightScreenCaptureAccess())
-    }
-
-    func requestPermissions(_ state: SetupState) {
-        // The system's prompts put Tishka in the lists of System Settings, ready to be switched on.
-        if !state.accessibility { AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
-        if !state.screen { CGRequestScreenCaptureAccess() }
-        guard let pane = !state.accessibility ? "Privacy_Accessibility" : !state.screen ? "Privacy_ScreenCapture" : nil,
-              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return }
-        NSWorkspace.shared.open(url)
-    }
+    func permissions() -> SetupState { Permissions.setup() }
+    func requestPermissions(_ state: SetupState) { Permissions.ask(state) }
 
     // MARK: - Apps
 

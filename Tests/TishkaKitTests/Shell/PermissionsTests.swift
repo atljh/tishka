@@ -106,6 +106,14 @@ import TishkaCore
         #expect(Permissions.firstMissing(SetupState(accessibility: true, screen: true)) == nil)
     }
 
+    /// Since macOS 27.3 there is no switch to flip, and the button offered first does not do: he has to name the right one as it is written there.
+    @Test func theButtonThatLetsHimUseTheWholeMacIsNamedByTheSystem() throws {
+        guard #available(macOS 27.3, *) else { return #expect(Permissions.wholeMac == nil) }
+        let name = try #require(Permissions.wholeMac)
+        #expect(name.count > 3 && !name.contains("_") && name != "Choose Apps")
+        #expect(Permissions.setup().wholeMac == name && MenuState(reading: Settings()).wholeMac == name)
+    }
+
     @Test func aWatchHearsTheSystemsNotificationUntilItIsLetGo() async throws {
         // A name of our own: posting the real one would poke every app that listens for privacy changes.
         let name = "app.tishka.tests.\(UUID().uuidString)"

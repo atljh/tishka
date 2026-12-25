@@ -33,11 +33,9 @@ public enum VoiceProblem: Error, Sendable, Equatable {
         case .noMicrophone:
             return tr("I can't get to a microphone right now.", "Сейчас не могу подключиться к микрофону.")
         case .speechRecognition:
-            return tr("I can't turn speech into text yet. Allow it in my menu: Permissions › Speech recognition.",
-                      "Пока не могу превращать речь в текст. Разрешите это в моём меню: Разрешения › Распознавание речи.")
+            return tr("I can't turn speech into text yet.", "Пока не могу превращать речь в текст.") + " " + Permission.speech.allowIt
         case .accessibility:
-            return tr("I can't type for you yet. Allow it in my menu: Permissions › Use your Mac (mouse and keyboard).",
-                      "Пока не могу печатать за вас. Разрешите это в моём меню: Разрешения › Управление Mac (мышь и клавиатура).")
+            return tr("I can't type for you yet.", "Пока не могу печатать за вас.") + " " + Permission.accessibility.allowIt
         case .secureInput:
             return tr("I can't type while a password field is active.", "Не могу печатать, пока активно поле пароля.")
         case .anotherApp:   // a line beside the notch: what matters comes first

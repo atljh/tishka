@@ -186,6 +186,26 @@ import Testing
         #expect(menu.row(.allow(.calendar)) == nil && menu.row(.allow(.camera)) == nil)
     }
 
+    /// Since macOS 27.3 the click opens a list without a switch: the row says what to press there.
+    @Test func whereThereIsNoSwitchTheRowSaysWhatToPress() {
+        func said(_ wholeMac: String?) -> String? {
+            F.menu { $0.permissions = [.accessibility: .notDetermined]; $0.wholeMac = wholeMac }.row(.allow(.accessibility))?.sublabel
+        }
+        #expect(said("Override System Protections") == "Not allowed yet · click, then + › Tishka › Override System Protections")
+        #expect(said(nil) == "Not allowed yet · click to allow")
+    }
+
+    /// What he says about a missing permission leads to its row, by the row's own name.
+    @Test func hisWordsAboutAPermissionNameItsRow() {
+        for permission in Permission.allCases {
+            #expect(permission.allowIt == "Allow it in my menu: Permissions › \(permission.name).")
+        }
+        let menu = F.menu { $0.permissions = [.accessibility: .notDetermined, .screen: .notDetermined, .speech: .notDetermined] }
+        for permission in [Permission.accessibility, .screen, .speech] {
+            #expect(menu.row(.allow(permission))?.label == permission.name && menu.flat.contains { $0.label == "Permissions" })
+        }
+    }
+
     @Test func theCounterCountsOnlyPermissionsThatCanBeAsked() {
         let menu = F.menu {
             $0.settings.meetings = false; $0.settings.music = false

@@ -36,6 +36,7 @@ import TishkaCore
     }
 
     @Test func theIconHasItsPlateAndItsMargin() throws {
+        #expect(Pictures.commands["icon"]?(["--help"]) == 2 && !FileManager.default.fileExists(atPath: "--help"), "a wish for help is no folder")
         let icon = try #require(AppIcon.png(128).flatMap(NSBitmapImageRep.init(data:)))
         #expect(icon.pixelsWide == 128 && icon.pixelsHigh == 128)
         #expect((icon.colorAt(x: 2, y: 2)?.alphaComponent ?? 1) < 0.05, "clear outside the plate")
