@@ -340,14 +340,19 @@ import Testing
     }
 
     /// Told of a list as "Eggs Bread", he could not see its lines, nor that it ended in an empty one, and left a gap in it.
-    @Test func whatStandsInAFieldKeepsItsLines() {
+    @Test func whatStandsInAFieldKeepsItsLines() throws {
         let tree = Tree()
         let root = tree.add("AXWindow")
         tree.add("AXTextArea", value: "Eggs\r\n  Brown   bread\n\nCheese\n", under: root)
         tree.add("AXTextArea", value: " \n\n", under: root)
-        tree.add("AXTextArea", value: String(repeating: "one\n", count: 100_000), under: root)
+        tree.add("AXTextArea", value: "Dear Ana,\n" + String(repeating: "and so on ", count: 100_000) + "\nYours, Boris\n", under: root)
+        tree.add("AXTextField", value: String(repeating: "one ", count: 100_000), under: root)
         let (screen, _, _) = AccessibilityWalk.list(windows: [tree.window(root)], app: "TextEdit", display: display, read: tree.read)
-        #expect(screen.elements.map(\.value) == ["Eggs\nBrown bread\n\nCheese\n", nil, String(repeating: "one\n", count: 15)])
+        #expect(screen.elements[0].value == "Eggs\nBrown bread\n\nCheese\n" && screen.elements[1].value == nil)
+        // Most of what is written goes to the end of a text.
+        let long = try #require(screen.elements[2].value)
+        #expect(long.hasPrefix("Dear Ana,\nand so on and") && long.contains(" … ") && long.hasSuffix("and so on\nYours, Boris\n") && long.count <= 403)
+        #expect(screen.elements[3].value?.count == 60)
     }
 
     /// A page's table came three times over, by its rows and by each of its columns, and nothing after it found room in the list.

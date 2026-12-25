@@ -85,7 +85,7 @@ public enum AccessibilityWalk {
                     let name = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
                     let target = HandsTarget(role: role, name: ownName(info))
-                    let value = RiskRules.mayBeSecret(target) ? nil : RiskRules.isText(target) ? lines(info.value) : tidy(info.value)
+                    let value = RiskRules.mayBeSecret(target) ? nil : RiskRules.isText(target) ? lines(info.value, long: role == "AXTextArea") : tidy(info.value)
                     // A link's own text, said again by the label inside it.
                     let echo = value != nil && value == screen.elements.last?.name
                     let label = role == "AXStaticText" && value != nil && !echo && labels < cap.labels
@@ -171,10 +171,15 @@ public enum AccessibilityWalk {
     static func tidy(_ text: String?) -> String? { line(text).map { String($0.prefix(textLimit)) } }
 
     /// And of what stands in a field, with its lines, the empty ones too: they decide how the next line gets into a list.
-    private static func lines(_ text: String?) -> String? {
-        guard let start = text?.prefix(1000), line(String(start)) != nil else { return nil }   // a document can be a book
-        let lines = start.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { String($0).oneLine }
-        return String(lines.joined(separator: "\n").prefix(textLimit))
+    /// - Parameter long: a text rather than an entry. Of that he sees both ends, and it can be a book.
+    private static func lines(_ text: String?, long: Bool) -> String? {
+        func tidy(_ part: Substring) -> String {
+            part.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { String($0).oneLine }.joined(separator: "\n")
+        }
+        let end = 200
+        guard let text, line(String(text.prefix(1000))) != nil else { return nil }
+        if long, text.dropFirst(2 * end).first != nil { return tidy(text.prefix(end)) + " … " + tidy(text.suffix(end)) }
+        return String(tidy(text.prefix(1000)).prefix(long ? 2 * end : textLimit))
     }
 }
 
