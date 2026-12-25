@@ -9,6 +9,8 @@ extension HandsEngine {
         run.llm = await (llm as? LLMRouter)?.current() ?? llm
         let can = await run.llm.capabilities()
         if let problem = can.problem { throw HandsError(problem) }
+        // The small ones that fit on a Mac of one's own let a "Send" or a "Publish" pass now and then.
+        run.checks = can.provider != .local
         guard can.images, can.tools else {
             throw HandsError(tr("My hands need a model that sees the screen and can use tools: Claude, Gemini, or a local model with vision. Pick one in Settings.",
                                 "Моим рукам нужна модель, которая видит экран и умеет пользоваться инструментами: Claude, Gemini или локальная модель со зрением. Выберите её в настройках."))

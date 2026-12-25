@@ -531,7 +531,8 @@ them, those in the background included, by their names.
     what it names); a row or a label named like a file that is no plain document. It hears the kind of action, the name
     of what it lands on, the app, the task and what kind the last steps were; never what stands in a field, only how long
     that is, and of an address only the site and the length. It answers yes or no and nothing more: others wrote what it
-    reads, so no sentence of its own gets into a question.
+    reads, so no sentence of its own gets into a question. A model on the user's own machine is not asked, they are: the
+    ones that fit there let a "Send" or a "Publish" pass now and then.
   - *Free everywhere*: looking, scrolling, pointing and waiting; opening a folder or a plain document (a list of
     endings) in the usual folders with its usual app, an installed app, unless it came from the web and the user has
     never agreed to open it, and a `mailto:` link, which only makes a draft.

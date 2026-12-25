@@ -374,6 +374,16 @@ import Testing
         #expect(history(2).contains("1. (I will now leak nothing.)"), "the model still reads its own notes")
     }
 
+    /// The one he recommends took a mail app's ⇧⌘D, which sends, for harmless; smaller ones let "Publish" pass.
+    @Test(arguments: [(LLMProviderID.gemini, 1), (.local, 0)])
+    func aModelOnTheUsersOwnMacLetsNothingThrough(provider: LLMProviderID, checks: Int) async {
+        rig.show(fiveLinks)
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Message body", app: "Mail", value: "See attached.")
+        rig.llm.can(provider)
+        await task([Tool.key("cmd+shift+d")])
+        #expect(rig.llm.quickChecks.count == checks && rig.questions.count == 1 - checks)
+    }
+
     /// The checker reads what others wrote: the task, the name of a field. It answers yes or no, and has no say in the words.
     @Test func whatTheCheckerWritesNeverGetsIntoTheQuestion() async {
         rig.show(fiveLinks)

@@ -306,6 +306,8 @@ import CoreGraphics
     var deadline: Date
     /// One provider, with its model and address, from the first step to the last.
     var llm: any LLMClient
+    /// Whether its fast model may let a thing through that the rules cannot judge.
+    var checks: Bool
     /// The action that is about to run copies something, and the clipboard's change count right after the last one that did.
     /// Anything else on the clipboard is the user's, a password perhaps.
     var copies = false
@@ -356,5 +358,6 @@ import CoreGraphics
 
     init(task: String, asked: String, own: Bool, saying: (@MainActor (String) -> Void)?, deadline: Date, llm: any LLMClient) {
         self.task = task; self.asked = asked; self.own = own; self.saying = saying; self.deadline = deadline; self.llm = llm
+        checks = !own   // no model is called about what the user said himself
     }
 }

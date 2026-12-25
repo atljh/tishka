@@ -53,8 +53,7 @@ extension HandsEngine {
         var verdict = try await judge(action, scene, run)
         var waited = false
         if case .decide(let description, let fallback) = verdict {
-            // No model is called about what the user said himself: he is asked.
-            verdict = run.own ? .ask(fallback) : await quickCheck(description, fallback, run)
+            verdict = run.checks ? await quickCheck(description, fallback, run) : .ask(fallback)
             waited = true
         }
         if case .refuse(let reason) = verdict { throw HandsError(reason, refused: true) }
