@@ -169,7 +169,7 @@ struct IslandStateFileTests {
             try #expect(ids(in: file) == ["seen", "news"])
 
             let second = IslandRig(stateFile: file, after: 700)
-            #expect(second.snapshot.dots.map(\.id) == ["news"], "seen and done for more than ten minutes")
+            #expect(second.island.recentActivity(within: 3600).map(\.project) == ["news"], "seen and done for more than ten minutes")
             try #expect(ids(in: file) == ["news"], "and the file is brought up to date")
         }
     }
@@ -212,7 +212,7 @@ struct IslandStateFileTests {
                                    badge: .set(Badge(kind: .pr, text: giant))))
             first.to(3)
             try #expect(ids(in: file) == ["web", "api"])
-            #expect(IslandRig(stateFile: file, after: 60).snapshot.dots.map(\.id) == ["api", "web"], "a file too large to be ours is not read")
+            #expect(IslandRig(stateFile: file, after: 60).snapshot.summary == "2 finished", "a file too large to be ours is not read")
         }
     }
 
@@ -233,7 +233,6 @@ struct IslandStateFileTests {
         try scratch { _, file in
             try Data(content.utf8).write(to: file)
             let rig = IslandRig(stateFile: file)
-            #expect(rig.snapshot.dots.isEmpty)
             #expect(rig.snapshot.summary == "All quiet")
             rig.post(.session("api", .working))
             try #expect(ids(in: file) == ["api"], "and the island goes on from there")
@@ -242,13 +241,13 @@ struct IslandStateFileTests {
 
     @Test func aMissingAnUnreadableOrAHugeFileIsNoSessions() throws {
         try scratch { directory, file in
-            #expect(IslandRig(stateFile: file).snapshot.dots.isEmpty, "missing")
-            #expect(IslandRig(stateFile: directory).snapshot.dots.isEmpty, "a directory")
+            #expect(IslandRig(stateFile: file).snapshot.summary == "All quiet", "missing")
+            #expect(IslandRig(stateFile: directory).snapshot.summary == "All quiet", "a directory")
 
             var huge = self.file([record("api")])
             huge.append(Data(repeating: 0x20, count: Island.StateFile.maxBytes))
             try huge.write(to: file)
-            #expect(IslandRig(stateFile: file).snapshot.dots.isEmpty, "valid, but far too large to be ours")
+            #expect(IslandRig(stateFile: file).snapshot.summary == "All quiet", "valid, but far too large to be ours")
         }
     }
 
@@ -279,7 +278,7 @@ struct IslandStateFileTests {
             #expect(big?.title.count == 60)
             #expect(big?.subtitle?.count == 60)
             #expect(big?.status.count == 80)
-            #expect(rig.snapshot.dots.map(\.id).sorted() == ["big", "ok"])
+            #expect(rig.snapshot.summary == "2 finished", "the one from the future has been seen")
 
             rig.to(700)
             #expect(Set(rig.snapshot.tiles.map(\.id)) == ["ok", "big"], "a record dated in the future counts from now, not for ever")
@@ -307,7 +306,7 @@ struct IslandStateFileTests {
             rig.post(.session("api", .done))
             Island.StateFile.queue.sync {}
             Log.flush()
-            #expect(rig.snapshot.dots.map(\.state) == [.done])
+            #expect(rig.snapshot.summary == "1 finished")
             #expect(rig.take() == [.chime(.done)])
         }
     }

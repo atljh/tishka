@@ -49,8 +49,8 @@ extension Island {
         /// A session without a project folder has no tile (but may still ask a question).
         var hasTile: Bool { (isHands || project != nil) && !hidden }
         var resting: Bool { state == .done || state == .failed || state == .idle }
-        /// Since when it is what it is. It gives the row and the dot their place: by the last word of each, those at work
-        /// would trade places with every tool, under the pointer too.
+        /// Since when it is what it is. It gives the row its place: by the last word of each, those at work would trade
+        /// places with every tool, under the pointer too.
         var since: Date { resting ? last : turnSince }
         var hue: Double { Text.hue(project ?? id) }
         /// What to call it in a line: "fix the login", "api", "Codex".

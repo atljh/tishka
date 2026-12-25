@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import TishkaCore
 
-/// docs/DESIGN.md, "Reveal, tiles, chat" and "Dots".
+/// docs/DESIGN.md, "Reveal, tiles, chat".
 @Suite @MainActor
 struct IslandTileTests {
     private func tile(_ id: String, in rig: IslandRig) -> Tile? { rig.snapshot.tiles.first { $0.id == id } }
@@ -163,12 +163,12 @@ struct IslandTileTests {
         let rig = IslandRig()
         rig.post(.session("api", .done))
         rig.handle(.openTile("api"))
-        #expect(rig.snapshot.dots.isEmpty, "finished and seen")
+        #expect(rig.snapshot.summary == "All quiet", "finished and seen")
         rig.to(500)
         rig.post(.session("api", badge: .set(Badge(kind: .pr, text: "PR #42 ready", url: "https://github.com/acme/api/pull/42"))))
-        #expect(rig.snapshot.dots.map(\.state) == [.done])
+        #expect(rig.snapshot.summary == "1 finished")
         rig.to(3600)
-        #expect(rig.snapshot.dots.map(\.state) == [.done], "and it waits a day to be looked at, not ten minutes")
+        #expect(rig.snapshot.summary == "1 finished", "and it waits a day to be looked at, not ten minutes")
     }
 
     @Test func onlyWebLinksAreOpened() {
@@ -251,22 +251,6 @@ struct IslandTileTests {
         #expect(rig.snapshot.tiles.isEmpty, "said once: the same card again brings nothing back")
         rig.act { $0.setCard(Card(id: "focus", kind: .focus, title: "Focus", at: rig.now.addingTimeInterval(1500))) }
         #expect(rig.snapshot.tiles.map(\.status) == ["25 min left"], "the next timer does")
-    }
-
-    @Test func dotsShowTheSessionsAtAGlanceMostPressingFirst() {
-        let rig = IslandRig()
-        rig.post(.session("w1", .working))
-        rig.post(.session("d1", .done))
-        rig.post(.session("f1", .failed, turnEnded: true))
-        rig.post(.session("q1", .needsYou, "needs your OK"))
-        rig.post(.session("w2", .working))
-        rig.post(.session("w3", .working))
-        rig.post(.hands(.working, "on it"))
-        #expect(rig.snapshot.dots.map(\.id) == ["q1", "f1", "d1", "w3", "w2"], "five at most")
-        #expect(rig.snapshot.dots.first == SessionDot(id: "q1", hue: Island.Text.hue("q1"), state: .waiting))
-
-        rig.handle(.openTile("d1"))
-        #expect(rig.snapshot.dots.map(\.id) == ["q1", "f1", "w3", "w2", "w1"], "seen: nothing left to say")
     }
 
     @Test func theSummaryCountsWhatMatters() {

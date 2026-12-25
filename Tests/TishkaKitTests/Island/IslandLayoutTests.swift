@@ -103,9 +103,13 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
     }
 
     @Test func aCapsuleDropsItsBarRowWhenTheFaceMovesIntoTheCard() throws {
-        let alone = try place("question", capsule), withDots = try place("question-long", capsule)
+        let alone = try place("question", capsule)
         #expect(alone.faceInCard && !alone.header)
-        #expect(withDots.faceInCard && withDots.header)
+        // The microphone's dot is never out of sight while it is open.
+        var listening = try #require(IslandFixtures.named("question")).snapshot
+        listening.mic = true
+        let both = IslandLayout.place(listening, ctx: IslandContext(metrics: capsule))
+        #expect(both.faceInCard && both.header && both.trailing)
         // Around a housing the row is the housing's: it always stays.
         #expect(try place("question", notch).header)
         // Nothing but the face to show: the row stays for him.
@@ -132,7 +136,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             var snapshot = IslandSnapshot()
             snapshot.question = Question(session: SessionID.hands, title: "On your Mac", text: text,
                                          kind: .confirm(asked: .distantPast, deadline: .distantFuture, answered: false))
-            snapshot.dots = [SessionDot(id: "api", hue: 0, state: .working)]
+            snapshot.mic = true   // the bar stays above the card
             return IslandLayout.place(snapshot, ctx: IslandContext(metrics: small)).rect.height
         }
         // One word a line. Every line more makes the card taller by the same: nothing is ever cut.
@@ -157,7 +161,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             let asked = IslandFixtures.now
             snapshot.question = Question(session: SessionID.hands, title: "On your Mac", text: text,
                                          kind: .confirm(asked: asked, deadline: asked.addingTimeInterval(60), answered: false))
-            snapshot.dots = [SessionDot(id: "api", hue: 0, state: .working)]
+            snapshot.mic = true   // the bar stays above the card
             var ctx = IslandContext(metrics: small)
             ctx.now = asked
             let place = IslandLayout.place(snapshot, ctx: ctx)
@@ -221,8 +225,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
         snapshot.line = StatusLine(kind: .lasting, icon: .exclamation, tint: .attention, text: "Needs you · api", meta: "2m")
         #expect(IslandView.spoken(snapshot).hasSuffix(". Needs you · api 2m"))
         snapshot.line = nil
-        snapshot.dots = [SessionDot(id: "a", hue: 0, state: .waiting), SessionDot(id: "b", hue: 0, state: .working), SessionDot(id: "c", hue: 0, state: .working)]
-        snapshot.summary = "9 working · 1 needs you"   // more than there are dots
+        snapshot.summary = "9 working · 1 needs you"
         #expect(IslandView.spoken(snapshot).hasSuffix(". 9 working, 1 needs you"))
     }
 
@@ -381,7 +384,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
         #expect(kinds.count == 14, "a tile kind has no fixture: \(kinds.count) of 14")
         #expect(Set(english.map(\.snapshot.mood)).isSuperset(of: [.idle, .listening, .working, .needsYou, .done, .sleep]))
         #expect(Set(english.flatMap { $0.snapshot.tiles.isEmpty ? [] : [$0.snapshot.tiles.count] }).isSuperset(of: [1, 4, 8]))
-        for name in ["rest", "rest-dots", "message", "asleep", "question-folded", "question", "confirm", "setup", "work",
+        for name in ["rest", "rest-working", "message", "asleep", "question-folded", "question", "confirm", "setup", "work",
                      "chat-listening", "chat-replying", "chat-typing", "hands-free", "dictating", "mirror"] {
             #expect(IslandFixtures.named(name, .en) != nil && IslandFixtures.named(name, .ru) != nil, "\(name)")
         }

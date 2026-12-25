@@ -271,7 +271,7 @@ final class StandInPanel: IslandPanel {
         #expect(await eventually { panel.isVisible })
         controller.hide()
         island.post(IslandEvent(session: "api", mood: .working, text: "editing a.swift", project: "api"))
-        #expect(await eventually { !controller.model.snapshot.dots.isEmpty })
+        #expect(await eventually { controller.model.snapshot.summary == island.snapshot.summary })
         #expect(!panel.isVisible)
         // The next question is a new one.
         time += 5

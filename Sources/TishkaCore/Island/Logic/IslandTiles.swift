@@ -1,10 +1,9 @@
 import Foundation
 
 extension Island {
-    /// Sessions and cards as rows, dots and one summary line (docs/DESIGN.md, "Reveal, tiles, chat" and "Dots").
+    /// Sessions and cards as rows and one summary line (docs/DESIGN.md, "Reveal, tiles, chat").
     enum Tiles {
         static let cap = 8
-        static let dotCap = 5
 
         /// The rows, most pressing first, and the moment one of their minute counters next changes.
         /// `sessions`: as `Sessions.shown` has them, the newest last.
@@ -17,25 +16,6 @@ extension Island {
             for card in cards { ranked.append(row(card, now: now, soon: &soon)) }
             let sorted = ranked.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
             return (sorted.prefix(cap).map(\.element.tile), soon.date)
-        }
-
-        /// One dot per coding session with something to say, most pressing first.
-        static func dots(_ sessions: [Session], now: Date) -> [SessionDot] {
-            var dots: [(order: Int, dot: SessionDot)] = []
-            for session in sessions.reversed() where session.hasTile && !session.isHands {
-                let state: SessionDot.State
-                switch session.state(at: now) {
-                case .waiting: state = .waiting
-                case .failed where session.unseen: state = .failed
-                case .done where session.unseen: state = .done
-                case .working: state = .working
-                default: continue
-                }
-                let order: [SessionDot.State] = [.waiting, .failed, .done, .working]
-                dots.append((order.firstIndex(of: state) ?? 0, SessionDot(id: session.id, hue: session.hue, state: state)))
-            }
-            return dots.enumerated().sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
-                .prefix(dotCap).map(\.element.dot)
         }
 
         /// "2 working · 1 needs you", "All quiet".

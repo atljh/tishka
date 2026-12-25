@@ -20,8 +20,6 @@ public struct IslandSnapshot: Sendable, Equatable {
     /// The orange dot shows: Tishka listens hands-free or takes dictation. How loud is `Island.level`,
     /// kept out of the snapshot because it changes many times a second.
     public var mic = false
-    /// One dot per live coding session, most pressing first: the sessions at a glance, without hovering.
-    public var dots: [SessionDot] = []
 
     // MARK: The panel (the island grown downwards)
     /// The question on top, if any session waits for the user. It opens the panel by itself.
@@ -66,16 +64,6 @@ public struct StatusLine: Sendable, Equatable {
     public init(kind: Kind, icon: LineIcon, tint: Tint, text: String, meta: String? = nil) {
         self.kind = kind; self.icon = icon; self.tint = tint; self.text = text; self.meta = meta
     }
-}
-
-/// A coding session at a glance.
-public struct SessionDot: Sendable, Equatable, Identifiable {
-    public enum State: String, Sendable { case working, waiting, done, failed }
-    public var id: String
-    /// 0…360: the project's colour, the same in every session of that project.
-    public var hue: Double
-    public var state: State
-    public init(id: String, hue: Double, state: State) { self.id = id; self.hue = hue; self.state = state }
 }
 
 /// A session waiting for the user.

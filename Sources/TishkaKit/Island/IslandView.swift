@@ -11,7 +11,7 @@ struct IslandPlacement: Equatable {
     /// The bar row shows. Always with a notch; a capsule drops it when the face has moved into a card.
     var header = true
     var faceInCard = false
-    /// The status line or dots have something to show.
+    /// The status line or the microphone's dot shows.
     var trailing = false
 }
 
@@ -169,7 +169,7 @@ struct IslandView: View {
             .spoken(as: snapshot, ctx)
     }
 
-    /// What VoiceOver says he is up to: the mood, then the line.
+    /// What VoiceOver says he is up to: the mood, then the line or, with none, how many sessions there are and how they stand.
     static func spoken(_ snapshot: IslandSnapshot) -> String {
         let mood: String
         switch snapshot.mood {
@@ -183,8 +183,7 @@ struct IslandView: View {
         case .dance: mood = tr("dancing", "танцует")
         }
         let line = snapshot.line.map { [$0.text, $0.meta].compactMap { $0 }.joined(separator: " ") }
-        let dots = snapshot.line == nil && !snapshot.dots.isEmpty ? snapshot.summary.replacingOccurrences(of: " · ", with: ", ") : nil
-        return [mood, line, dots].compactMap { $0 }.joined(separator: ". ")
+        return [mood, line ?? snapshot.summary.replacingOccurrences(of: " · ", with: ", ")].filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     /// The mascot's box, in stage coordinates.

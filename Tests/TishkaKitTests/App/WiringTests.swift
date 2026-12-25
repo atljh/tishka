@@ -112,7 +112,7 @@ import TishkaCore
         app.island.post(IslandEvent(session: "s", mood: .working, project: "api", newTurn: true))   // written at once
         app.island.post(IslandEvent(session: "s", mood: .done, project: "api"))                     // due two seconds later
         app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
-        #expect(Island(stateFile: folder.appendingPathComponent("state.json")).snapshot.dots.map(\.state) == [.done])
+        #expect(Island(stateFile: folder.appendingPathComponent("state.json")).recentActivity().map(\.state) == ["done"])
     }
 
     /// A path has the user's name in it, and the log is what goes along with a report.

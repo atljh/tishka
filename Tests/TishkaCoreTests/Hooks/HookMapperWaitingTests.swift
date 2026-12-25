@@ -178,10 +178,10 @@ extension HookMapperTests {
         effects.chime = { _ in chimes += 1 }
         island.effects = effects
         island.sounds = true
-        /// What the island shows after an event: the question, or else what the session's dot says.
+        /// What the island shows after an event: the question, or else what the session is up to.
         func shows(_ event: String, _ fields: JSONValue = [:]) -> String {
             for event in Self.map(mapper, event, fields) { island.post(event) }
-            return island.snapshot.question?.text ?? island.snapshot.dots.map(\.state.rawValue).joined()
+            return island.snapshot.question?.text ?? island.recentActivity().map(\.state).joined()
         }
         let install = Self.bash("npm install"), remove = Self.bash("rm -rf build/cache")
         #expect(shows("UserPromptSubmit") == "working")
