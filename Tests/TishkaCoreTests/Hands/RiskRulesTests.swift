@@ -221,6 +221,17 @@ import Testing
         #expect(description(check(key("Return"), HandsTarget(role: "AXTextArea", name: "Message", value: "evil.example"))) == "press Return in \"Message\", a field of several lines, which holds 12 characters", "a letter may say so")
     }
 
+    /// "Click “Order for Friday” in Google Chrome?" he asked, before he brought the page forward.
+    @Test func aClickOnAPageIsNoClickOnWhatItsTitleNames() {
+        for role in ["AXWebArea", "AXWindow"] {
+            for title in ["Order for Friday", "How to delete a file", "setup.command"] {
+                #expect(check(click(), named(title, role, app: "Google Chrome")) == .allow, "\(title) as an \(role)")
+                #expect(question(check(click(), named(title, "AXButton", app: "Google Chrome"))) != nil, "\(title) as a button")
+            }
+        }
+        #expect(question(check(click(count: 2), named("Order for Friday", "AXWebArea", app: "Terminal"))) != nil, "the places have rules of their own")
+    }
+
     @Test func aClickMayOpenTheAddressThatIsTypedIn() {
         func next(_ typed: String?, _ target: HandsTarget, _ role: String = "AXTextField") -> Verdict { check(click(), target, focus: HandsTarget(role: role, name: "Name", value: typed)) }
         let row = named("Next", "AXStaticText", app: "Safari")
