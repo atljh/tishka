@@ -488,6 +488,7 @@ them, those in the background included, by their names.
     is free in the last four: a plain click on a row, a cell, a text or a field, which selects it or turns a page. A
     question about a prompt sends the user to the line itself. An app missing from this list loses the lock and is
     treated like any other: what follows still holds there.
+  - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing.
   - *Everywhere else he asks before* pressing anything whose name says that it sends, pays, deletes, installs, signs in,
     runs or quits something, or that is a program; a shortcut that quits, logs out or deletes; a Return, also one inside
     typed text, that presses such a button or, outside a text field, one he cannot find out; a Return in an address bar
