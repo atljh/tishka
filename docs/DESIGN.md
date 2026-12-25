@@ -274,15 +274,17 @@ write in, and with a click into the field. A click on a button leaves the keyboa
 screen until he is spoken to (the chat, hands-free) or opened once more, except that a question of his hands shows him for
 as long as it is up. Hiding him ends hands-free listening: a light that is not there cannot say that the microphone is on.
 
-A panel that has the keyboard without being in front loses it to any menu another app opens, and gets it back as the menu
-closes. On macOS 27 it then cannot let go any more: the window leaves the screen, AppKit says that the keyboard is free,
-and the window server goes on sending every key to Tishka, where no window takes it. Nobody can type until something is
-clicked, and neither can he. So, from the moment the panel gets the keyboard until it lets go of it, and at no other time, a
-global monitor tells it that the user has clicked in another app, and it lets go at the click. For what comes without a
-click (a menu opened by a key, Spotlight, another app's panel) it makes a call of AppKit's own as it lets go,
-`_releaseKeyFocus`. That is private API, the only one here: it is looked up by name, made on macOS 27 only, and where it is
-gone the rest works as before, and a test says so. The public way, coming to the front and going back, changes the app
-in front twice. Measured on 27.0.1 with real keys: five ways to lose every one of them, and none lost in 27 cases since.
+A panel that has the keyboard without being in front loses it to a menu, to Spotlight and to another app's panel, and gets
+it back once they are gone. After that it cannot let go any more: the window leaves the screen, AppKit says that the
+keyboard is free, and the window server goes on sending every key to Tishka, where no window takes it. Nobody can type
+until something is clicked, and neither can he. So whenever the panel lets go, it makes a call of AppKit's own as well,
+`_releaseKeyFocus`. That is private API, the only one here: it is looked up by name, where it is gone the rest works as
+before, and a test says so. The public way, coming to the front and going back, changes the app in front twice.
+
+On macOS 27 the menu of the app in front, too, gives the keyboard back to the chat as it closes, and what the user writes
+next would stand there. So, from the moment the panel gets the keyboard until it lets go of it, and at no other time, a
+global monitor tells it that the user has clicked in another app, and it lets go at the click. Measured with real keys:
+five ways to lose every one of them on 27.0.1 and four on 26.7.3, and none lost since in 27 cases on either.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times
@@ -478,7 +480,7 @@ them, those in the background included, by their names.
   While he types he watches the keyboard: before every Return, and before every piece of a long text, it has to be where
   it was. What was cut short is on the record as that, and so is that the user was asked about something and allowed it:
   the record is all that he and the chat know afterwards, and without it he would own up to what he had leave to do.
-  He also sees where his own keys arrive. macOS 27 can hand them to Tishka himself although none of his windows has the
+  He also sees where his own keys arrive. The system can hand them to Tishka himself although none of his windows has the
   keyboard: that step has failed and says so, and his own windows take no notice of them. And what he has typed but can
   read nowhere brings a picture with the next step.
 

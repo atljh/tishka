@@ -197,7 +197,7 @@ final class StandInPanel: IslandPanel {
 
     /// The call is AppKit's own and may go. Then this fails, and the keyboard needs another way back (docs/DESIGN.md, "Window").
     @Test func whatFreesTheKeysIsThere() {
-        guard #available(macOS 27, *) else { return }
+        guard #available(macOS 26, *) else { return }   // nobody has looked on an older one
         #expect(NSApplication.shared.responds(to: NSApplication.release))
     }
 
