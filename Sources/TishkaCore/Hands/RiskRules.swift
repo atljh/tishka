@@ -73,7 +73,8 @@ enum RiskRules {
     /// empty folder or shows another one. Neither opens a file, nor does it touch what is selected.
     private static func browses(_ action: HandsAction, _ target: HandsTarget) -> Bool {
         switch action {
-        case .click(_, .left, 1, []): ["AXRow", "AXCell", "AXStaticText", "AXTextField", AccessibilityWalk.file].contains(target.role ?? "")
+        case .click(_, .left, 1, []) where ["AXRow", "AXCell", "AXStaticText", "AXTextField", AccessibilityWalk.file].contains(target.role ?? ""): true
+        case .click(_, .left, 1, []), .pressElement: target.role == AccessibilityWalk.page
         case .key(let combo, 1): browsing.matches(combo.normalized) && target.role?.hasPrefix("AXMenu") != true
         default: false
         }
@@ -383,7 +384,7 @@ enum RiskRules {
             } else {
                 add(tr("I can't show you what that pastes.", "Я не могу показать, что при этом вставится."))
             }
-        } else if !places.isEmpty, returns ? !isText(target) || places.contains(where: { $0 != .lists }) : action.combo != nil {
+        } else if !places.isEmpty, danger == nil, returns ? !isText(target) || places.contains(where: { $0 != .lists }) : action.combo != nil {
             // What the screen shows there is the truth, whoever wrote it. In a field of the Finder's a Return gives a name, looks for
             // something or presses the button that is named below.
             add(returns && places.contains(.terminal) ? tr("It runs what is on the line there.", "Это выполнит то, что набрано там в строке.")

@@ -194,6 +194,9 @@ private struct TypingField: NSViewRepresentable {
         field.owner = self
         if field.stringValue != draft.text { field.stringValue = draft.text }   // sent by itself
         field.textColor = NSColor(waits ? ink.secondary : ink.primary)
+        // For another prompt AppKit begins the editing of an empty field anew, and takes the editor's frame for the field's. That is
+        // still as wide as the words just sent: the next long ones would run on over the buttons.
+        if field.stringValue.isEmpty { field.currentEditor()?.frame = field.bounds }
         field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [.foregroundColor: NSColor(ink.tertiary), .font: NSFont.systemFont(ofSize: 13)])
         field.setAccessibilityLabel(tr("Message to Tishka", "Сообщение Тишке"))
     }

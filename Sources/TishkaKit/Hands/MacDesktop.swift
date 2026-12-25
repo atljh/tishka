@@ -234,7 +234,10 @@ import UniformTypeIdentifiers
 
     func inspect(element id: Int) async -> HandsTarget? { await reader.inspect(id) }
     func hasKeyboard(element id: Int) async -> Bool { await reader.hasKeyboard(id) }
-    func clickSpot(of element: Int) async throws -> CGPoint? { try await reader.clickSpot(of: element) }
+    func clickSpot(of element: Int) async throws -> CGPoint? {
+        let there = await reader.frame(of: element).flatMap { owner(at: CGPoint(x: $0.midX, y: $0.midY)) }
+        return try await reader.clickSpot(of: element, owner: there)
+    }
     func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
     func screenshot(region: CGRect?, side: Int) async throws -> HandsShot {

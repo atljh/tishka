@@ -138,11 +138,11 @@ import Testing
     func whatKnowsNoPressIsToldFromAButton() async throws {
         _ = Offscreen.window
         let reader = AccessibilityReader()
-        let screen = try await listed(by: reader, display: Offscreen.region)
-        for role in ["AXButton", "AXCheckBox"] { #expect(try await reader.clickSpot(of: #require(screen.elements.first { $0.role == role }?.id)) == nil, "\(role)") }
+        let screen = try await listed(by: reader, display: Offscreen.region), own = HandsApp(.current)
+        for role in ["AXButton", "AXCheckBox"] { #expect(try await reader.clickSpot(of: #require(screen.elements.first { $0.role == role }?.id), owner: own) == nil, "\(role)") }
         let label = try #require(screen.elements.first { $0.role == "AXStaticText" })
         do {
-            #expect(try await reader.clickSpot(of: label.id) == label.center)
+            #expect(try await reader.clickSpot(of: label.id, owner: own) == label.center)
         } catch let error as HandsError {
             #expect(error.message.hasPrefix("it takes a click"))
         }

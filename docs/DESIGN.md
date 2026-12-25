@@ -552,8 +552,9 @@ them, those in the background included, by their names.
     launchers, script apps, code editors, the apps of other agents, which carry out what is written to them, the
     screens of other computers, the system's own dialogs, System Settings, Control Center, Finder and the file panels.
     Two things are free in the last four, since neither opens a file or touches what is selected: a plain click on a
-    row, a cell, a file, a text or a field, which selects it or turns a page, and the keys for a new folder, window or tab, for
-    back, forward and up, and for the ways to list the files. A question about a prompt sends the user to the line
+    row, a cell, a file, a text or a field, which selects it or turns a page (in the sidebar of System Settings on
+    macOS 27 that is a button, known by the list it is in), and the keys for a new folder, window or tab, for back,
+    forward and up, and for the ways to list the files. A question about a prompt sends the user to the line
     itself, and in a question the system's dialogs are "macOS": nobody knows the helpers behind them by name. An app
     missing from this list loses the lock and is treated like any other: what follows still holds there.
   - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing.
