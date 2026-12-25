@@ -6,7 +6,7 @@ import ScreenCaptureKit
 // The person at the Mac, for a live run on a machine that nobody sits at: keys and clicks as hardware sends them,
 // without the tag that Tishka puts on his own (unless LIVE_TAG is set), and a look at what the apps really show afterwards.
 //
-//   user front | key cmd+a | type "text" [seconds a letter] | click x y [right] | move x y | glide x y [seconds]
+//   user front | key cmd+a | type "text" [seconds a letter] | click x y [right] | down x y [right] | up x y [right] | move x y | glide x y [seconds]
 //   user wiggle seconds | crawl points | drag x y x y | scroll x y lines | held
 //   user windows [owner] | tree app [depth] | value app | focus app | keyboard | find app role name | press app role name | at x y [press]
 //   user watch app | trusted | modes | mode width height | display | backdrop | place app x y width height | film file | frames folder
@@ -270,6 +270,10 @@ case "click":
     mouse(.mouseMoved, at); pause(0.15)
     mouse(right ? .rightMouseDown : .leftMouseDown, at, right ? .right : .left); pause(0.05)
     mouse(right ? .rightMouseUp : .leftMouseUp, at, right ? .right : .left)
+case "down", "up":   // one half of a click, so that something can happen in between
+    let at = CGPoint(x: number(1), y: number(2)), right = arg(3) == "right", down = args[0] == "down"
+    if down { mouse(.mouseMoved, at); pause(0.15) }
+    mouse(down ? (right ? .rightMouseDown : .leftMouseDown) : (right ? .rightMouseUp : .leftMouseUp), at, right ? .right : .left)
 case "scroll":
     mouse(.mouseMoved, CGPoint(x: number(1), y: number(2))); pause(0.05)
     CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: Int32(arg(3)) ?? -3, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)

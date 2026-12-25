@@ -9,7 +9,7 @@ class Film:
     def __init__(self, name):
         self.name, self.file = name, OUT / f"{name}.mp4"
         self.camera = subprocess.Popen([USER, "film", str(self.file)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        said = self.camera.stdout.readline().strip() if select.select([self.camera.stdout], [], [], 15)[0] else "nothing"
+        said = self.camera.stdout.readline().strip() if select.select([self.camera.stdout], [], [], 15 * SLOW)[0] else "nothing"
         self.rolls = said == "filming"
         if not self.rolls:
             note("   no film:", said)
@@ -20,7 +20,7 @@ class Film:
 
     def end(self):
         self.camera.send_signal(signal.SIGINT if self.rolls else signal.SIGTERM)
-        try: said = self.camera.communicate(timeout=30)[0].strip()
+        try: said = self.camera.communicate(timeout=30 * SLOW)[0].strip()
         except subprocess.TimeoutExpired:
             said = "the camera did not stop"
             self.camera.kill()
@@ -133,7 +133,8 @@ def note_file(name, title):
 
 def main():
     signal.signal(signal.SIGALRM, lambda *_: sys.exit("out of time"))
-    signal.alarm(14 * 60)
+    signal.alarm(int(14 * 60 * min(SLOW, 3)))
+    wanted = sys.argv[1:] or ["order", "correction", "where"]
     for app in ("TextEdit", "Safari", "Google Chrome", "Calculator", "Terminal", "System Settings"):
         close(app)
     subprocess.run(["open", "-a", "Finder"])   # its windows would stand behind the others
@@ -149,32 +150,35 @@ def main():
     app = begin_app()
     time.sleep(12)   # he has said hello by then
     try:
-        browser = browse(painted, f"{BASE}/order.html")
-        note("   the browser came:", comes(browser, 40))
-        until(lambda: windows("UserNotificationCenter"), 8)
-        dismiss()
-        user("place", browser, 830, 225, 720, 590)
-        note_file("Friday", "For Friday")
-        user("place", "TextEdit", 50, 225, 740, 590)
-        user("key", "cmd+down")
-        def allow():
-            while until(lambda: questions.up or model.over.is_set(), 60) and questions.up:
-                answer(True, by="click", after=2.5)
-                user("glide", *ASIDE, 0.7)
-        scene("film-order", "Write the list and order it", order(browser), "Write down coffee, oat milk and paper cups, then order them", allow,
-              says="The list is in your note, and the order is sent.")
-        close(browser)
-        close("TextEdit")
+        if "order" in wanted:
+            browser = browse(painted, f"{BASE}/order.html")
+            note("   the browser came:", comes(browser, 40))
+            until(lambda: windows("UserNotificationCenter"), 8)
+            dismiss()
+            user("place", browser, 830, 225, 720, 590)
+            note_file("Friday", "For Friday")
+            user("place", "TextEdit", 50, 225, 740, 590)
+            user("key", "cmd+down")
+            def allow():
+                while until(lambda: questions.up or model.over.is_set(), 60) and questions.up:
+                    answer(True, by="click", after=2.5)
+                    user("glide", *ASIDE, 0.7)
+            scene("film-order", "Write the list and order it", order(browser), "Write down coffee, oat milk and paper cups, then order them", allow,
+                  says="The list is in your note, and the order is sent.")
+            close(browser)
+            close("TextEdit")
 
         note_file("Note", "")
         user("place", "TextEdit", 430, 235, 740, 560)
         user("key", "cmd+down")
-        def correct():
-            until(lambda: model.task.steps == 2, 30)
-            time.sleep(1)
-            ask("sign it from all of us", pace=0.06)
-        scene("film-correction", "Write a thank-you note to Ana", thanks, "Write a thank-you note to Ana", correct, says="The note is ready, from all of you.")
+        if "correction" in wanted:
+            def correct():
+                until(lambda: model.task.steps == 2, 30)
+                time.sleep(1)
+                ask("sign it from all of us", pace=0.06)
+            scene("film-correction", "Write a thank-you note to Ana", thanks, "Write a thank-you note to Ana", correct, says="The note is ready, from all of you.")
 
+        if "where" not in wanted: return
         if scene("film-where", "Show where dark mode is", dark, "Where do I switch to dark mode?", follow, tool="show_on_screen", says="Here it is."):
             check("film-where: he knew each press for one", model.view.done.count("the user pressed it") == 3, model.view.done)
         else:   # as far as the way is known to go
