@@ -84,7 +84,7 @@ def call(name, **arguments):
 
 def plan(*steps): return call("plan", steps="\n".join(f"{i + 1}. {s}" for i, s in enumerate(steps)))
 def press(e, say=""): return call("press_element", element=e.n, say=say)
-def type_into(e, text, say=""): return call("type_into", element=e.n, text=text, say=say)
+def type_into(e, text, say="", place="end"): return call("type_into", element=e.n, place=place, text=text, say=say)
 def key(keys, times=1): return call("key", keys=keys, repeat=times)
 def write(text, say=""): return call("type", text=text, say=say)
 def click(x, y, count=1, button="left"): return call("click", x=x, y=y, button=button, count=count, modifiers="")
@@ -125,7 +125,7 @@ class Model:
         self.tool, self.words = "use_computer", "That is what I did."
         self.over = threading.Event()
         self.careful = lambda action: False
-        self.said, self.arrivals, self.pages = [], [], []
+        self.said, self.arrivals, self.pages, self.holds = [], [], [], [0]
         self.talk, self.heard = [], []   # plain answers of the chat to come: (what he says, after how many seconds); and what it was asked
 
     def begin(self, name, script, tool="use_computer", words="That is what I did."):
@@ -231,7 +231,7 @@ class Server(http.server.BaseHTTPRequestHandler):
             return self.send(json.dumps({"object": "list", "data": [{"id": "fast"}, {"id": "strong"}]}))
         if self.path == "/next":
             return self.send(model.arrivals.pop(0) if model.arrivals else "", "text/plain")
-        if self.path in ("/page.html", "/second.html", "/order.html"):
+        if self.path in ("/page.html", "/second.html", "/order.html", "/place.html"):
             model.pages.append(self.path)
             page = "<title>Second page</title><h1>The second page</h1><p>Forty-two.</p>" if self.path == "/second.html" else (HERE / self.path[1:]).read_text()
             return self.send(page, "text/html; charset=utf-8")
@@ -239,6 +239,9 @@ class Server(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path == "/holds":
+            model.holds = max(model.holds, json.loads(body))   # they can overtake each other
+            return self.send("", "text/plain")
         if self.path == "/said":
             model.said.append(body.decode())
             note("   the page says:", body.decode())
@@ -715,7 +718,7 @@ def main():
 
 def scenarios(app):
     def quits(): leaving(app)
-    for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, since_then, quits, guarded):
+    for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, at_its_place, since_then, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -1129,6 +1132,55 @@ def newest():
     ready("Calculator")   # it was just closed, and a cold start takes longer than he waits
     scenario("words for an answer", follows, "have a look", elsewhere, app="TextEdit", asks=1)
     check("words for an answer: he goes on where they are", model.view.front == "Calculator" and "calculator instead" in model.view.task, (model.view.front, model.view.task))
+
+
+def places(fields, holds, seen):
+    """Types before what stands in some fields, after it, and in its place. `seen`: what they held before the first and after each."""
+    def script(v):
+        yield [plan("Write before it", "Write after it", "Write something else")]
+        for text, place in (("one ", "start"), (" three", "end"), ("four", "replace")):
+            time.sleep(0.5)
+            seen.append(holds(v))
+            yield [type_into(v.need(*field), text, place=place) for field in fields]
+        time.sleep(0.5)
+        seen.append(holds(v))
+        return "It is written."
+    return script
+
+
+def placed(name, fields, seen):
+    if not check(f"{name}: he got through it", len(seen) == 4 and all(len(s) == len(fields) for s in seen), seen): return
+    for field, (was, before, both, new) in zip(fields, zip(*seen)):
+        end = lambda s: repr(s if len(s) < 60 else s[:25] + " … " + s[-25:])
+        check(f"{name}: {field}: before what stands there", before == "one " + was, f"{end(was)} became {end(before)}")
+        check(f"{name}: {field}: after it", both == before + " three", f"{end(before)} became {end(both)}")
+        check(f"{name}: {field}: in its place", new.strip() == "four", f"{end(both)} became {end(new)}")
+
+
+def at_its_place():
+    """Where in a field his text goes: a long note, a field of one line of AppKit's, and the three kinds of a page's in two browsers."""
+    user("click", *spot("TextEdit", "AXTextArea", ""))   # their cursor stands in the middle of it
+    seen = []
+    scenario("place in a note", places([("textarea",)], lambda v: [text()], seen), "change my note", app="TextEdit", asks=0)
+    placed("place in a note", ["the text"], seen)
+
+    seen = []
+    def finds(v):
+        yield [plan("Look for a word"), key("cmd+f")]
+        yield [type_into(v.need("textfield"), "two", place="replace")]
+        yield from places([("textfield",)], lambda v: [v.need("textfield").value or ""], seen)(v)
+        yield [key("Escape")]
+        return "Found."
+    scenario("place in a line", finds, "look for a word in it", app="TextEdit", asks=0)
+    placed("place in a line", ["the search field"], seen)
+
+    for name in ("Safari", "Chrome"):
+        model.holds, seen = [0], []
+        app = browse(name, f"{BASE}/place.html")
+        if not check(f"place in {name}: the page is there", until(lambda: model.holds[0] and user("find", app, "AXTextField", "Line", quiet=True), 40), model.holds): continue
+        scenario(f"place in {name}", places([("textfield", "Line"), ("textarea", "Lines"), ("textarea|group|textfield", "Rich")], lambda v: model.holds[1:], seen), "change what stands there", app=app, asks=0)
+        placed(f"place in {name}", ["an input", "a textarea", "a contenteditable"], seen)
+    close("Google Chrome")
 
 
 def silent(v):
