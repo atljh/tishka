@@ -186,6 +186,9 @@ public struct ClaudeSessionTracker {
         }
         // A question that only the list has told of stands until the list says otherwise: what a hook tells may be work beside it.
         if session.phase == .waiting, session.heard == nil, !event.newTurn, event.mood != .needsYou || event.text == nil { event.keepsWaiting = true }
+        // Sent back to work once, it may be again, and no hook tells. The list does, if it has the session.
+        let listTells = event.mayGoOn && session.listed
+        if listTells { event.mood = .working; event.text = nil; event.keepsWaiting = false }
         let stillAsks = session.phase == .waiting && event.keepsWaiting
         switch event.mood {
         case .needsYou: session.phase = .waiting
@@ -197,7 +200,7 @@ public struct ClaudeSessionTracker {
         if event.interrupted || event.sessionEnded { session.phase = .idle }
         session.ended = event.sessionEnded
         // What goes on beside a question says nothing of its answer, so the list may.
-        if session.phase != .waiting || !event.keepsWaiting { session.heard = now }
+        if session.phase != .waiting || !event.keepsWaiting { session.heard = listTells ? nil : now }
         session.told = now
         session.missing = false
         session.pending = nil

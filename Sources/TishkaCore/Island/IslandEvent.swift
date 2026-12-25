@@ -107,6 +107,8 @@ public struct IslandEvent: Sendable, Equatable {
     /// Activity beside a pending question (a subagent still working while the session asks): it
     /// updates the tile, but does not mean the question was answered.
     public var keepsWaiting = false
+    /// With `.done`: a Stop hook (`/goal` is one) has sent Claude back to work in this turn, and may do so again.
+    public var mayGoOn = false
     public var badge: BadgeChange?
     /// A pull request was merged: its "PR ready" badge is done. `number` nil means the PR of this event's project.
     public var merged: MergedPR?

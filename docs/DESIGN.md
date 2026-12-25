@@ -383,7 +383,8 @@ them, those in the background included, by their names.
   off (`disableAllHooks`), hooks an organization does not allow and a socket that would not open are named instead.
 - `Notification` is filtered by `notification_type`: only the ones that mean "waiting for you" become questions, and
   they carry no text of their own, so they never replace a question that says more. A `Stop` with helpers still
-  running is not the end: the session goes on working, "waiting for helpers".
+  running is not the end: the session goes on working, "waiting for helpers". Nor is one after a Stop hook (`/goal` is
+  one) has sent Claude back to work, until the list shows the session at rest: no hook tells that it was sent back again.
 - **Whose answer.** Claude Code says when it asks, not when it was answered, so `HookMapper` keeps the open questions of
   every session, by who asked and about which call. A question is over with its own call, with the turn, or when its asker
   begins another call and one of the two is of the kind that Claude Code never runs beside others. No clock takes part: the

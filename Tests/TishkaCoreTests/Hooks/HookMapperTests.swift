@@ -123,6 +123,13 @@ import Testing
         }
     }
 
+    @Test func aStopAfterOneThatWasRefusedMayNotBeTheEndEither() {
+        for (fields, mayGoOn) in [(["stop_hook_active": true], true), (["stop_hook_active": false], false),
+                                  (["stop_hook_active": true, "background_tasks": [["type": "shell"]]], false)] as [(JSONValue, Bool)] {
+            #expect(Self.map("Stop", fields).map(\.mayGoOn) == [mayGoOn], "\(fields)")
+        }
+    }
+
     @Test func subagents() {
         #expect(Self.map("SubagentStart", ["agent_id": "a1"]).first?.text == "calling in help")
         #expect(Self.map("SubagentStart", ["agent_id": "a1"]).first?.mood == .working)

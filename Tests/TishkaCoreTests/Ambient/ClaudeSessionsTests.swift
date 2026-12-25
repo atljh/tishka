@@ -252,6 +252,21 @@ import Testing
         #expect(tracker.ingest([session(.working, name: nil, id: "t")], at: at(4_200)).map(\.mood) == [.working], "an Esc does not stop its helpers, and one may be at a long command")
     }
 
+    /// `/goal`, or a Stop hook of the user's, has sent Claude back to work once, and may do so again. One chime at the end, not one for each round.
+    @Test mutating func sentBackToWorkOnceTheListTellsOfTheEnd() {
+        var again = IslandEvent(session: "s", mood: .done, text: "done")
+        again.mayGoOn = true
+        #expect(tracker.heard(again, at: at(0)).mood == .done, "no list has it, so nobody else would tell")
+        _ = tracker.heard(IslandEvent(session: "s", mood: .working), at: at(1))
+        _ = tracker.ingest([session(.working)], at: at(10))
+        #expect(tracker.heard(again, at: at(20)).mood == .working)
+        #expect(tracker.ingest([session(.working)], at: at(21)).isEmpty, "sent back")
+        #expect(tracker.ingest([session(.idle)], at: at(22)).map(\.mood) == [.done], "that was the last one")
+        _ = tracker.ingest([session(.waiting)], at: at(30))
+        #expect(tracker.heard(again, at: at(40)).mood == .working, "whatever it asked is answered")
+        #expect(tracker.ingest([session(.idle)], at: at(41)).map(\.mood) == [.done])
+    }
+
     /// His hooks were taken out of Claude Code while it ran.
     @Test mutating func whereHooksHaveFallenSilentTheListSpeaks() {
         _ = tracker.heard(IslandEvent(session: "s", mood: .done), at: at(0))
