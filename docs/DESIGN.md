@@ -337,18 +337,23 @@ sessions open from the menu too; Increase Contrast is honoured.
 `claude agents --json --all` is the supported way to see the sessions from outside, so he needs no hooks to show
 them, those in the background included, by their names.
 
-- `status` (what it does now) goes before `state` (where its work stands): a session that is answering may still be
-  marked `blocked` from before.
+- `state` (where its work stands) goes before a `status` of `busy`: a session that is answering is always marked
+  `working`. With any other mark, `busy` is a command that a finished turn has left running.
 - The command costs some 70 ms of CPU, so it runs when Claude Code writes in its `sessions` folder (FSEvents; what is
   in the files is its own business and is not read), at most every 3 s, less often while that brings nothing new, and
   once more 5 s later; besides, every 15 s while a session works or waits, every minute otherwise.
 - What was over before he came is old news: no tile, no chime.
 - Hooks are quicker and know more, so they go first. For a session whose hooks speak, the list adds only what they
-  cannot tell or missed, and nothing in the 3 s after a hook spoke: a list is a look at a moment that has passed.
+  cannot tell or missed, and nothing in the 3 s after a hook spoke: a list is a look at a moment that has passed. What
+  a helper does beside an open question does not count: it says nothing of the answer.
   Against a hook's "working" it is believed only when no hook has spoken for three minutes: helpers may still be at it
-  while the session itself looks idle.
+  while the session itself looks idle. Against a hook's "done" it is not: a development server left running keeps the
+  session busy for as long as it runs, and so does a compaction. Only when it has been busy
+  for over three minutes between two rests, and no hook told of it, do its hooks tell nothing any more.
 - What only `state` says, and a question no hook has told of, has to stand for 5 s. One marked `working` that has no
   process has died: Claude Code keeps the process for as long as there is work.
+- A question that only the list has told of is over when the list says so, or with its turn: what a hook tells meanwhile
+  may be work beside it.
 - A session is gone when two lists in a row have not had it. It leaves without a chime and without a tile: the user has
   closed it. The same goes for one the island remembers from before he was started, except that a finished one nobody has
   seen stays to be seen. The agent scan does likewise.
@@ -369,7 +374,8 @@ them, those in the background included, by their names.
   `async: true` for every event but `SessionEnd`, which Claude Code waits for (milliseconds; a second at most if he
   hangs): a `claude -p` run kills its background hooks when it exits.
 - Events: the reference's ten, plus `SessionEnd` (the tile leaves with the session; closed by the user's own hand, it
-  leaves nothing to be seen), `Interrupt` (Esc ends the turn without `Stop`) and `PostToolBatch` (every call of a reply
+  leaves nothing to be seen; nor does one that ends more than 10 s after its turn, as when its window is closed),
+  `Interrupt` (Esc ends the turn without `Stop`) and `PostToolBatch` (every call of a reply
   is through, those that were refused included; from 2.1.118). Each is written only where the installed Claude Code knows
   it (`HooksInstaller.since`): before 2.1.101 one unknown name makes Claude Code ignore the whole settings file. When the
   version cannot be read, 2.1.101 is assumed. Hooks written by an older build show as outdated in the menu, and are
@@ -377,12 +383,15 @@ them, those in the background included, by their names.
   off (`disableAllHooks`), hooks an organization does not allow and a socket that would not open are named instead.
 - `Notification` is filtered by `notification_type`: only the ones that mean "waiting for you" become questions, and
   they carry no text of their own, so they never replace a question that says more. A `Stop` with helpers still
-  running is not the end: the session goes on working, "waiting for helpers".
+  running is not the end: the session goes on working, "waiting for helpers". Nor is one after a Stop hook (`/goal` is
+  one) has sent Claude back to work, until the list shows the session at rest or it ends: no hook tells that it was sent
+  back again.
 - **Whose answer.** Claude Code says when it asks, not when it was answered, so `HookMapper` keeps the open questions of
   every session, by who asked and about which call. A question is over with its own call, with the turn, or when its asker
   begins another call and one of the two is of the kind that Claude Code never runs beside others. No clock takes part: the
   calls of one reply may begin many seconds apart. The island shows a session's oldest open question, and the next one
-  when that is settled; what a helper in the background asked outlives the turn.
+  when that is settled; what a helper in the background asked outlives the turn. Where Claude Code's list shows that a
+  session waits for nobody, its questions are forgotten here too: a command that was allowed says nothing until it ends.
 - The installer keeps every byte that is not ours (`JSONPatch` writes into the original text), refuses a file it
   cannot read with certainty (broken, with comments, or with `hooks` or an event written twice), keeps a backup, and
   coexists with the reference's `#bob` hooks. It is run by the user (`tishka install`, or the menu), never silently.

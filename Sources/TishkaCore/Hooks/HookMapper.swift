@@ -138,6 +138,10 @@ public final class HookMapper: @unchecked Sendable {
             turned(session, helpersGone: tasks?.array != nil && !Self.atWork(["teammate"], tasks))
             event.mood = .done
             event.text = tr("done", "готово")
+            // Whether this one stands, only the list can tell, and not while a command runs on: the session is busy with that.
+            // ponytail: nothing tells that the first Stop of a turn was refused, so a goal chimes once too early. To let the list tell every
+            // end would make each "done" wait for it.
+            event.mayGoOn = payload["stop_hook_active"]?.bool == true && tasks?.array?.isEmpty == true
             return [event] + oldestQuestion(bare)
         case "SubagentStart":
             event.mood = .working
@@ -182,6 +186,13 @@ public final class HookMapper: @unchecked Sendable {
     }
 
     // MARK: Waiting sessions
+
+    /// What Claude Code's own list told the island. Unless the session waits, or that was only its name, whatever it asked is settled:
+    /// no hook tells that a command was allowed before that command ends, and until then its question would be shown for the next one.
+    public func listSays(_ event: IslandEvent) {
+        guard let session = event.session, event.mood != .needsYou, !event.keepsWaiting else { return }
+        settle(in: session) { _ in true }
+    }
 
     /// Takes out the questions of a session that are settled, only the oldest of those with `one`, and remembers a new one.
     @discardableResult

@@ -316,6 +316,18 @@ extension HookMapperTests {
         #expect(Self.map(mapper, "PreToolUse", Self.from("a1", Self.edit("/a/b.swift"))).map(\.keepsWaiting) == [false])
     }
 
+    /// The tests were allowed in the terminal and run for minutes: only Claude Code's list can tell. Then a helper asks for something else.
+    @Test func whatTheListHasSeenSettledIsNotShownAgain() {
+        let mapper = HookMapper()
+        _ = Self.map(mapper, "PermissionRequest", Self.bash("swift test"))
+        for silent in [IslandEvent(session: "s1", mood: .needsYou), IslandEvent(session: "s1", name: "fix the login", keepsWaiting: true), IslandEvent(session: "s2", mood: .working)] {
+            mapper.listSays(silent)
+            #expect(Self.map(mapper, "PreToolUse", Self.from("a1", Self.edit("/a/b.swift"))).map(\.keepsWaiting) == [true], "\(silent)")
+        }
+        mapper.listSays(IslandEvent(session: "s1", mood: .working))
+        #expect(Self.map(mapper, "PermissionRequest", Self.from("a1", Self.bash("git push"))) == [Self.asking("needs your OK: running git push")])
+    }
+
     @Test func questionsOfOtherSessionsDoNotMix() {
         let mapper = HookMapper()
         _ = Self.map(mapper, "PermissionRequest", Self.bash("swift test"), session: "one")
