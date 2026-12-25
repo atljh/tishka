@@ -175,6 +175,9 @@ public struct ClaudeSessionTracker {
         // stands. The list tells when it is gone.
         if event.sessionEnded, known[id]?.background == true { event.sessionEnded = false; event.keepsWaiting = true }
         var session = known[id] ?? Known(phase: .working)
+        // Closed long after its turn, by its window say: whoever did that has seen it. A `claude -p` run ends with its turn.
+        // ponytail: one that a slow Stop hook of the user's holds up is taken for closed too. `SessionEnd` does not tell the two apart.
+        if event.sessionEnded, session.phase.atRest, now.timeIntervalSince(session.told) > Self.onItsWay { event.interrupted = true }
         if session.told == .distantPast || session.ended {
             guard event.mood != nil || event.sessionEnded else { return event }   // a word that does not say what it is doing is no beginning
             session.phase = .working

@@ -193,6 +193,16 @@ import Testing
         #expect(tiles(rig, tracker.ingest([], at: at(45))).isEmpty)
     }
 
+    /// The same when a hook tells of it, as it does when the window is closed. A `claude -p` run ends with its turn, and nobody may have looked.
+    @Test func aWindowThatIsClosedTakesItsTileAlong() {
+        for (end, kinds) in [(600.0, []), (5, [Tile.Kind.done])] {
+            let rig = IslandRig()
+            var tracker = ClaudeSessionTracker(home: "/Users/me")
+            let events = [(0.0, IslandEvent(session: "s", mood: .done, project: "api")), (end, IslandEvent(session: "s", sessionEnded: true))]
+            #expect(tiles(rig, events.map { tracker.heard($1, at: at($0)) }).map(\.kind) == kinds, "\(end) s after its turn")
+        }
+    }
+
     /// Claude Code may be replacing itself just then.
     @Test mutating func oneShortListEndsNothing() {
         _ = tracker.ingest([session(.working)], at: at(0))

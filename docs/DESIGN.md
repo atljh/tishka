@@ -374,7 +374,8 @@ them, those in the background included, by their names.
   `async: true` for every event but `SessionEnd`, which Claude Code waits for (milliseconds; a second at most if he
   hangs): a `claude -p` run kills its background hooks when it exits.
 - Events: the reference's ten, plus `SessionEnd` (the tile leaves with the session; closed by the user's own hand, it
-  leaves nothing to be seen), `Interrupt` (Esc ends the turn without `Stop`) and `PostToolBatch` (every call of a reply
+  leaves nothing to be seen; nor does one that ends more than 10 s after its turn, as when its window is closed),
+  `Interrupt` (Esc ends the turn without `Stop`) and `PostToolBatch` (every call of a reply
   is through, those that were refused included; from 2.1.118). Each is written only where the installed Claude Code knows
   it (`HooksInstaller.since`): before 2.1.101 one unknown name makes Claude Code ignore the whole settings file. When the
   version cannot be read, 2.1.101 is assumed. Hooks written by an older build show as outdated in the menu, and are
