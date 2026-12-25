@@ -79,8 +79,7 @@ extension HandsEngine {
         switch command {
         case .lock:
             guard desktop.permissions().accessibility else {
-                throw HandsError(tr("I need Accessibility permission to lock the screen (System Settings → Privacy & Security → Accessibility).",
-                                    "Чтобы заблокировать экран, мне нужно разрешение «Универсальный доступ» (Системные настройки → Конфиденциальность и безопасность → Универсальный доступ)."))
+                throw HandsError(tr("I can't lock the screen yet.", "Пока не могу заблокировать экран.") + " " + Permission.accessibility.allowIt)
             }
             // Whatever he was doing ends first: nothing may go on typing at a locked screen.
             stop(away: true)

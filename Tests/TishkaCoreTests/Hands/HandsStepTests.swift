@@ -22,7 +22,7 @@ import Testing
         Done so far:
         (nothing yet)
 
-        Front app: TextEdit. Screen: 1024x576 pixels.
+        Front app: TextEdit. Screen: 1000x576 pixels.
 
         Windows and their elements:
         == Front window: TextEdit
@@ -32,7 +32,7 @@ import Testing
         #4 link "Item 4" @215,25
         #5 link "Item 5" @265,25
 
-        Screenshot:
+        Screenshot, with the screen at its top left (the black beyond it is not the screen):
         """)
         #expect(rig.llm.text(2).contains("Your plan:\n1. New message\n2. Fill it in\n\nDone so far:\n1. (Step 1: new message)\n1. key {\"keys\":\"cmd+n\",\"repeat\":1}: ok\n\n"))
         #expect(rig.llm.text(2).hasSuffix("No screenshot this step."))
@@ -62,7 +62,7 @@ import Testing
         _ = await running
 
         #expect((1...9).map(rig.llm.images) == [1, 0, 1, 0, 1, 1, 0, 1, 1])
-        #expect(rig.llm.text(8).hasSuffix("No screenshot this step.\n\nThe zoomed view you asked for:"))
+        #expect(rig.llm.text(8).contains("No screenshot this step.\n\nThe zoomed view you asked for"))
         #expect(!rig.llm.text(9).contains("zoomed view"), "a zoom is shown once")
         // The zoomed region is the model's rectangle in screen points (2 pt per px here).
         #expect(rig.desktop.shots.contains(CGRect(x: 20, y: 40, width: 200, height: 100)))

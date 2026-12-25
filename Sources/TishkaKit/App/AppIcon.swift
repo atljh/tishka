@@ -12,7 +12,7 @@ enum Pictures {
     private static func command(_ usage: String, _ fill: @escaping @MainActor (URL) throws -> Void) -> ([String]) -> Int32 {
         { arguments in
             func fail(_ message: String, _ code: Int32) -> Int32 { FileHandle.standardError.write(Data((message + "\n").utf8)); return code }
-            guard arguments.count == 1 else { return fail("usage: tishka \(usage)", 2) }
+            guard arguments.count == 1, !arguments[0].hasPrefix("-") else { return fail("usage: tishka \(usage)", 2) }   // --help is no folder
             let folder = URL(fileURLWithPath: arguments[0], isDirectory: true)
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

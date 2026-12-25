@@ -128,7 +128,7 @@ extension MenuBuilder {
     }
 
     private func permissionRow(_ permission: Permission, _ status: PermissionStatus) -> MenuItem {
-        let label = name(permission)
+        let label = permission.name
         switch status {
         case .granted:
             return MenuItem(label, checked: true, enabled: false)
@@ -140,22 +140,13 @@ extension MenuBuilder {
                             action: .allow(permission))
         case .notDetermined:
             // A running app does not see a new screen recording grant: say so before the user wonders.
-            let how = permission == .screen
+            var how = permission == .screen
                 ? tr("Not allowed yet · click to allow, then reopen Tishka", "Пока не разрешено · нажмите, чтобы разрешить, и перезапустите Тишку")
                 : tr("Not allowed yet · click to allow", "Пока не разрешено · нажмите, чтобы разрешить")
+            if permission == .accessibility, let button = state.wholeMac {
+                how = tr("Not allowed yet · click, then + › Tishka › \(button)", "Пока не разрешено · нажмите, там + › Tishka › \(button)")
+            }
             return MenuItem(label, sublabel: how, action: .allow(permission))
-        }
-    }
-
-    private func name(_ permission: Permission) -> String {
-        switch permission {
-        case .microphone: return tr("Microphone", "Микрофон")
-        case .speech: return tr("Speech recognition", "Распознавание речи")
-        case .accessibility: return tr("Use your Mac (mouse and keyboard)", "Управление Mac (мышь и клавиатура)")
-        case .screen: return tr("See your screen", "Видеть экран")
-        case .calendar: return tr("Calendar (meetings)", "Календарь (встречи)")
-        case .camera: return tr("Camera (check before calls)", "Камера (проверка перед звонком)")
-        case .automation: return tr("Control the music player", "Управление плеером")
         }
     }
 

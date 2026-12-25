@@ -81,6 +81,18 @@ public enum Permissions {
         NSWorkspace.shared.open(settingsURL(permission))
     }
 
+    /// What Tishka's hands need.
+    static func setup() -> SetupState {
+        SetupState(accessibility: status(.accessibility) == .granted, screen: status(.screen) == .granted, wholeMac: wholeMac)
+    }
+
+    /// Asks for what they lack, which puts Tishka on the lists of System Settings, and opens the first of them.
+    @MainActor static func ask(_ setup: SetupState) {
+        if !setup.accessibility { _ = trusted(prompt: true) }
+        if !setup.screen { _ = CGRequestScreenCaptureAccess() }
+        openFirstMissing(setup)
+    }
+
     /// For the island's setup card: opens the page of the first permission Tishka's hands still lack.
     @MainActor public static func openFirstMissing(_ setup: SetupState) {
         if let missing = firstMissing(setup) { openSettings(missing) }
@@ -137,6 +149,15 @@ public enum Permissions {
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?\(anchor)")
             ?? URL(fileURLWithPath: "/System/Applications/System Settings.app")
     }
+
+    /// Since macOS 27.3 an app that asks gets no switch: it is added with "+", and the button offered first there lets it use chosen
+    /// apps only, where not one click of its own arrives. This is what System Settings calls the other one, in the language it is shown in.
+    static let wholeMac: String? = {
+        guard #available(macOS 27.3, *) else { return nil }
+        let key = "ACCESSIBILITY_ADD_BYPASS", pane = Bundle(path: "/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex")
+        let name = pane?.localizedString(forKey: key, value: nil, table: nil, localizations: Locale.preferredLanguages.map { Locale.Language(identifier: $0) })
+        return name.flatMap { $0 == key ? nil : $0 } ?? "Override System Protections"
+    }()
 
     /// Since macOS 27.3 a user can let an app control only some apps, and `AXIsProcessTrusted()` is true
     /// from the first one. Tishka's hands work in whichever app they are sent to, so the question here is

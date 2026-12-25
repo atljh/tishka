@@ -431,7 +431,10 @@ them, those in the background included, by their names.
   while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one
   line, because a line break there runs what stands before it. While the key is down nobody else listens, also after a
   refusal and after the minute's cap: what was meant for the caret never reaches the chat.
-- **Hands.** Start on the strong model; needs a provider that sees images. One gate for every action: he points, looks
+- **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
+  pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
+  thousandths of the picture's sides whatever they are told, and there both name the same place.
+  One gate for every action: he points, looks
   afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
   rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
   two: a yes for the one is none for the other when the list has moved meanwhile. What stands on the screen may be
@@ -477,6 +480,12 @@ them, those in the background included, by their names.
   has opened it since they last said something: they are about to write. What he has said beside the last ring is
   announced once that has gone. A question of another session waits in its line, because its card would unfold under a
   pointer that is about to press; one of his own hands does not wait.
+
+  He begins only once he may use the whole Mac. Since macOS 27.3 an app can also be allowed to use some apps only:
+  `AXIsProcessTrusted()` says yes from the first of them, and a click anywhere else goes nowhere without an error, so he
+  asks for every application. There is no prompt and no switch for that any more, but a list with a "+" and a button that
+  the system calls by another name in every language; the card and the menu quote it from System Settings itself. What the
+  user does there takes a while: he waits four minutes, and they are not taken off the task's five.
 
   The gate's rule: an action is judged by what it lands on at that moment, never by what he remembers of the steps
   before, and where a key can run something nothing is free. The lists say what is free, and what is on none of them asks

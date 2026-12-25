@@ -8,11 +8,23 @@ import Testing
 
 @Suite struct ScreenCaptureTests {
     @Test func aPictureIsScaledSoItsLongEdgeIsTheOneAskedFor() {
-        #expect(ScreenCapture.pixels(for: CGSize(width: 1512, height: 982), longEdge: 1024) == (1024, 665))
-        #expect(ScreenCapture.pixels(for: CGSize(width: 2560, height: 1440), longEdge: 1024) == (1024, 576))
-        #expect(ScreenCapture.pixels(for: CGSize(width: 982, height: 1512), longEdge: 1024) == (665, 1024), "a display on its side")
-        #expect(ScreenCapture.pixels(for: CGSize(width: 400, height: 200), longEdge: 1024) == (1024, 512), "a zoomed part is enlarged")
-        #expect(ScreenCapture.pixels(for: .zero, longEdge: 1024) == (1, 1))
+        #expect(ScreenCapture.pixels(for: CGSize(width: 1512, height: 982), longEdge: 1000) == (1000, 649))
+        #expect(ScreenCapture.pixels(for: CGSize(width: 2560, height: 1440), longEdge: 1000) == (1000, 563))
+        #expect(ScreenCapture.pixels(for: CGSize(width: 982, height: 1512), longEdge: 1000) == (649, 1000), "a display on its side")
+        #expect(ScreenCapture.pixels(for: CGSize(width: 400, height: 200), longEdge: 1000) == (1000, 500), "a zoomed part is enlarged")
+        #expect(ScreenCapture.pixels(for: .zero, longEdge: 1000) == (1, 1))
+    }
+
+    /// Whoever names a place in thousandths of the picture and whoever counts pixels name the same one.
+    @Test func thePictureIsASquareWithTheScreenAtItsTopLeft() throws {
+        let screen = try #require(CGContext(data: nil, width: 8, height: 5, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        screen.setFillColor(CGColor(gray: 1, alpha: 1))
+        screen.fill(CGRect(x: 0, y: 0, width: 8, height: 5))
+        let white = try #require(screen.makeImage()), square = try #require(ScreenCapture.square(white, side: 8))
+        let bytes = try #require(square.dataProvider?.data as Data?)
+        let light = (0..<8).map { y in (0..<8).filter { x in bytes[y * square.bytesPerRow + x * 4] > 200 }.count }
+        #expect(square.width == 8 && square.height == 8 && light == [8, 8, 8, 8, 8, 0, 0, 0])
     }
 
     @Test func aZoomedRegionStaysOnTheDisplay() {
@@ -35,16 +47,16 @@ import Testing
     /// is written, shown or sent anywhere. It shows whatever is on the screen of whoever runs the
     /// tests, so it runs only when asked: `TISHKA_TEST_SCREEN=1 swift test --filter ScreenCaptureTests`.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["TISHKA_TEST_SCREEN"] != nil && CGPreflightScreenCaptureAccess()))
-    func aScreenshotIsAJPEGWithALongEdgeOf1024() async throws {
-        let shot = try await ScreenCapture.jpeg(region: nil, longEdge: 1024)
+    func aScreenshotIsASquareWithTheScreenAtItsTopLeft() async throws {
+        let shot = try await ScreenCapture.jpeg(region: nil, side: 1000)
         #expect(Array(shot.jpeg.prefix(3)) == [0xFF, 0xD8, 0xFF])
-        #expect(max(shot.size.width, shot.size.height) == 1024)
+        #expect(max(shot.size.width, shot.size.height) == 1000)
         let display = CGDisplayBounds(CGMainDisplayID()).size
-        let expected = ScreenCapture.pixels(for: display, longEdge: 1024)
+        let expected = ScreenCapture.pixels(for: display, longEdge: 1000)
         #expect(shot.size == CGSize(width: expected.width, height: expected.height))
         let source = try #require(CGImageSourceCreateWithData(shot.jpeg as CFData, nil))
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        #expect(properties?[kCGImagePropertyPixelWidth] as? Int == expected.width && properties?[kCGImagePropertyPixelHeight] as? Int == expected.height)
+        #expect(properties?[kCGImagePropertyPixelWidth] as? Int == 1000 && properties?[kCGImagePropertyPixelHeight] as? Int == 1000)
         #expect(shot.jpeg.count < 1_000_000, "small enough to send with every step")
     }
 }

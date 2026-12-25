@@ -10,14 +10,24 @@ import UniformTypeIdentifiers
 enum ScreenCapture {
     static let jpegQuality = 0.7
 
-    /// The main display, or `region` of it (pt), as a JPEG whose longer edge is `longEdge` px.
-    static func jpeg(region: CGRect?, longEdge: Int) async throws -> HandsShot {
-        let image = try await image(region: region, longEdge: longEdge)
+    /// The main display, or `region` of it (pt), as a JPEG: a square of `side` px, black where the display ends.
+    static func jpeg(region: CGRect?, side: Int) async throws -> HandsShot {
+        let image = try await image(region: region, longEdge: side)
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { throw failed }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: jpegQuality] as CFDictionary)
+        guard let square = square(image, side: side),
+              let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { throw failed }
+        CGImageDestinationAddImage(destination, square, [kCGImageDestinationLossyCompressionQuality: jpegQuality] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw failed }
         return HandsShot(jpeg: data as Data, size: CGSize(width: image.width, height: image.height))
+    }
+
+    /// `image` at the top left of a black square.
+    static func square(_ image: CGImage, side: Int) -> CGImage? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: side - image.height, width: image.width, height: image.height))
+        return context.makeImage()
     }
 
     /// - Parameter longEdge: nil for every pixel the display has (reading text needs them).
@@ -48,7 +58,7 @@ enum ScreenCapture {
     }
 
     /// The pixel size of a picture of `size` pt whose longer edge is `longEdge` px. A 1512 × 982 pt
-    /// display at 1024 is 1024 × 665.
+    /// display at 1000 is 1000 × 649.
     static func pixels(for size: CGSize, longEdge: Int) -> (width: Int, height: Int) {
         let long = max(size.width, size.height, 1)
         let scale = CGFloat(longEdge) / long

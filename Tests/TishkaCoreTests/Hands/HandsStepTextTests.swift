@@ -40,7 +40,7 @@ import Testing
             Windows and their elements:
             T
 
-            Screenshot:
+            Screenshot, with the screen at its top left (the black beyond it is not the screen):
             """)
         history.did(step: 1, "pressed #2", risk: "press_element #2: ok")
         let next = HandsStepText.block(task: "Book a table", plan: "1. Open\n2. Book", history: history, app: "Safari", screen: CGSize(width: 1024, height: 665), table: "T", screenshot: false)

@@ -35,18 +35,8 @@ import UniformTypeIdentifiers
 
     // MARK: - Permissions
 
-    func permissions() -> SetupState {
-        SetupState(accessibility: AXIsProcessTrusted(), screen: CGPreflightScreenCaptureAccess())
-    }
-
-    func requestPermissions(_ state: SetupState) {
-        // The system's prompts put Tishka in the lists of System Settings, ready to be switched on.
-        if !state.accessibility { AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
-        if !state.screen { CGRequestScreenCaptureAccess() }
-        guard let pane = !state.accessibility ? "Privacy_Accessibility" : !state.screen ? "Privacy_ScreenCapture" : nil,
-              let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return }
-        NSWorkspace.shared.open(url)
-    }
+    func permissions() -> SetupState { Permissions.setup() }
+    func requestPermissions(_ state: SetupState) { Permissions.ask(state) }
 
     // MARK: - Apps
 
@@ -230,8 +220,8 @@ import UniformTypeIdentifiers
     func hasKeyboard(element id: Int) async -> Bool { await reader.hasKeyboard(id) }
     func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
-    func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot {
-        try await ScreenCapture.jpeg(region: region, longEdge: longEdge)
+    func screenshot(region: CGRect?, side: Int) async throws -> HandsShot {
+        try await ScreenCapture.jpeg(region: region, side: side)
     }
 
     // MARK: - Showing
@@ -304,8 +294,8 @@ import UniformTypeIdentifiers
         case .scroll(let at, let direction, let amount, let modifiers):
             try await input.scroll(at: at ?? pointer, direction: direction, amount: amount, modifiers: modifiers)
         case .type(let text), .typeInto(_, let text):   // the element has the keyboard by now
-            await reader.startWriting()
-            try await whileInFront(app) { try await self.input.type(text, while: self.reader.stillWriting) }
+            let intoText = await reader.startWriting()
+            try await whileInFront(app) { try await self.input.type(text, intoText: intoText, while: self.reader.stillWriting) }
         case .key(let combo, let repeats):
             try await whileInFront(app) { try await self.input.key(combo, repeats: repeats) }
         case .holdKey(let combo, let seconds):
