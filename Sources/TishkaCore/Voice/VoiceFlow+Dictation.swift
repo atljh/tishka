@@ -150,7 +150,7 @@ extension VoiceFlow {
             effects.status(tr("Writing…", "Пишу…"))
             text = await Dictation.tidy(heard, app: app, llm: llm, sleep: effects.sleep)
         }
-        if AppStyles.isTerminal(app?.bundleID) { text = text.oneLine }
+        if AppStyles.style(for: app) == .terminal { text = text.oneLine }
         if let last = lastTyped, last.app == app?.bundleID, effects.now().timeIntervalSince(last.at) < Dictation.joinWindow {
             text = Dictation.joined(text, after: last.text)
         }

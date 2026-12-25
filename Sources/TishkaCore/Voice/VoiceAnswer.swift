@@ -8,10 +8,14 @@ import Foundation
 public enum VoiceAnswer {
     static let no: Set<String> = [
         "no", "nope", "nah", "not", "never", "nevermind", "dont", "doesnt", "didnt", "cant", "couldnt", "wont", "wouldnt", "shouldnt",
-        "mustnt", "isnt", "cancel", "stop", "deny", "abort", "wait", "hold", "leave", "forget", "enough",
-        "нет", "не", "неа", "ни", "никогда", "нельзя", "отмена", "отмени", "отмените", "отменить", "отменяй", "отбой", "запрети", "запрещаю",
-        "стоп", "стой", "стойте", "постой", "подожди", "подождите", "погоди", "погодите", "хватит", "довольно", "оставь", "против",
-        "прекрати", "прекратите", "перестань", "перестаньте", "остановись", "остановитесь",
+        "mustnt", "isnt", "cannot", "arent", "wasnt", "werent", "havent", "hasnt",
+        "cancel", "stop", "deny", "abort", "wait", "hold", "leave", "forget", "enough",
+        "нет", "не", "неа", "ни", "никогда", "нельзя", "отмена", "отмени", "отмените", "отменить", "отменяй", "отменяю", "отбой",
+        "запрети", "запретить", "запрещаю",
+        "стоп", "стой", "стойте", "постой", "постойте", "подожди", "подождите", "погоди", "погодите", "хватит", "довольно", "оставь", "оставьте",
+        "против", "прекрати", "прекратите", "прекратить", "прекращай", "перестань", "перестаньте", "остановись", "остановитесь", "останови", "остановите",
+        // He listens in the first language of the Mac, whatever he speaks himself: the plainest ones of the neighbours.
+        "nein", "nicht", "stopp", "halt", "non", "pas", "arrête", "arrêtez", "não", "pare", "nie", "nee", "niet", "ні", "стій",
     ]
     /// Politeness and his name: beside a "stop" typed into the chat they change nothing (`Brain`).
     static let beside: Set<String> = ["please", "thanks", "tishka", "пожалуйста", "спасибо", "тишка"]

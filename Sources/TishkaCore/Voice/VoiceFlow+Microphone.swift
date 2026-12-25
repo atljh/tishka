@@ -10,16 +10,21 @@ extension VoiceFlow {
         if hold?.stage == .over { return nil }
         if asking { return .question }
         guard handsFree, !speaking else { return nil }
+        if effects.confirmPending() { return .handsFree }   // a no counts at any time
         if let quietUntil, effects.now() < quietUntil { return nil }
-        if awaitingReply, !effects.confirmPending(), !effects.handsAtWork() { return nil }
-        return .handsFree
+        return awaitingReply && !effects.handsAtWork() ? nil : .handsFree
     }
 
     /// Make the microphone and the recording match the state. Called after every event.
     func reconcile() {
-        let wanted = self.wanted, asked = effects.confirmPending()
+        let asked = effects.confirmPending()
+        if asked, handsFree, speaking {   // his hands ask: he says no more, and listens
+            effects.stopSpeaking()
+            return speechEnded()
+        }
+        let wanted = self.wanted
         // A no counts at any time: while his hands ask, no end of a sentence is let go by.
-        if let current = recording, current.owner != wanted || (asked && current.take.tail) { drop(current) }
+        if let current = recording, current.owner != wanted || (asked && !current.take.transcribing) { drop(current) }
         // Through a hands-free session the microphone stays open, so no word falls into a gap
         // and the room is measured once.
         let needed = wanted != nil || handsFree
@@ -32,7 +37,7 @@ extension VoiceFlow {
         }
         if mic == .open, recording == nil, let wanted {
             let endpointer = Endpointer(thresholds: thresholds, noise: roomNoise, quiet: asked ? .infinity : quiet)
-            recording = Recording(owner: wanted, take: Take(mode: wanted == .dictation ? .held : .auto, feed: wanted == .handsFree ? .fromSpeech : .all,
+            recording = Recording(owner: wanted, take: Take(mode: wanted == .dictation ? .held : .auto, feed: wanted == .handsFree && !asked ? .fromSpeech : .all,
                                                             endpointer: endpointer))
         }
         if asked { recording?.asked = true }
@@ -111,8 +116,12 @@ extension VoiceFlow {
             soundDue = nil
             reconcile()
         }
-        quiet += Endpointer.frameMs   // while nobody listens: as far as he knows, nobody talks
+        // Nobody listens, but somebody may be talking all the same (not he himself): the end of that sentence will not be for him either.
+        let his = speaking || quietUntil.map { effects.now() < $0 } == true
+        let loud = recording == nil && !his && rms > max(thresholds.minSpeech, (roomNoise ?? thresholds.unknownRoom) * thresholds.overNoise)
+        quiet = loud ? 0 : quiet + Endpointer.frameMs
         guard var current = recording else { return }
+        if effects.confirmPending() { current.asked = true }   // also while a question is recorded: nobody calls `refresh()` then
         let step = current.take.feed(samples, rms: rms)
         if !step.transcribe.isEmpty {
             if current.session == nil {
@@ -142,6 +151,12 @@ extension VoiceFlow {
         let words = NoiseFilter.words(text)
         guard let current = recording, current.id == id, words != current.words, !NoiseFilter.isNoise(text) else { return }
         recording?.words = words
+        // As soon as it is read: with a television on, or somebody who talks on, the end of the recording may be a minute away.
+        if effects.confirmPending(), VoiceAnswer.isNo(text) {
+            recording?.asked = true
+            recording?.refused = true
+            effects.cancelConfirm()
+        }
         // They count as somebody talking, though too soft or too short to stand out from the room, where he
         // is known to be talked to: in a question, and while his hands ask, because a no may be like that.
         // Hands-free hears everything, and there they are as often a television's.
@@ -154,7 +169,7 @@ extension VoiceFlow {
     func release(_ current: Recording) {
         recording = nil
         roomNoise = current.take.noise ?? roomNoise
-        quiet = current.take.endpointer.quiet
+        quiet = current.owner == .dictation && !current.take.endpointer.settled ? 0 : current.take.endpointer.quiet   // too short to know: somebody was talking
         tell(level: 0)
     }
 
@@ -166,10 +181,14 @@ extension VoiceFlow {
         effects.setLevel(level)
     }
 
-    /// The recording is not wanted any more: nothing of it goes anywhere.
-    private func drop(_ current: Recording) {
+    /// The recording is not wanted any more: nothing of it goes anywhere, but a no to his hands counts.
+    func drop(_ current: Recording) {
         release(current)
-        current.session?.cancel()
+        guard current.asked, current.owner != .dictation, let session = current.session else {
+            current.session?.cancel()
+            return
+        }
+        run { [self] in onlyItsNo(await session.finish()) }
     }
 
     // MARK: - Time

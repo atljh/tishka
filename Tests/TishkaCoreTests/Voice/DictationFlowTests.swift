@@ -173,12 +173,15 @@ import Testing
         #expect(request?.messages == [.user("<dictation>\num hello world\n</dictation>")])
     }
 
-    @Test(arguments: [("com.apple.Terminal", "1. one 2. two"), ("com.apple.mail", "1. one\n2. two")])
-    func nothingDictatedIntoATerminalRunsByItself(app: String, typed: String) async {
+    /// bash and sh run the first of two pasted lines at once.
+    @Test(arguments: [("com.apple.Terminal", "1. one 2. two"), ("co.zeit.hyper", "1. one 2. two"), ("dev.warp.Warp-Preview", "1. one 2. two"),
+                      ("com.apple.mail", "1. one\n2. two")], [false, true])
+    func nothingDictatedIntoATerminalRunsByItself(into: (app: String, typed: String), tidied: Bool) async {
         let rig = VoiceRig(llm: VoiceTestLLM(saying: "1. one\n2. two\n"))
-        rig.transcripts = [.success("first one and then two")]
-        await rig.dictate(into: FrontApp(bundleID: app))
-        #expect(rig.pasted == [typed])
+        rig.store.update { $0.dictationTidy = tidied }
+        rig.transcripts = [.success("1. one\n2. two\n")]
+        await rig.dictate(into: FrontApp(bundleID: into.app))
+        #expect(rig.pasted == [into.typed])
     }
 
     @Test func inABrowserThePageSaysWhatIsBeingWritten() async {

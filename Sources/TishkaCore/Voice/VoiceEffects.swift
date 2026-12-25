@@ -69,6 +69,8 @@ public struct VoiceEffects {
     public var paste: @MainActor (String, FrontApp?) async -> VoiceProblem? = { _, _ in nil }
     /// Watch (or stop watching) ordinary key presses; they arrive through `VoiceFlow.keyCancelled` and `typed`.
     public var watchKeys: @MainActor (Bool) -> Void = { _ in }
+    /// How long nobody has touched the mouse or the keyboard, in seconds.
+    public var untouched: @MainActor () -> TimeInterval = { 0 }
 
     // MARK: Time
     /// The clock every deadline is measured on.

@@ -20,17 +20,23 @@ import TishkaCore
         if let problem = VoiceAccess.microphone() { return problem }
         opening += 1
         let opening = self.opening
-        return await engine.start(
-            frame: { [weak self] frame, rms in
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated { if let self, self.opening == opening { self.onFrame?(frame, rms) } }
-                }
-            },
-            lost: { [weak self] in
-                DispatchQueue.main.async { [weak self] in
-                    MainActor.assumeIsolated { if let self, self.opening == opening { self.onLost?() } }
-                }
-            })
+        // An input device that hangs would have him listen to nothing for good.
+        let result = await withLimit(5) { [engine] in
+            await engine.start(
+                frame: { [weak self] frame, rms in
+                    DispatchQueue.main.async { [weak self] in
+                        MainActor.assumeIsolated { if let self, self.opening == opening { self.onFrame?(frame, rms) } }
+                    }
+                },
+                lost: { [weak self] in
+                    DispatchQueue.main.async { [weak self] in
+                        MainActor.assumeIsolated { if let self, self.opening == opening { self.onLost?() } }
+                    }
+                })
+        }
+        if let result { return result }
+        if self.opening == opening { close() }   // should it open after all: this waits in the same queue
+        return .noMicrophone
     }
 
     func close() {

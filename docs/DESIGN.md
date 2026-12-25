@@ -417,10 +417,12 @@ them, those in the background included, by their names.
   audio engine and one arbiter: dictation over a question over hands-free. Noise is "no letter or digit in any
   script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.
   He listens only while somebody is at the Mac: when the screen locks or goes dark, the Mac sleeps or another user takes
-  over, he stops, and nothing starts again by itself. A question or a dictation outlives a change of microphone. What is
-  said is taken in the order it was said. The rest of a sentence that began before he listened (under a dictation, before
-  a change of microphone) is let go by, up to the pause of a second that ends one. A microphone that opens and gives no
-  sound for five seconds is given up, with a word about it.
+  over, he stops, and nothing starts again by itself. He also stops after 20 questions with no hand at the mouse or the
+  keyboard between them: a television talks as loudly as a person. A question or a dictation outlives a change of
+  microphone. What is said is taken in the order it was said. The rest of a sentence that began before he listened (to
+  somebody else while he was thinking, under a dictation, before a change of microphone) is let go by, up to the pause
+  of a second that ends one. A microphone that does not open, or opens and gives no sound, is given up after five
+  seconds, and two phrases in a row that could not be read are mentioned.
 - **Dictation.** Hold fn (or right ⌥). The front app is read at key-down by bundle id. Paste restores the
   clipboard only if it is still ours, the marker of a copied password included, marks its own item transient, and refuses
   while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one
@@ -430,8 +432,9 @@ them, those in the background included, by their names.
   afresh at what is really there, judges it by the rules, asks or has the fast model check it, looks again after any
   wait, and only then acts. What stands on the screen may be written to steer him, so a yes to the model's own question
   never answers the gate's. A voice can stop him, never let him go on: a sound does not say whose it is, so Allow takes
-  a click, ⌘↩ or a typed yes, and a spoken no counts at any time: one no-word anywhere in what was said is a no, and
-  nothing else said while he asks goes anywhere. The user comes first: another app in front, a locked or dark screen, Esc
+  a click, ⌘↩ or a typed yes, and a spoken no counts at any time: one no-word anywhere in what was said is a no, as soon
+  as it is read, and nothing else said while he asks goes anywhere. With hands-free on he falls silent as he asks, to
+  hear it. The user comes first: another app in front, a locked or dark screen, Esc
   twice, and nothing more runs; while the screen is locked or dark, no task begins.
 
   He yields to the user's hands. While they are at the mouse or the keyboard, and while words stand in the chat's field,

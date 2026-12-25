@@ -22,6 +22,7 @@ import Testing
 
         rig.reply("It is noon.")
         #expect(rig.said.isEmpty)   // spoken replies are off
+        rig.quiet(1)                // what was being said meanwhile was not for him, up to its pause
         await rig.utter()
         #expect(rig.sent == ["What time is it?", "And tomorrow?"])
 
@@ -147,8 +148,75 @@ import Testing
         #expect(rig.sessions.count == 4, "his hands are done, and he is at his answer")
         rig.reply("Done.")
         rig.transcripts = [.success("thanks, what is next?")]
+        rig.quiet(1)
         await rig.utter()
         #expect(rig.sent == ["Open the mail", "thanks, what is next?"])
+    }
+
+    /// He is thinking, and the user talks to somebody else, or on after a dictation. His answer comes in the middle of that
+    /// sentence, or his hands begin: up to its pause none of it is for him.
+    @Test(arguments: [false, true], [false, true])
+    func theRestOfASentenceThatWasNotForHimIsNotForHimEither(dictated: Bool, handsBegin: Bool) async {
+        let rig = await VoiceRig.listening()
+        rig.transcripts = [.success("What time is it?")] + (dictated ? [.success("My PIN is")] : [])
+            + [.success("four four one two"), .success("And tomorrow?")]
+        rig.quiet(2)
+        await rig.utter()
+        if dictated {
+            await rig.press()
+            rig.speech(1)
+            rig.flow.keyUp(at: 101.3)
+        }
+        rig.speech(2)
+        if handsBegin {
+            rig.working = true
+            rig.flow.refresh()
+        } else {
+            rig.reply("It is noon.")
+        }
+        rig.speech(1)
+        rig.quiet(1.1)
+        await rig.settle()
+        #expect(rig.sent == ["What time is it?"] && rig.interjected.isEmpty)
+        // What is said after the pause is.
+        rig.transcripts = [.success("And tomorrow?")]
+        await rig.utter()
+        #expect(rig.sent.dropFirst() + rig.interjected == ["And tomorrow?"])
+    }
+
+    @Test func aRecogniserThatReadsNothingIsMentionedOnce() async {
+        let rig = await VoiceRig.listening()
+        rig.transcripts = [.failure(.failed), .success("Hello?"), .failure(.failed), .failure(.failed), .failure(.failed)]
+        await rig.utter()
+        await rig.utter()
+        rig.reply("Yes?")
+        await rig.utter()
+        #expect(rig.sent == ["Hello?"] && rig.notices.isEmpty, "now and then one cannot be read")
+        for _ in 0..<2 { await rig.utter() }
+        #expect(rig.notices == [VoiceProblem.failed.notice] && rig.flow.handsFree)
+    }
+
+    /// One click or one switch, and then a television that talks as loudly as a person, with nobody at the Mac.
+    @Test(arguments: [false, true], [false, true])
+    func aTelevisionIsNotAnsweredForEver(byClick: Bool, somebodyIsThere: Bool) async {
+        let rig = byClick ? VoiceRig.raw() : await VoiceRig.listening()
+        let began = rig.now
+        rig.flow.effects.untouched = { somebodyIsThere ? 1 : rig.now.timeIntervalSince(began) }
+        rig.store.update { $0.speak = true }
+        rig.transcripts = (0..<40).map { .success("and now the news, part \($0)") }
+        if byClick { await rig.talk() }
+        for _ in 0..<30 {
+            let sent = rig.sent.count
+            await rig.utter()
+            guard rig.sent.count > sent else { break }
+            rig.reply("How interesting.")
+            rig.flow.speechEnded()
+            rig.quiet(1)
+            await rig.settle()
+        }
+        #expect(rig.sent.count == (somebodyIsThere ? 30 : 20))
+        #expect(rig.notices.count == (somebodyIsThere ? 0 : 1))
+        #expect((rig.flow.handsFree || rig.flow.asking) == somebodyIsThere)
     }
 
     @Test func whatIsDroppedHoldsNobodyUp() async {
@@ -196,6 +264,7 @@ import Testing
 
         rig.advance(1)
         rig.chatBusy = false   // it is free again, and nobody said so
+        rig.quiet(1)
         await rig.utter()
         #expect(rig.sent == ["Anyone there?", "Hello?"])
     }

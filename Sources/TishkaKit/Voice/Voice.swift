@@ -88,6 +88,7 @@ import TishkaCore
         effects.stopSpeaking = { [speaker] in speaker.stop() }
         effects.paste = { [paster] in await paster.paste($0, into: $1) }
         effects.watchKeys = { [keys] in keys.watchKeys($0) }
+        effects.untouched = { IdleProbe.seconds }
         effects.schedule = { [weak self] in self?.schedule($0) }
         flow.effects = effects
 

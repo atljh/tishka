@@ -37,7 +37,7 @@ import TishkaCore
     /// `app`, the one the text was dictated into. Then it is on the clipboard, and stays there.
     func paste(_ text: String, into app: FrontApp?) async -> VoiceProblem? {
         let front = self.front()
-        guard front?.bundleID == app?.bundleID, front?.name == app?.name else {
+        guard let app, app.bundleID ?? app.name != nil, front?.bundleID == app.bundleID, front?.name == app.name else {
             pasteboard.clearContents()
             // Without the space that parts it from the dictation before: it will not land behind that one.
             pasteboard.setString(text.trimmingCharacters(in: .whitespaces), forType: .string)

@@ -19,6 +19,9 @@ import Foundation
     static let afterSpeech: TimeInterval = 0.3
     /// A microphone that has opened gives its first sound within this long; a Bluetooth one takes a second or two.
     static let firstSound: TimeInterval = 5
+    /// A television talks as loudly as a person does. After this many questions with no hand at the mouse or the
+    /// keyboard between them nobody is there to hear the answers, and he stops listening.
+    static let questionsAlone = 20
     /// The chat takes this many characters; a longer transcript is cut.
     static let chatLimit = 4000
 
@@ -50,6 +53,8 @@ import Foundation
         var owner: Owner
         /// Tishka's hands asked "May I?" while it was being said. A no in it stops them; nothing else of it goes anywhere.
         var asked = false
+        /// A no was read in it, and they know.
+        var refused = false
         var take: Take<[Float]>
         /// Made when the first frame goes to be transcribed.
         var session: (any TranscriptSession)?
@@ -77,6 +82,10 @@ import Foundation
     var asking = false
     /// He listens again by himself after reading a reply out loud, so a conversation takes one click.
     var conversing = false
+    /// How many questions there have been since a hand last touched the Mac, and when the last of them was.
+    var alone = (questions: 0, last: Date.distantPast)
+    /// How many utterances in a row the recogniser could not read.
+    private var unread = 0
     /// Bumped when hands-free is switched: what the loop was transcribing is dropped.
     private var listenRun = 0
     /// A question being turned into text: until it is, a click has nothing to start and nothing to send.
@@ -224,26 +233,30 @@ import Foundation
     }
 
     func handsFreeEnded(_ current: Recording) {
-        release(current)
         // A click of noise, or a minute of it: nothing to transcribe, keep listening.
         guard let session = current.session, current.take.spoke else {
-            current.session?.cancel()
+            drop(current)
             return reconcile()
         }
+        release(current)
         // Listening goes on while this one becomes text: if it turns out to be noise, nothing said meanwhile is lost.
         let listening = listenRun
-        hearing = inTurn(after: hearing, session) { [self] in if listening == listenRun { heardHandsFree($0, in: current) } }
+        hearing = inTurn(after: hearing, session) { [self] in
+            if listening == listenRun { heardHandsFree($0, in: current) } else { onlyItsNo($0) }   // it was switched off since
+        }
         reconcile()
     }
 
     private func heardHandsFree(_ result: Result<String, VoiceProblem>, in current: Recording) {
         switch result {
         case .failure(.failed):
-            break   // one utterance that could not be read: keep listening
+            unread += 1   // one utterance that could not be read: keep listening
+            if unread == 2 { tell(.failed) }   // but not for ever without a word
         case .failure(let problem):   // nothing will be heard until this is fixed: say so and switch off
             tell(problem)
             setHandsFree(false)
         case .success(let heard):
+            unread = 0
             let text = heard.trimmingCharacters(in: .whitespacesAndNewlines)
             // Said while he is still on the last one, it is for his hands, or goes nowhere without a word.
             if !wasForHands(text, in: current), !NoiseFilter.isNoise(text, overheard: true) { send(text) }

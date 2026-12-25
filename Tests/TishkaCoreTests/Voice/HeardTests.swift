@@ -51,6 +51,7 @@ import Testing
         "Actually I would rather you did not do that", "Hey, no, that is the wrong folder", "You must not touch the photos folder",
         "Я не хочу, чтобы ты это делал", "Лучше не удаляй мои фотографии прямо сейчас", "Ты что, не трогай мою папку сборки",
         "Слушай, не надо пока ничего удалять", "Давай ты не будешь этого сейчас делать", "Ой нет, это совсем не та папка",
+        "You cannot do that", "These aren't the right files", "Остановите это", "Постойте", "Nein, stopp!", "Non, arrête !", "Ні, зупинись",
         // By mistake: that costs a question, and no more.
         "we could not find the place yesterday", "no problem", "почему бы и нет",
     ])

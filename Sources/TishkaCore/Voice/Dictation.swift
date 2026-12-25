@@ -45,7 +45,7 @@ public enum Dictation {
         let lower = text.lowercased()
         let echoed = lower.contains("<dictation>") || lower.contains("</dictation>")
             || lower.hasPrefix("it goes into") || lower.hasPrefix("going into")
-            || ["an email", "a chat", "a prompt", "notes", "plain"].contains { lower.contains("written as \($0)") }
+            || ["an email", "a chat", "a prompt", "notes", "one line", "plain"].contains { lower.contains("written as \($0)") }
         let keys = text.unicodeScalars.contains { $0.properties.generalCategory == .control && $0 != "\n" && $0 != "\t" }
         guard reply.stop == .end, !text.isEmpty, !echoed, !keys, text.count <= heard.count * 2 + 100 else { return nil }
         return text

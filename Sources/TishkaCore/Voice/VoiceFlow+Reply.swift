@@ -8,11 +8,16 @@ extension VoiceFlow {
     /// question before; and what it says beside the no is for them too. Nothing said can let them go on (`VoiceAnswer`).
     func wasForHands(_ text: String, in current: Recording) -> Bool {
         let pending = effects.confirmPending()
-        if pending, VoiceAnswer.isNo(text) {
-            effects.cancelConfirm()
+        if pending || current.refused, VoiceAnswer.isNo(text) {
+            if pending { effects.cancelConfirm() }
             if VoiceAnswer.saysMore(text) { _ = effects.interject(text) }
         }
         return pending || current.asked
+    }
+
+    /// The same for what is not wanted any more: a no in it counts, and nothing that stands beside it.
+    func onlyItsNo(_ result: Result<String, VoiceProblem>) {
+        if case .success(let text) = result, effects.confirmPending(), VoiceAnswer.isNo(text) { effects.cancelConfirm() }
     }
 
     /// While the chat is busy with a turn it is for his hands, if they are at work. False: it was for nobody.
@@ -24,6 +29,7 @@ extension VoiceFlow {
             if replying { spoken = settings().speak && !asking && !dictating }   // a click to say it had silenced the reply
             return true
         }
+        guard somebodyIsThere() else { return true }
         turn += 1
         let turn = self.turn
         spoken = settings().speak && !asking && !dictating   // it took a while to become text: he does not talk into what is being said by now
@@ -33,6 +39,20 @@ extension VoiceFlow {
         replyDue = effects.now().addingTimeInterval(Self.replyWait)
         effects.send(text, { [weak self] in self?.replyText($0, turn: turn) }, { [weak self] in self?.replyEnded(turn: turn) })
         return true
+    }
+
+    /// False: only a voice has been here for a long time. He stops listening, and says so.
+    private func somebodyIsThere() -> Bool {
+        let now = effects.now()
+        if now.addingTimeInterval(-effects.untouched()) > alone.last { alone.questions = 0 }
+        alone = (alone.questions + 1, now)
+        guard alone.questions > Self.questionsAlone else { return true }
+        alone.questions = 0
+        conversing = false
+        setHandsFree(false)
+        effects.chatNotice(tr("That was \(Self.questionsAlone) questions with nobody at the mouse or the keyboard, so I stopped listening.",
+                              "Я ответил уже на \(Self.questionsAlone) вопросов, а мышь и клавиатуру никто не трогал, поэтому больше не слушаю."))
+        return false
     }
 
     private func replyText(_ piece: String, turn: Int) {

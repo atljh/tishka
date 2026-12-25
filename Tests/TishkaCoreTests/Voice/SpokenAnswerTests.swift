@@ -26,8 +26,9 @@ import Testing
         #expect(rig.notices.isEmpty)
 
         rig.flow.refresh()              // and he is back to waiting for the reply
+        let before = rig.sessions.count
         rig.speech(1)
-        #expect(rig.sessions.count == 5)
+        #expect(rig.sessions.count == before)
     }
 
     /// The no begins this long after the question appears; or before it.
@@ -42,6 +43,92 @@ import Testing
         await rig.settle()
         #expect(rig.cancels == 1)
         #expect(rig.sent.isEmpty)
+    }
+
+    /// The question comes up while he reads his reply aloud: he falls silent and listens at once. Also right after his last word.
+    @Test(arguments: [false, true])
+    func aNoCountsWhileHeReadsAloud(lastWord: Bool) async {
+        let rig = await listening("Delete the build folder", "No.")
+        rig.store.update { $0.speak = true }
+        await rig.utter()
+        rig.reply("All right, I am deleting the build folder now. ", end: false)
+        if lastWord { rig.flow.speechEnded() }
+        let stops = rig.stops
+        rig.ask()
+        #expect(rig.stops == stops + (lastWord ? 0 : 1))
+        rig.speech(0.4)
+        rig.quiet(1.1)
+        await rig.settle()
+        #expect(rig.cancels == 1 && rig.sent.count == 1)
+    }
+
+    enum Then: CaseIterable { case losesTheMicrophone, tapsTheKey, dictates, switchesOff, switchesOffAsItIsRead }
+
+    /// "No, my wife is calling", and before its pause is over the recording is taken away. The no counts, and nothing else of it goes anywhere.
+    @Test(arguments: Then.allCases, [false, true])
+    func aNoCountsWhateverBecomesOfItsRecording(then: Then, read: Bool) async {
+        let rig = await listening("no, my wife is calling", "See you on Friday")
+        rig.working = true
+        rig.chatBusy = true
+        rig.ask()
+        rig.slowTranscripts = then == .switchesOffAsItIsRead
+        rig.speech(0.7)
+        if read { rig.partial?("no, my wife") }        // the recogniser has read that much already
+        rig.quiet(then == .switchesOffAsItIsRead ? 1.1 : 0.4)
+        switch then {
+        case .losesTheMicrophone: await rig.loseMic()
+        case .tapsTheKey:
+            rig.flow.keyDown(app: nil, at: 100)
+            rig.advance(0.2)
+            rig.flow.keyUp(at: 100.2)
+        case .dictates: await rig.dictate()
+        case .switchesOff, .switchesOffAsItIsRead: rig.flow.toggleHandsFree()
+        }
+        rig.sessions.forEach { $0.deliver() }
+        await rig.settle()
+        #expect(rig.cancels == 1 && !rig.confirmPending)
+        #expect([rig.interjected, rig.sent].joined().isEmpty)
+        #expect(rig.pasted == (then == .dictates ? ["See you on Friday"] : []))
+    }
+
+    /// A dictation that is called off while they ask was never for him, and nobody looks into it.
+    @Test func aDictationCalledOffIsNoAnswer() async {
+        let rig = await listening("no, my PIN is four four one two")
+        rig.working = true
+        rig.ask()
+        await rig.press()
+        rig.speech(1)
+        rig.flow.keyCancelled()
+        await rig.settle()
+        #expect(rig.cancels == 0)
+        #expect([rig.interjected, rig.sent, rig.pasted].joined().isEmpty)
+    }
+
+    /// With a television on nothing ends an utterance but its cap, a minute later.
+    @Test func overATelevisionANoCountsAsItIsRead() async {
+        let rig = await listening("and now the weather, no, stop, tomorrow it will rain")
+        rig.ask()
+        rig.speech(0.5)
+        rig.partial?("and now the weather")
+        #expect(rig.cancels == 0)
+        rig.speech(0.5)
+        rig.partial?("and now the weather no stop")
+        #expect(rig.cancels == 1)
+        rig.speech(0.5)
+        rig.partial?("and now the weather no stop tomorrow")
+        rig.quiet(1.1)
+        await rig.settle()
+        #expect(rig.cancels == 1 && rig.sent.isEmpty)
+    }
+
+    /// Too soft to stand out from the room. While they ask, the recogniser gets everything.
+    @Test func aSoftNoIsRead() async {
+        let rig = await listening("no, please don't")
+        rig.ask()
+        rig.quiet(1)
+        rig.frames(10, rms: 0.011)
+        rig.partial?("no, please don't")
+        #expect(rig.cancels == 1)
     }
 
     @Test func soDoesOneThatIsStillBecomingTextAsTheQuestionAppears() async {
@@ -104,12 +191,18 @@ import Testing
     /// The no is the answer; what stands beside it is for his hands all the same, and so is a stop of everything.
     @Test(arguments: [("No, to Ivan", true), ("нет, не этот, а соседний", true), ("стоп", true), ("нет", false), ("No, please don't!", false), ("to Ivan", false)])
     func whatIsSaidBesideTheNoIsForHisHands(said: String, passedOn: Bool) async {
-        let rig = await listening(said)
-        rig.working = true
-        rig.ask()
-        await rig.utter()
-        #expect(rig.interjected == (passedOn ? [said] : []))
-        #expect(rig.cancels == (said == "to Ivan" ? 0 : 1) && rig.sent.isEmpty)
+        for early in [false, true] {   // the no is read while the rest is still being said
+            let rig = await listening(said)
+            rig.working = true
+            rig.ask()
+            rig.speech(0.5)
+            if early { rig.partial?(String(said.prefix(5))) }
+            rig.speech(0.5)
+            rig.quiet(1.1)
+            await rig.settle()
+            #expect(rig.interjected == (passedOn ? [said] : []))
+            #expect(rig.cancels == (said == "to Ivan" ? 0 : 1) && rig.sent.isEmpty)
+        }
     }
 
     /// A command that has its yes from the button is done in no time, and the chat is free again.

@@ -10,9 +10,8 @@ import Testing
         for name in ["Slack", "Messages", "Microsoft Teams", "Telegram", "WhatsApp"] { #expect(style(name) == .chat, "\(name)") }
         for name in ["Notion", "Obsidian", "Bear", "Craft"] { #expect(style(name) == .markdownNotes, "\(name)") }
         for name in ["Notes", "Pages", "Microsoft Word", "GoodNotes"] { #expect(style(name) == .plainNotes, "\(name)") }
-        for name in ["Claude", "ChatGPT", "Cursor", "Code", "Xcode", "Terminal", "iTerm2", "Warp", "Ghostty", "Zed", "Codex"] {
-            #expect(style(name) == .prompt, "\(name)")
-        }
+        for name in ["Claude", "ChatGPT", "Cursor", "Code", "Xcode", "Zed", "Codex"] { #expect(style(name) == .prompt, "\(name)") }
+        for name in ["Terminal", "iTerm2", "Warp", "Ghostty", "Hyper", "Tabby"] { #expect(style(name) == .terminal, "\(name)") }
         for name in ["TextEdit", "Finder", "Preview", ""] { #expect(style(name) == .plain, "\(name)") }
         #expect(AppStyles.style(for: nil) == .plain)
     }
@@ -28,7 +27,7 @@ import Testing
         #expect(AppStyles.style(for: FrontApp(bundleID: "com.apple.mail", name: "Почта")) == .email)
         #expect(AppStyles.style(for: FrontApp(bundleID: "com.apple.Notes", name: "Заметки")) == .plainNotes)
         #expect(AppStyles.style(for: FrontApp(bundleID: "com.apple.MobileSMS", name: "Сообщения")) == .chat)
-        #expect(AppStyles.style(for: FrontApp(bundleID: "com.apple.Terminal", name: "Терминал")) == .prompt)
+        #expect(AppStyles.style(for: FrontApp(bundleID: "com.apple.Terminal", name: "Терминал")) == .terminal)
         #expect(AppStyles.style(for: FrontApp(bundleID: "ru.keepcoder.Telegram", name: nil)) == .chat)
         // The id wins over a name that would say something else.
         #expect(AppStyles.style(for: FrontApp(bundleID: "md.obsidian", name: "Mail")) == .markdownNotes)
@@ -59,6 +58,7 @@ import Testing
         #expect(WritingStyle.plainNotes.clause.hasPrefix("notes in plain text"))
         #expect(WritingStyle.plainNotes.clause.contains("never Markdown"))
         #expect(WritingStyle.prompt.clause.hasPrefix("a prompt"))
+        #expect(WritingStyle.terminal.clause.hasPrefix("one line"))
         #expect(WritingStyle.plain.clause.hasPrefix("plain"))
     }
 }
