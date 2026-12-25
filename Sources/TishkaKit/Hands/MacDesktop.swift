@@ -311,7 +311,7 @@ import UniformTypeIdentifiers
 
     /// Keys go to whatever has the keyboard, and the user can bring another app there at any moment, in the middle of a long
     /// text too, or click into one of Tishka's own windows: from then on nothing more is sent. Nor is it once a key has come
-    /// back to Tishka, which happens with none of his windows having the keyboard as well (macOS 27, after a menu).
+    /// back to Tishka, which happens with none of his windows having the keyboard as well (`NSApplication.freeKeys`).
     private func whileInFront(_ app: HandsApp?, _ keys: @escaping @MainActor () async throws -> Void) async throws {
         let news = [(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification), (.default, NSWindow.didBecomeKeyNotification),
                     (.default, UserMonitor.sawHisKey)]

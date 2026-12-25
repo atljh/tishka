@@ -366,17 +366,19 @@ import Testing
         func label(_ id: Int, _ text: String) -> HandsElement {
             HandsElement(id: id, role: "AXStaticText", value: text, frame: CGRect(x: 100 * id, y: 40, width: 60, height: 20))
         }
-        rig.show([button(1, "Back"), label(2, "Documents"), label(3, "Desktop"), label(4, "Shared"), label(5, "Trash")])
-        (rig.desktop.covered, rig.desktop.moved[2]) = ([2: false, 3: false, 4: true], CGRect(x: 200, y: 48, width: 60, height: 20))
+        let file = HandsElement(id: 6, role: AccessibilityWalk.file, name: "report.pdf", frame: CGRect(x: 100, y: 200, width: 60, height: 20))
+        rig.show([button(1, "Back"), label(2, "Documents"), label(3, "Desktop"), label(4, "Shared"), label(5, "Trash"), file])
+        (rig.desktop.covered, rig.desktop.moved[2]) = ([2: false, 3: false, 4: true, 6: false], CGRect(x: 200, y: 48, width: 60, height: 20))
         rig.desktop.hit = { $0.x > 300 ? HandsTarget(role: "AXButton", name: "Delete account") : HandsTarget(role: "AXStaticText", value: "Documents") }
-        let outcome = await task([Tool.press(2), Tool.press(1)], [Tool.press(3)], [Tool.press(4)], [Tool.press(5)])
-        let there = CGPoint(x: 230, y: 58)
-        #expect(rig.desktop.inputs == [.click(at: there, button: .left, count: 1, modifiers: []), .pressElement(1), .pressElement(5)] && rig.desktop.hovered.first == there, "where it is by now")
+        let outcome = await task([Tool.press(2), Tool.press(1)], [Tool.press(3)], [Tool.press(4)], [Tool.press(5)], [Tool.press(6)])
+        func click(_ x: Double, _ y: Double) -> HandsAction { .click(at: CGPoint(x: x, y: y), button: .left, count: 1, modifiers: []) }
+        #expect(rig.desktop.inputs == [click(230, 58), .pressElement(1), .pressElement(5), click(130, 210)], "the first where it is by now")
+        #expect(rig.desktop.hovered.first == CGPoint(x: 230, y: 58))
         #expect(history(2).contains("1. clicked statictext \"Documents\"\n1. pressed button \"Back\"\n") && rig.llm.images(2) == 0)
         #expect(rig.questions == ["Click “Delete account” in TextEdit?"], "what lies there is judged, and not what the list calls it")
         #expect(history(3).contains("(statictext \"Desktop\"): failed (the user said no; do not try it another way)"))
         #expect(history(4).contains("(statictext \"Shared\"): failed (something else lies there)"))
-        #expect(outcome.actions == ["Clicking “Documents”", "Pressing “Back”", "Pressing “Trash”"])
+        #expect(outcome.actions == ["Clicking “Documents”", "Pressing “Back”", "Pressing “Trash”", "Clicking “report.pdf”"])
     }
 
     // MARK: - Return outside a terminal: the quick check

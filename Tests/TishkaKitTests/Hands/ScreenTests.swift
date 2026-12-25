@@ -216,18 +216,21 @@ import Testing
     }
 }
 
-/// The events are handed to it, never posted, and it listens to nothing here.
+/// The events are handed to it, never posted, and it listens to nothing here. A new event has the modifiers that are held on
+/// this Mac's keyboard at the moment, so they are taken off.
 @MainActor @Suite struct UserMonitorTests {
     private let monitor = UserMonitor()
 
     private func event(_ type: CGEventType, x: Double = 0, his: Bool = false) throws -> NSEvent {
         let event = try #require(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: x, y: 0), mouseButton: .left))
+        event.flags = []
         if his { event.setIntegerValueField(.eventSourceUserData, value: NativeInput.tag) }
         return try #require(NSEvent(cgEvent: event))
     }
 
     private func key(_ code: CGKeyCode, his: Bool = false) throws -> NSEvent {
         let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true))
+        event.flags = []
         if his { event.setIntegerValueField(.eventSourceUserData, value: NativeInput.tag) }
         return try #require(NSEvent(cgEvent: event))
     }
