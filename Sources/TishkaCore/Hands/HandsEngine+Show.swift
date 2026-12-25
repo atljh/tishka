@@ -70,7 +70,9 @@ extension HandsEngine {
         var ring = HandsRing(round: element, at: frame, before: desktop.user), fate: HandsRing.Fate?
         note(text, run)
         await desktop.circle(ring, text, stays: last)
-        run.acted.append(tr("Showed: \(text)", "Показал: \(text)"))
+        let line = tr("Showed: \(text)", "Показал: \(text)")
+        if run.acted.last != line { run.saying?(text) }   // the same ring once more, since they scrolled: they have heard it
+        run.acted.append(line)
         defer { if !run.shown { desktop.uncircle(pressed: fate == .pressed || fate == .written) } }
         // ponytail: polled, only while a ring is up.
         while true {

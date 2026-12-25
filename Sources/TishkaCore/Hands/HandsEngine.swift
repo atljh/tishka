@@ -58,15 +58,18 @@ import CoreGraphics
     /// Do something on the Mac, step by step, with a model that sees the screen. Never throws:
     /// whatever happens comes back as the outcome, and the island has been told already.
     /// - Parameter asked: the user's own words. The task is a model's, and a model reads what others wrote.
-    public func run(task: String, asked: String) async -> HandsOutcome { await run(task, asked: asked, showing: false) }
+    public func run(task: String, asked: String) async -> HandsOutcome { await run(task, asked: asked, saying: nil) }
 
     /// Shows the user where something is, or the way to it: a ring round one control at a time, and he waits until they
     /// have pressed it. He presses nothing himself. It ends like a task does.
-    public func show(task: String, asked: String) async -> HandsOutcome { await run(task, asked: asked, showing: true) }
+    /// - Parameter saying: gets the words beside each ring as it comes up, to read them aloud.
+    public func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void = { _ in }) async -> HandsOutcome {
+        await run(task, asked: asked, saying: saying)
+    }
 
-    private func run(_ task: String, asked: String, showing: Bool) async -> HandsOutcome {
+    private func run(_ task: String, asked: String, saying: (@MainActor (String) -> Void)?) async -> HandsOutcome {
         stopped = false
-        var outcome = await attempt(task, asked: asked, showing: showing)
+        var outcome = await attempt(task, asked: asked, saying: saying)
         outcome.halted = stopped
         return outcome
     }
@@ -86,14 +89,14 @@ import CoreGraphics
         return true
     }
 
-    private func attempt(_ task: String, asked: String, showing: Bool) async -> HandsOutcome {
+    private func attempt(_ task: String, asked: String, saying: (@MainActor (String) -> Void)?) async -> HandsOutcome {
         let task = String(task.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
         if let obstacle { return HandsOutcome(state: .failed, error: obstacle) }
         guard !task.isEmpty else {
             return HandsOutcome(state: .failed, error: tr("Tell me what to do on your Mac.", "Скажите, что сделать на вашем Mac."))
         }
         // "Show me how to lock the screen" locks nothing.
-        if showing { return await lifecycle(task, asked: asked, own: false, showing: true, model) }
+        if let saying { return await lifecycle(task, asked: asked, own: false, saying: saying, model) }
         if let command = MacCommand.match(task) {
             let (reply, ok) = await runMac(command, own: false)
             return ok ? HandsOutcome(state: .done, notes: [reply.text]) : HandsOutcome(state: .failed, error: reply.text)
@@ -137,9 +140,9 @@ import CoreGraphics
 
     /// Runs `body` as the one task in progress. The first thing the island hears is "Getting
     /// ready", the last is that the work is over, on every way out.
-    private func lifecycle(_ task: String, asked: String, own: Bool, showing: Bool = false,
+    private func lifecycle(_ task: String, asked: String, own: Bool, saying: (@MainActor (String) -> Void)? = nil,
                            _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
-        let run = HandsRun(task: task, asked: asked, own: own, showing: showing, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
+        let run = HandsRun(task: task, asked: asked, own: own, saying: saying, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
         self.run = run
         doing(tr("Getting ready", "Готовлюсь"), run)
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
@@ -296,8 +299,9 @@ import CoreGraphics
     var cut: ((_ byHand: Bool) -> Void)?
     /// The user said it himself: the answer goes back to where he asked, and what he asked for in so many words needs no question.
     let own: Bool
-    /// He shows the user where to press, and presses nothing.
-    let showing: Bool
+    /// He shows the user where to press, says it here, and presses nothing.
+    let saying: (@MainActor (String) -> Void)?
+    var showing: Bool { saying != nil }
     /// Five minutes from the start, questions and setup included. While he shows: from the last thing the user did or said.
     var deadline: Date
     /// One provider, with its model and address, from the first step to the last.
@@ -348,7 +352,7 @@ import CoreGraphics
     /// The last thing there was to show is on the screen; and how many rings in a row the user has passed by.
     var shown = false, missed = 0
 
-    init(task: String, asked: String, own: Bool, showing: Bool, deadline: Date, llm: any LLMClient) {
-        self.task = task; self.asked = asked; self.own = own; self.showing = showing; self.deadline = deadline; self.llm = llm
+    init(task: String, asked: String, own: Bool, saying: (@MainActor (String) -> Void)?, deadline: Date, llm: any LLMClient) {
+        self.task = task; self.asked = asked; self.own = own; self.saying = saying; self.deadline = deadline; self.llm = llm
     }
 }

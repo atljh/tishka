@@ -56,6 +56,24 @@ import Testing
         #expect(rig.last?.interrupted == true && rig.last?.mood == nil, "what the user did themselves is nothing to report")
     }
 
+    /// Read aloud, each step comes with its ring; the same ring again, because they have scrolled, is none.
+    @Test func whatStandsBesideARingIsSaidOnce() async {
+        let said = Heard()
+        rig.llm.then(.calls(Tool.show(1, "Open the File menu")), .calls(Tool.show(1, "Open the File menu")), .calls(Tool.show(3, "Here it is", last: true)))
+        async let running = rig.engine.show(task: "how do I export this?", asked: "how do I export this?") { said.take($0) }
+        await ring(1)
+        #expect(said.pieces == ["Open the File menu"])
+        rig.desktop.user.acts += 1
+        await notice()
+        rig.clock.advance(by: HandsLimits.userPause)
+        await ring(2)
+        #expect(said.pieces == ["Open the File menu"])
+        click(1)
+        await notice()
+        rig.clock.advance(by: HandsLimits.userPause)
+        #expect(await running.state == .done && said.pieces == ["Open the File menu", "Here it is"])
+    }
+
     @Test func aPartOfThePictureIsShownWhereItIsOnTheScreen() async {
         rig.llm.then(.calls(Tool.showArea(10, 20, 110, 60, last: true)))
         #expect(await show().state == .done)
@@ -287,7 +305,7 @@ import Testing
         #expect(rig.llm.requests.count == acts.count + 1 && rig.desktop.inputs.isEmpty && rig.desktop.opened.isEmpty && rig.desktop.quitted.isEmpty && rig.questions.isEmpty)
 
         // And should a tool ever be offered by mistake, the gate is shut.
-        let run = HandsRun(task: "x", asked: "x", own: false, showing: true, deadline: .distantFuture, llm: rig.llm)
+        let run = HandsRun(task: "x", asked: "x", own: false, saying: { _ in }, deadline: .distantFuture, llm: rig.llm)
         for action in [HandsAction.pressElement(1), .type("x"), .open("Mail"), .key(KeyCombo(key: "return"), repeats: 1)] {
             await #expect(throws: HandsError.self) { try await rig.engine.gate(action, run) }
         }

@@ -460,17 +460,17 @@ them, those in the background included, by their names.
   a held key ends there, and a question that was up is taken back; the next step sees them under the task. They permit
   nothing, like everything a model reads. "No, stop!" is a stop; "no, stop at the second one" is a correction.
 
-  Asked where something is, or how it is done, he shows it instead (`show_on_screen`): the same loop with other rules and
-  other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu as
-  well, and leaves out what is scrolled out of sight; of a window on another display it says that there is one. He puts a
-  ring round one control, says in a few words what to do there, and waits; what the user does is his next step. A click
-  inside the ring means they followed him; anything else that can have changed the screen takes the ring away, and once
-  they have been still for a second he looks again and leads on from there. A field is followed when it is written in: the
-  click into it and the letters are only the beginning, and the ring stays until Return, Tab or a click elsewhere, or
-  until they have rested for four seconds. He follows them into any app and fetches nobody back, but whoever has passed by
-  eight rings in a row is doing something else, and he stops. The last ring outlives the task, by the same rules
-  (`HandsRing`): it goes once it is followed, with the user's next act, or when what it is round moves or goes. Five
-  minutes of nothing are the end.
+  Asked where something is, or how it is done, he shows it instead (`show_on_screen`): the same loop with other rules
+  and other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu
+  as well, and leaves out what is scrolled out of sight; of a window on another display it says that there is one. He
+  puts a ring round one control, says in a few words what to do there, and waits; what the user does is his next step.
+  Asked by voice, he says the words aloud too. A click inside the ring means they followed him; anything else that can
+  have changed the screen takes the ring away, and once they have been still for a second he looks again and leads on
+  from there. A field is followed when it is written in: the click into it and the letters are only the beginning, and
+  the ring stays until Return, Tab or a click elsewhere, or until they have rested for four seconds. He follows them
+  into any app and fetches nobody back, but whoever has passed by eight rings in a row is doing something else, and he
+  stops. The last ring outlives the task, by the same rules (`HandsRing`): it goes once it is followed, with the user's
+  next act, or when what it is round moves or goes. Five minutes of nothing are the end.
 
   The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user
   has opened it since they last said something: they are about to write. What he has said beside the last ring is
