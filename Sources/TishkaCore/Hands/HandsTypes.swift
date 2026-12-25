@@ -14,7 +14,9 @@ public struct HandsError: Error, Sendable, Equatable {
     public var message: String
     /// The rules' own no: the user reads the sentence as it is.
     public var refused: Bool
-    public init(_ message: String, refused: Bool = false) { self.message = message; self.refused = refused }
+    /// Some of it was done before it went wrong.
+    public var partly: Bool
+    public init(_ message: String, refused: Bool = false, partly: Bool = false) { self.message = message; self.refused = refused; self.partly = partly }
 }
 
 /// The numbers a task lives by.
@@ -57,6 +59,8 @@ public enum HandsLimits {
 /// Pauses that let the screen catch up.
 public struct HandsPauses: Sendable, Equatable {
     public var settle: TimeInterval = 0.25
+    /// Between moving the pointer somewhere and looking what is there now.
+    public var hover: TimeInterval = 0.1
     // ponytail: a fixed wait after `open`; wait for the app's activation notification if 0.8 s proves too short or too long.
     public var afterOpen: TimeInterval = 0.8
     /// Before looking again whether a stopped process let go of its port.
@@ -144,8 +148,14 @@ public struct HandsTarget: Sendable, Equatable {
     /// What stands in a text field, for the user's own question: no log, no history and no model gets it, but for the
     /// site of an address that may be opened. nil: it holds a secret, or nobody can tell what stands there.
     public var value: String?
-    public init(role: String? = nil, subrole: String? = nil, name: String? = nil, app: String? = nil, appID: String? = nil, value: String? = nil) {
+    /// What kind of address a link leads to: "https", "shortcuts".
+    public var scheme: String?
+    /// Which one it is: two buttons of one name are two. nil: nobody can tell.
+    public var element: Int?
+    public init(role: String? = nil, subrole: String? = nil, name: String? = nil, app: String? = nil, appID: String? = nil, value: String? = nil,
+                scheme: String? = nil, element: Int? = nil) {
         self.role = role; self.subrole = subrole; self.name = name; self.app = app; self.appID = appID; self.value = value
+        self.scheme = scheme; self.element = element
     }
 }
 

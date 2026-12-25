@@ -278,6 +278,8 @@ import UniformTypeIdentifiers
 
     func point(at point: CGPoint) async { await drop.glide(to: point) }
 
+    func hover(at point: CGPoint) { try? input.move(to: point) }
+
     func focus(element id: Int) async throws { try await reader.focus(id) }
 
     func perform(_ action: HandsAction, in app: HandsApp?) async throws {
@@ -294,7 +296,8 @@ import UniformTypeIdentifiers
         case .scroll(let at, let direction, let amount, let modifiers):
             try await input.scroll(at: at ?? pointer, direction: direction, amount: amount, modifiers: modifiers)
         case .type(let text), .typeInto(_, let text):   // the element has the keyboard by now
-            try await whileInFront(app) { try await self.input.type(text) }
+            await reader.startWriting()
+            try await whileInFront(app) { try await self.input.type(text, while: self.reader.stillWriting) }
         case .key(let combo, let repeats):
             try await whileInFront(app) { try await self.input.key(combo, repeats: repeats) }
         case .holdKey(let combo, let seconds):
@@ -320,10 +323,11 @@ import UniformTypeIdentifiers
         let tokens = news.map { center, name in (center, center.addObserver(forName: name, object: nil, queue: nil) { _ in MainActor.assumeIsolated(look) }) }
         defer { for (center, token) in tokens { center.removeObserver(token) } }
         look()   // nothing has gone out yet: `sending` begins when this waits for it
+        let began = !sending.isCancelled
         do {
             try await withTaskCancellationHandler { try await sending.value } onCancel: { sending.cancel() }
         } catch is CancellationError where !Task.isCancelled {
-            throw HandsError("something else has the keyboard now, so the keys, or the rest of them, were not sent; look again first")
+            throw HandsError("something else has the keyboard now, so the keys, or the rest of them, were not sent; look again first", partly: began)
         }
     }
 

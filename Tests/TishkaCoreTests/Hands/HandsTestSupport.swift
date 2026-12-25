@@ -17,7 +17,7 @@ final class HandsScriptedLLM: LLMClient, @unchecked Sendable {
     private var seen: [LLMRequest] = []
     private var checks: [LLMRequest] = []
     private var caps = LLMCapabilities(provider: .claude, images: true, tools: true)
-    private var check: Step = .reply(.says(#"{"consequential": false, "question": ""}"#))
+    private var check: Step = .reply(.says(#"{"consequential": false}"#))
     private var hook: (@Sendable (Int) async -> Void)?
     private var checking: (@Sendable () async -> Void)?
 
@@ -166,6 +166,9 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     var freed = 0
     var inspected: [CGPoint?] = []
     var pointed: [CGPoint] = []
+    /// Where the pointer itself went before he looked, and what that sets off.
+    var hovered: [CGPoint] = []
+    var whileHovering: () -> Void = {}
     /// Runs while the drop is on its way there.
     var whilePointing: () -> Void = {}
     var shots: [CGRect?] = []
@@ -293,6 +296,10 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         if reading { clipReads += 1 }
         return HandsClipboard(change: clip.change, isText: clip.isText, text: reading ? clip.text : nil)
     }
+    func hover(at point: CGPoint) {
+        hovered.append(point)
+        whileHovering()
+    }
     func point(at point: CGPoint) async {
         pointed.append(point)
         whilePointing()
@@ -341,7 +348,7 @@ final class ManualClock: HandsClock, @unchecked Sendable {
 // MARK: - Everything wired together
 
 extension HandsPauses {
-    static let none: HandsPauses = { var p = HandsPauses(); p.settle = 0; p.afterOpen = 0; p.afterStop = 0; return p }()
+    static let none: HandsPauses = { var p = HandsPauses(); p.settle = 0; p.hover = 0; p.afterOpen = 0; p.afterStop = 0; return p }()
 }
 
 @MainActor final class Rig {

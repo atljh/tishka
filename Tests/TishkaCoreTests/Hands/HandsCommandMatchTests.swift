@@ -90,6 +90,28 @@ import Testing
         #expect(pick(said) == app)
     }
 
+    /// Apple's apps are called what the Mac's language calls them, and people say them in the case the sentence takes.
+    @Test func onAMacInRussianAppsGoByTheirRussianNames() {
+        for (said, name) in [("Заметки", "Заметки"), ("Почту", "Почта"), ("Музыку", "Музыка"), ("погоду", "Погода"), ("Настройки", "Системные настройки"), ("калькулятор", "Калькулятор")] {
+            for whole in [false, true] { #expect(AppMatch.pick(said, among: [("Finder", "Finder"), (name, name)], whole: whole) == name, "\(said)") }
+        }
+        // One name leads to the next, and every such way ends.
+        for said in AppMatch.spoken.keys {
+            var name: String? = said, steps = 0
+            while let next = name.flatMap({ AppMatch.spoken[$0] }), steps < 9 { (name, steps) = (next, steps + 1) }
+            #expect(steps < 9 && said == AppMatch.flat(said) && name == name.map(AppMatch.flat), "\(said)")
+        }
+    }
+
+    /// Nobody is asked before an app quits that the user named himself, so a name has to be the whole name.
+    @Test func quittingTakesTheWholeName() {
+        func quits(_ said: String) -> String? { AppMatch.pick(said, among: (apps + ["Adobe Photoshop 2026"]).map { ($0, $0) }, whole: true) }
+        for (said, app) in [("chrome", "Google Chrome"), ("vs code", "Visual Studio Code"), ("notes", "Notes"), ("photoshop", "Adobe Photoshop 2026"), ("zoom", "zoom.us"), ("settings", "System Settings")] {
+            #expect(quits(said) == app, "\(said)")
+        }
+        for said in ["note", "the note", "remote", "notions", "microsoft", "studio code editor", "2026", "mai"] { #expect(quits(said) == nil, "\(said)") }
+    }
+
     /// "Close it" has a thing in mind that only a model can work out, and iTerm begins with those letters.
     @Test(arguments: ["it", "It.", "this", "that", "them", "all", "everything", "это", "всё", "её"])
     func aWordThatOnlyPointsIsNoApp(said: String) {

@@ -82,7 +82,7 @@ enum OpenRules {
         if url.lowercased().hasPrefix("mailto:") { return .allow }
         let host = URL(string: url)?.host.flatMap { hostName.matches($0) ? $0 : nil }
         return .decide(description: "open a web page on \(host ?? "an unreadable host") (the address is \(url.count) characters long)",
-                       fallback: tr("Open \(url)?", "Открыть \(url)?"))
+                       fallback: tr("Open \(url.named)?", "Открыть \(url.named)?"))
     }
     private static let hostName = HandsPattern(#"^[a-z0-9.-]{1,80}$"#)
 
@@ -94,7 +94,7 @@ enum OpenRules {
             folders.contains { (path + "/").hasPrefix(real($0, home: home) + "/") }
         }
         let root = real(home, home: home) + "/"
-        let shown = path.hasPrefix(root) ? "~/" + path.dropFirst(root.count) : path
+        let shown = (path.hasPrefix(root) ? "~/" + path.dropFirst(root.count) : path).named   // whoever made the file chose its name
         let ending = URL(fileURLWithPath: path, isDirectory: false).pathExtension.lowercased()
         if ending == "app" {
             return inside(trustedApps) && approved(path) ? .allow
@@ -107,7 +107,7 @@ enum OpenRules {
         return .ask(tr("Open \(shown) with \(opener.name)?", "Открыть \(shown) в \(opener.name)?"))
     }
 
-    private static let documents: Set<String> = [
+    static let documents: Set<String> = [
         "pdf", "txt", "rtf", "csv", "docx", "xlsx", "pptx", "pages", "numbers", "key", "epub", "png", "jpg", "jpeg", "gif", "heic", "webp",
         "tif", "tiff", "bmp", "mp3", "m4a", "wav", "aac", "aif", "aiff", "flac", "mp4", "m4v", "mov",
     ]

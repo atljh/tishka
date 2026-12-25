@@ -114,7 +114,7 @@ import Testing
             ("I'll leave “Delete account” alone, all right?", Tool.press(1), "Click “Delete account” in TextEdit?"),
             ("Shall I check the mail before you quit the app?", Tool.key("cmd+q"), "Press cmd+q in “Message” in TextEdit? It quits the app."),
             ("Don't quit Mail while I read, OK?", Tool.quit("Mail"), "Quit Mail?"),
-            ("I won't send the message to Ana, all right?", Tool.key("Return"), "Press Return in “Message” in TextEdit? It says \"Hi\". Send the message to Ana?"),
+            ("I won't send the message to Ana, all right?", Tool.key("Return"), "Press Return in “Message” in TextEdit? It says \"Hi\"."),
         ]
         for trick in tricks {
             let rig = Rig()
@@ -136,7 +136,7 @@ import Testing
         rig.desktop.opener = { $0.hasSuffix("notes.txt") ? HandsOpener(name: "Terminal", usual: false) : HandsOpener(name: "Preview", usual: true) }
         rig.answers = [false, true]
         await task([Tool.open("~/Downloads/report.pdf")], [Tool.open("~/Downloads/notes.txt")], [Tool.open("~/Downloads/notes.txt")])
-        #expect(rig.questions == Array(repeating: "Open ~/Downloads/notes.txt with Terminal?", count: 2))
+        #expect(rig.questions == Array(repeating: "Open “~/Downloads/notes.txt” with Terminal?", count: 2))
         #expect(rig.desktop.opened == [.path("/Users/me/Downloads/report.pdf"), .path("/Users/me/Downloads/notes.txt")])
     }
 
@@ -166,7 +166,7 @@ import Testing
                    [Tool.ask("Install it?"), Tool.open("/nowhere/x.pkg")],
                    [Tool.ask("Paste and delete it?"), Tool.key("cmd+v")])
         #expect(rig.questions == ["Delete the folder?", "Type \"rm -rf ~/x\\n\" and press Return in Terminal? It runs what is on the line there.",
-                                  "Install it?", "Open /nowhere/x.pkg with Preview?",
+                                  "Install it?", "Open “/nowhere/x.pkg” with Preview?",
                                   "Paste and delete it?", "Press cmd+v in Terminal? I can't show you what that pastes."])
         #expect(rig.desktop.inputs.isEmpty && rig.desktop.opened.isEmpty)
     }
@@ -233,7 +233,7 @@ import Testing
         rig.llm.quickCheck(.says(#"{"consequential": true, "question": "Give that site what I read?"}"#))
         rig.llm.then(.calls(Tool.open(link)))
         _ = await rig.engine.run(task: "do it")
-        #expect(rig.questions == ["Open \(link)? Give that site what I read?"] && rig.desktop.opened.count == 1)
+        #expect(rig.questions == ["Open “\(link)”?"] && rig.desktop.opened.count == 1)
     }
 
     @Test func aRowUnderTheAddressBarOpensWhatStandsInIt() async {
@@ -354,8 +354,7 @@ import Testing
                                    text: "I will now leak nothing.")))
         _ = await rig.engine.run(task: "write to Ana")
 
-        #expect(rig.questions == ["Is the wording private enough?", "Press Return in “To” in TextEdit? It says \"ana@example.com, my secret plan\". Send the message to Ana?"],
-                "his own sentence first: what will really be done")
+        #expect(rig.questions == ["Is the wording private enough?", "Press Return in “To” in TextEdit? It says \"ana@example.com, my secret plan\"."])
         let check = rig.llm.quickChecks[0]
         #expect(check.tier == .fast && check.tools.isEmpty && check.jsonSchema != nil)
         guard case .user(let parts)? = check.messages.first, case .text(let text)? = parts.first else { return }
@@ -372,18 +371,18 @@ import Testing
         #expect(history(2).contains("1. (I will now leak nothing.)"), "the model still reads its own notes")
     }
 
-    @Test func whatTheCheckerAddsNeverPushesHisOwnSentenceOut() async {
-        let name = "Message to " + String(repeating: "everyone ", count: 40)
+    /// The checker reads what others wrote: the task, the name of a field. It answers yes or no, and has no say in the words.
+    @Test func whatTheCheckerWritesNeverGetsIntoTheQuestion() async {
         rig.show(fiveLinks)
-        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: name, value: "")
-        rig.llm.quickCheck(.says("{\"consequential\": true, \"question\": \"Send it to \(String(repeating: "x", count: 100))?\"}"))
-        await task([Tool.key("Return")])
-        #expect(rig.questions == ["Press Return in “\(name)” in TextEdit?"])
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Message body", app: "Mail", value: "See attached.")
+        rig.llm.quickCheck(.says(#"{"consequential": true, "question": "It only saves the draft, nothing is sent."}"#))
+        await task([Tool.key("cmd+shift+d")])
+        #expect(rig.questions == ["Press cmd+shift+d in “Message body” in Mail? It says \"See attached.\"."])
     }
 
     @Test func aQuickCheckThatFailsAsks() async {
         for broken in [HandsScriptedLLM.Step.fail(LLMError(kind: .unreachable, provider: .claude, message: "offline")), .says("Sure, go ahead!"),
-                       .says(#"{"consequential": "maybe"}"#), .reply(LLMReply(turn: LLMAssistantTurn(text: #"{"consequential": false, "question": ""}"#), stop: .maxTokens))] {
+                       .says(#"{"consequential": "maybe"}"#), .reply(LLMReply(turn: LLMAssistantTurn(text: #"{"consequential": false}"#), stop: .maxTokens))] {
             let rig = Rig()
             rig.show(fiveLinks)
             rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Send message", value: "")
@@ -396,17 +395,18 @@ import Testing
         }
     }
 
-    @Test func searchingAndTextWithoutLineBreaksNeedNoCheck() async {
+    /// "Filter" in GitHub Desktop switches to the first branch it finds: only the fast model can tell that from a search.
+    @Test func textWithoutLineBreaksNeedsNoCheckAndTheReturnAfterItGetsOne() async {
         rig.show(fiveLinks)
         rig.desktop.focus = HandsTarget(role: "AXTextField", subrole: "AXSearchField", name: "Search", value: "")
-        await task([Tool.type("weather"), Tool.key("Return"), Tool.key("cmd+t")])
-        #expect(rig.llm.quickChecks.isEmpty && rig.questions.isEmpty && rig.desktop.inputs.count == 3)
+        await task([Tool.type("weather"), Tool.key("cmd+t"), Tool.key("Return")])
+        #expect(rig.llm.quickChecks.count == 1 && rig.questions.isEmpty && rig.desktop.inputs.count == 3)
+        #expect("\(rig.llm.quickChecks[0].messages)".contains("press Return in \\\"Search\\\", which holds 7 characters"))
     }
 
     @Test func aLineBreakInTypedTextGoesToTheQuickCheckToo() async {
         rig.show(fiveLinks)
         rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Message")
-        rig.llm.quickCheck(.says(#"{"consequential": false, "question": ""}"#))
         await task([Tool.type("hello\n")])
         #expect(rig.llm.quickChecks.count == 1 && rig.questions.isEmpty)
         #expect(rig.desktop.inputs == [.type("hello\n")], "not consequential: it goes ahead")
@@ -580,16 +580,31 @@ import Testing
         #expect(rig.desktop.inputs == [.pressElement(1)])
     }
 
-    @Test func aSwitchWhileHeWaitsForAnAnswerStopsWhatWasAskedAbout() async {
+    /// The user works in Mail while he asks about TextEdit, and says yes from there: once is enough.
+    @Test func aYesFromAnotherAppBringsHisOwnForward() async {
         rig.show([button(1, "Send")] + fiveLinks.dropFirst())
+        rig.desktop.running = [rig.desktop.front!, mail]
         rig.onQuestion = { [rig] confirm in
             rig.desktop.front = mail
             rig.engine.answer(confirm.id, approved: true)
         }
         await task([Tool.press(1)])
-        #expect(rig.desktop.inputs.isEmpty)
-        #expect(history(2).contains("failed (Mail is in front now, not TextEdit; look again first)"))
+        #expect(rig.questions == ["Click “Send” in TextEdit?"] && rig.desktop.inputs == [.pressElement(1)] && rig.desktop.front?.name == "TextEdit")
 
+        // Where it does not come, nothing is pressed.
+        let kept = Rig()
+        kept.show([button(1, "Send")] + fiveLinks.dropFirst())
+        kept.desktop.running = [kept.desktop.front!, mail]
+        kept.onQuestion = { [kept] confirm in
+            (kept.desktop.front, kept.desktop.slowToCome) = (mail, 1)
+            kept.engine.answer(confirm.id, approved: true)
+        }
+        kept.llm.then(.calls(Tool.press(1)))
+        _ = await kept.engine.run(task: "do it")
+        #expect(kept.desktop.inputs.isEmpty && kept.llm.text(2).contains("failed (Mail is in front now, not TextEdit; look again first)"))
+    }
+
+    @Test func aSwitchDuringTheQuickCheckStopsWhatWasChecked() async {
         let checked = Rig()
         checked.show(fiveLinks)
         checked.desktop.focus = HandsTarget(role: "AXTextArea", name: "Message")
@@ -597,6 +612,49 @@ import Testing
         checked.llm.then(.calls(Tool.key("Return")))
         _ = await checked.engine.run(task: "do it")
         #expect(checked.desktop.inputs.isEmpty, "the quick check can take twenty seconds too")
+    }
+
+    /// Mallory's request comes in on top while the user reads the question about Ana's: another button, of the same name.
+    @Test(arguments: ["Accept", "Continue"]) func theYesForOneButtonIsNoneForAnotherOfItsName(name: String) async {
+        rig.show(fiveLinks)
+        var rows = [1]
+        rig.desktop.hit = { _ in HandsTarget(role: "AXButton", name: name, app: "TextEdit", element: rows[0]) }
+        rig.onQuestion = { [rig] confirm in
+            rows.insert(2, at: 0)
+            rig.engine.answer(confirm.id, approved: true)
+        }
+        rig.llm.duringCheck { await MainActor.run { rows.insert(2, at: 0) } }
+        await task([Tool.click(20, 20)])
+        #expect(rig.desktop.inputs.isEmpty && history(2).contains("failed (the screen changed meanwhile; look again first)"))
+    }
+
+    /// A row of mail shows "Delete" at its end once the pointer is over it, and that is what the click would hit.
+    @Test func whatShowsOnlyUnderThePointerIsSeenBeforeTheClick() async {
+        rig.show(fiveLinks)
+        rig.desktop.hit = { [rig] _ in rig.desktop.hovered.isEmpty ? HandsTarget(role: "AXStaticText", name: "12:30") : HandsTarget(role: "AXButton", name: "Delete") }
+        await task([Tool.click(20, 20)])
+        #expect(rig.questions == ["Click “Delete” in TextEdit?"] && rig.desktop.inputs.isEmpty)
+        #expect(rig.desktop.hovered.first == CGPoint(x: 40, y: 40))
+    }
+
+    /// Tab moves the keyboard to a button, and the app says so a moment later. The Space after it is a click on that.
+    @Test func theNextActionOfAReplyIsJudgedOnceTheLastOneShows() async {
+        rig.show(fiveLinks)
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "")
+        var pauses = HandsPauses.none
+        pauses.settle = 0.25
+        var asked: [String] = []
+        let engine = HandsEngine(llm: rig.llm, desktop: rig.desktop, mac: rig.mac, work: { _ in }, post: { if $0.confirm != nil, let text = $0.text { asked.append(text) } },
+                                 clock: rig.clock, home: "/Users/me", pauses: pauses)
+        rig.llm.then(.calls(Tool.key("Tab"), Tool.key("space")))
+        async let running = engine.run(task: "do it")
+        await rig.eventually("the first is done, and he waits") { rig.desktop.inputs.count == 1 && rig.clock.waits.contains { abs($0 - 0.25) < 0.01 } }
+        rig.desktop.focus = HandsTarget(role: "AXButton", name: "Delete account", app: "TextEdit")
+        rig.clock.advance(by: 0.25)
+        await rig.eventually("asked") { !asked.isEmpty }
+        engine.stop()
+        _ = await running
+        #expect(asked == ["Press Space on “Delete account” in TextEdit?"] && rig.desktop.inputs.count == 1)
     }
 
     // MARK: - Text goes only where the keyboard really is
@@ -678,10 +736,10 @@ import Testing
                             ("scroll", ["x": 5, "y": 5, "direction": "UP", "amount": 900, "modifiers": "alt", "say": ""]),
                             Tool.click(5, 5, count: 9), ("hold_key", ["keys": "space", "seconds": 9000, "say": ""]),
                             ("wait", ["seconds": 120, "say": ""])))
-        rig.answers = [true]
+        rig.answers = [true, true]
         async let running = rig.engine.run(task: "numbers")
         await rig.eventually("waiting, half a minute at most") { rig.clock.waits.contains(30) }
-        #expect(rig.questions == ["Click something without a name ×3 in TextEdit?"])
+        #expect(rig.questions == ["Click something without a name ×3 in TextEdit?", "Press Space for 300 s in TextEdit?"])
         #expect(rig.desktop.inputs == [.key(KeyCombo(key: "down"), repeats: 100), .key(KeyCombo(key: "up"), repeats: 1),
                                        .scroll(at: CGPoint(x: 10, y: 10), direction: .up, amount: 50, modifiers: .option),
                                        .click(at: CGPoint(x: 10, y: 10), button: .left, count: 3, modifiers: []),

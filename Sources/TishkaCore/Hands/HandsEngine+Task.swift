@@ -100,15 +100,16 @@ extension HandsEngine {
         doing(line, run)
     }
 
-    /// Which app this step works in. The task's app stays the task's app: another one is followed only when his own last
-    /// step brought it forward, and the user's hands were still. If they have gone elsewhere they are asked before he takes
-    /// them back.
+    /// Which app this step works in. The task's app stays the task's app: another one is followed only when it came forward
+    /// right after something he did himself, or has started since, and the user's hands were still. If they have gone
+    /// elsewhere they are asked before he takes them back.
+    // ponytail: a swipe to another full-screen app right after he pressed something is no click and passes for his own doing.
     private func retarget(_ run: HandsRun) async throws {
         let front = desktop.frontApp()
         if run.showing { return run.app = front }   // he follows the user
         // Still the app he opened the new one from: that one is on its way, and `activate` waits for it.
         let slow = run.left.map { front?.isSame(as: $0) ?? true } ?? false
-        if let front, run.mayHaveSwitched, !slow, desktop.user.acts == run.acts { run.app = front }
+        if let front, let push = run.push, push.acts == desktop.user.acts, !slow, push.fresh || !push.running.contains(where: front.isSame) { run.app = front }
         if run.app == nil { run.app = front }
         run.left = nil
         guard let app = run.app else { return }
@@ -164,8 +165,12 @@ extension HandsEngine {
                 shot = taken
             }
             run.known = run.added.count
+            let table = HandsStepText.table(run.list, scale: run.scale)
             let text = HandsStepText.block(task: run.task, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
-                                           table: HandsStepText.table(run.list, scale: run.scale), screenshot: shot != nil)
+                                           table: table, screenshot: shot != nil)
+            // The same step on another screen gets somewhere: a long page is read that way.
+            // ponytail: a picture as long as the last one is the same picture; a blinking cursor makes it another, and then the steps run out.
+            let saw = run.list.elements.count < HandsLimits.fewElements ? "\(shot?.jpeg.count ?? 0) bytes" : table
             var parts: [LLMPart] = [.text(text)]
             if let shot { parts.append(.jpeg(shot.jpeg)) }
             if let zoom { parts += [.text("The zoomed view you asked for:"), .jpeg(zoom.jpeg)] }
@@ -193,7 +198,7 @@ extension HandsEngine {
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.wantShot }
             // Once the user has done something it is another screen, and the same step again is no circle.
-            if desktop.user.acts == run.acts, circles.add(did.map(\.line).joined(separator: "|")) {
+            if desktop.user.acts == run.acts, circles.add(did.map(\.line).joined(separator: "|") + "\n" + saw) {
                 return ended(run, .stopped, tr("I was going in circles, so I stopped.", "Я ходил по кругу, поэтому остановился."))
             }
             try await pause(pauses.settle)

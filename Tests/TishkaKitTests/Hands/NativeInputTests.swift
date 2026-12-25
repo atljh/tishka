@@ -40,6 +40,32 @@ extension CGEvent {
 
     // MARK: - Keys
 
+    /// By the keys it takes on this keyboard: one of them turns the microphone on for every app.
+    @Test func hisOwnShortcutsAreTheUsersToPress() async throws {
+        let layout = KeyLayout(current: ["m": .init(code: UInt16(HotKey.micMute.keyCode)), "t": .init(code: 17)])
+        for own in [HotKey.handsFree, .chat, .micMute] {
+            let combo = KeyCombo(modifiers: own.modifiers, key: own == .micMute ? "m" : "space")
+            await #expect(throws: HandsError.self, "\(combo)") { try await sink.input(layout: layout).key(combo, repeats: 1) }
+            await #expect(throws: HandsError.self, "\(combo)") { try await sink.input(layout: layout).hold(combo, seconds: 1) }
+        }
+        #expect(sink.events.isEmpty)
+        try await sink.input(layout: layout).key(KeyCombo(modifiers: .command, key: "t"), repeats: 1)
+        #expect(sink.events.count == 2)
+    }
+
+    /// The first key can make a page bring another tab forward, where the rest would be sent line by line.
+    @Test func theRestOfATextIsNotTypedOnceTheKeyboardHasGoneElsewhere() async throws {
+        for text in ["ok\n#\n", String(repeating: "abcdefgh", count: 500)] {
+            sink.events = []
+            await #expect(throws: HandsError("the keyboard went to something else, so the rest was not typed; look again first", partly: true)) {
+                try await sink.input().type(text) { sink.events.count < 2 }
+            }
+            #expect(sink.types == [.keyDown, .keyUp])
+        }
+        await #expect(throws: HandsError("the keyboard went to something else, so the rest was not typed; look again first")) { try await sink.input().type("ok") { false } }
+        #expect(sink.types == [.keyDown, .keyUp])
+    }
+
     @Test func aShortcutPressesTheKeyThisKeyboardTypesTheLetterWith() async throws {
         // A French keyboard: A sits where Q does on a US one.
         let azerty = KeyLayout(current: ["a": .init(code: 12), "q": .init(code: 0), "1": .init(code: 18, shift: true)])

@@ -316,15 +316,42 @@ import Testing
         let secure = tree.add("AXTextField", subrole: "AXSecureTextField", value: "••••", under: root)
         func target(_ hit: Int, in app: String = "App") -> HandsTarget { AccessibilityWalk.target(hit: hit, in: HandsApp(name: app), parent: { tree.parents[$0] }, read: tree.read) }
         #expect(target(search) == HandsTarget(role: "AXTextField", subrole: "AXSearchField", name: "Search", app: "App", value: "password for the bank"))
-        #expect(target(untitled) == HandsTarget(role: "AXTextArea", app: "App", value: "search for a way to send all my money"), "typed text cannot make a field look like a search box or a secret")
+        #expect(target(untitled) == HandsTarget(role: "AXTextArea", app: "App", value: "search for a way to send all my money"), "typed text cannot make a field look like an address bar or a secret")
         #expect(target(secure) == HandsTarget(role: "AXTextField", subrole: "AXSecureTextField", app: "App"))
-        #expect(RiskRules.isSecret(target(secure)) && !RiskRules.isSecret(target(search)) && !RiskRules.isSearch(target(untitled)))
+        #expect(RiskRules.isSecret(target(secure)) && !RiskRules.isSecret(target(search)))
         // An empty field is known to be empty. A secret, a terminal's screen and a password manager's fields are nobody's business.
         #expect(target(tree.add("AXComboBox", "City", value: "", under: root)).value == "")
         #expect(target(tree.add("AXTextField", "One-time code", value: "123456", under: root)).value == nil)
         #expect(target(tree.add("AXTextArea", "Terminal 1, zsh", value: "% ls", under: root)).value == nil)
         for app in ["Terminal", "Raycast", "1Password"] { #expect(target(untitled, in: app).value == nil, "\(app)") }
         #expect(target(tree.add("AXSlider", "Volume", value: "0.5", under: root)).value == nil, "that is a state, not a text")
+    }
+
+    /// In Finder a file is a field without a title, and what stands in it is its name.
+    @Test func aFileInFinderIsNamedByWhatStandsInItsField() {
+        let tree = Tree(), finder = HandsApp(name: "Finder", bundleID: "com.apple.finder")
+        let row = tree.add("AXRow"), cell = tree.add("AXCell", under: row)
+        let file = tree.add("AXTextField", value: "setup.command", under: cell), secret = tree.add("AXTextField", subrole: "AXSecureTextField", value: "••••", under: cell)
+        func target(_ hit: Int, in app: HandsApp) -> HandsTarget { AccessibilityWalk.target(hit: hit, in: app, parent: { tree.parents[$0] }, read: tree.read) }
+        #expect(target(file, in: finder).name == "setup.command" && target(secret, in: finder).name == nil)
+        #expect(target(file, in: HandsApp(name: "Safari")).name == nil, "anywhere else that is what somebody typed")
+    }
+
+    /// Firefox's list of downloads: the row says which file it is, the line that was hit only how large.
+    @Test func aRowSaysMoreThanTheLineThatWasHit() {
+        let tree = Tree()
+        let row = tree.add("AXRow", "setup.command Completed — 1.2 MB"), line = tree.add("AXStaticText", value: "Completed — 1.2 MB", under: row), show = tree.add("AXButton", "Show in Finder", under: row)
+        func target(_ hit: Int) -> HandsTarget { AccessibilityWalk.target(hit: hit, in: HandsApp(name: "Firefox"), parent: { tree.parents[$0] }, read: tree.read) }
+        #expect(target(line) == HandsTarget(role: "AXStaticText", name: "setup.command Completed — 1.2 MB", app: "Firefox"))
+        #expect(target(show).name == "Show in Finder")
+    }
+
+    @Test func aLinkSaysWhatKindOfAddressItLeadsTo() {
+        let tree = Tree()
+        let link = tree.add("AXLink", "View agenda"), label = tree.add("AXStaticText", value: "View agenda", under: link)
+        tree.nodes[link].scheme = "Shortcuts"
+        let target = AccessibilityWalk.target(hit: label, in: HandsApp(name: "Mail"), parent: { tree.parents[$0] }, read: tree.read)
+        #expect(target == HandsTarget(role: "AXLink", name: "View agenda", app: "Mail", scheme: "shortcuts"))
     }
 
     @Test func passwordManagersAreNeverRead() {

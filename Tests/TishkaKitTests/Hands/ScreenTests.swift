@@ -220,6 +220,23 @@ import Testing
         #expect(monitor.user.acts == 3, "a click on the island is an answer to him")
     }
 
+    /// The system keeps ⌘Tab to itself, and all that anyone else sees of it is the ⌘.
+    @Test func goingToAnotherAppByKeyIsSeenByTheKeyThatIsHeld() throws {
+        func modifiers(_ flags: CGEventFlags) throws -> NSEvent {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: 55, keyDown: true))
+            (event.type, event.flags) = (.flagsChanged, flags)
+            return try #require(NSEvent(cgEvent: event))
+        }
+        monitor.saw(try modifiers(.maskShift), elsewhere: true)
+        #expect(monitor.user.acts == 0, "a capital letter")
+        monitor.saw(try modifiers(.maskCommand), elsewhere: true)
+        #expect(monitor.user.acts == 1 && monitor.user.clicks == 0)
+        monitor.saw(try modifiers([]), elsewhere: true)
+        #expect(monitor.user.acts == 1, "letting go of it is nothing more")
+        monitor.saw(try modifiers(.maskCommand), elsewhere: true)
+        #expect(monitor.user.acts == 2)
+    }
+
     @Test func onlyAPlainEscCounts() {
         func counts(_ keyCode: UInt16 = 53, _ modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false) -> Bool {
             UserMonitor.counts(keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat)

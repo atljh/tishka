@@ -36,6 +36,14 @@ public enum HandsAction: Sendable, Equatable {
         }
     }
 
+    /// Can bring another app forward. Text alone cannot.
+    var bringsForward: Bool {
+        switch self {
+        case .click, .pressElement, .drag, .key, .holdKey, .open, .quitApp: true
+        default: pressesReturn
+        }
+    }
+
     /// The key it presses or holds.
     var combo: KeyCombo? {
         switch self {

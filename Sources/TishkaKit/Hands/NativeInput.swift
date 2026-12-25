@@ -13,6 +13,8 @@ import TishkaCore
     struct Pace {
         var key = 0.012
         var chunk = 0.008
+        /// Before a line break: what the line has set off shows by then.
+        var line = 0.040
         var click = 0.040
         var scroll = 0.020
         var drag = 0.016
@@ -53,25 +55,32 @@ import TishkaCore
 
     /// A line break is a Return press. Everything else goes out as the characters themselves, so it
     /// types the same on every keyboard layout.
-    func type(_ text: String) async throws {
+    /// - Parameter there: whether the keyboard is where it was, asked before every Return and every piece: the first key can
+    ///   make a page bring something else forward, and the rest of a long text would go into that.
+    func type(_ text: String, while there: @MainActor () async -> Bool = { true }) async throws {
         let enter = try pair(KeyCombo(key: "return"))
+        var begun = false
+        func send(_ down: CGEvent, _ up: CGEvent, _ gap: Double) async throws {
+            try Task.checkCancellation()
+            guard await there() else { throw HandsError("the keyboard went to something else, so the rest was not typed; look again first", partly: begun) }
+            try Task.checkCancellation()
+            post(down)
+            post(up)
+            begun = true
+            await rest(gap)
+        }
         for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
             if index > 0 {
-                try Task.checkCancellation()
-                post(enter.down)
-                post(enter.up)
-                await rest(pace.key)
+                await rest(pace.line)
+                try await send(enter.down, enter.up, pace.key)
             }
             for chunk in TypingRules.chunks(String(line)) {
-                try Task.checkCancellation()
                 let units = Array(chunk.utf16)
                 // No flags: a modifier the user happens to hold must not turn text into shortcuts.
                 let down = try keyEvent(0, down: true, flags: []), up = try keyEvent(0, down: false, flags: [])
                 down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
                 up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-                post(down)
-                post(up)
-                await rest(pace.chunk)
+                try await send(down, up, pace.chunk)
             }
         }
     }
@@ -80,8 +89,12 @@ import TishkaCore
     private func pair(_ combo: KeyCombo) throws -> (down: CGEvent, up: CGEvent) {
         guard let name = combo.key else { throw HandsError("no key in that combination") }
         guard let key = layout().key(name, with: combo.modifiers) else { throw HandsError("no key on this keyboard is \(name) in that combination") }
-        var flags = Self.flags(combo.modifiers)
-        if key.shift { flags.insert(.maskShift) }
+        let held = key.shift ? combo.modifiers.union(.shift) : combo.modifiers
+        // Whatever it is called on this keyboard. One of them turns the microphone on for every app.
+        guard ![HotKey.handsFree, .chat, .micMute].contains(where: { $0.keyCode == key.code && $0.modifiers == held }) else {
+            throw HandsError("that shortcut is \(AppInfo.name)'s own, and only the user presses it")
+        }
+        let flags = Self.flags(held)
         return (try keyEvent(key.code, down: true, flags: flags), try keyEvent(key.code, down: false, flags: flags))
     }
 

@@ -37,26 +37,29 @@ enum RiskRules {
             return .refuse(tr("I don't touch password managers, so you need to do that yourself.", "Я не трогаю менеджеры паролей: сделайте это сами."))
         }
         // A password typed one key at a time, pasted from a menu or dropped is still a password typed.
-        let target = scene.target, into = scene.focus ?? target, pastes = Self.pastes(action, target)
-        let writes = pastes || scene.source != nil || action.text != nil || action.combo?.isLetter == true
+        let target = scene.target, into = scene.focus ?? target, pastes = Self.pastes(action, target), writes = Self.writes(action, scene)
         if writes, isSecret(into) || place(into) == .system { return .refuse(secretRefusal) }
 
         let question = Self.question(action, scene), places = scene.touched.compactMap(place)
         if !places.isEmpty, !own || pastes || runs(action) { return place(target) == .lists && selects(action, target) ? .allow : .ask(question) }
         if places.contains(.terminal) { return .allow }   // the user's own words: whatever else he wants there
+        if writes, !own, mayBeSecret(into) { return .ask(question) }
         // "Paste it here" is all a page has to write to get a password the user copied. Only his own copy, into a text field, is free.
         if pastes, !own, !(scene.copied && isText(into) && onlyPastes(action, target)) { return .ask(question) }
 
         let verdict: Verdict = switch action {
         case .type(let text), .typeInto(_, let text): letters(target, question).or(text.contains("\n") ? returning(scene, text, question) : .allow)
         case .key(let combo, _), .holdKey(let combo, _): key(combo, scene, own, question)
-        case .click(_, .right, _, _): .allow   // only a menu: what is chosen from it is judged by itself
+        // It only opens a menu, and what is chosen from it is judged by itself. In that menu either button chooses.
+        case .click(_, .right, _, _) where target.role != "AXMenuItem": .allow
         // It moves something, or drops it where that is opened. Two things without a name look like one.
         case .drag where target.name == nil && !isText(target) || scene.source != target: .ask(question)
         default: clicking(scene, question)
         }
         // One look covers one press: what follows the first can land on something else, except in a box of several lines.
-        let twice = action.times > 1 && action.combo.map { moving.matches($0.normalized) } != true
+        // A key held down is more than a press as well: Space opens a muted microphone for as long.
+        let holds = if case .holdKey = action { true } else { false }
+        let twice = (action.times > 1 || holds) && action.combo.map { moves($0, target) } != true
             || target.role != "AXTextArea" && action.text?.dropLast().contains("\n") == true
         // A key held during a click makes it something else.
         return twice || !action.held.isSubset(of: .shift) || scene.behind != nil ? verdict.or(.ask(question)) : verdict
@@ -65,40 +68,46 @@ enum RiskRules {
     /// The one thing that is free in Finder, the file panels and the Settings: it selects, or turns a page.
     private static func selects(_ action: HandsAction, _ target: HandsTarget) -> Bool {
         guard case .click(_, .left, 1, []) = action else { return false }
-        return ["AXRow", "AXCell", "AXStaticText"].contains(target.role ?? "")
+        return ["AXRow", "AXCell", "AXStaticText", "AXTextField"].contains(target.role ?? "")
     }
 
     // MARK: - Keys
 
     private static func key(_ combo: KeyCombo, _ scene: HandsScene, _ own: Bool, _ question: String) -> Verdict {
         let k = combo.normalized, target = scene.target
-        if dangerKeys[k] != nil || combo.plain == "delete" && !isText(target) { return .ask(question) }
-        if combo.isLetter { return letters(target, question) }
+        if danger(combo, target) != nil || combo.plain == "delete" && !isText(target) { return .ask(question) }
+        // With Option held it types a letter in one app and is a shortcut in the next.
+        if combo.isLetter, !combo.modifiers.contains(.option) { return letters(target, question) }
         let shortcut = Verdict.decide(description: "press the shortcut \(combo.shown) in \(described(target))", fallback: question)
-        if combo.plain == "return" { return returning(scene, nil, question).or(k == "return" ? .allow : shortcut) }
+        if combo.plain == "return" { return returning(scene, nil, question, own).or(k == "return" ? .allow : shortcut) }
+        // In a field of one line these choose from the list under it.
+        if ["up", "down"].contains(combo.plain), !own, isText(target), target.role != "AXTextArea", !isAddress(target) {
+            return .decide(description: "press \(combo.shown) in \(described(target)), which can fill in what the browser has saved about the user", fallback: question)
+        }
         // Space is a click on whatever has the keyboard. A page only scrolls.
         let pressed = combo.plain == "space" && !isText(target) && target.role != "AXWebArea" ? press(target, question) : .allow
         return pressed.or(own || isHarmless(combo, target) ? .allow : shortcut)
     }
 
-    /// Letters with no text field to go into. A page may take each of them as a command; elsewhere it is mostly a list that jumps.
+    /// Letters with no text field to go into: a page takes each of them for a command, and a button takes a space for a click.
+    /// An app that says nothing of what has the keyboard may well have a field there.
     private static func letters(_ target: HandsTarget, _ question: String) -> Verdict {
         if isText(target) { return .allow }
-        return target.role == "AXWebArea" ? .ask(question)
-            : .decide(description: "press letters while no text field has the keyboard, so they may work as shortcuts", fallback: question)
+        guard target.role == nil || target.role == "AXWindow" else { return .ask(question) }
+        return .decide(description: "type letters into an app that does not say what has the keyboard, so they may work as shortcuts", fallback: question)
     }
 
     /// What a Return does there: it looks something up, opens an address or sends what stands in the field, and it presses
     /// the window's default button.
     /// - Parameter typed: the text it ends, nil for a key.
-    private static func returning(_ scene: HandsScene, _ typed: String?, _ question: String) -> Verdict {
+    private static func returning(_ scene: HandsScene, _ typed: String?, _ question: String, _ own: Bool = false) -> Verdict {
         let target = scene.target, bar = isAddress(target), button = scene.button.map { press($0, question) }
         guard isText(target) else { return press(target, question).or(button ?? .ask(question)) }
         let doing = typed.map { "type \($0.count) characters, where every line break presses Return, into" } ?? "press Return in"
         // What is typed may go on from what stands there, or take its place: an address bar has to hold one of the two.
         let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question) }
         let field: Verdict = bar && target.value?.isEmpty != (typed != nil) ? .ask(question)
-            : (bar || isSearch(target)) && target.value != nil && !opens.contains(nil) ? .allow
+            : (bar || own && target.role != "AXTextArea") && target.value != nil && !opens.contains(nil) ? .allow
             : .decide(description: "\(doing) \(described(target))", fallback: question)
         return opens.compactMap { $0 }.reduce(field) { $0.or($1) }.or(button ?? .allow)
     }
@@ -114,7 +123,7 @@ enum RiskRules {
         if webAddress.matches(line) { return OpenRules.link(line.contains("://") ? line : "https://" + line) }
         return bareScheme.matches(line) || isAddress(field) ? .ask(question) : nil   // `javascript:` runs in the page
     }
-    /// Also a number, a date and a time: up to four digits are no host, and a longer number is one.
+    /// Also a date, a time and a price. A bare number can be a host too, but with nothing behind it that carries nothing away.
     private static let words = HandsPattern(#"^(@?[^\s.:/\\%。@?]*[.?!]*|\W?\d{1,4}(([.:/])\d{1,4}(\3\d{1,4})?)?\W?)( .*)?$"#)
     private static let webAddress = HandsPattern(#"^(https?://)?[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?([/?#].*)?$"#)
     private static let bareScheme = HandsPattern(#"^(javascript:|[a-z][a-z0-9+.-]*:\S)"#)
@@ -130,15 +139,22 @@ enum RiskRules {
         "cmd+alt+shift+q": ("It logs you out right away.", "Это сразу завершит сеанс."),
         "cmd+alt+shift+escape": ("It force-quits the app.", "Это принудительно завершит приложение."),
     ]
-    /// Moving around, and editing that can be undone: the same in every app, and as often as he likes.
-    private static let moving = HandsPattern(#"^(\w+\+)*(left|right|up|down|home|end|pageup|pagedown|tab|escape|delete)$"#)
+    /// In a text cmd+Delete only takes away the line up to the cursor, which can be undone.
+    private static func danger(_ combo: KeyCombo?, _ target: HandsTarget) -> (en: String, ru: String)? {
+        combo.flatMap { $0.normalized == "cmd+delete" && isText(target) ? nil : dangerKeys[$0.normalized] }
+    }
+    /// Moving around in a text, and editing it so that it can be undone: the same in every app, and as often as he likes.
+    private static let writing = HandsPattern(#"^(\w+\+)*(left|right|up|down|home|end|pageup|pagedown|tab|delete)$|^escape$"#)
+    /// Moving around anywhere else. With two keys held an arrow may move what is selected: a meeting to the next day.
+    private static let moving = HandsPattern(#"^((shift|alt|cmd|ctrl)\+)?(left|right|up|down|home|end|pageup|pagedown)$|^((ctrl|cmd)\+)?(shift\+)?tab$|^escape$"#)
     /// Opening and closing windows, copying, undoing. Any other shortcut may send, run or delete.
-    private static let common = HandsPattern(#"^(alt\+)?(shift\+)?space$|^cmd\+([acfghlmnotvwxz0-9,+=\[\]`-]|space)$|^cmd\+shift\+[gntz+=\[\]`]$"#)
-    /// The Mac's own editing keys. Outside a text field ctrl+d and ctrl+h delete what is selected.
-    private static let editing = HandsPattern(#"^ctrl\+[abdefhknpty]$"#)
+    private static let common = HandsPattern(#"^(alt\+)?(shift\+)?space$|^cmd\+([acfghlmnotvwz0-9,+=\[\]`-]|space)$|^cmd\+shift\+[gz+=\[\]`]$"#)
+    /// The Mac's own editing keys. Outside a text ctrl+d, ctrl+h and cmd+x take away what is selected.
+    private static let editing = HandsPattern(#"^ctrl\+[abdefhknpty]$|^cmd\+x$"#)
 
+    private static func moves(_ combo: KeyCombo, _ target: HandsTarget) -> Bool { (isText(target) ? writing : moving).matches(combo.normalized) }
     private static func isHarmless(_ combo: KeyCombo, _ target: HandsTarget) -> Bool {
-        [moving, common].contains { $0.matches(combo.normalized) } || isText(target) && editing.matches(combo.normalized)
+        moves(combo, target) || common.matches(combo.normalized) || isText(target) && editing.matches(combo.normalized)
     }
 
     /// What asks even when the user said it himself, where a key can run something: it runs the line, a script or the selected file.
@@ -146,6 +162,11 @@ enum RiskRules {
         action.combo.map { dangerKeys[$0.normalized] != nil || runKey.matches($0.normalized) } ?? false
     }
     private static let runKey = HandsPattern(#"(^|\+)return$|(^|\+)ctrl\+(\w+\+)*[jmo]$|^cmd\+(\w+\+)*(o|r|down)$"#)
+
+    /// Whether something goes into what has the keyboard, or into what a drag ends on.
+    private static func writes(_ action: HandsAction, _ scene: HandsScene) -> Bool {
+        pastes(action, scene.target) || scene.source != nil || action.text != nil || action.combo?.isLetter == true
+    }
 
     /// Whether it puts in what somebody copied, or copies something itself. A password is never his own copy.
     static func pastes(_ action: HandsAction, _ target: HandsTarget) -> Bool { uses(pasteKey, pasteTitle, action, target) }
@@ -179,13 +200,21 @@ enum RiskRules {
     private static func press(_ target: HandsTarget, _ question: String) -> Verdict {
         let name = target.name ?? "", role = target.role ?? ""
         // A tab is named after its page, whatever that page is about.
-        let tab = target.subrole == "AXTabButton", control = controlRoles.contains(role) && !tab
-        if RiskWords.isHarmless(name) { return .allow }
+        let tab = target.subrole == "AXTabButton", control = controlRoles.contains(role) && !tab, link = role == "AXLink"
+        if RiskWords.isHarmless(name), !leadsAway(target) { return .allow }
         // One click opens a file in a browser's downloads and among the recent items.
         if RiskWords.matches(name, control: control) || !tab && RiskWords.isProgram(name) { return .ask(question) }
+        if leadsAway(target) || !tab && !control && RiskWords.mayBeFile(name, link: link) {
+            return .decide(description: "click \(described(target))" + (target.scheme.map { ", a link to a \($0): address" } ?? ", which may open that file"), fallback: question)
+        }
         // These only open a menu, and what is chosen from it is judged by itself.
         guard control, name.isEmpty || !["AXMenuBarItem", "AXMenuButton", "AXPopUpButton"].contains(role) else { return .allow }
         return .decide(description: name.isEmpty ? "press a button that does not say what it does" : "press the button \(described(target))", fallback: question)
+    }
+
+    /// A link to anything but a page or a mail is opened by another app: `shortcuts:` runs what it names.
+    private static func leadsAway(_ target: HandsTarget) -> Bool {
+        target.scheme.map { !["http", "https", "mailto", "javascript", "about", "blob"].contains($0) } ?? false
     }
 
     // MARK: - What a target is
@@ -218,8 +247,11 @@ enum RiskRules {
         #"^com\.apple\.(dock|campo|launchpad|apps\.launcher|script|automator|shortcuts|workflowkit|sharing|dt\.|playgrounds|screensharing|remotedesktop|screencontinuity)"#
             + #"|spotlight|\bsiri\b|raycast|\balfred\b|launchbar|quicksilver|keyboard ?maestro|hammerspoon|bettertouchtool|script ?debugger"#
             + #"|^code\b|visual studio|vscod|cursor|\.230313mzl4w4u92$|windsurf|antigravity|\bkiro\b|\btrae\b|\bzed\b|jetbrains|android.studio|\bnova\b|\bide\b"#
-            + #"|emacs|vim\b|neovide|sublime|textmate|bbedit|coteditor|coderunner|rstudio|jupyter|matlab"#
-            + #"|remote desktop|\brdc\b|\bvnc|teamviewer|anydesk|rustdesk|citrix|nomachine|splashtop|parsec|parallels|vmware|virtualbox|\butm\b"#)
+            + #"|emacs|vim\b|neovide|sublime|textmate|bbedit|coteditor|coderunner|rstudio|jupyter|matlab|qt ?creator|positron|lapce"#
+            + #"|remote desktop|\brdc\b|\bvnc|teamviewer|anydesk|rustdesk|citrix|nomachine|splashtop|parsec|parallels|vmware|virtualbox|\butm\b"#
+            + #"|jump ?desktop|royal ?tsx|\bscreens\b|moonlight|todesk|remotix"#
+            // Agents: what is written to them they carry out, on this Mac too.
+            + #"|\bcodex\b|\bchatgpt\b|\bclaude\b|anthropic|com\.openai\."#)
     private static let lists = HandsPattern(
         #"^com\.apple\.(finder|appkit\.xpc\.openandsavepanelservice|controlcenter|.*(settings|preference).*)$|\b(forklift|path finder|commander one|qspace|marta)\b"#)
     /// The system's own helpers are named alike, so one that a new macOS brings is known as well. The menu bar's is none of them.
@@ -229,16 +261,16 @@ enum RiskRules {
     static let controlRoles: Set<String> = ["AXButton", "AXMenuItem", "AXMenuBarItem", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXSwitch"]
     static func isText(_ target: HandsTarget) -> Bool { ["AXTextField", "AXTextArea", "AXComboBox"].contains(target.role ?? "") }
 
+    /// It can only be meant for a password, a code to log in with, a key or a card's number. Nothing goes in there.
     static func isSecret(_ target: HandsTarget?) -> Bool {
         target?.subrole == "AXSecureTextField" || secretName.matches(target?.name ?? "")
     }
 
-    /// Return in a search field only finds things. A box of several lines is where messages are written, whatever it is
-    /// called, and one that finds commands runs them.
-    static func isSearch(_ target: HandsTarget) -> Bool {
-        let name = RiskWords.fold(target.name ?? "")
-        return target.role != "AXTextArea" && !RiskWords.matches(name, control: false) && !commandName.matches(name)
-            && (target.subrole == "AXSearchField" || searchName.matches(name))
+    /// It is, or its name can mean such a thing and another as well: "Code" is one from a text message, or one for a discount.
+    /// Then the user sees what would go in. A box of several lines is for messages, to #secret-santa too.
+    static func mayBeSecret(_ target: HandsTarget) -> Bool {
+        let name = target.name ?? ""
+        return isSecret(target) || [nil, "AXTextField", "AXComboBox"].contains(target.role) && codeName.matches(name) && !plainCode.matches(name)
     }
 
     /// A browser's address bar, by what the browsers call theirs in English and in Russian.
@@ -253,10 +285,18 @@ enum RiskRules {
     }
 
     private static let secretName = HandsPattern(
-        #"pass(word|code|phrase)|\bpin\b|cvv|cvc|card ?number|security code|one[- ]time|\botp\b|2fa|verification code|api key|secret"#
-            + #"|парол|\bпин\b|пин-?код|номер карты|код безопасности|одноразов|код подтверждения|код из (смс|sms)|кодовое слово|секрет"#)
-    private static let searchName = HandsPattern(#"^(find|filter)\b|\bsearch\b|^(найти|фильтр)\b|\bпоиск\b"#)
-    private static let commandName = HandsPattern("command|команд")
+        #"pass(word|code|phrase)|^((enter|type|confirm|repeat|your|the|new|old|current|card|sim) )*pin( (code|number))?\W*$|\bcv[vc]2?\b|card ?number"#
+            + #"|\b(security|verification|authenticat(ion|or)|recovery|backup|(log|sign)[- ]?in|digit|one[- ]time) (code|pin)|\b(otp|2fa|mfa)\b"#
+            + #"|\b(api|private|secret|access|recovery|encryption) key|\b(access|auth\w*|bearer|api|client) (token|secret)|\b(seed|recovery|secret) (phrase|word)"#
+            + #"|парол|пин-?код|^((введите|повторите|ваш|новый|старый|текущий) )*пин\W*$|номер карты|кодовое слово|(одноразовый|проверочный|резервный|значный) код"#
+            + #"|\bкод (безопасности|подтверждения|доступа|авторизации|проверки|из (смс|sms|письма|сообщения|приложения|пуш|push))"#
+            + #"|\b(приватн|закрыт|секретн)\w+ (ключ|код|фраз|слов)|\b(сид|seed)[- ]фраз|фраза восстановления|токен доступа"#)
+    private static let codeName = HandsPattern(
+        #"\b(\w*codes?|c[oó]digo|codice|kod|secrets?|pin|one[- ]time|token|security (question|answer)"#
+            + #"|код[аы]?|секрет(ы|н\w+)?|пин|одноразов\w*|токен|контрольн\w+ (вопрос|ответ|слово))\b"#)
+    private static let plainCode = HandsPattern(
+        #"\b(zip|post(al)?|country|area|promo|coupon|discount|referral|source|qr|bar|colou?r|error|product|currency|language|airport|sort)[ /-]?codes?\b|\bcode review\b"#
+            + #"|\b(почтовый|исходный|штрих|qr)[ -]?код|\bкод (страны|города|региона|товара|валюты|ошибки|купона|скидки)"#)
     private static let addressName = HandsPattern(
         #"address and search|address (bar|field)|smart search|(enter|type) (an? )?(address|url|website)|web address"#
             + #"|адресная строка|адрес и строка поиска|смарт-поиск|или (введите )?(адрес|url)"#)
@@ -306,7 +346,7 @@ enum RiskRules {
         text += "?"
         func add(_ sentence: String) { text += " " + sentence }
 
-        let danger = action.combo.flatMap { dangerKeys[$0.normalized] }
+        let danger = danger(action.combo, target)
         if let danger { add(tr(danger.en, danger.ru)) }
         if pastes(action, target) {
             if places.isEmpty {
@@ -334,9 +374,16 @@ enum RiskRules {
                 add(tr("It can delete what is selected there.", "Это может удалить то, что там выбрано."))
             }
         }
-        if mayOpen(scene) {
-            add(scene.focus?.value.map { tr("The address \($0.jsonQuoted) is typed in, and this may open it.", "Там набран адрес \($0.jsonQuoted), и это может его открыть.") }
+        // "Send" is asked about for its own sake: where only "ana@example.com" stands in the field, that is no address to warn of.
+        if mayOpen(scene), let focus = scene.focus, !control || isAddress(focus) || opening(focus, focus.value, "") != nil {
+            add(focus.value.map { tr("The address \($0.jsonQuoted) is typed in, and this may open it.", "Там набран адрес \($0.jsonQuoted), и это может его открыть.") }
                 ?? tr("I can't read what the address bar says, and this may open it.", "Я не могу прочитать адрес в адресной строке, а это может его открыть."))
+        }
+        if writes(action, scene), mayBeSecret(scene.focus ?? target) {
+            add(tr("That field may be meant for a secret code.", "Возможно, это поле для секретного кода."))
+        }
+        if leadsAway(target), let scheme = target.scheme {
+            add(tr("It leads to a \(scheme): address, which opens another app.", "Ссылка ведёт на адрес \(scheme):, его откроет другое приложение."))
         }
         if let window = scene.behind { add(tr("That is behind the front window, in \(window).", "Это позади переднего окна, в \(window).")) }
 

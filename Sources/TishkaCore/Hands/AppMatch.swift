@@ -8,33 +8,46 @@ public enum AppMatch {
     ///  2. the name starts with what was said, or ends with it at a word ("code" is Visual Studio Code, not Xcode)
     ///  3. one word of the name is what was said
     ///  4. a slip of the tongue: one letter off from five letters, two from eight
-    public static func pick<T>(_ said: String, among candidates: [(name: String, value: T)]) -> T? {
-        let want = spoken[flat(said)] ?? flat(said)
+    /// - Parameter whole: only the name itself, or its end at a word, a year or a version behind it aside. For quitting:
+    ///   "close the note" is not Notes, and nothing asks before what the user said himself is done.
+    public static func pick<T>(_ said: String, among candidates: [(name: String, value: T)], whole: Bool = false) -> T? {
+        // As it was said first: Apple's apps go by their Russian names on a Mac in Russian, and by the English ones elsewhere.
+        var want: String? = flat(said)
+        while let name = want {
+            if let app = find(name, candidates, whole) { return app }
+            want = spoken[name]
+        }
+        return nil
+    }
+
+    private static func find<T>(_ want: String, _ candidates: [(name: String, value: T)], _ whole: Bool) -> T? {
         guard !want.isEmpty, !pointing.contains(want) else { return nil }
-        let all = candidates.map { (flat: flat($0.name), words: words($0.name), value: $0.value) }
+        let all = candidates.map { app in
+            let words = words(app.name), end = whole ? words.lastIndex { !$0.allSatisfy(\.isNumber) }.map { $0 + 1 } ?? 0 : words.count
+            return (flat: words[..<end].joined(), words: words, value: app.value)
+        }
         func first(_ fits: ((flat: String, words: [String], value: T)) -> Bool) -> T? {
             all.enumerated().filter { fits($0.element) }
                 .min { ($0.element.flat.count, $0.offset) < ($1.element.flat.count, $1.offset) }?.element.value
         }
         return first { $0.flat == want }
-            ?? first { $0.flat.hasPrefix(want) || ($0.flat.hasSuffix(want) && $0.words.contains(where: want.hasPrefix)) }
-            ?? first { $0.words.contains(want) }
-            ?? (want.count >= 5 ? first { edits($0.flat, want) <= (want.count >= 8 ? 2 : 1) } : nil)
+            ?? first { !whole && $0.flat.hasPrefix(want) || ($0.flat.hasSuffix(want) && $0.words.contains(where: want.hasPrefix)) }
+            ?? (whole ? nil : first { $0.words.contains(want) })
+            ?? (!whole && want.count >= 5 ? first { edits($0.flat, want) <= (want.count >= 8 ? 2 : 1) } : nil)
     }
 
     /// "Close it" points at something that only a model can work out. No app is called that, though iTerm begins with it.
     private static let pointing: Set<String> = ["it", "this", "that", "them", "these", "those", "all", "everything",
                                                 "это", "этот", "эту", "эти", "все", "его", "ее", "их"]
 
-    /// What people say, for the names no rule above can reach. Apple's own apps answer to their
-    /// Russian names whatever language the system is in.
-    private static let spoken = [
-        "vscode": "visualstudiocode", "settings": "systemsettings", "preferences": "systemsettings", "iterm": "iterm2",
-        "настройки": "systemsettings", "системныенастройки": "systemsettings", "сафари": "safari", "хром": "googlechrome",
-        "почта": "mail", "почту": "mail", "заметки": "notes", "календарь": "calendar", "калькулятор": "calculator",
-        "терминал": "terminal", "музыка": "music", "музыку": "music", "сообщения": "messages", "фото": "photos",
-        "карты": "maps", "напоминания": "reminders", "файндер": "finder", "контакты": "contacts", "погода": "weather",
-        "погоду": "weather", "часы": "clock", "книги": "books", "диктофон": "voicememos", "телеграм": "telegram",
+    /// What else a name can be looked for under, one step after the other: "почту" is Почта, and that is Mail.
+    static let spoken = [
+        "vscode": "visualstudiocode", "settings": "systemsettings", "preferences": "systemsettings", "iterm": "iterm2", "zoom": "zoomus",
+        "настройки": "системныенастройки", "системныенастройки": "systemsettings", "сафари": "safari", "хром": "googlechrome",
+        "почту": "почта", "почта": "mail", "заметки": "notes", "календарь": "calendar", "калькулятор": "calculator",
+        "терминал": "terminal", "музыку": "музыка", "музыка": "music", "сообщения": "messages", "фото": "photos",
+        "карты": "maps", "напоминания": "reminders", "файндер": "finder", "контакты": "contacts", "погоду": "погода",
+        "погода": "weather", "часы": "clock", "книги": "books", "диктофон": "voicememos", "телеграм": "telegram",
     ]
 
     static func flat(_ text: String) -> String {

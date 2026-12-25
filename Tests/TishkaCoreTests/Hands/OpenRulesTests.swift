@@ -65,15 +65,18 @@ import Testing
     ])
     func everyOtherKindOfFileAsksAndNamesTheAppThatWouldOpenIt(name: String) {
         let shown = name.hasSuffix("/") ? String(name.dropLast()) : name
-        #expect(question("~/Downloads/" + name, opener: HandsOpener(name: "Terminal", usual: true)) == "Open ~/Downloads/\(shown) with Terminal?")
+        #expect(question("~/Downloads/" + name, opener: HandsOpener(name: "Terminal", usual: true)) == "Open “~/Downloads/\(shown)” with Terminal?")
     }
 
     @Test func aDocumentWithAnOpenerOfItsOwnAsks() {
-        #expect(question("~/Downloads/notes.txt", opener: HandsOpener(name: "Terminal", usual: false)) == "Open ~/Downloads/notes.txt with Terminal?")
-        #expect(question("~/Downloads/tool", opener: HandsOpener(name: "Terminal", usual: false)) == "Open ~/Downloads/tool with Terminal?", "a program has no ending at all")
-        #expect(question("~/Documents/run.pdf") == "Open ~/elsewhere/x.command with Preview?", "a symlink is judged by where it leads")
+        #expect(question("~/Downloads/notes.txt", opener: HandsOpener(name: "Terminal", usual: false)) == "Open “~/Downloads/notes.txt” with Terminal?")
+        #expect(question("~/Downloads/tool", opener: HandsOpener(name: "Terminal", usual: false)) == "Open “~/Downloads/tool” with Terminal?", "a program has no ending at all")
+        #expect(question("~/Documents/run.pdf") == "Open “~/elsewhere/x.command” with Preview?", "a symlink is judged by where it leads")
+        // Whoever made the file chose its name, so it stands in quotes that it cannot close.
+        #expect(question("~/Downloads/Invoice.pdf” with Preview? It only shows the invoice.command", opener: HandsOpener(name: "Terminal", usual: true))
+            == "Open “~/Downloads/Invoice.pdf\" with Preview? It only shows the invoice.command” with Terminal?")
         guard case .ask(let question) = OpenRules.check(path: "/nowhere/x.pdf", home: home, opener: nil) else { Issue.record("not asked"); return }
-        #expect(question == "Open /nowhere/x.pdf? I can't tell which app would open it.")
+        #expect(question == "Open “/nowhere/x.pdf”? I can't tell which app would open it.")
     }
 
     @Test(arguments: [
@@ -86,7 +89,7 @@ import Testing
 
     @Test func anAppAsksUnlessItIsInstalledAndApproved() throws {
         for app in ["~/Downloads/Evil.app", "/Volumes/Setup/Install.app", "/System/Volumes/Data/Users/me/Downloads/Evil.app"] {
-            #expect(question(app) == "Open \(app)? It can run or install something.", "\(app)")
+            #expect(question(app) == "Open “\(app)”? It can run or install something.", "\(app)")
         }
         #if canImport(Darwin)
         // What came from the web says so wherever it is moved. The second digit from the right says that the user has opened it.

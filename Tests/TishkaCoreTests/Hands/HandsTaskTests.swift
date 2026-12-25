@@ -106,7 +106,7 @@ import Testing
 
         let held = Rig()
         held.show(fiveLinks)
-        held.llm.then(.calls(("hold_key", ["keys": "space", "seconds": 200, "say": ""])))
+        held.llm.then(.calls(("hold_key", ["keys": "down", "seconds": 200, "say": ""])))
         held.desktop.during = { [clock = held.clock] input in
             if case .holdKey(_, let seconds) = input { try await clock.sleep(until: clock.now.addingTimeInterval(seconds)) }
         }
@@ -236,6 +236,126 @@ import Testing
         #expect(rig.desktop.reads == ["TextEdit", "TextEdit", "Notes"], "Mail was the user's doing and is never read")
         #expect(outcome.app == "Notes")
         #expect(rig.last?.project == "Notes")
+    }
+
+    /// Only a press, a key or an `open` brings another app forward. Whoever comes right after he typed or waited is the user's.
+    @Test(arguments: [false, true]) func aSwitchRightAfterHeTypedIsTheUsersDoing(waits: Bool) async {
+        rig.desktop.running = [rig.desktop.front!, mail]
+        rig.show(fiveLinks)
+        rig.show([button(1, "Divorce papers", role: "AXStaticText")] + fiveLinks.dropFirst(), app: "Mail")
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "")
+        rig.answers = [true]
+        let typing = Tool.type("Dear diary, ")
+        rig.llm.then(waits ? .calls(typing, Tool.wait(3)) : .calls(typing), .calls(Tool.type("today")), .says("Done."))
+        rig.llm.before { [rig] n in await MainActor.run { if n == 2, !waits { rig.desktop.front = mail } } }
+        async let running = rig.engine.run(task: "write my diary")
+        if waits {
+            await rig.eventually("waiting") { rig.clock.waits.contains(3) }
+            rig.desktop.front = mail
+            rig.clock.advance(by: 3)
+        }
+        #expect(await running.app == "TextEdit")
+        #expect(!rig.desktop.reads.contains("Mail") && !rig.desktop.meant.contains("Mail"))
+        #expect(!rig.llm.requests.indices.contains { rig.llm.text($0 + 1).contains("Divorce") }, "nothing of it goes to the model")
+        #expect(rig.questions == ["You are in Mail now. Go back to TextEdit and carry on?"])
+    }
+
+    /// The user clicked, so whatever is in front now is theirs, even right after something he pressed.
+    @Test func aSwitchByTheUsersOwnHandIsNeverFollowed() async {
+        rig.desktop.running = [rig.desktop.front!, mail]
+        rig.show(fiveLinks)
+        rig.show(fiveLinks, app: "Mail")
+        rig.answers = [true]
+        rig.llm.then(.calls(Tool.press(1)), .calls(Tool.press(2)), .says("Done."))
+        rig.llm.before { [rig] n in await MainActor.run { if n == 2 { (rig.desktop.front, rig.desktop.user.acts) = (mail, 1) } } }
+        #expect(await rig.engine.run(task: "stay").app == "TextEdit")
+        #expect(!rig.desktop.reads.contains("Mail") && rig.questions.count == 1)
+    }
+
+    /// A game takes ten seconds to start. It did not run when he pressed "Play", so it is his doing however late it comes.
+    @Test func anAppThatHeStartedIsFollowedHoweverLateItComes() async {
+        let game = HandsApp(name: "Game", pid: 3)
+        rig.desktop.running = [rig.desktop.front!, mail]
+        rig.show(fiveLinks)
+        rig.show(fiveLinks, app: "Game")
+        rig.llm.then(.calls(Tool.press(1)), .calls(Tool.screenshot), .calls(Tool.screenshot), .says("Done."))
+        rig.llm.before { [rig] n in
+            await MainActor.run { if n == 3 { (rig.desktop.front, rig.desktop.running) = (game, rig.desktop.running + [game]) } }
+        }
+        #expect(await rig.engine.run(task: "start the game").app == "Game")
+        #expect(rig.questions.isEmpty && rig.desktop.reads == ["TextEdit", "TextEdit", "TextEdit", "Game"])
+    }
+
+    @Test func whoeverComesForwardDuringAQuestionIsTheUsers() async {
+        rig.desktop.running = [rig.desktop.front!, mail]
+        rig.show([button(1, "Send")] + fiveLinks.dropFirst())
+        rig.show(fiveLinks, app: "Mail")
+        rig.onQuestion = { [rig] confirm in
+            rig.desktop.front = mail
+            rig.engine.answer(confirm.id, approved: false)
+        }
+        rig.llm.then(.calls(Tool.press(2), Tool.press(1)), .calls(Tool.press(3)))
+        _ = await rig.engine.run(task: "send it")
+        #expect(!rig.desktop.reads.contains("Mail") && !rig.desktop.meant.contains("Mail"))
+    }
+
+    // MARK: - Circles
+
+    /// The same step seven times, and another screen each time: that is how a long page is read.
+    @Test(arguments: ["scroll", "PageDown", "press"]) func aLongPageIsNoCircle(how: String) async {
+        var at = 1
+        func show() { rig.show((1...8).map { button($0, "Paragraph \(at).\($0)", role: "AXStaticText") } + [button(9, "Next")]) }
+        show()
+        rig.desktop.during = { _ in at += 1; show() }
+        let step: (String, JSONValue) = switch how {
+        case "scroll": ("scroll", ["x": 500, "y": 300, "direction": "down", "amount": 10, "modifiers": "", "say": "Reading on"])
+        case "PageDown": Tool.key("PageDown")
+        default: Tool.press(9)
+        }
+        for _ in 1...7 { rig.llm.then(.calls(step)) }
+        rig.llm.then(.says("It takes three eggs."))
+        #expect(await rig.engine.run(task: "read to the end").notes.last == "It takes three eggs.")
+        #expect(at == 8)
+    }
+
+    // MARK: - What was cut short
+
+    /// Stopped right after he opened a page: the page is open, and the record has to say so.
+    @Test func whatWasDoneWhenHeWasStoppedIsOnTheRecord() async {
+        rig.show(fiveLinks)
+        var pauses = HandsPauses.none
+        pauses.afterOpen = 0.8
+        let engine = HandsEngine(llm: rig.llm, desktop: rig.desktop, mac: rig.mac, work: { _ in }, post: { _ in }, clock: rig.clock, home: "/Users/me", pauses: pauses)
+        rig.desktop.opens = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid: 2)
+        rig.llm.then(.calls(Tool.open("https://example.com/unsubscribe?u=42")))
+        async let running = engine.run(task: "open it")
+        await rig.eventually("opened, and waiting for it") { rig.desktop.opened.count == 1 && rig.clock.waits.contains { abs($0 - 0.8) < 0.01 } }
+        engine.stop()
+        #expect(await running.actions == ["Opening https://example.com/unsubscribe?u=42"])
+
+        // Stopped, or cut off by another app, in the middle of a long text.
+        for stops in [true, false] {
+            let cut = Rig()
+            cut.show(fiveLinks)
+            cut.desktop.focus = HandsTarget(role: "AXTextArea", name: "Message", app: "TextEdit", value: "")
+            cut.desktop.during = { [cut] action in
+                guard action.text != nil else { return }
+                if stops { cut.engine.stop(); try Task.checkCancellation() } else { throw HandsError("something else has the keyboard now", partly: true) }
+            }
+            cut.llm.then(.calls(Tool.type("long text")), .says("I couldn't finish."))
+            let actions = await cut.engine.run(task: "type it").actions
+            #expect(actions.count == 1 && actions[0].hasSuffix(" (cut short)"), "\(actions)")
+        }
+    }
+
+    @Test func whileAnInstantQuestionWaitsHeSaysThatAndNothingAboutEsc() async {
+        rig.onQuestion = { _ in }
+        async let reply = rig.tell("press cmd+q")
+        await rig.eventually("asked") { rig.questions.count == 1 }
+        #expect(await rig.tell("open Safari") == "I'm still waiting for your answer to my last question.")
+        #expect(await rig.engine.run(task: "do something").error == "I'm still waiting for your answer to my last question.")
+        rig.engine.stop()
+        _ = await reply
     }
 
     @Test func anAppThatIsSlowToComeForwardStillGetsTheTask() async {

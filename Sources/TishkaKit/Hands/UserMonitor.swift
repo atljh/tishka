@@ -8,18 +8,19 @@ import TishkaCore
     private(set) var user = HandsUser()
     private var monitors: [Any] = []
     private var presses = DoublePress()
+    private var held: NSEvent.ModifierFlags = []
     private var onStop: @MainActor () -> Void = {}
     /// Told of everything that can have changed the screen. A click says where it was, in pt.
     var onAct: (@MainActor (CGPoint?) -> Void)?
 
     private static let watched: NSEvent.EventTypeMask = [
-        .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
+        .keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
         .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
     ]
 
     func start(_ onStop: @escaping @MainActor () -> Void) {
         stop()
-        (user, presses, self.onStop) = (HandsUser(), DoublePress(), onStop)
+        (user, presses, held, self.onStop) = (HandsUser(), DoublePress(), [], onStop)
         if let global = NSEvent.addGlobalMonitorForEvents(matching: Self.watched, handler: { [weak self] in self?.saw($0, elsewhere: true) }) { monitors.append(global) }
         if let local = NSEvent.addLocalMonitorForEvents(matching: Self.watched, handler: { [weak self] in self?.saw($0, elsewhere: false); return $0 }) { monitors.append(local) }
     }
@@ -37,6 +38,12 @@ import TishkaCore
         let moved = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].contains(event.type)
         // A mouse on a bad surface trembles by a point or two for ever.
         if moved, abs(event.deltaX) + abs(event.deltaY) <= 2 { return }
+        if event.type == .flagsChanged {
+            // The system keeps ⌘Tab to itself: all there is to see of it is that ⌘ went down.
+            let now = event.modifierFlags.intersection([.command, .control, .option]), pressed = !now.isSubset(of: held)
+            held = now
+            guard pressed else { return }
+        }
         user.last = Date()
         if elsewhere, !moved {
             let click = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) ? event.cgEvent?.location : nil

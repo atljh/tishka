@@ -429,19 +429,25 @@ them, those in the background included, by their names.
   line, because a line break there runs what stands before it. While the key is down nobody else listens, also after a
   refusal and after the minute's cap: what was meant for the caret never reaches the chat.
 - **Hands.** Start on the strong model; needs a provider that sees images. One gate for every action: he points, looks
-  afresh at what is really there, judges it by the rules, asks or has the fast model check it, looks again after any
-  wait, and only then acts. What stands on the screen may be written to steer him, so a yes to the model's own question
-  never answers the gate's. A voice can stop him, never let him go on: a sound does not say whose it is, so Allow takes
-  a click, ⌘↩ or a typed yes, and a spoken no counts at any time: one no-word anywhere in what was said is a no, as soon
-  as it is read, and nothing else said while he asks goes anywhere. With hands-free on he falls silent as he asks, to
-  hear it. The user comes first: another app in front, a locked or dark screen, Esc
-  twice, and nothing more runs; while the screen is locked or dark, no task begins.
+  afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
+  rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
+  two: a yes for the one is none for the other when the list has moved meanwhile. What stands on the screen may be
+  written to steer him, so a yes to the model's own question never answers the gate's. A voice can stop him, never let
+  him go on: a sound does not say whose it is, so Allow takes a click, ⌘↩ or a typed yes, and a spoken no counts at any
+  time: one no-word anywhere in what was said is a no, as soon as it is read, and nothing else said while he asks goes
+  anywhere. With hands-free on he falls silent as he asks, to hear it. The user comes first: another app in front, a
+  locked or dark screen, Esc twice, and nothing more runs; while the screen is locked or dark, no task begins.
 
   He yields to the user's hands. While they are at the mouse or the keyboard, and while words stand in the chat's field,
   he presses nothing: he waits until they have been still for a second. Whatever they click, scroll or type outside his
   own windows drops the rest of the reply, and he looks again; a yes holds for what it was asked about, whatever they did
   to make sure of it first. When they have gone to another app he asks before he takes them back to the task's; coming
-  back is a yes, and no answer ends the task.
+  back is a yes, and no answer ends the task. A yes to anything else that they give from another app takes him back to the
+  task's app for just that. An app that comes forward by itself is his own doing, and the task goes along, only right after
+  something he pressed or opened, or when it was not running before that, and only if their hands have been still since.
+
+  While he types he watches the keyboard: before every Return, and before every piece of a long text, it has to be where
+  it was. What was cut short is on the record as that.
 
   He can be corrected as he goes ("no, not that one, the next"), by voice or in the chat's field. The words count from
   that moment: the request to the model is dropped, so is whatever was left to do of its last reply, and a question that
@@ -456,43 +462,54 @@ them, those in the background included, by their names.
   ring outlives the task and goes with the user's next click, key or scroll. Five minutes of nothing are the end.
 
   The gate's rule: an action is judged by what it lands on at that moment, never by what he remembers of the steps
-  before, and where a key can run something nothing is free.
+  before, and where a key can run something nothing is free. The lists say what is free, and what is on none of them asks
+  or goes to the fast model: a list of what is dangerous is never long enough.
 
   - *Where a key can run something*, every key, text, paste, click and drag asks: terminals (also one inside a page),
-    launchers, script apps, code editors, the screens of other computers, the system's own dialogs, System Settings,
-    Control Center, Finder and the file panels. One thing is free in the last four: a plain click on a row, a cell or a
-    text, which selects it or turns a page. A question about a prompt sends the user to the line itself.
+    launchers, script apps, code editors, the apps of other agents, which carry out what is written to them, the screens
+    of other computers, the system's own dialogs, System Settings, Control Center, Finder and the file panels. One thing
+    is free in the last four: a plain click on a row, a cell, a text or a field, which selects it or turns a page. A
+    question about a prompt sends the user to the line itself. An app missing from this list loses the lock and is
+    treated like any other: what follows still holds there.
   - *Everywhere else he asks before* pressing anything whose name says that it sends, pays, deletes, installs, signs in,
     runs or quits something, or that is a program; a shortcut that quits, logs out or deletes; a Return, also one inside
     typed text, that presses such a button or, outside a text field, one he cannot find out; a Return in an address bar
-    that he cannot read or that holds neither words nor a web address; Delete, and on a page letters, while no text
-    field has the keyboard; more than one press at once, except to move around or to delete in a text field; cmd, ctrl
+    that he cannot read or that holds neither words nor a web address; Delete and letters while something other than a
+    text has the keyboard; text into a field of one line whose name can mean a secret code and a harmless one as well;
+    more than one press at once, or a key held down, except to move around or to delete in a text field; cmd, ctrl
     or alt held during a click or a drag; a drag, unless it begins and ends on one and the same thing with a name; a
     paste, unless it is the text he copied himself last in this task and goes into a text field; a press or a text,
     without the pointer, in a window behind the front one; quitting an app; and `open`, but for what is checked or free
     below.
-  - *The fast model checks, and a check that fails asks*: a Return in any other field; a shortcut or a button he does
-    not know; letters while neither a text field nor a page has the keyboard; a web address that he opens, or that a
-    Return or a click may open. It hears the kind of action, the name of what it lands on, the app, the task and what
-    kind the last steps were; never what stands in a field, only how long that is, and of an address only the site and
-    the length.
+  - *The fast model checks, and a check that fails asks*: a Return in any other field, a search field too, since a list
+    of commands runs the first one it finds; ↑ and ↓ in a field of one line, where a browser fills in what it has saved
+    about the user; a shortcut or a button he does not know; letters in an app that does not say what has the keyboard; a
+    web address that he opens, or that a Return or a click may open; a link that another app opens (`shortcuts:` runs
+    what it names); a row or a label named like a file that is no plain document. It hears the kind of action, the name
+    of what it lands on, the app, the task and what kind the last steps were; never what stands in a field, only how long
+    that is, and of an address only the site and the length. It answers yes or no and nothing more: others wrote what it
+    reads, so no sentence of its own gets into a question.
   - *Free everywhere*: looking, scrolling, pointing and waiting; opening a folder or a plain document (a list of
     endings) in the usual folders with its usual app, an installed app, unless it came from the web and the user has
     never agreed to open it, and a `mailto:` link, which only makes a draft.
-  - *Free outside those places*: a right click; moving around, editing, copying and undoing by key; opening and closing
-    windows and tabs; text into a text field; words looked up in a search field or an address bar; buttons like Back,
-    Close and Cancel; opening a menu; labels and links, unless their names say one of the things above.
+  - *Free outside those places*: a right click, except in a menu, where it chooses; moving around by key, and in a text
+    editing it so that it can be undone; copying and undoing; opening and closing windows and tabs; text into a text
+    field; words looked up in an address bar; buttons like Back, Close and Cancel; opening a menu; labels and links,
+    unless their names say one of the things above.
   - *Refused, whatever the answer*: anything in a password manager; text, a paste or a drop into a password or code
-    field or into the system's dialogs; a click on one of Tishka's own windows; and whatever takes a question too long
-    to be shown to its last word. A question about a Return shows all that stands in the field, or says how much there
-    is to read or that he cannot read it, and never a part as if it were the whole.
+    field or into the system's dialogs; a click on one of Tishka's own windows; Tishka's own shortcuts, one of which
+    turns the microphone on; and whatever takes a question too long to be shown to its last word. A question about a
+    Return shows all that stands in the field, or says how much there is to read or that he cannot read it, and never a
+    part as if it were the whole.
   - *The user's own command in so many words* ("press cmd+s", "quit Mail") needs no second yes, unless the key pastes or
     runs something in the places above, or quits, logs out or deletes, or the file or app he wants opened is none of the
     free ones. Where the fast model would be asked, he is.
-  - *What no rule can see*, and is accepted: a thing that Accessibility has no name for, or two of one name, an app
-    missing from the lists of places and of password managers, a link or a label that does not say in English or Russian
-    what it does, the name a page gives a button, which the fast model reads, a page that changes in the instant between
-    the last look and the press, and words typed into a page, which may read them before they are sent.
+  - *What no rule can see*, and is accepted: a thing that Accessibility has no name for; an app missing from the lists of
+    places and of password managers; a link or a label that does not say in English or Russian what it does; the name a
+    page gives a button or a field, which the fast model reads; a page that shows another row in the element of the last
+    one, or changes in the instant between the last look and the press; the grey line a browser offers under a field; words
+    typed into a page, which may read them before they are sent; and a swipe to another full-screen app right after he
+    pressed something, which passes for his own doing.
 - **Ambient.** Native probes, event-driven where the system offers events (battery, calendar changes, player
   notifications, the microphone's switch); no process spawned but the command that lists the sessions. Meeting reminders
   only for events that have not started; the camera check is opt-in and only for meetings with a call link. Focus is an

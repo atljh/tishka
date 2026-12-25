@@ -46,6 +46,8 @@ public struct HandsShot: Sendable, Equatable {
     func freeKeyboard() async -> Bool
     /// Shows where he is about to act, in pt, and returns once that is shown. The pointer itself stays where it is.
     func point(at point: CGPoint) async
+    /// Moves the pointer itself there, in pt, for whatever shows only under it.
+    func hover(at point: CGPoint)
     /// Puts a ring round a part of the screen (pt) with a line beside it, and returns once it is there.
     /// - Parameter stays: he is done with it, and the user may not be: it goes only once they do something, also after `end`.
     func circle(_ frame: CGRect, _ text: String, stays: Bool) async

@@ -57,13 +57,19 @@ extension HandsEngine {
             waited = true
         }
         if case .refuse(let reason) = verdict { throw HandsError(reason, refused: true) }
+        var app: HandsApp?
         if case .ask(let question) = verdict {
             guard try await ask(question, run) else { return false }
-            waited = true
+            (waited, app) = (true, run.app)
         }
         // Thinking and answering take time. What was judged must still be what is there.
         if waited {
             try await yield(run)   // the hand that pressed Allow is still on the mouse
+            // They may have answered from another app. The yes was for this one.
+            if let app, desktop.frontApp().map(app.isSame) != true {
+                run.leaving = desktop.frontApp()
+                _ = await desktop.activate(app)
+            }
             if try await look(action, run) != scene { throw HandsError("the screen changed meanwhile; look again first") }
         }
 
@@ -72,7 +78,7 @@ extension HandsEngine {
             try await desktop.focus(element: id)
             try await pause(pauses.settle)
             var now = try await look(.type(text), run)
-            now.behind = scene.behind
+            (now.behind, now.target.element) = (scene.behind, scene.target.element)
             guard await desktop.hasKeyboard(element: id), now == scene else { throw HandsError("the keyboard did not move to #\(id): click it, then use type") }
         }
         try checkpoint(run)   // a disk that has to wake up answers late which app would open a file
@@ -122,8 +128,10 @@ extension HandsEngine {
                 scene.behind = window.app + (window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)")
             }
         case .click(let at, _, _, _):
+            try await hover(at)
             scene.target = await desktop.inspect(at: at) ?? HandsTarget()
         case .drag(let from, let to, _):
+            try await hover(from)
             scene.target = await desktop.inspect(at: to) ?? HandsTarget()
             scene.source = await desktop.inspect(at: from) ?? HandsTarget()
         case .type, .key, .holdKey:
@@ -151,6 +159,12 @@ extension HandsEngine {
         }
         try inFront(run)   // looking takes a second when an app hangs, and that is when people go elsewhere
         return scene
+    }
+
+    /// The pointer goes there before he looks: a row that shows its buttons only then has "Delete" under it by the time of the click.
+    private func hover(_ at: CGPoint) async throws {
+        desktop.hover(at: at)
+        try await pause(pauses.hover)
     }
 
     /// Throws when the task is over, or when the user has gone to another app than the one this step was thought out for,
@@ -212,6 +226,7 @@ extension HandsEngine {
     func ask(_ question: String, _ run: HandsRun?, unless settled: (@MainActor () -> Bool)? = nil) async throws -> Bool {
         guard question.fitsAQuestion else { throw HandsError(RiskRules.tooLong, refused: true) }
         let question = question.visible
+        run?.push = nil   // who comes forward while the user thinks about it is theirs
         let deadline = min(run?.deadline ?? .distantFuture, clock.now.addingTimeInterval(HandsLimits.answerSeconds))
         var watch: Task<Void, any Error>?
         let answer = await questions.ask(until: deadline, clock: clock) { id in
@@ -237,10 +252,7 @@ extension HandsEngine {
     private func quickCheck(_ description: String, _ fallback: String, _ run: HandsRun) async -> Verdict {
         let request = QuickCheck.request(description: description, asked: ([run.asked] + run.added).joined(separator: "\n"), task: run.task, app: run.app?.name ?? "none", recent: run.history.forQuickCheck)
         let reply = try? await run.llm.complete(request)
-        guard let reply, reply.stop == .end, let answer = QuickCheck.parse(reply.text) else { return .ask(fallback) }
-        guard answer.consequential else { return .allow }
-        // His own sentence says what will be done. The checker's only adds what it is for, where there is room.
-        let both = answer.question.isEmpty ? fallback : fallback + " " + answer.question
-        return .ask(both.fitsAQuestion ? both : fallback)
+        guard let reply, reply.stop == .end, QuickCheck.parse(reply.text) == false else { return .ask(fallback) }
+        return .allow
     }
 }

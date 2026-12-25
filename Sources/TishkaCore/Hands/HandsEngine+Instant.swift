@@ -8,7 +8,10 @@ extension HandsEngine {
         switch command {
         case .quit(let said):
             if let app = running(said) { return .quitApp(app.name) }
-            return await desktop.locateApp(said) != nil ? .quitApp(said) : nil
+            // An app that is installed and not open is answered at once, if that is what they said: "note" is no app.
+            guard let path = await desktop.locateApp(said) else { return nil }
+            let name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+            return AppMatch.pick(said, among: [(name, name)], whole: true).map { _ in .quitApp(said) }
         case .open(let said):
             if case .app(let name) = await offMain({ [home] in OpenRules.target(said, home: home) }), await desktop.locateApp(name) == nil { return nil }
             return .open(said)

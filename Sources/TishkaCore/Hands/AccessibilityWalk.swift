@@ -15,11 +15,13 @@ public struct AccessibilityInfo<Node> {
     public var value: String?
     /// In pt.
     public var frame: CGRect?
+    /// Of the address it leads to.
+    public var scheme: String?
     public var children: [Node]
     public init(role: String? = nil, subrole: String? = nil, title: String? = nil, description: String? = nil,
-                placeholder: String? = nil, value: String? = nil, frame: CGRect? = nil, children: [Node] = []) {
+                placeholder: String? = nil, value: String? = nil, frame: CGRect? = nil, scheme: String? = nil, children: [Node] = []) {
         self.role = role; self.subrole = subrole; self.title = title; self.description = description
-        self.placeholder = placeholder; self.value = value; self.frame = frame; self.children = children
+        self.placeholder = placeholder; self.value = value; self.frame = frame; self.scheme = scheme; self.children = children
     }
 }
 
@@ -73,7 +75,7 @@ public enum AccessibilityWalk {
                 if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: display) }), frame.width >= 4, frame.height >= 4 {
                     let name = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
-                    let value = RiskRules.isSecret(HandsTarget(name: ownName(info))) ? nil : tidy(info.value)
+                    let value = RiskRules.mayBeSecret(HandsTarget(role: role, name: ownName(info))) ? nil : tidy(info.value)
                     // A link's own text, said again by the label inside it.
                     let echo = value != nil && value == screen.elements.last?.name
                     let label = role == "AXStaticText" && value != nil && !echo && labels < cap.labels
@@ -123,10 +125,15 @@ public enum AccessibilityWalk {
                 // field holds: it goes into questions, and into the quick check's prompt.
                 // In full: what it is judged by, and what a question quotes, may stand at its very end.
                 if !secretive { target.name = ownName(info) ?? (role == "AXStaticText" ? line(info.value) : nil) ?? target.name }
+                if role == "AXLink" { target.scheme = info.scheme?.lowercased() }
                 if control { break }
+            } else if !secretive, role == "AXRow", let whole = ownName(info) {
+                target.name = whole   // "setup.command Completed" says more than the "Completed" that was hit
             }
             node = parent(current)
         }
+        // In Finder and the file panels a file is a field without a title, and what stands in it is the file's name.
+        if !secretive, target.name == nil, target.role == "AXTextField", target.subrole != secureField, RiskRules.place(target) == .lists { target.name = line(value) }
         // What stands in a field, as it is: empty is an answer too. Never a secret, and never a terminal's whole screen.
         if !secretive, RiskRules.isText(target), !RiskRules.isSecret(target), RiskRules.place(target) == nil { target.value = value }
         return target

@@ -35,6 +35,8 @@ extension HandsEngine {
                 noted = true
                 self.note(call.say, run)
             }
+            // What the one before did has to show first: a space goes to the button that Tab has moved to, not to the text it left.
+            if done.last?.changed == true { try await pause(pauses.settle) }
             ran = true
             let did = try await perform(call, run)
             // The answer to the model's own question is not for the quick check: its yes would speak for whatever comes next.
@@ -43,8 +45,7 @@ extension HandsEngine {
             }
             if did.failed || did.endsStep { break }
         }
-        // While nothing ran, what he did in the step before can still be bringing its app forward.
-        if ran { run.mayHaveSwitched = done.contains { $0.changed && !$0.failed } }
+        if ran, !done.contains(where: { $0.changed || $0.failed }) { run.push?.fresh = false }
         return done
     }
 
@@ -68,22 +69,33 @@ extension HandsEngine {
             default:
                 guard try await gate(action, run) else { throw HandsError("the user said no; do not try it another way") }
                 let before = run.copies ? desktop.clipboard(reading: false).change : nil
+                let push = (acts: desktop.user.acts, running: desktop.runningApps(), fresh: true)
+                if !action.isLook { run.push = nil }
                 try await execute(action, run, &did)
+                if action.bringsForward { run.push = push }
                 if let before {
-                    try await pause(pauses.settle)
+                    try? await pause(pauses.settle)   // it is copied, whoever stops him now
                     let after = desktop.clipboard(reading: false).change
                     if after != before { run.copied = after }
                 }
             }
+            if did.changed { acted(action, run) }
         } catch let error as HandsError {
+            if error.partly { acted(action, run, partly: true) }
             did.failed = true
             did.line = "\(call.label): failed (\(error.message))"
             if error.refused { status(error.message) }
-        }
-        if !did.failed, did.changed {
-            run.acted.append(HandsDoing.phrase(action, element: element(of: action, run)) + (run.hit.map { " " + $0.clipped(40).named } ?? ""))
+        } catch {
+            if did.changed { acted(action, run, partly: true) }   // he was stopped in the middle of it
+            throw error
         }
         return did
+    }
+
+    /// For the record of what he did, which is all that he and the chat know of it afterwards.
+    private func acted(_ action: HandsAction, _ run: HandsRun, partly: Bool = false) {
+        run.acted.append(HandsDoing.phrase(action, element: element(of: action, run)) + (run.hit.map { " " + $0.clipped(40).named } ?? "")
+            + (partly ? tr(" (cut short)", " (не до конца)") : ""))
     }
 
     private func execute(_ action: HandsAction, _ run: HandsRun, _ did: inout Did) async throws {
@@ -104,7 +116,7 @@ extension HandsEngine {
                 run.app = app
                 run.left = before
             }
-            try await pause(pauses.afterOpen)
+            try? await pause(pauses.afterOpen)   // it is open, whoever stops him now
             did.line = "opened \(target)"
         case .quitApp(let name):
             guard let app = run.quitting else {
@@ -130,6 +142,6 @@ extension HandsEngine {
 
     /// The running app someone called `name`: "chrome" is Google Chrome.
     func running(_ name: String) -> HandsApp? {
-        AppMatch.pick(name, among: desktop.runningApps().map { ($0.name, $0) })
+        AppMatch.pick(name, among: desktop.runningApps().map { ($0.name, $0) }, whole: true)
     }
 }

@@ -261,10 +261,9 @@ import CoreGraphics
         if !absences.isEmpty {
             return tr("Your screen is locked or dark, so I'm not touching anything.", "Экран заблокирован или погас, поэтому я ничего не трогаю.")
         }
-        if run != nil {
-            return tr("My hands are busy with another task. Press Esc twice to stop it.", "Мои руки заняты другой задачей. Нажмите Esc дважды, чтобы остановить её.")
-        }
-        return questions.isPending ? tr("I'm still waiting for your answer to my last question.", "Я ещё жду вашего ответа на прошлый вопрос.") : nil
+        if questions.isPending { return tr("I'm still waiting for your answer to my last question.", "Я ещё жду вашего ответа на прошлый вопрос.") }
+        return run == nil ? nil
+            : tr("My hands are busy with another task. Press Esc twice to stop it.", "Мои руки заняты другой задачей. Нажмите Esc дважды, чтобы остановить её.")
     }
 }
 
@@ -298,8 +297,9 @@ import CoreGraphics
 
     /// The app the task works in. It changes only when he opens or brings forward another one.
     var app: HandsApp?
-    /// The last thing he did can have brought another app forward, so a new one in front is his own doing.
-    var mayHaveSwitched = false
+    /// The last thing he did, if it can bring another app forward: how much the user had done by then, which apps ran, and
+    /// whether no step has gone by since in which he only looked.
+    var push: (acts: Int, running: [HandsApp], fresh: Bool)?
     /// The app that was in front when he opened another. While it still is, the new one is only slow.
     var left: HandsApp?
     /// pt per px.

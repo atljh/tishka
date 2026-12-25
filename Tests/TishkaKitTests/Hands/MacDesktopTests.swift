@@ -164,7 +164,7 @@ import Testing
             center.post(name: name, object: nil)   // it was in front already: nothing has changed
             elsewhere = true
             center.post(name: name, object: nil)
-            await #expect(throws: HandsError("something else has the keyboard now, so the keys, or the rest of them, were not sent; look again first")) {
+            await #expect(throws: HandsError("something else has the keyboard now, so the keys, or the rest of them, were not sent; look again first", partly: true)) {
                 try await sending.value
             }
             #expect(sink.events.count < 200 && sink.types.last == .keyUp, "and nothing is left held down")
@@ -334,7 +334,7 @@ private struct BlindModel: LLMClient {
             let hands = Hands(island: island, llm: BlindModel())
             async let reply = hands.instant("open /nowhere/x.command")
             for _ in 0..<4000 where island.snapshot.question == nil { try? await Task.sleep(for: .milliseconds(1)) }
-            #expect(island.snapshot.question?.text == "Open /nowhere/x.command? I can't tell which app would open it.")
+            #expect(island.snapshot.question?.text == "Open “/nowhere/x.command”? I can't tell which app would open it.")
             ending.end(hands)
             #expect(await reply?.text == ending.word)
             #expect(island.snapshot.question == nil && !hands.isBusy)
