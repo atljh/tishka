@@ -37,7 +37,8 @@ import TishkaCore
 
     /// - Parameter elsewhere: outside Tishka's own windows.
     func saw(_ event: NSEvent, elsewhere: Bool) {
-        let at = event.cgEvent?.location
+        // Of a click on the menu bar the system says less than of others: then it is where the pointer is.
+        let at = event.cgEvent?.location ?? CGEvent(source: nil)?.location
         guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != NativeInput.tag else { return rested = at }   // his own doing
         let moved = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].contains(event.type)
         if moved, let at {
@@ -54,7 +55,7 @@ import TishkaCore
         }
         user.last = Date()
         if elsewhere, !moved {
-            let click = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) ? event.cgEvent?.location : nil
+            let click = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) ? at : nil
             user.acts += 1
             if let click { (user.clicks, user.clicked) = (user.clicks + 1, click) }
             onAct?(click)

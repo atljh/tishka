@@ -186,6 +186,7 @@ private struct TypingField: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            window?.initialFirstResponder = self
             window?.makeFirstResponder(self)
         }
 

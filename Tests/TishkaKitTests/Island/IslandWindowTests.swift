@@ -19,7 +19,7 @@ final class StandInPanel: IslandPanel {
     override var isKeyWindow: Bool { key }
     override func orderFrontRegardless() { shown = true; log.append("front") }
     override func orderOut(_ sender: Any?) { shown = false; key = false; log.append("out") }
-    override func makeKey() { key = true; log.append("key") }
+    override func makeKey() { key = true; log.append("key"); becomeKey() }
     /// What AppKit says.
     var isReallyVisible: Bool { super.isVisible }
 }
@@ -163,6 +163,18 @@ final class StandInPanel: IslandPanel {
         controller.hide()
         controller.takeKeyboard()   // nobody sees it
         #expect(!panel.isKeyWindow && panel.log == ["front", "key", "out", "front", "key", "out"])
+    }
+
+    /// It loses its place in the field on the way, as in every window that leaves the screen with the keyboard. The first
+    /// press of the hot key brought a chat one could not type into.
+    @Test func whoeverGetsTheKeyboardBackCanTypeAtOnce() async throws {
+        controller.show()
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        #expect(await eventually { (panel.firstResponder as? NSTextView)?.isFieldEditor == true })
+        controller.releaseKeyboard()
+        panel.makeFirstResponder(nil)
+        controller.takeKeyboard()
+        #expect((panel.firstResponder as? NSTextView)?.isFieldEditor == true)
     }
 
     @Test func theFieldGivesTheKeyboardBackAsItLeaves() throws {
