@@ -293,7 +293,7 @@ before, and a test says so. The public way, coming to the front and going back, 
 On macOS 27 the menu of the app in front, too, gives the keyboard back to the chat as it closes, and what the user writes
 next would stand there. So, from the moment the panel gets the keyboard until it lets go of it, and at no other time, a
 global monitor tells it that the user has clicked in another app, and it lets go at the click. Measured with real keys:
-five ways to lose every one of them on 27.0.1 and four on 26.7.3, and none lost since in 27 cases on either.
+five ways to lose every one of them on 27.0.1 and four on 26.7.3 and 15.8.3, and none lost since in 27 cases on each.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times

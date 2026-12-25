@@ -126,7 +126,7 @@ extension NSApplication {
     static let release = Selector(("_releaseKeyFocus"))
 
     /// A key window that leaves the screen does not hand the keyboard back once something else has had it in between, be it a
-    /// menu, Spotlight or another app's panel (macOS 26 and 27). AppKit says that it has, but the window server goes on sending
+    /// menu, Spotlight or another app's panel (macOS 15, 26 and 27). AppKit says that it has, but the window server goes on sending
     /// every key to this process, and there is no window for it: the user's keys are lost, and his. Of all that was tried only
     /// this frees them without a trace on the screen. It is private, so it is looked up by name; without it things are as they were.
     func freeKeys() {
