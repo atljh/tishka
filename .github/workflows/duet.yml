@@ -10,16 +10,22 @@ permissions:
 
 jobs:
   run:
-    runs-on: macos-latest
+    # Whichever machine comes first plays; nobody answers the other one, and it goes home.
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-latest, xcode-27]
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 80
     env:
+      DUET: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.machine }}
       LIVE_OUT: ${{ github.workspace }}/out
       LIVE_APP: ${{ github.workspace }}/dist/Tishka.app
       LIVE_USER: /tmp/live/user
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      - run: mkdir -p "$LIVE_OUT" /tmp/live
+      - run: sw_vers; mkdir -p "$LIVE_OUT" /tmp/live
       - name: Is anybody there?
         run: python3 live/duet.py ping
       # Two changes to the app, made here only: his drop and his ring can be filmed, and his quick check waits as long as two
@@ -41,7 +47,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: duet
+          name: duet-${{ matrix.machine }}
           path: |
             out
             !out/**/*.sock

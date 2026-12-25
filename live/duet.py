@@ -16,7 +16,7 @@ class Talk:
     def __init__(self):
         self.pushing, self.fetching = threading.Lock(), threading.Lock()
         self.out, self.back = pathlib.Path("/tmp/live/out"), pathlib.Path("/tmp/live/back")
-        self.run = os.environ["GITHUB_RUN_ID"]
+        self.run = os.environ["DUET"]   # this run, this attempt, this machine
         url = f"https://x-access-token:{os.environ['GITHUB_TOKEN']}@github.com/{os.environ['GITHUB_REPOSITORY']}.git"
         for folder in (self.out, self.back):
             if folder.exists(): continue
