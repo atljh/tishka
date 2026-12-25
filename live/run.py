@@ -482,7 +482,7 @@ def comes(name, seconds=40):
     """How long an app takes to come: its process, its first window, the front."""
     began, seen = time.time(), {}
     while time.time() - began < seconds and "front" not in seen:
-        if subprocess.run(["pgrep", "-x", name], capture_output=True).returncode == 0: seen.setdefault("process", round(time.time() - began, 1))
+        if subprocess.run(["pgrep", "-ix", name], capture_output=True).returncode == 0: seen.setdefault("process", round(time.time() - began, 1))
         if windows(name): seen.setdefault("window", round(time.time() - began, 1))
         if user("front") == name: seen.setdefault("front", round(time.time() - began, 1))
         time.sleep(0.2)
@@ -490,8 +490,8 @@ def comes(name, seconds=40):
 
 
 def close(name):
-    subprocess.run(["killall", name], capture_output=True)
-    until(lambda: subprocess.run(["pgrep", "-x", name], capture_output=True).returncode, 10)
+    subprocess.run(["pkill", "-ix", name])   # Firefox calls its process "firefox"
+    until(lambda: subprocess.run(["pgrep", "-ix", name], capture_output=True).returncode, 10)
 
 
 def table(names):
