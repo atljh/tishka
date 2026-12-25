@@ -247,9 +247,9 @@ import Testing
         _ = tracker.heard(IslandEvent(session: "s", mood: .done), at: at(0))
         #expect([20.0, 300, 3_000].allSatisfy { tracker.ingest([session(.working, name: nil)], at: at($0)).isEmpty }, "a command left in the background")
         _ = tracker.ingest([session(.idle, name: nil)], at: at(3_600))
-        #expect([3_620.0, 3_700].allSatisfy { tracker.ingest([session(.working, name: nil)], at: at($0)).isEmpty }, "compacted")
-        _ = tracker.heard(IslandEvent(session: "t", interrupted: true), at: at(4_000))
-        #expect(tracker.ingest([session(.working, name: nil, id: "t")], at: at(4_200)).map(\.mood) == [.working], "an Esc does not stop its helpers, and one may be at a long command")
+        #expect([3_620.0, 4_200].allSatisfy { tracker.ingest([session(.working, name: nil)], at: at($0)).isEmpty }, "compacted, ten minutes long")
+        _ = tracker.heard(IslandEvent(session: "t", interrupted: true), at: at(5_000))
+        #expect(tracker.ingest([session(.working, name: nil, id: "t")], at: at(5_200)).map(\.mood) == [.working], "an Esc does not stop its helpers, and one may be at a long command")
     }
 
     /// `/goal`, or a Stop hook of the user's, has sent Claude back to work once, and may do so again. One chime at the end, not one for each round.
@@ -271,9 +271,9 @@ import Testing
     @Test mutating func whereHooksHaveFallenSilentTheListSpeaks() {
         _ = tracker.heard(IslandEvent(session: "s", mood: .done), at: at(0))
         _ = tracker.ingest([session(.done)], at: at(5))
-        #expect(tracker.ingest([session(.working)], at: at(179)).isEmpty)
-        #expect(tracker.ingest([session(.working)], at: at(200)).map(\.newTurn) == [true])
-        #expect(tracker.ingest([session(.done)], at: at(260)).map(\.mood) == [.done], "and tells how it ended")
+        #expect(tracker.ingest([session(.working)], at: at(200)).isEmpty && tracker.ingest([session(.done)], at: at(260)).isEmpty, "once it may have been a compaction")
+        #expect(tracker.ingest([session(.working)], at: at(280)).map(\.newTurn) == [true])
+        #expect(tracker.ingest([session(.done)], at: at(300)).map(\.mood) == [.done], "and tells how it ended")
     }
 
     /// It looked idle, and that was wrong.
