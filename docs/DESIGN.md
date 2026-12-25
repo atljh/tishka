@@ -415,7 +415,8 @@ them, those in the background included, by their names.
   tool at a time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the
   chat, because it is the model that decides on it. History: 20 turns, in memory only. The claims check runs for providers that do not stream.
   Of what a model declined only what his hands did is kept, or it would get the next messages declined too. What is
-  typed stays in the field until he takes it, also across Esc, hiding and a change of language.
+  typed stays in the field until he takes it, also across Esc, hiding and a change of language. Sent while he is still
+  answering, it goes by itself when he is done, unless it is written on or he was stopped: after a stop nothing begins by itself.
 - **Voice.** Apple speech on device, streaming, in the user's language; `AVSpeechSynthesizer` for replies. One
   audio engine and one arbiter: dictation over a question over hands-free. Noise is "no letter or digit in any
   script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.

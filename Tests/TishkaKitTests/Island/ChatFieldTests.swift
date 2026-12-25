@@ -49,6 +49,19 @@ import TishkaCore
         return false
     }
 
+    /// Whether it is so for a while.
+    private func stays(_ condition: () -> Bool) async -> Bool {
+        for _ in 0..<20 {
+            panel.contentView?.layoutSubtreeIfNeeded()
+            guard condition() else { return false }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return true
+    }
+
+    /// The colour of what is typed, as it shows.
+    private var colour: NSColor? { (field?.currentEditor() as? NSTextView)?.textColor }
+
     /// Clicks the bar and waits for the field to have the keyboard.
     private func open() async {
         island.handle(.tapBar)
@@ -83,14 +96,52 @@ import TishkaCore
         await open()
         island.chatReplyBegan()
         type("and the one after it")
+        let written = colour
         pressReturn()
         #expect(asked.isEmpty && words == "and the one after it")
+        #expect(await eventually { colour != written }, "it shows that they wait")
         type("?")
         #expect(words == "and the one after it?")
-        // Once he has finished, the same key sends them.
+        #expect(await eventually { colour == written })
+        // Once he has finished, the same key sends them: whoever writes on is not cut off.
         island.chatReplyEnded()
+        #expect(await eventually { controller.model.snapshot.chat?.replying == false })
+        #expect(await stays { asked.isEmpty })
         pressReturn()
         #expect(asked == ["and the one after it?"] && words == "")
+    }
+
+    /// He may be thinking, or looking over what he is about to say: the user does not have to watch for the moment.
+    @Test func whatIsSentWhileHeAnswersGoesOnceHeIsDone() async {
+        await open()
+        island.chatReplyBegan()
+        #expect(await eventually { controller.model.snapshot.chat?.replying == true })
+        type("and the one after it")
+        let written = colour
+        pressReturn()
+        #expect(asked.isEmpty && words == "and the one after it")
+        island.chatReplyEnded()
+        #expect(await eventually { asked == ["and the one after it"] && words == "" })
+        type("and then")
+        #expect(await eventually { colour == written })
+    }
+
+    /// Whoever stops him wants nothing to begin by itself, whatever they had asked for before.
+    @Test func afterAStopWhatWaitedStaysInTheField() async {
+        await open()
+        island.chatReplyBegan()
+        #expect(await eventually { controller.model.snapshot.chat?.replying == true })
+        type("and the one after it")
+        pressReturn()
+        island.chatReplyEnded(stopped: true)
+        #expect(await eventually { controller.model.snapshot.chat?.replying == false })
+        #expect(await stays { asked.isEmpty && words == "and the one after it" })
+        // Nor does it go with a later answer.
+        island.chatReplyBegan()
+        #expect(await eventually { controller.model.snapshot.chat?.replying == true })
+        island.chatReplyEnded()
+        #expect(await eventually { controller.model.snapshot.chat?.replying == false })
+        #expect(await stays { asked.isEmpty && words == "and the one after it" })
     }
 
     /// His hands are at work for the reply, and can be told what to do otherwise.

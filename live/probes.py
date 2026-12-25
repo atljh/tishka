@@ -155,6 +155,7 @@ def browsers():
         time.sleep(6)
         picture(f"browser-{name}")
         dark = ink(f"browser-{name}", app)
+        dismiss()
         note(f"   {name}: {came}, {dark:.4f} dark, the page was fetched {model.pages.count('/order.html')} times, its field:", user("find", app, "AXTextField", "Name"))
         if "front" not in came: note("   every window:\n" + listed(windows()))
         close(app)

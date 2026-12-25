@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       machine:
-        description: "Which Mac: macos-26-intel is often free when the others are not, xcode-27 has the next macOS"
+        description: "Which Mac: xcode-27 has the next macOS"
         default: macos-latest
 
 permissions:

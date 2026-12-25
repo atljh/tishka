@@ -9,7 +9,7 @@ class Film:
     def __init__(self, name):
         self.name, self.file = name, OUT / f"{name}.mp4"
         self.camera = subprocess.Popen([USER, "film", str(self.file)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        said = self.camera.stdout.readline().strip() if select.select([self.camera.stdout], [], [], 15)[0] else "nothing"
+        said = self.camera.stdout.readline().strip() if select.select([self.camera.stdout], [], [], 15 * SLOW)[0] else "nothing"
         self.rolls = said == "filming"
         if not self.rolls:
             note("   no film:", said)
@@ -20,7 +20,7 @@ class Film:
 
     def end(self):
         self.camera.send_signal(signal.SIGINT if self.rolls else signal.SIGTERM)
-        try: said = self.camera.communicate(timeout=30)[0].strip()
+        try: said = self.camera.communicate(timeout=30 * SLOW)[0].strip()
         except subprocess.TimeoutExpired:
             said = "the camera did not stop"
             self.camera.kill()
@@ -28,34 +28,41 @@ class Film:
         check(f"{self.name}: filmed", self.rolls and self.file.exists() and self.file.stat().st_size > 100_000, said)
 
 
-def go(x, y):
-    """The hand goes there and clicks."""
+ASIDE = 1240, 140   # right of the island, over the desktop
+
+
+def go(x, y, down=None):
+    """The hand goes there and clicks. In a menu it first goes straight `down`: across the corner it would brush the next
+    title in the menu bar, and that one's menu would open."""
+    if down is not None: user("glide", down, round(y), 0.5)
     user("glide", round(x), round(y), 0.8)
     time.sleep(0.25)
     user("click", round(x), round(y))
     model.person = time.time()
 
 
-def scene(name, script, words, during=lambda: None, tool="use_computer", says="Done.", app="TextEdit"):
+def scene(name, title, script, words, during=lambda: None, tool="use_computer", says="Done.", app="TextEdit"):
     note(f"== {name}")
     folded = lambda: all(int(w.frame.split("x")[-1]) < 60 for w in windows("tishka"))
     note("   the chat of the scene before has folded:", bool(until(folded, 45)))
     ready(app)
-    user("move", width() * 0.62, 700)
+    user("move", *ASIDE)
     model.begin(name, script, tool, says)
+    model.task.title = title
     before, film = len(tasks_over()), Film(name)
     try:
         time.sleep(1)
         model.task.began = ask(words, pace=0.06)
         during()
         ended = finish(before, 90)
-        check(f"{name}: ended by itself", ended and model.over.wait(10) and not model.failure, model.failure or "")
         time.sleep(3)
+        return check(f"{name}: ended by itself", ended and model.over.wait(10) and not model.failure, model.failure or "")
     except Exception:
-        check(f"{name}: the driver did its part", False, traceback.format_exc())
+        return check(f"{name}: the driver did its part", False, traceback.format_exc())
     finally:
         film.end()
         picture(f"{name}-last")
+        if model.failure: note("   what is in front:\n" + (user("tree", user("front"), 16) or "")[:20000])
 
 
 # --- the scenes ------------------------------------------------------------------------------------------------------
@@ -99,7 +106,7 @@ def dark(v):
 
 def follow():
     """The person presses what the ring is round, until the last one."""
-    seen = 0
+    seen, x = 0, None
     fresh = lambda: model.ring and model.ring[0] > seen
     while True:
         until(lambda: fresh() or model.over.is_set(), 40)
@@ -108,7 +115,8 @@ def follow():
         seen, e = model.ring
         time.sleep(2)
         note("   the ring is round", e, "| his windows\n" + listed(windows("tishka")))
-        go(e.x * width() / model.view.width, e.y * width() / model.view.width)
+        down, x = x if e.role == "menuitem" else None, round(e.x * width() / model.view.width)
+        go(x, e.y * width() / model.view.width, down)
         if (e.name or e.value) == "Dark":
             return time.sleep(2)
 
@@ -125,12 +133,16 @@ def note_file(name, title):
 
 def main():
     signal.signal(signal.SIGALRM, lambda *_: sys.exit("out of time"))
-    signal.alarm(14 * 60)
+    signal.alarm(int(14 * 60 * min(SLOW, 1.6)))
+    wanted = sys.argv[1:] or ["order", "correction", "where"]
     for app in ("TextEdit", "Safari", "Google Chrome", "Calculator", "Terminal", "System Settings"):
         close(app)
+    subprocess.run(["open", "-a", "Finder"])   # its windows would stand behind the others
+    until(lambda: user("front") == "Finder", 10)
+    user("key", "alt+cmd+w")
     note("a larger display:", user("mode", 1600, 900))
     time.sleep(4)
-    note(user("modes"), "| pictures for the desktop:", sorted(p.name for p in pathlib.Path("/System/Library/Desktop Pictures").iterdir())[:40])
+    note(user("modes"))
     painted = OUT / "browser.txt"
     painted = painted.read_text() if painted.exists() else "Safari"
     backdrop = subprocess.Popen([USER, "backdrop"])
@@ -138,31 +150,40 @@ def main():
     app = begin_app()
     time.sleep(12)   # he has said hello by then
     try:
-        browser = browse(painted, f"{BASE}/order.html")
-        note("   the browser came:", comes(browser, 40))
-        time.sleep(4)
-        user("place", browser, 830, 225, 720, 590)
-        note_file("Friday", "For Friday")
-        user("place", "TextEdit", 50, 225, 740, 590)
-        user("key", "cmd+down")
-        def allow():
-            if until(lambda: questions.up, 60):
-                answer(True, by="click", after=2.5)
-        scene("film-order", order(browser), "Write down coffee, oat milk and paper cups, then order them", allow,
-              says="The list is in your note, and the order is sent.")
-        close(browser)
-        close("TextEdit")
+        if "order" in wanted:
+            browser = browse(painted, f"{BASE}/order.html")
+            note("   the browser came:", comes(browser, 40))
+            until(lambda: windows("UserNotificationCenter"), 8)
+            dismiss()
+            user("place", browser, 830, 225, 720, 590)
+            note_file("Friday", "For Friday")
+            user("place", "TextEdit", 50, 225, 740, 590)
+            user("key", "cmd+down")
+            def allow():
+                while until(lambda: questions.up or model.over.is_set(), 60) and questions.up:
+                    answer(True, by="click", after=2.5)
+                    user("glide", *ASIDE, 0.7)
+            scene("film-order", "Write the list and order it", order(browser), "Write down coffee, oat milk and paper cups, then order them", allow,
+                  says="The list is in your note, and the order is sent.")
+            close(browser)
+            close("TextEdit")
 
         note_file("Note", "")
         user("place", "TextEdit", 430, 235, 740, 560)
         user("key", "cmd+down")
-        def correct():
-            until(lambda: model.task.steps == 2, 30)
-            time.sleep(1)
-            ask("sign it from all of us", pace=0.06)
-        scene("film-correction", thanks, "Write a thank-you note to Ana", correct, says="The note is ready, from all of you.")
+        if "correction" in wanted:
+            def correct():
+                until(lambda: model.task.steps == 2, 30)
+                time.sleep(1)
+                ask("sign it from all of us", pace=0.06)
+            scene("film-correction", "Write a thank-you note to Ana", thanks, "Write a thank-you note to Ana", correct, says="The note is ready, from all of you.")
 
-        scene("film-where", dark, "Where do I switch to dark mode?", follow, tool="show_on_screen", says="Here it is.")
+        if "where" not in wanted: return
+        if scene("film-where", "Show where dark mode is", dark, "Where do I switch to dark mode?", follow, tool="show_on_screen", says="Here it is."):
+            check("film-where: he knew each press for one", model.view.done.count("the user pressed it") == 3, model.view.done)
+        else:   # as far as the way is known to go
+            close("System Settings")
+            scene("film-where-short", "Show where the settings are", where, "Where are the system settings?", follow, tool="show_on_screen", says="Here they are.")
     except Exception:
         check("the films came to their end", False, traceback.format_exc())
     finally:

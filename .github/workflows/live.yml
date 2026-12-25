@@ -1,22 +1,23 @@
-# The real app with real apps on a Mac that nobody sits at. A script plays the model and the person: live/run.py.
-# live/probes.py looks at the Mac itself first, live/film.py makes three short films at the end.
-name: live
+# The live run (branch live) on an Intel Mac, which comes within minutes when the others take hours. Only what is still open.
+# Everything takes about four times as long there: LIVE_SLOW lets the driver wait accordingly.
+name: live-intel
 
 on:
   push:
-    branches: [live]
+    branches: [live-intel]
 
 permissions:
   contents: read
 
 jobs:
   run:
-    runs-on: macos-latest
-    timeout-minutes: 75
+    runs-on: macos-26-intel
+    timeout-minutes: 110
     env:
       LIVE_OUT: ${{ github.workspace }}/out
       LIVE_APP: ${{ github.workspace }}/dist/Tishka.app
       LIVE_USER: /tmp/live/user
+      LIVE_SLOW: 4
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,29 +41,25 @@ jobs:
       - run: scripts/build-app.sh
       - name: Tools
         run: |
-          for tool in user monitor focus; do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift; done
+          swiftc -swift-version 5 -O -o /tmp/live/user live/user.swift
           /tmp/live/user modes
           defaults write com.apple.universalaccess reduceMotion -bool false || true
           defaults write -g ApplePersistenceIgnoreState -bool true
           /tmp/live/user modes
           killall TextEdit || true
-      - name: Probes
-        continue-on-error: true
-        timeout-minutes: 15
-        run: python3 live/probes.py
       - name: Checks
-        timeout-minutes: 30
-        run: python3 live/run.py
+        timeout-minutes: 55
+        run: python3 live/run.py whereabouts busy_menu corrections newest terminal his_menu
       - name: Films
         if: ${{ !cancelled() }}
-        timeout-minutes: 16
-        run: python3 live/film.py
+        timeout-minutes: 30
+        run: python3 live/film.py where
       - run: cp ~/Library/Logs/DiagnosticReports/tishka* "$LIVE_OUT/" 2>/dev/null || true
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: live
+          name: live-intel
           path: |
             out
             !out/**/*.sock

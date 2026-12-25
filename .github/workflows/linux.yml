@@ -27,3 +27,5 @@ jobs:
           swift test --skip-build 2>&1 | tee "$RUNNER_TEMP/test.log"
           test "$(grep -c 'Test run with .* passed' "$RUNNER_TEMP/test.log")" -eq "$(ls -d .build/debug/*.xctest | wc -l)"
         shell: bash
+      # The optimizer is a compiler of its own: Swift 6.2 has died on code that a debug build takes.
+      - run: swift build -c release
