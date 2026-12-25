@@ -39,7 +39,7 @@ import Testing
         rig.desktop.during = { if $0 == .pressElement(1) { _ = rig.engine.hear("now the third") } }
         _ = await rig.engine.run(task: "press the first two")
         #expect(rig.desktop.inputs == [.pressElement(1), .pressElement(3)])
-        #expect(rig.llm.text(2).contains("1. pressed #1\n1. the user said something more, so nothing more of your reply ran: look again first"))
+        #expect(rig.llm.text(2).contains("1. pressed link \"Item 1\"\n1. the user said something more, so nothing more of your reply ran: look again first"))
     }
 
     @Test func aQuestionIsTakenBackOnceTheUserHasSaidMore() async {
@@ -105,7 +105,7 @@ import Testing
         }
         rig.llm.then(.calls(Tool.press(1)), .says("Done."))
         _ = await rig.engine.run(task: "do it")
-        #expect(rig.desktop.inputs == [.pressElement(1)] && rig.llm.text(2).contains("1. pressed #1"))
+        #expect(rig.desktop.inputs == [.pressElement(1)] && rig.llm.text(2).contains("1. pressed link \"Item 1\""))
     }
 
     /// "Got it" in its place would hide what he is waiting for.

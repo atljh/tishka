@@ -81,8 +81,10 @@ final class ScriptedWire: WireTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var steps: [Step]
     private var sent: [WireRequest] = []
+    /// What says so at `/api/version`; nil: another server. That question is none of the `requests`.
+    private let ollama: String?
 
-    init(_ steps: [Step]) { self.steps = steps }
+    init(_ steps: [Step], ollama: String? = nil) { self.steps = steps; self.ollama = ollama }
 
     var requests: [WireRequest] { lock.withLock { sent } }
 
@@ -92,6 +94,12 @@ final class ScriptedWire: WireTransport, @unchecked Sendable {
     }
 
     func send(_ request: WireRequest) async throws -> WireResponse {
+        if request.url.path == "/api/version" {
+            let (body, feed) = AsyncThrowingStream<Data, Error>.makeStream()
+            feed.yield(Data((ollama ?? "404 page not found").utf8))
+            feed.finish()
+            return WireResponse(status: ollama == nil ? 404 : 200, body: body)
+        }
         let step: Step? = lock.withLock {
             sent.append(request)
             return steps.isEmpty ? nil : steps.removeFirst()

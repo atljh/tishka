@@ -537,9 +537,11 @@ them, those in the background included, by their names.
 
 ### A model on your own machine
 
-Ollama needs no settings: `ollama pull qwen3-vl:8b-instruct`, and he finds it. For another model, or another server that
-speaks OpenAI's chat completions, quit him, write its address and the model's name into `~/.tishka/settings.json`, and
-open him again. For LM Studio:
+Ollama needs no settings: `ollama pull qwen3-vl:8b-instruct`, and he finds it. He asks it in its own form, where a request
+can say how long the context has to be (16,384 tokens): by itself Ollama gives 4096 on most Macs, and one step of his hands
+in a full window is longer. For another model, or another server that speaks OpenAI's chat completions, quit him, write its
+address and the model's name into `~/.tishka/settings.json`, and open him again. For LM Studio, where the context (16,000
+tokens or more) is set as the model is loaded:
 
 ```json
 { "localURL": "http://localhost:1234/v1/", "localFast": "the model's name there" }

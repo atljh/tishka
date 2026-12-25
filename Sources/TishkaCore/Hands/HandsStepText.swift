@@ -54,6 +54,9 @@ public enum HandsStepText {
         (role.hasPrefix("AX") ? String(role.dropFirst(2)) : role).lowercased()
     }
 
+    /// An element in the record of what was done. By its name: the next list has other numbers.
+    static func named(_ element: HandsElement) -> String { "\(role(element.role)) \(element.name?.clipped(80).jsonQuoted ?? "#\(element.id)")" }
+
     /// The six paragraphs of a step. `screen` is the screenshot's size in px, `added` what the user has said since the task began.
     public static func block(task: String, added: [String] = [], plan: String, history: HandsHistory, app: String, screen: CGSize, table: String, screenshot: Bool) -> String {
         let done = history.forModel

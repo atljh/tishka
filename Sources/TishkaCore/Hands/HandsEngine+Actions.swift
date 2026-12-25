@@ -83,7 +83,7 @@ extension HandsEngine {
         } catch let error as HandsError {
             if error.partly { acted(action, run, partly: true) }
             did.failed = true
-            did.line = "\(call.label): failed (\(error.message))"
+            did.line = call.label + (element(of: action, run).map { " (\(HandsStepText.named($0)))" } ?? "") + ": failed (\(error.message))"
             if error.refused { status(error.message) }
         } catch {
             if did.changed { acted(action, run, partly: true) }   // he was stopped in the middle of it
@@ -107,10 +107,10 @@ extension HandsEngine {
             did.wantShot = true   // it went by a point on the last picture
         case .pressElement(let id):
             try await desktop.perform(action, in: run.app)
-            did.line = "pressed #\(id)"
+            did.line = "pressed \(element(of: action, run).map(HandsStepText.named) ?? "#\(id)")"
         case .typeInto, .type, .key, .holdKey:
             try await uncut(action, run) { [desktop] in try await desktop.perform(action, in: run.app) }
-            if case .typeInto(let id, let text) = action { did.line = "typed \(text.clipped(300).jsonQuoted) into #\(id)" }
+            if case .typeInto(let id, let text) = action { did.line = "typed \(text.clipped(300).jsonQuoted) into \(element(of: action, run).map(HandsStepText.named) ?? "#\(id)")" }
         case .open(let target):
             guard let place = run.opening else { throw HandsError("there is nothing to open") }
             let before = desktop.frontApp()
