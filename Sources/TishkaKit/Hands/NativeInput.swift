@@ -55,9 +55,11 @@ import TishkaCore
 
     /// A line break is a Return press. Everything else goes out as the characters themselves, so it
     /// types the same on every keyboard layout.
-    /// - Parameter there: whether the keyboard is where it was, asked before every Return and every piece: the first key can
-    ///   make a page bring something else forward, and the rest of a long text would go into that.
-    func type(_ text: String, while there: @MainActor () async -> Bool = { true }) async throws {
+    /// - Parameters:
+    ///   - intoText: whether a text has the keyboard; anything else gets one character at a time.
+    ///   - there: whether the keyboard is where it was, asked before every Return and every piece: the first key can
+    ///     make a page bring something else forward, and the rest of a long text would go into that.
+    func type(_ text: String, intoText: Bool = true, while there: @MainActor () async -> Bool = { true }) async throws {
         let enter = try pair(KeyCombo(key: "return"))
         var begun = false
         func send(_ down: CGEvent, _ up: CGEvent, _ gap: Double) async throws {
@@ -74,7 +76,7 @@ import TishkaCore
                 await rest(pace.line)
                 try await send(enter.down, enter.up, pace.key)
             }
-            for chunk in TypingRules.chunks(String(line)) {
+            for chunk in TypingRules.chunks(String(line), intoText: intoText) {
                 let units = Array(chunk.utf16)
                 // No flags: a modifier the user happens to hold must not turn text into shortcuts.
                 let down = try keyEvent(0, down: true, flags: []), up = try keyEvent(0, down: false, flags: [])
