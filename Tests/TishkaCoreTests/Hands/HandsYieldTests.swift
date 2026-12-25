@@ -68,6 +68,47 @@ import Testing
         #expect(rig.llm.text(2).contains("the user clicked or typed, so nothing more of your reply ran"))
     }
 
+    /// A menu they have opened is theirs until it closes: a click of his would close it, and a key would go into it.
+    @Test func aMenuTheUserHasOpenedIsLeftToThem() async {
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", value: "")
+        rig.llm.before { [rig] n in
+            await MainActor.run {
+                guard n == 1 else { return }
+                (rig.desktop.user.last, rig.desktop.user.clicks, rig.desktop.user.acts) = (rig.clock.now, 1, 1)
+                rig.desktop.menu = HandsTarget(role: "AXMenuItem", app: "TextEdit", element: 7)
+            }
+        }
+        rig.llm.then(.calls(Tool.type("one")), .calls(Tool.type("two")))
+        async let running = rig.engine.run(task: "do it")
+        await rig.eventually("keeping still") { rig.clock.waits.contains(HandsLimits.userPause) }
+        rig.clock.advance(by: HandsLimits.userPause)
+        for _ in 1...3 {
+            await rig.eventually("it is still open") { rig.clock.waits.contains(HandsLimits.frontPoll) }
+            #expect(rig.llm.requests.count == 1 && doing == "Waiting for you to finish")
+            rig.clock.advance(by: HandsLimits.frontPoll)
+        }
+        await rig.eventually("it is still open") { rig.clock.waits.contains(HandsLimits.frontPoll) }
+        rig.desktop.menu = nil
+        rig.clock.advance(by: HandsLimits.frontPoll)
+        #expect(await running.state == .done)
+        #expect(rig.desktop.inputs == [.type("two")] && rig.questions.isEmpty)
+    }
+
+    /// The one he has opened himself is his to choose in, whatever they clicked before. So is one that may be no menu at all:
+    /// something else that floats as high may stay there for ever.
+    @Test func onlyTheirMenuIsWaitedFor() async {
+        rig.desktop.during = { [rig] in if $0 == .pressElement(1) { rig.desktop.menu = HandsTarget(role: "AXMenuItem", app: "TextEdit", element: 7) } }
+        rig.llm.before { [rig] n in
+            await MainActor.run {
+                if n == 1 || n == 4 { rig.desktop.user.clicks += 1; rig.desktop.user.acts += 1 }
+                if n == 4 { rig.desktop.menu?.element = nil }
+            }
+        }
+        rig.llm.then(.calls(Tool.press(2)), .calls(Tool.press(1)), .calls(Tool.key("Down")), .calls(Tool.key("Up")), .calls(Tool.key("Escape")))
+        #expect(await rig.engine.run(task: "do it").state == .done)
+        #expect(rig.desktop.inputs.count == 3 && rig.questions.isEmpty)
+    }
+
     // MARK: - The user in another app
 
     @Test func heAsksBeforeHeTakesTheUserBack() async {

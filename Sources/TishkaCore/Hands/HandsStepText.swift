@@ -31,7 +31,11 @@ public enum HandsStepText {
     /// One line per element, its centre in px; a header whenever the window changes.
     public static func table(_ screen: HandsScreen, scale: Double) -> String {
         let unseen = screen.unseen == 0 ? nil : "(its windows on another display, which you cannot see: \(screen.unseen). If it may be there, say so)"
-        guard !screen.elements.isEmpty else { return unseen ?? "(none: this app shares no accessibility list, use the screenshot)" }
+        // What is typed into an app that hangs may arrive minutes later, and he would type it again and again.
+        if screen.silent { return "(none: the app does not answer. It may still be starting, or it hangs: wait a few seconds once, and press and type nothing. If it still does not answer, stop and tell the user)" }
+        guard !screen.elements.isEmpty else {
+            return unseen ?? (screen.windowless ? "(none: the app has no window open)" : "(none: this app shares no accessibility list, use the screenshot)")
+        }
         var lines: [String] = []
         for (index, element) in screen.elements.enumerated() {
             if screen.windows.indices.contains(element.window), index == 0 || screen.elements[index - 1].window != element.window {
@@ -40,7 +44,7 @@ public enum HandsStepText {
                 let kind = window.menuBar ? "Menu bar" : window.front ? "Front window" : "Other window"
                 lines.append("\(index == 0 ? "" : "\n")== \(kind): \(window.app)\(title)")
             }
-            let name = element.name.map { " \($0.jsonQuoted)" } ?? ""
+            let name = element.name.map { " \($0.jsonQuoted)" } ?? element.subrole.map { " (\(role($0)))" } ?? ""   // a window's "closebutton"
             let value = element.value.map { " = \($0.jsonQuoted)" } ?? ""
             let x = Int((Double(element.frame.midX) / scale).rounded()), y = Int((Double(element.frame.midY) / scale).rounded())
             lines.append("#\(element.id) \(role(element.role))\(name)\(value) @\(x),\(y)")

@@ -212,8 +212,8 @@ import UniformTypeIdentifiers
     func openMenu() async -> HandsTarget? {
         guard let menu = othersWindows().first(where: { $0.layer == Int(CGWindowLevelForKey(.popUpMenuWindow)) }) else { return nil }
         let there = await inspect(at: CGPoint(x: menu.frame.midX, y: menu.frame.midY))
-        // Other things can float as high as a menu. One that does not say what it is, is taken for one.
-        return there?.role?.hasPrefix("AXMenu") == false ? nil : HandsTarget(role: "AXMenuItem", app: there?.app, appID: there?.appID)
+        // Other things can float as high as a menu. One that does not say what it is, is taken for one, but has no `element`.
+        return there?.role?.hasPrefix("AXMenu") == false ? nil : HandsTarget(role: "AXMenuItem", app: there?.app, appID: there?.appID, element: there?.element)
     }
 
     func inspect(element id: Int) async -> HandsTarget? { await reader.inspect(id) }

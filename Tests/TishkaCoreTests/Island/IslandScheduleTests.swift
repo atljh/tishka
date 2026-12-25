@@ -130,6 +130,8 @@ struct IslandScheduleTests {
             #expect(!question.text.isEmpty && (asks ? question.text.unicodeScalars.count <= 500 : question.text.count <= 240), sourceLocation: location)
         }
         #expect(snapshot.question == nil || snapshot.waitingCount > 0, sourceLocation: location)
+        let above = snapshot.question?.session ?? (snapshot.work == nil ? "" : SessionID.hands)
+        #expect(!snapshot.tiles.contains { $0.id == above }, "said once", sourceLocation: location)
         if snapshot.question != nil || snapshot.work != nil || snapshot.chat != nil {
             #expect(snapshot.line == nil || snapshot.line?.kind == .dictating, "nothing is said under an open card", sourceLocation: location)
         }

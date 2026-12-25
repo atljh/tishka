@@ -317,6 +317,12 @@ enum RiskRules {
            "Это слишком длинно, чтобы показать вам заранее, поэтому сделайте это сами.")
     }
 
+    /// An app as the user reads of it. The helpers behind the system's own dialogs, "SecurityAgent" and "UserNotificationCenter"
+    /// among them, are nobody's acquaintances: it is macOS that asks there. The Installer has a name.
+    static func shown(_ app: HandsApp) -> String {
+        place(HandsTarget(app: app.name, appID: app.bundleID)) == .system && app.bundleID != "com.apple.installer" ? "macOS" : app.name
+    }
+
     /// What it lands on, inside a question.
     private static func what(_ target: HandsTarget?) -> String { target?.name?.named ?? tr("something without a name", "что-то без названия") }
 
@@ -328,8 +334,8 @@ enum RiskRules {
     /// The whole question, whichever rule asks it: what he will do, to what, where, and what the user cannot tell from that.
     private static func question(_ action: HandsAction, _ scene: HandsScene) -> String {
         let target = scene.target, places = scene.touched.compactMap(place), returns = action.pressesReturn
-        let here = scene.app(of: target).map { tr(" in \($0.name)", " в \($0.name)") } ?? ""
-        let from = scene.crossesApps ? scene.app(of: scene.source).map { tr(" from \($0.name)", " из \($0.name)") } ?? "" : ""
+        let here = scene.app(of: target).map(shown).map { tr(" in \($0)", " в \($0)") } ?? ""
+        let from = scene.crossesApps ? scene.app(of: scene.source).map(shown).map { tr(" from \($0)", " из \($0)") } ?? "" : ""
         let times = action.times > 1 ? " ×\(action.times)" : "", held = KeyCombo(modifiers: action.held).shown
         let it = what(target) + times + here + (held.isEmpty ? "" : tr(", holding \(held)", ", удерживая \(held)"))
         // A terminal is named after whatever runs in it.

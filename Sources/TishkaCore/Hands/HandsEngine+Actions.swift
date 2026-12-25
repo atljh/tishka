@@ -67,11 +67,13 @@ extension HandsEngine {
                 did.line = "\(call.label): \(try await show(spot, text, last: last, run))"
                 (did.wantShot, did.endsStep) = (true, true)   // the rest was thought out for the screen as it was
             default:
+                run.allowed = false
                 guard try await gate(action, run) else { throw HandsError("the user said no; do not try it another way") }
                 let before = run.copies ? await desktop.clipboard(reading: false).change : nil
                 let push = (acts: desktop.user.acts, running: desktop.runningApps(), fresh: true)
-                if !action.isLook { run.push = nil }
+                if !action.isLook { (run.push, run.clicks) = (nil, desktop.user.clicks) }
                 try await execute(action, run, &did)
+                if run.allowed { did.line += " (the user was asked first and allowed it)" }
                 if action.bringsForward { run.push = push }
                 if let before {
                     try? await pause(pauses.settle)   // it is copied, whoever stops him now
@@ -92,10 +94,11 @@ extension HandsEngine {
         return did
     }
 
-    /// For the record of what he did, which is all that he and the chat know of it afterwards.
+    /// For the record of what he did, which is all that he and the chat know of it afterwards. So it says that he asked, or
+    /// he confesses to having sent something without a word.
     private func acted(_ action: HandsAction, _ run: HandsRun, partly: Bool = false) {
         run.acted.append(HandsDoing.phrase(action, element: element(of: action, run)) + (run.hit.map { " " + $0.clipped(40).named } ?? "")
-            + (partly ? tr(" (cut short)", " (не до конца)") : ""))
+            + (run.allowed ? tr(" (allowed)", " (с разрешения)") : "") + (partly ? tr(" (cut short)", " (не до конца)") : ""))
     }
 
     private func execute(_ action: HandsAction, _ run: HandsRun, _ did: inout Did) async throws {

@@ -133,7 +133,8 @@ import Testing
                    "com.apple.LocalAuthentication.UIAgent", "com.apple.LocalAuthenticationRemoteService", "com.apple.appkit.xpc.TrustedUIService", "com.apple.accessibility.universalAccessAuthWarn",
                    "com.apple.ServicesPaymentAngel", "com.apple.SafariPlatformSupport.Helper", "com.apple.notificationcenterui", "com.apple.installer", "com.apple.loginwindow"] {
             let bare = HandsTarget(app: "Dialog", appID: id)   // the system shares little of these
-            #expect(question(check(click(), named("Cancel", app: "Dialog", id: id))) == "Click “Cancel” in Dialog?", "\(id)")
+            // Nobody knows them by the names they have.
+            #expect(question(check(click(), named("Cancel", app: "Dialog", id: id))) == "Click “Cancel” in \(id == "com.apple.installer" ? "Dialog" : "macOS")?", "\(id)")
             for action in [click(), key("Return"), key("space"), key("Tab"), drag] { #expect(question(check(action, bare)) != nil, "\(action)") }
             for text in [HandsAction.type("hunter2"), key("h"), key("cmd+v")] { #expect(check(text, bare) == .refuse(RiskRules.secretRefusal), "typed into \(id)") }
         }

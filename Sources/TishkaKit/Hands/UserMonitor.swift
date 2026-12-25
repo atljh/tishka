@@ -37,8 +37,7 @@ import TishkaCore
 
     /// - Parameter elsewhere: outside Tishka's own windows.
     func saw(_ event: NSEvent, elsewhere: Bool) {
-        // Of a click on the menu bar the system says less than of others: then it is where the pointer is.
-        let at = event.cgEvent?.location ?? CGEvent(source: nil)?.location
+        let at = event.cgEvent?.location
         guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != NativeInput.tag else { return rested = at }   // his own doing
         let moved = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].contains(event.type)
         if moved, let at {
@@ -51,7 +50,7 @@ import TishkaCore
         if event.type == .scrollWheel, event.scrollingDeltaX == 0, event.scrollingDeltaY == 0 { return }
         var writes = event.type == .keyDown && Self.writes(keyCode: event.keyCode, modifiers: event.modifierFlags)
         if event.type == .flagsChanged {
-            // The system keeps ⌘Tab to itself: all there is to see of it is that ⌘ went down.
+            // One that goes down is the beginning of a shortcut. ⇧ alone is not: it is there to write with.
             let now = event.modifierFlags.intersection([.command, .control, .option]), new = now.subtracting(held)
             held = now
             guard !new.isEmpty else { return }

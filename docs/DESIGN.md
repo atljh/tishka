@@ -198,9 +198,10 @@ beside him but the microphone's dot while it is open: how many sessions there ar
 - Tiles: live sessions and cards, ranked as the reference (waiting 0; meeting starting within 2 min 0.5; failure
   badge 1; PR badge 2; working 3; later meeting 4; done, idle, failed 5; music 5.5; focus 6), at most 8. Within a rank
   the latest to begin its turn, or to come to rest, is first **[ours: the reference goes by the last event, so rows
-  trade places with every tool]**. `openTile`: a session is marked seen and focused (a PR tile opens the PR); a meeting opens
-  its link; music toggles play; "Held back" shows what was held, then goes. `dismissTile` removes a session (it
-  returns with its next event) or hides a card until it changes.
+  trade places with every tool]**. Whose card is open above, a question or what his hands are doing, has no row and is not
+  counted: the same words would stand there twice **[ours]**. `openTile`: a session is marked seen and focused (a PR tile
+  opens the PR); a meeting opens its link; music toggles play; "Held back" shows what was held, then goes. `dismissTile`
+  removes a session (it returns with its next event) or hides a card until it changes.
 - `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, or Esc,
   closes it. `talk` is the microphone button. A reply folds 30 s after it ends unless the pointer is on the
   island, the user is typing, or he is still reading it aloud (`setSpeaking`: the 30 s count from the last word, whether
@@ -214,7 +215,7 @@ beside him but the microphone's dot while it is open: how many sessions there ar
   alone (`chatHeard`), and only once it has accepted the message: a message refused because a turn is running must not
   touch the reply on screen. The voice uses `chatHeard` only for the words of a question asked by click while they are
   being said, and not for words that go nowhere. A notice ("I didn't catch that.") folds after 4 s.
-- `summary`: "2 working · 1 needs you", "All quiet".
+- `summary`: "2 working · 1 needs you", "All quiet"; under a card with nothing else to count, nothing.
 
 ### Sounds, persistence, time
 
@@ -263,12 +264,13 @@ unit` over the project name. System fonts only.
 has room for it; rows arrive 30 ms apart. What leaves is gone in 0.1 s, before anything arrives, and words that change
 do so at once: no two texts are ever read through each other. With Reduce Motion: cross-fades only. Nothing loops at rest.
 
-**Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps,
-never in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it,
-with no global mouse monitor. It becomes key only while the chat's text field is in use. Hidden from the menu, he stays
-off the screen until he is spoken to (the chat, hands-free) or opened once more, except that a question of his hands
-shows him for as long as it is up. Hiding him ends hands-free listening: a light that is not there cannot say that the
-microphone is on.
+**Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps, never
+in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it, with
+no global mouse monitor. It becomes key only for the chat's text field: when the chat is opened to write in, and with a
+click into the field. A click on a button leaves the keyboard in the app that has it, because "Allow" is pressed in the
+middle of something else, by the user's hands or by his. Hidden from the menu, he stays off the screen until he is
+spoken to (the chat, hands-free) or opened once more, except that a question of his hands shows him for as long as it
+is up. Hiding him ends hands-free listening: a light that is not there cannot say that the microphone is on.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times
@@ -411,12 +413,14 @@ them, those in the background included, by their names.
   26+, no key, private, text only). `provider = "auto"` picks the first that can answer, in that order. Keys live
   in `~/.tishka/.env` (mode 0600) and are read at each request, never logged. **[ours]** One in the environment does
   not count: it was given to another program. Provider, model and endpoint are fixed for the length of a turn.
-- **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one
-  tool at a time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the
-  chat, because it is the model that decides on it. History: 20 turns, in memory only. The claims check runs for providers that do not stream.
-  Of what a model declined only what his hands did is kept, or it would get the next messages declined too. What is
-  typed stays in the field until he takes it, also across Esc, hiding and a change of language. Sent while he is still
-  answering, it goes by itself when he is done, unless it is written on or he was stopped: after a stop nothing begins by itself.
+- **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one tool at a
+  time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the chat,
+  because it is the model that decides on it. The chat's messages have no picture in them, so its rules say that his
+  hands do see the screen: without that, "add tea to this list" was answered with "which list?". History: 20 turns, in
+  memory only. The claims check runs for providers that do not stream. Of what a model declined only what his hands did
+  is kept, or it would get the next messages declined too. What is typed stays in the field until he takes it, also
+  across Esc, hiding and a change of language. Sent while he is still answering, it goes by itself when he is done,
+  unless it is written on or he was stopped: after a stop nothing begins by itself.
 - **Voice.** Apple speech on device, streaming, in the user's language; `AVSpeechSynthesizer` for replies. One
   audio engine and one arbiter: dictation over a question over hands-free. Noise is "no letter or digit in any
   script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.
@@ -445,20 +449,26 @@ them, those in the background included, by their names.
   anywhere. With hands-free on he falls silent as he asks, to hear it. The user comes first: another app in front, a
   locked or dark screen, Esc twice, and nothing more runs; while the screen is locked or dark, no task begins.
 
-  He yields to the user's hands. While they are at the mouse or the keyboard, and while words stand in the chat's field,
-  he presses nothing and leaves the pointer alone: he waits until they have been still for a second (only a quick
-  command, one key or one scroll that they have asked for in so many words, is carried out at once). Whatever they
-  click, scroll or type outside his own windows ends the text he is typing or the key he is holding and drops the rest
-  of the reply, and he looks again; so does another display. A yes holds for what it was asked about, whatever they did
-  to make sure of it first. When they have gone to another app he asks before he takes them back to the task's; coming
-  back is a yes, and no answer ends the task. Words typed instead of an answer are for him, and he goes on from where
-  they are; what they said beside a no is for the chat. A yes to anything else that they give from another app takes him
-  back to the task's app for just that. An app that comes forward by itself is his own doing, and the task goes along,
-  only right after something he pressed or opened, or when it was not running before that, and only if their hands have
-  been still since.
+  He yields to the user's hands. While they are at the mouse or the keyboard, and while words stand in the chat's
+  field, he presses nothing and leaves the pointer alone: he waits until they have been still for a second (only a
+  quick command, one key or one scroll that they have asked for in so many words, is carried out at once). A menu they
+  have opened is theirs until it closes, however long they read in it. Whatever they click, scroll or type outside his
+  own windows ends the text he is typing or the key he is holding and drops the rest of the reply, and he looks again;
+  so does another display. A yes holds for what it was asked about, whatever they did to make sure of it first. When
+  they have gone to another app he asks before he takes them back to the task's; coming back is a yes, and no answer
+  ends the task. Words typed instead of an answer are for him, and he goes on from where they are; what they said
+  beside a no is for the chat. A yes to anything else that they give from another app takes him back to the task's app
+  for just that. An app that comes forward by itself is his own doing, and the task goes along, only right after
+  something he pressed or opened, or when it was not running before that, and only if their hands have been still
+  since.
 
   While he types he watches the keyboard: before every Return, and before every piece of a long text, it has to be where
-  it was. What was cut short is on the record as that.
+  it was. What was cut short is on the record as that, and so is that the user was asked about something and allowed it:
+  the record is all that he and the chat know afterwards, and without it he would own up to what he had leave to do.
+
+  An app that does not answer Accessibility gets one question and not fifty, and the model is told that it does not
+  answer, which is another thing than an app that shares nothing or has no window: what is typed into one that hangs
+  comes out minutes later, as often as it was typed.
 
   He can be corrected as he goes ("no, not that one, the next"), by voice or in the chat's field. The words count from
   that moment: the request to the model is dropped, so is whatever was left to do of its last reply, a wait, a long text or
@@ -469,13 +479,14 @@ them, those in the background included, by their names.
   and other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu
   as well, and leaves out what is scrolled out of sight; of a window on another display it says that there is one. He
   puts a ring round one control, says in a few words what to do there, and waits; what the user does is his next step.
-  Asked by voice, he says the words aloud too. A click inside the ring means they followed him; anything else that can
-  have changed the screen takes the ring away, and once they have been still for a second he looks again and leads on
-  from there. A field is followed when it is written in: the click into it and the letters are only the beginning, and
-  the ring stays until Return, Tab or a click elsewhere, or until they have rested for four seconds. He follows them
-  into any app and fetches nobody back, but whoever has passed by eight rings in a row is doing something else, and he
-  stops. The last ring outlives the task, by the same rules (`HandsRing`): it goes once it is followed, with the user's
-  next act, or when what it is round moves or goes. Five minutes of nothing are the end.
+  Asked by voice, he says the words aloud too. A click inside the ring means they followed him, and so does one between
+  the ring and the edge of the display, where macOS takes it for the menu or the Dock's icon beside it; anything else
+  that can have changed the screen takes the ring away, and once they have been still for a second he looks again and
+  leads on from there. A field is followed when it is written in: the click into it and the letters are only the
+  beginning, and the ring stays until Return, Tab or a click elsewhere, or until they have rested for four seconds. He
+  follows them into any app and fetches nobody back, but whoever has passed by eight rings in a row is doing something
+  else, and he stops. The last ring outlives the task, by the same rules (`HandsRing`): it goes once it is followed,
+  with the user's next act, or when what it is round moves or goes. Five minutes of nothing are the end.
 
   The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user
   has opened it since they last said something: they are about to write. What he has said beside the last ring is
@@ -493,11 +504,12 @@ them, those in the background included, by their names.
   or goes to the fast model: a list of what is dangerous is never long enough.
 
   - *Where a key can run something*, every key, text, paste, click and drag asks: terminals (also one inside a page),
-    launchers, script apps, code editors, the apps of other agents, which carry out what is written to them, the screens
-    of other computers, the system's own dialogs, System Settings, Control Center, Finder and the file panels. One thing
-    is free in the last four: a plain click on a row, a cell, a text or a field, which selects it or turns a page. A
-    question about a prompt sends the user to the line itself. An app missing from this list loses the lock and is
-    treated like any other: what follows still holds there.
+    launchers, script apps, code editors, the apps of other agents, which carry out what is written to them, the
+    screens of other computers, the system's own dialogs, System Settings, Control Center, Finder and the file panels.
+    One thing is free in the last four: a plain click on a row, a cell, a text or a field, which selects it or turns a
+    page. A question about a prompt sends the user to the line itself, and in a question the system's dialogs are
+    "macOS": nobody knows the helpers behind them by name. An app missing from this list loses the lock and is treated
+    like any other: what follows still holds there.
   - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing.
   - *Everywhere else he asks before* pressing anything whose name says that it sends, pays, deletes, installs, signs in,
     runs or quits something, or that is a program; a shortcut that quits, logs out or deletes; a Return, also one inside

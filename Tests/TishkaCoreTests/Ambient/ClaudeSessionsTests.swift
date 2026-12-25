@@ -101,12 +101,12 @@ import Testing
         ClaudeSession(id: id, job: job, name: name, cwd: cwd, pid: 11, phase: phase, live: live ?? [.working, .waiting, .idle].contains(phase))
     }
 
-    /// The rows of an island that has heard all that and is being looked at.
+    /// The rows of an island that has heard all that and is being looked at, with that of a question whose card is open.
     private func tiles(_ rig: IslandRig, _ events: [IslandEvent]) -> [Tile] {
         events.forEach(rig.post)
         rig.handle(.hover(true))
         rig.pass(1)
-        return rig.snapshot.tiles
+        return rig.island.sessions.tiles
     }
 
     @Test mutating func whatWasOverBeforeIsOldNews() {

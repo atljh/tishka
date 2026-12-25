@@ -138,7 +138,7 @@ struct IslandHandsQuestionTests {
                     #expect(rig.take() == (ask.confirm == nil ? [] : [.holdConfirmKeys(false)]), "\(end)")
                     #expect(rig.snapshot.question?.session == others.first, "\(end)")
                     #expect(rig.snapshot.waitingCount == others.count)
-                    #expect(rig.snapshot.summary == (others.isEmpty ? "All quiet" : "1 needs you"), "and he is at rest: \(end)")
+                    #expect(rig.island.sessions.summary == (others.isEmpty ? "All quiet" : "1 needs you"), "and he is at rest: \(end)")
                     rig.handle(.answer(true))
                     rig.pass(5)
                     #expect(rig.take() == [])
