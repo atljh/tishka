@@ -225,7 +225,7 @@ extension HandsEngine {
         guard question.fitsAQuestion else { throw HandsError(RiskRules.tooLong, refused: true) }
         let question = question.visible
         run?.push = nil   // who comes forward while the user thinks about it is theirs
-        let deadline = min(run?.deadline ?? .distantFuture, clock.now.addingTimeInterval(HandsLimits.answerSeconds))
+        let deadline = min(run?.deadline ?? .distantFuture, clock.now.addingTimeInterval(HandsLimits.answerSeconds)), before = desktop.user
         var watch: Task<Void, any Error>?
         let answer = await questions.ask(until: deadline, clock: clock) { id in
             post(IslandEvent(session: SessionID.hands, mood: .needsYou, text: question, confirm: ConfirmRequest(id: id, deadline: deadline)))
@@ -241,7 +241,12 @@ extension HandsEngine {
         if run?.own != false { closeCard() }   // a task's next status line closes it, or its last word does
         if let run { try checkpoint(run) }
         guard let allowed = answer else { throw HandsError("the user said something more; look again first") }
-        if allowed { run?.agreed = desktop.user.acts }
+        if allowed {
+            let acts = desktop.user.acts - before.acts
+            run?.agreed = desktop.user.acts
+            // A yes by keys has changed nothing on the screen: what he thought out for after it still holds.
+            if acts <= 2, acts == desktop.user.signs - before.signs { run?.acts += acts }
+        }
         status(allowed ? tr("Thanks, going ahead", "Спасибо, продолжаю") : tr("OK, not doing that", "Хорошо, не буду"))
         return allowed
     }

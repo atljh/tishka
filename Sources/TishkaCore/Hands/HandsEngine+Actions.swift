@@ -113,6 +113,7 @@ extension HandsEngine {
             did.line = "pressed \(element(of: action, run).map(HandsStepText.named) ?? "#\(id)")"
         case .typeInto, .type, .key, .holdKey:
             try await uncut(action, run) { [desktop] in try await desktop.perform(action, in: run.app) }
+            if let text = action.text { run.typed = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last.map { String(String($0).oneLine.suffix(20)) } }
             if case .typeInto(let id, let text) = action { did.line = "typed \(text.clipped(300).jsonQuoted) into \(element(of: action, run).map(HandsStepText.named) ?? "#\(id)")" }
         case .open(let target):
             guard let place = run.opening else { throw HandsError("there is nothing to open") }

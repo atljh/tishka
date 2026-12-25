@@ -250,6 +250,22 @@ import Testing
         #expect(monitor.user.acts == 3, "a click on the island is an answer to him")
     }
 
+    @Test func theKeysOfAYesAreToldFromTheRest() throws {
+        func press(_ code: CGKeyCode, _ flags: CGEventFlags, _ type: CGEventType = .keyDown) throws -> NSEvent {
+            let event = try #require(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true))
+            (event.type, event.flags) = (type, flags)
+            return try #require(NSEvent(cgEvent: event))
+        }
+        monitor.saw(try press(55, .maskCommand, .flagsChanged), elsewhere: true)
+        monitor.saw(try press(36, .maskCommand), elsewhere: true)
+        #expect(monitor.user.acts == 2 && monitor.user.signs == 2)
+        monitor.saw(try press(55, [], .flagsChanged), elsewhere: true)
+        #expect(monitor.user.acts == 2, "let go of")
+        for flags: CGEventFlags in [[], [.maskCommand, .maskShift]] { monitor.saw(try press(36, flags), elsewhere: true) }
+        monitor.saw(try press(9, .maskCommand), elsewhere: true)
+        #expect(monitor.user.acts == 5 && monitor.user.signs == 2, "a Return, ⇧⌘↩ and ⌘V do something")
+    }
+
     /// The system can hand his keys to himself, though none of his windows has the keyboard.
     @Test func whereHisOwnKeysGotToIsSeen() throws {
         monitor.saw(try key(0), elsewhere: false)

@@ -353,6 +353,8 @@ import CoreGraphics
     var quitting: HandsApp?
     /// For the record: the title of the control a click landed on, and whether the user was asked about it and said yes.
     var hit: String?, allowed = false
+    /// The end of what he typed since he last looked. Empty after a Return, which may have sent it off.
+    var typed: String?
     /// The last thing there was to show is on the screen; and how many rings in a row the user has passed by.
     var shown = false, missed = 0
 

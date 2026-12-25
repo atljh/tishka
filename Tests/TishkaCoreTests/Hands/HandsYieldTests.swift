@@ -68,6 +68,19 @@ import Testing
         #expect(rig.llm.text(2).contains("the user clicked or typed, so nothing more of your reply ran"))
     }
 
+    /// ⌘↩ is two presses there, or one: whether the app in front hears of the ↩ too is up to the system.
+    @Test(arguments: [1, 2]) func aYesByKeysIsNothingElse(_ presses: Int) async {
+        rig.show([button(1, "Send")] + fiveLinks.dropFirst())
+        rig.onQuestion = { [rig] in
+            rig.desktop.user.acts += presses
+            rig.desktop.user.signs += presses
+            rig.engine.answer($0.id, approved: true)
+        }
+        rig.llm.then(.calls(Tool.press(1), Tool.press(2)))
+        _ = await rig.engine.run(task: "do it")
+        #expect(rig.desktop.inputs == [.pressElement(1), .pressElement(2)], "one reply, carried out to its end")
+    }
+
     /// A menu they have opened is theirs until it closes: a click of his would close it, and a key would go into it.
     @Test func aMenuTheUserHasOpenedIsLeftToThem() async {
         rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", value: "")

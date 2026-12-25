@@ -415,6 +415,29 @@ import Testing
         #expect(rig.desktop.front?.name == "Safari" && outcome.app == "Safari")
     }
 
+    /// A few more looks take less time than a step of the model's.
+    @Test func anAppThatIsOnlyStartingIsWaitedFor() async {
+        rig.desktop.opens = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid: 2)
+        rig.show(fiveLinks)
+        var silent = HandsScreen()
+        silent.silent = true
+        rig.desktop.lists["Safari"] = silent
+        rig.llm.then(.calls(Tool.open("Safari")), .says("Done."))
+        async let running = rig.engine.run(task: "look something up")
+        await rig.eventually("waiting for it") { rig.clock.waits.contains(HandsLimits.frontPoll) }
+        rig.show(fiveLinks, app: "Safari")
+        rig.clock.advance(by: HandsLimits.frontPoll)
+        _ = await running
+        #expect(rig.desktop.reads == ["TextEdit", "Safari", "Safari"] && rig.llm.text(2).contains("Item 1"))
+
+        // One that was running before hangs.
+        rig.desktop.lists["Safari"] = silent
+        rig.desktop.front = rig.desktop.running.first ?? HandsApp(name: "TextEdit", bundleID: "com.apple.TextEdit", pid: 10)
+        rig.llm.then(.calls(Tool.open("Safari")), .says("Done."))
+        _ = await rig.engine.run(task: "look something up")
+        #expect(rig.desktop.reads.count == 5 && rig.llm.text(4).contains("the app does not answer"))
+    }
+
     @Test func whenAnotherAppOpensInsteadThatOneGetsTheTask() async {
         // A launcher hands over to the app it starts.
         let launcher = HandsApp(name: "Launcher", pid: 2), game = HandsApp(name: "Game", pid: 3)

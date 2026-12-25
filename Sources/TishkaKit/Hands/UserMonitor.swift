@@ -42,6 +42,10 @@ import TishkaCore
         onAct = nil
     }
 
+    /// ⌘↩, with either of the two Returns.
+    private static func saysYes(_ event: NSEvent) -> Bool {
+        event.type == .keyDown && [36, 76].contains(event.keyCode) && event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command
+    }
     private static func isHis(_ event: NSEvent) -> Bool { event.cgEvent?.getIntegerValueField(.eventSourceUserData) == NativeInput.tag }
     private static func isHisKey(_ event: NSEvent) -> Bool { event.type == .keyDown && isHis(event) }
 
@@ -74,6 +78,7 @@ import TishkaCore
         if elsewhere, !moved {
             user.acts += 1
             if writes { user.letters += 1 }
+            if event.type == .flagsChanged || Self.saysYes(event) { user.signs += 1 }
             if let at, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) { (user.clicks, user.clicked) = (user.clicks + 1, at) }
             onAct?()
         }

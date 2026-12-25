@@ -33,6 +33,8 @@ public enum HandsLimits {
     /// He keeps still until the user's own hands have been for this long.
     public static let userPause: TimeInterval = 1
     public static let frontPoll: TimeInterval = 0.5
+    /// How many times more he looks at an app that is only starting, before the model hears that it has nothing to say.
+    public static let startLooks = 6
     /// How often he looks whether the user has pressed what he shows.
     public static let showPoll: TimeInterval = 0.25
     /// Whoever has written something where he showed them to, and nothing more for this long, may be waiting for him.
@@ -104,6 +106,8 @@ public struct HandsUser: Sendable, Equatable {
     public var clicked: CGPoint?
     /// How many of them wrote something, or took a letter back.
     public var letters = 0
+    /// How many of them were only ⌘, ⌃ or ⌥ going down, or ⌘↩, the keys that say yes to him.
+    public var signs = 0
     /// They are writing to him: a window of his own has the keyboard for that.
     public var writing = false
     public init() {}

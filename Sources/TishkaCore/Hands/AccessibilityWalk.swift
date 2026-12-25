@@ -60,15 +60,17 @@ public enum AccessibilityWalk {
     ///   - windows: the app's windows in its own order, the focused one first; before them its menu bar, if that is wanted.
     ///   - display: the main display, in pt.
     ///   - inSight: without what is scrolled out of sight. He can press that all the same, but nobody can be shown it.
-    public static func list<Node>(windows: [Window<Node>], app: String, display: CGRect, inSight: Bool = false,
-                                  read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node], sights: [CGRect]) {
+    public static func list<Node: Equatable>(windows: [Window<Node>], app: String, display: CGRect, inSight: Bool = false,
+                                             read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node], sights: [CGRect]) {
         var screen = HandsScreen()
         var nodes: [Node] = [], sights: [CGRect] = []
         let open = windows.filter { !$0.minimized && ($0.frame?.width ?? 0) > 40 }
         let shown = open.filter { $0.frame.flatMap { visible($0, on: display) } != nil }
         screen.unseen = open.count { !$0.menuBar } - shown.count { !$0.menuBar }
         let bars = shown.prefix { $0.menuBar }.count
-        for (index, window) in shown.prefix(bars + windowLimit).enumerated() {
+        // Some apps count a sheet among their windows, and it hangs from its window as well: it is listed where it is met first.
+        var met: [Node] = []
+        for (index, window) in shown.prefix(bars + windowLimit).enumerated() where !met.contains(window.root) {
             let cap = caps(front: index <= bars)
             screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == bars, menuBar: window.menuBar))
             var count = 0, labels = 0, visited = 0
@@ -76,6 +78,10 @@ public enum AccessibilityWalk {
             var stack = [(node: window.root, sight: whole)]
             while let (node, sight) = stack.popLast(), count < cap.elements, visited < nodeLimit {
                 visited += 1
+                if shown.contains(where: { $0.root == node }) {
+                    if met.contains(node) { continue }
+                    met.append(node)
+                }
                 let info = read(node)
                 // A password field is not listed, and neither is anything inside it. A table's columns hold what its rows have shown.
                 if info.subrole == secureField || info.role == "AXColumn" { continue }
@@ -97,7 +103,7 @@ public enum AccessibilityWalk {
                         count += 1
                         nodes.append(node)
                         sights.append(sight)
-                        screen.elements.append(HandsElement(id: nodes.count, window: index, role: role, subrole: tidy(info.subrole),
+                        screen.elements.append(HandsElement(id: nodes.count, window: screen.windows.count - 1, role: role, subrole: tidy(info.subrole),
                                                             name: name, value: value == name ? nil : value, frame: frame))
                     }
                 }

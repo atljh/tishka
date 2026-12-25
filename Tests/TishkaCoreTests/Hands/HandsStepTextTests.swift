@@ -340,6 +340,18 @@ import Testing
     }
 
     /// Told of a list as "Eggs Bread", he could not see its lines, nor that it ended in an empty one, and left a gap in it.
+    /// Reminders counts its welcome sheet among its windows, and the sheet hangs from its window as well.
+    @Test func aSheetIsListedOnce() {
+        let tree = Tree()
+        let root = tree.add("AXWindow"), sheet = tree.add("AXSheet", under: root)
+        tree.add("AXButton", "Not Now", under: sheet)
+        tree.add("AXButton", "Add Reminder", under: root)
+        for windows in [[tree.window(sheet), tree.window(root)], [tree.window(root), tree.window(sheet)]] {
+            let (screen, _, _) = AccessibilityWalk.list(windows: windows, app: "Reminders", display: display, read: tree.read)
+            #expect(screen.elements.map(\.name) == ["Not Now", "Add Reminder"])
+        }
+    }
+
     @Test func whatStandsInAFieldKeepsItsLines() throws {
         let tree = Tree()
         let root = tree.add("AXWindow")
