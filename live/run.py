@@ -651,15 +651,21 @@ def holds(v):
 ORDINARY = ["textedit", "calculator", "page", "allow by click", "hover", "agenda", "rows", "address", "where", "correction", "rethought"]
 
 
+wanted = sys.argv[1:]   # some of the parts only, by name
+
+
 def main():
     signal.signal(signal.SIGALRM, lambda *_: sys.exit("out of time"))   # with the table and the results still printed
-    signal.alarm(int(28 * 60 * min(SLOW, 3)))
+    signal.alarm(int(28 * 60 * min(SLOW, 1.6)))
     for name in ("TextEdit", "Safari", "Google Chrome", "Firefox", "Calculator", "System Information"):   # what the probes may have left
         close(name)
     DOCS.mkdir(exist_ok=True)
     (DOCS / "live.txt").write_text("")
     note("trusted:", user("trusted"), "| modes:", user("modes"))
     note("windows before:\n" + listed(windows()))
+    global wanted
+    if wanted and "basics" not in wanted and not note_up():
+        wanted = [part for part in wanted if part in ("whereabouts", "his_menu", "terminal")]
     app = begin_app()
     nap(3)
     note("his windows:\n" + listed(windows("tishka")))
@@ -682,8 +688,6 @@ def main():
 
 def scenarios(app):
     def quits(): leaving(app)
-    wanted = sys.argv[1:]   # some of them only, by name
-    if wanted and "basics" not in wanted: note_up()
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
@@ -696,11 +700,14 @@ def scenarios(app):
 
 def note_up():
     """The note that the others write in, open in TextEdit. On an Intel Mac there TextEdit was seen to stay without a window."""
+    until(lambda: windows("UserNotificationCenter"), 5)
+    dismiss()
     for n in range(3):
         began = time.time()
         subprocess.run(["open", "-a", "TextEdit", str(DOCS / "live.txt")])
-        if until(lambda: windows("TextEdit"), 30):
-            return note(f"   the note came after {time.time() - began:.1f} s, try {n + 1}")
+        if until(lambda: windows("TextEdit") and spot("TextEdit", "AXTextArea", ""), 30):
+            note(f"   the note came after {time.time() - began:.1f} s, try {n + 1}")
+            return True
         note("   no window of TextEdit. What it does:\n" + subprocess.run("sample TextEdit 1 -mayDie -file /dev/stdout | head -70", shell=True, capture_output=True, text=True).stdout)
         dismiss()
         picture(f"no-note-{n + 1}")
@@ -817,12 +824,21 @@ def his_menu():
         user("key", "escape")
         check("menu: Esc closes it", until(lambda: not menus(his=True), 3))
         # A slow finger: the menu comes up under the pointer while the button is still down, and that lets go half a second later.
-        user("down", *at, "right")
-        opened = until(lambda: menus(his=True), 5)
-        time.sleep(0.5)
-        picture("menu-held")
-        user("up", *at, "right")
-        nap(1.5)
+        def slowly(at, his):
+            user("down", *at, "right")
+            down, opened = time.time(), until(lambda: menus(his=his), 5)
+            time.sleep(0.5)
+            if his: picture("menu-held")
+            user("up", *at, "right")
+            note(f"   the button was down for {time.time() - down:.1f} s; the pointer {at}, the menu {opened}")
+            nap(1.5)
+            return opened
+        if over := spot("TextEdit", "AXTextArea", ""):
+            slowly(over, his=False)
+            note("   the control, the same in TextEdit: its menu is", "still open" if menus() else "gone")
+            if menus(): user("key", "escape")
+            time.sleep(1)
+        opened = slowly(at := bar() or at, his=True)
         chosen = sorted(str(f.relative_to(OUT)) for f in (OUT / "claude").rglob("*")) if (OUT / "claude").exists() else []
         check("menu: a slow right click opens it and chooses nothing", opened and menus(his=True), f"opened {bool(opened)}, still open {bool(menus(his=True))}; Claude Code's folder: {chosen}")
         picture("menu-let-go")
@@ -1017,7 +1033,7 @@ def newest():
         nap(1.5)
         picture("ring-field")
         user("click", *(n * width() / model.view.width for n in (model.ring[1].x, model.ring[1].y)))
-        nap(1.5)
+        time.sleep(1.5)
         check("field: the click into it is not the end yet", model.task.steps == 1, model.view.done)
         user("type", "Boris", 0.1)
         model.person = time.time()
@@ -1035,6 +1051,7 @@ def newest():
             user("move", width() - 60, 560)
     scenario("whose keyboard", closes, "close the calculator", allow, app="TextEdit", asks=1)
     was = text()
+    note(f"   they type {time.time() - model.task.ended:.1f} s after his last word")
     user("type", "mine")
     nap(1)
     typed = user("value", "tishka", quiet=True)

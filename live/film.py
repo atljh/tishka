@@ -133,7 +133,7 @@ def note_file(name, title):
 
 def main():
     signal.signal(signal.SIGALRM, lambda *_: sys.exit("out of time"))
-    signal.alarm(int(14 * 60 * min(SLOW, 3)))
+    signal.alarm(int(14 * 60 * min(SLOW, 1.6)))
     wanted = sys.argv[1:] or ["order", "correction", "where"]
     for app in ("TextEdit", "Safari", "Google Chrome", "Calculator", "Terminal", "System Settings"):
         close(app)

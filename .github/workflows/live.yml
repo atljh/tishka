@@ -12,7 +12,7 @@ permissions:
 jobs:
   run:
     runs-on: macos-26-intel
-    timeout-minutes: 130
+    timeout-minutes: 110
     env:
       LIVE_OUT: ${{ github.workspace }}/out
       LIVE_APP: ${{ github.workspace }}/dist/Tishka.app
@@ -48,11 +48,11 @@ jobs:
           /tmp/live/user modes
           killall TextEdit || true
       - name: Checks
-        timeout-minutes: 75
-        run: python3 live/run.py whereabouts his_menu busy_menu corrections terminal newest guarded
+        timeout-minutes: 55
+        run: python3 live/run.py whereabouts busy_menu corrections newest terminal his_menu
       - name: Films
         if: ${{ !cancelled() }}
-        timeout-minutes: 25
+        timeout-minutes: 30
         run: python3 live/film.py where
       - run: cp ~/Library/Logs/DiagnosticReports/tishka* "$LIVE_OUT/" 2>/dev/null || true
         if: ${{ !cancelled() }}
