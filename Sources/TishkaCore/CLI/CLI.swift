@@ -74,7 +74,8 @@ public enum CLI {
     static func help(_ extra: [String: ([String]) -> Int32]) -> String {
         let events = wrapped(samples.map(\.name), indent: 26)
         var text = tr("""
-            \(AppInfo.name) \(AppInfo.version): a quiet light in your Mac's notch that keeps an eye on your AI coding agents.
+            \(AppInfo.name) \(AppInfo.version): say what you want done on your Mac, and he does it.
+            This is the terminal's side of him, for connecting your coding agents.
 
             Usage: \(program) <command>
 
@@ -92,7 +93,8 @@ public enum CLI {
 
             Without a command, \(program) starts the app.
             """, """
-            \(AppInfo.name) \(AppInfo.version): тихий огонёк в чёлке вашего Mac, который присматривает за ИИ-агентами.
+            \(AppInfo.name) \(AppInfo.version): скажите, что сделать на вашем Mac, и он сделает.
+            Здесь, в терминале, к нему подключают ИИ-агентов.
 
             Использование: \(program) <команда>
 

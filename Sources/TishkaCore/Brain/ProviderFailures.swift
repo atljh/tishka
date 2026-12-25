@@ -58,10 +58,10 @@ extension LLMError {
         switch (status, type) {
         case (401, _), (403, _), (_, "authentication_error"), (_, "permission_error"):
             return provider == .local
-                ? error(.keyRejected, tr("Your local model server turned my key down. Check \(variable).",
-                                         "Локальный сервер не принял ключ. Проверьте \(variable)."))
-                : error(.keyRejected, tr("My \(provider.spoken()) key was rejected. Check \(variable).",
-                                         "Ключ \(provider.spoken()) не подошёл. Проверьте \(variable)."))
+                ? error(.keyRejected, tr("Your local model server turned my key down. Check \(variable) in my menu: Brain › Add an API key…",
+                                         "Локальный сервер не принял ключ. Проверьте \(variable) в моём меню: Мозг › Добавить ключ API…"))
+                : error(.keyRejected, tr("My \(provider.spoken()) key was rejected. Check \(variable) in my menu: Brain › Add an API key…",
+                                         "Ключ \(provider.spoken()) не подошёл. Проверьте \(variable) в моём меню: Мозг › Добавить ключ API…"))
         case (402, _), (_, "billing_error"):
             // The likeliest first answer to a new key: the account it belongs to is not the plan the user pays for.
             if provider == .claude {
@@ -114,8 +114,9 @@ extension LLMError {
         let body = (try? await response.data(limit: 64 << 10)) ?? Data()
         let text = String(decoding: body, as: UTF8.self)
         Log.error("\(provider.rawValue) said \(response.status) \(names(in: body))")
-        // Gemini answers a bad key with 400 and this reason code, not with 401.
-        if provider == .gemini, response.status == 400, text.contains("API_KEY_INVALID") {
+        // Gemini answers a bad key with 400 and not with 401. Its documentation has a reason code for that; the address we ask
+        // has only words, and others for the newer keys, which begin with "AQ.".
+        if provider == .gemini, response.status == 400, ["API_KEY_INVALID", "valid API key", "Invalid Auth key"].contains(where: text.contains) {
             var rejected = LLMError.response(provider, status: 401, model: model, variable: variable)
             rejected.status = 400
             return rejected

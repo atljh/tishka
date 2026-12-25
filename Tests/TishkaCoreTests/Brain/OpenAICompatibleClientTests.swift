@@ -43,7 +43,7 @@ import Testing
         let client = try gemini(wire, keys: "GOOGLE_API_KEY=from-google")
         _ = try await client.complete(hi)
         #expect(wire.requests.first?.headers["Authorization"] == "Bearer from-google")
-        #expect(await failure(client).message == "My Gemini key was rejected. Check GOOGLE_API_KEY.")
+        #expect(await failure(client).message == "My Gemini key was rejected. Check GOOGLE_API_KEY in my menu: Brain › Add an API key…")
     }
 
     @Test func geminiWithoutAKeySaysSoBeforeAnythingIsSent() async throws {
@@ -128,11 +128,11 @@ import Testing
     @Test func statusesBecomeSentencesInTheProvidersOwnName() async throws {
         let model = "qwen3-vl:8b-instruct"
         let expected: [(LLMProviderID, Int, LLMError.Kind, String)] = [
-            (.gemini, 401, .keyRejected, "My Gemini key was rejected. Check GEMINI_API_KEY."),
-            (.gemini, 403, .keyRejected, "My Gemini key was rejected. Check GEMINI_API_KEY."),
+            (.gemini, 401, .keyRejected, "My Gemini key was rejected. Check GEMINI_API_KEY in my menu: Brain › Add an API key…"),
+            (.gemini, 403, .keyRejected, "My Gemini key was rejected. Check GEMINI_API_KEY in my menu: Brain › Add an API key…"),
             (.gemini, 404, .modelMissing, "Gemini doesn't know the model gemini-flash-latest. Check its name in \(settingsFile)."),
             (.gemini, 400, .other, "Something broke on Gemini's side (400)."),
-            (.local, 401, .keyRejected, "Your local model server turned my key down. Check LOCAL_API_KEY."),
+            (.local, 401, .keyRejected, "Your local model server turned my key down. Check LOCAL_API_KEY in my menu: Brain › Add an API key…"),
             (.local, 404, .modelMissing, "Run `ollama pull \(model)`: your local model server doesn't have it. Or name one it has in localFast, in \(settingsFile)."),
             (.local, 400, .other, "Something broke on your local model's side (400)."),
         ]
@@ -145,8 +145,14 @@ import Testing
     }
 
     @Test func geminiSaysABadKeyWithStatus400() async throws {
-        let error = await failure(try gemini(ScriptedWire([.respond(400, try fixture("gemini-error-key.json"))])))
-        #expect(error == LLMError(kind: .keyRejected, provider: .gemini, status: 400, message: "My Gemini key was rejected. Check GEMINI_API_KEY."))
+        // The words are recorded: its own two kinds of keys have different ones, and whatever is no key of its own gets the first.
+        let recorded = ["Please pass a valid API key", "Invalid Auth key."]
+            .map { Data(#"[{"error":{"code":400,"message":"\#($0)","status":"INVALID_ARGUMENT"}}]"#.utf8) }
+        for body in [try fixture("gemini-error-key.json")] + recorded {
+            let error = await failure(try gemini(ScriptedWire([.respond(400, body)])))
+            #expect(error == LLMError(kind: .keyRejected, provider: .gemini, status: 400,
+                                      message: "My Gemini key was rejected. Check GEMINI_API_KEY in my menu: Brain › Add an API key…"))
+        }
     }
 
     @Test func aPromptThatDoesNotFitIsKnownByTypeOrCode() async throws {

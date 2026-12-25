@@ -277,7 +277,8 @@ With Reduce Motion: cross-fades only. Nothing loops at rest.
 
 **Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps, never
 in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it, and
-nothing has to follow the pointer for that. It becomes key only for the chat's text field: when the chat is opened to
+nothing has to follow the pointer for that. It has the room before the shape grows and is cut back once the shape has
+shrunk, by the clock: on macOS 27 SwiftUI often never says that its animation is over. It becomes key only for the chat's text field: when the chat is opened to
 write in, and with a click into the field. A click on a button leaves the keyboard in the app that has it, because
 "Allow" is pressed in the middle of something else, by the user's hands or by his. Hidden from the menu, he stays off the
 screen until he is spoken to (the chat, hands-free) or opened once more, except that a question of his hands shows him for
@@ -488,6 +489,10 @@ them, those in the background included, by their names.
   something he pressed or opened, or when it was not running before that, and only if their hands have been still
   since.
 
+  The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes
+  back by itself after about half a second, or at once with a question or when the user wants to write to him. Another
+  window of his does not make way: he is told that it is there, and finds another way.
+
   While he types he watches the keyboard: before every Return, and before every piece of a long text, it has to be where
   it was. What was cut short is on the record as that, and so is that the user was asked about something and allowed it:
   the record is all that he and the chat know afterwards, and without it he would own up to what he had leave to do.
@@ -499,7 +504,8 @@ them, those in the background included, by their names.
   characters of an entry and two hundred at either end of a text. A file among the icons of the Finder is a picture to
   Accessibility, and is told from others by its address. The model sees the user's own words beside the task that the
   chat has made of them, and answers in their language. To add a line to a text it need not write the text anew: it says
-  whether its words go after what stands there, before it or in its place. A label or the name of a row takes a click and
+  whether its words go after what stands there, before it or in its place. A text on a web page may take the keyboard and
+  not the cursor's place; there he goes to it by ⌘↓, ⌘↑ or ⌘A. A label or the name of a row takes a click and
   knows no press, and those in System Settings say that they were pressed when nothing has happened: so he asks them first,
   and clicks where they are, unless something else lies there.
 
@@ -546,8 +552,9 @@ them, those in the background included, by their names.
     launchers, script apps, code editors, the apps of other agents, which carry out what is written to them, the
     screens of other computers, the system's own dialogs, System Settings, Control Center, Finder and the file panels.
     Two things are free in the last four, since neither opens a file or touches what is selected: a plain click on a
-    row, a cell, a file, a text or a field, which selects it or turns a page, and the keys for a new folder, window or tab, for
-    back, forward and up, and for the ways to list the files. A question about a prompt sends the user to the line
+    row, a cell, a file, a text or a field, which selects it or turns a page (in the sidebar of System Settings on
+    macOS 27 that is a button, known by the list it is in), and the keys for a new folder, window or tab, for back,
+    forward and up, and for the ways to list the files. A question about a prompt sends the user to the line
     itself, and in a question the system's dialogs are "macOS": nobody knows the helpers behind them by name. An app
     missing from this list loses the lock and is treated like any other: what follows still holds there.
   - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing.
@@ -580,7 +587,7 @@ them, those in the background included, by their names.
     field; words looked up in an address bar; buttons like Back, Close and Cancel; opening a menu; labels and links,
     unless their names say one of the things above.
   - *Refused, whatever the answer*: anything in a password manager; text, a paste or a drop into a password or code
-    field or into the system's dialogs; a click on one of Tishka's own windows; Tishka's own shortcuts, one of which
+    field or into the system's dialogs; a click on a window of Tishka's own, except that the island makes way; Tishka's own shortcuts, one of which
     turns the microphone on; and whatever takes a question too long to be shown to its last word. A question about a
     Return shows all that stands in the field, or says how much there is to read or that he cannot read it, and never a
     part as if it were the whole.

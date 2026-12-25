@@ -90,6 +90,11 @@ import Testing
             }
         }
         #expect(question(check(click(), named("Network", "AXRow", app: "Raycast"))) != nil, "elsewhere a row is a result, and a click starts it")
+        // A page in the sidebar of the Settings is a button since macOS 27, and knows a press.
+        let page = named("Network", AccessibilityWalk.page, app: "System Settings", id: "com.apple.systempreferences")
+        for action in [click(), .pressElement(1)] { #expect(check(action, page) == .allow, "\(action)") }
+        for action in [click(count: 2), click(.left, .command), click(.right), drag] { #expect(question(check(action, page)) != nil, "\(action)") }
+        #expect(question(check(.pressElement(1), named("Page 1", "AXPage", app: "Finder", id: "com.apple.finder"))) != nil, "macOS' own word is for a page of a document")
         #expect(question(check(click(), named("Terminal", "AXMenuItem", app: "Finder", id: "com.apple.finder"))) != nil, "in Finder's Open With, reached by hovering")
     }
 
@@ -122,6 +127,8 @@ import Testing
         #expect(question(check(key("space"), named("Move to Trash", app: "Code"))) == "Press Space on “Move to Trash” in Code? It can run or open what is typed or selected there.")
         #expect(question(check(key("Return"), named("Save As:", "AXTextField", app: "Finder", id: "com.apple.finder"), button: named("Replace"))) ==
             "Press Return in “Save As:” in Finder? That presses “Replace”.")
+        #expect(question(check(key("cmd+Delete"), named("icon view", "AXList", app: "Finder", id: "com.apple.finder"))) ==
+            "Press cmd+Delete in “icon view” in Finder? It moves it to the Trash.")
         #expect(question(check(key("cmd+o"), named("untitled folder", "AXTextField", app: "Finder", id: "com.apple.finder"))) ==
             "Press cmd+o in “untitled folder” in Finder? It can run or open what is typed or selected there.")
     }

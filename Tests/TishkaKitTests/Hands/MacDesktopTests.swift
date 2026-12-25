@@ -110,9 +110,27 @@ import Testing
             for (place, range) in [(TextPlace.start, NSRange(location: 0, length: 0)), (.end, NSRange(location: length, length: 0)), (.replace, NSRange(location: 0, length: length))] {
                 try await reader.focus(id, at: place)
                 #expect(cursor() == range, "\(role), \(place)")
+                for asked in TextPlace.allCases { #expect(await reader.isPlaced(id, at: asked) == (asked == place), "\(role), \(place): \(asked)") }
             }
         }
+        // An empty field has one place only. And one that takes none, as a page's field of several paragraphs, is found out.
+        list.string = ""
+        let area = try #require(screen.elements.first { $0.role == "AXTextArea" }?.id)
+        for place in TextPlace.allCases { #expect(await reader.isPlaced(area, at: place)) }
+        list.string = "eggs\nmilk"
+        list.setSelectedRange(NSRange(location: 4, length: 0))
+        for place in TextPlace.allCases { #expect(await !reader.isPlaced(area, at: place)) }
+        #expect(await !reader.isInPage(area), "his keys for a place are for pages only")
+        #expect(await !reader.isPlaced(999, at: .end))
+        #expect(await !reader.isInPage(999))
         Offscreen.window.makeFirstResponder(nil)
+    }
+
+    @Test func aPlaceThatIsNotTakenIsReachedByKeys() throws {
+        for (place, keys) in [(TextPlace.end, "cmd+down"), (.start, "cmd+up"), (.replace, "cmd+a")] {
+            let way = try KeyCombo.parse(keys)
+            #expect(MacDesktop.way(to: place) == way)
+        }
     }
 
     /// Where the window is nobody can click, so of what knows no press he says that it cannot be reached.
@@ -120,11 +138,11 @@ import Testing
     func whatKnowsNoPressIsToldFromAButton() async throws {
         _ = Offscreen.window
         let reader = AccessibilityReader()
-        let screen = try await listed(by: reader, display: Offscreen.region)
-        for role in ["AXButton", "AXCheckBox"] { #expect(try await reader.clickSpot(of: #require(screen.elements.first { $0.role == role }?.id)) == nil, "\(role)") }
+        let screen = try await listed(by: reader, display: Offscreen.region), own = HandsApp(.current)
+        for role in ["AXButton", "AXCheckBox"] { #expect(try await reader.clickSpot(of: #require(screen.elements.first { $0.role == role }?.id), owner: own) == nil, "\(role)") }
         let label = try #require(screen.elements.first { $0.role == "AXStaticText" })
         do {
-            #expect(try await reader.clickSpot(of: label.id) == label.center)
+            #expect(try await reader.clickSpot(of: label.id, owner: own) == label.center)
         } catch let error as HandsError {
             #expect(error.message.hasPrefix("it takes a click"))
         }
@@ -188,19 +206,39 @@ import Testing
         #expect(!desktop.ring.panel.isUp && pointing.last == false)
     }
 
-    @Test func heNeverClicksHisOwnWindows() {
+    @Test func whatLiesUnderHisOwnWindowsIsKnown() {
         let window = Offscreen.window
-        let inside = CGPoint(x: Offscreen.region.midX, y: Offscreen.region.midY)
-        let outside = CGPoint(x: 200, y: 200)
-        func refusal(_ action: HandsAction) -> String? { MacDesktop.refusal(of: action, windows: [window], screenHeight: Offscreen.screenHeight) }
-        #expect(refusal(.click(at: inside, button: .left, count: 1, modifiers: []))?.contains("own window covers that point") == true)
-        #expect(refusal(.click(at: outside, button: .left, count: 1, modifiers: [])) == nil)
-        #expect(refusal(.drag(from: outside, to: inside, modifiers: [])) != nil && refusal(.drag(from: inside, to: outside, modifiers: [])) != nil)
-        #expect(refusal(.type("hello")) == nil && refusal(.pressElement(1)) == nil && refusal(.scroll(at: inside, direction: .down, amount: 1, modifiers: [])) == nil)
+        let inside = CGPoint(x: Offscreen.region.midX, y: Offscreen.region.midY), outside = CGPoint(x: 200, y: 200)
+        func own(_ points: CGPoint...) -> [NSWindow] { MacDesktop.own([window], at: points, screenHeight: Offscreen.screenHeight) }
+        #expect(own(inside) == [window] && own(outside, inside) == [window] && own(outside).isEmpty && own().isEmpty)
         // A window that lets clicks through (the drop, its bubble) covers nothing.
         window.ignoresMouseEvents = true
         defer { window.ignoresMouseEvents = false }
-        #expect(refusal(.click(at: inside, button: .left, count: 1, modifiers: [])) == nil)
+        #expect(own(inside).isEmpty)
+    }
+
+    @Test func theIslandMakesWayForWhatLiesUnderIt() async throws {
+        let panel = IslandPanel()
+        panel.setFrame(Offscreen.frame.offsetBy(dx: 1000, dy: 0), display: false)
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        var away: [Double] = [], seen: [Bool] = []
+        let desktop = MacDesktop(input: sink.input(), stepAside: { away.append($0); panel.orderOut(nil) })
+        sink.after = { _ in seen.append(panel.isVisible) }
+        let at = CGPoint(x: panel.frame.midX, y: Offscreen.screenHeight - panel.frame.midY)
+        // For the look already, and again for the press: it may be about to come back.
+        desktop.hover(at: at)
+        try await desktop.perform(.click(at: at, button: .left, count: 1, modifiers: []), in: nil)
+        #expect(sink.types == [.mouseMoved, .mouseMoved, .leftMouseDown, .leftMouseUp] && away == [MacDesktop.aside, MacDesktop.aside])
+        try await desktop.perform(.drag(from: at, to: CGPoint(x: at.x + 2000, y: at.y), modifiers: []), in: nil)
+        try await desktop.perform(.scroll(at: at, direction: .down, amount: 500, modifiers: []), in: nil)
+        #expect(!seen.contains(true) && away.count == 4 && away[2] > MacDesktop.aside && away[3] >= MacDesktop.aside + 0.5, "\(away)")
+        // Nobody has to make way for what is elsewhere, or for what needs no pointer.
+        let elsewhere = CGPoint(x: at.x, y: at.y + 2000)
+        desktop.hover(at: elsewhere)
+        try await desktop.perform(.click(at: elsewhere, button: .left, count: 1, modifiers: []), in: nil)
+        try await desktop.perform(.key(KeyCombo(modifiers: .command, key: "t"), repeats: 1), in: nil)
+        #expect(away.count == 4)
     }
 
     @Test func aRefusedClickPostsNothingAndAnAllowedKeyGoesOut() async throws {
