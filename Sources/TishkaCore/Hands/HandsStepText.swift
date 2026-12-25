@@ -66,7 +66,7 @@ public enum HandsStepText {
             "Done so far:\n\(done.isEmpty ? "(nothing yet)" : done)",
             "Front app: \(app). Screen: \(Int(screen.width))x\(Int(screen.height)) pixels.",
             "Windows and their elements:\n\(table)",
-            screenshot ? "Screenshot:" : "No screenshot this step.",
+            screenshot ? "Screenshot, with the screen at its top left (the black beyond it is not the screen):" : "No screenshot this step.",
         ].joined(separator: "\n\n")
     }
 

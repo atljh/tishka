@@ -189,7 +189,10 @@ extension HandsEngine {
             let saw = run.list.elements.count < HandsLimits.fewElements ? "\(shot?.jpeg.count ?? 0) bytes" : table
             var parts: [LLMPart] = [.text(text)]
             if let shot { parts.append(.jpeg(shot.jpeg)) }
-            if let zoom { parts += [.text("The zoomed view you asked for:"), .jpeg(zoom.jpeg)] }
+            if let zoom {
+                parts += [.text("The zoomed view you asked for, to read from. Points are given on the screenshot of the whole screen, never on this one:"),
+                          .jpeg(zoom.jpeg)]
+            }
             var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
                                      tools: run.tools, maxTokens: HandsLimits.replyTokens)
             request.effort = run.plan.isEmpty ? .medium : .low
