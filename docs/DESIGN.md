@@ -338,7 +338,7 @@ sessions open from the menu too; Increase Contrast is honoured.
 them, those in the background included, by their names.
 
 - `status` (what it does now) goes before `state` (where its work stands): a session that is answering may still be
-  marked `blocked` from before.
+  marked `blocked` from before. Except `done`: a command that a finished turn has left running keeps the session `busy`.
 - The command costs some 70 ms of CPU, so it runs when Claude Code writes in its `sessions` folder (FSEvents; what is
   in the files is its own business and is not read), at most every 3 s, less often while that brings nothing new, and
   once more 5 s later; besides, every 15 s while a session works or waits, every minute otherwise.

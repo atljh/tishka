@@ -27,6 +27,7 @@ import Testing
         #expect(reads(nil, "blocked", .waiting, live: false), "its process is gone, its question is not")
         #expect(reads(nil, "working", .died, live: false), "its process is gone: nobody is at work")
         #expect(reads("idle", "done", .done, live: false))
+        #expect(reads("busy", "done", .done, live: false), "its turn is over: what is busy is a command it left in the background")
         #expect(reads("idle", nil, .idle, live: true))
         #expect(reads("pondering", "adrift", .unknown, live: false), "words of a later version")
     }

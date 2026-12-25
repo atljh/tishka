@@ -76,10 +76,11 @@ public struct ClaudeSession: Sendable, Equatable {
     }
 
     /// What it does right now (`status`) goes before where its work stands (`state`): a session that is answering
-    /// may still be marked "blocked" from before.
+    /// may still be marked "blocked" from before. Not "done": one that is busy after its turn has left a command running.
     static func phase(status: String?, state: String?) -> (phase: Phase, live: Bool) {
         switch (status, state) {
         case ("waiting", _): (.waiting, true)
+        case ("busy", "done"): (.done, false)
         case ("busy", _): (.working, true)
         case (_?, "working"): (.working, false)   // between two steps of its own
         case (nil, "working"): (.died, false)
