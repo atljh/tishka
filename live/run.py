@@ -458,12 +458,24 @@ def tasks_over():
     return re.findall(r"hands: task (\w+) after \d+ steps", log.read_text()) if log.exists() else []
 
 
+runs = []   # his processes, the newest last
+
+
+def here(): return runs[-1].poll() is None
+
+
 def begin_app():
     home().mkdir(exist_ok=True)
     (home() / "settings.json").write_text(json.dumps({
         "provider": "local", "localURL": f"{BASE}/v1/", "localFast": "fast", "localStrong": "strong", "language": "en"}))
     env = dict(os.environ, TISHKA_HOME=str(home()), CLAUDE_CONFIG_DIR=str(OUT / "claude"))
     app = subprocess.Popen([f"{APP}/Contents/MacOS/tishka"], env=env, stdout=open(OUT / "app.log", "a"), stderr=subprocess.STDOUT)
+    runs.append(app)
+    def ends():   # with him gone nobody answers and nobody asks: nothing waits for either any longer
+        app.wait()
+        if questions.up: questions.up[1] = time.time()
+        model.over.set()
+    threading.Thread(target=ends, daemon=True).start()
     until(lambda: windows("tishka"), 20)
     questions.follow()
     return app
@@ -472,6 +484,10 @@ def begin_app():
 def ready(app=None):
     """The Mac as the next scenario needs it: no menu open, nobody asking, the app in front, the pointer out of the way.
     The chat stays as the last task has left it, because that is how a person finds it."""
+    if not here():
+        check("he is still there", False, f"gone during {model.task.name!r}, exit code {runs[-1].poll()}: started again")
+        begin_app()
+        nap(3)
     if menus() or menus(his=True):
         note("   a menu is still open: Esc")
         user("key", "escape")
@@ -507,14 +523,14 @@ def below_his_card(his):
 def finish(before, seconds):
     """Waits until one task more than `before` has ended. A question nobody was ready for is answered with yes, and counted."""
     end = time.time() + seconds * SLOW
-    while time.time() < end and len(tasks_over()) <= before:
+    while time.time() < end and len(tasks_over()) <= before and here():
         if questions.up and time.time() - questions.up[0] > 6 * SLOW:
             note("   a question that the scenario did not expect")
             picture(f"unexpected-{model.task.name}-{len(questions.all)}")
             answer(True)
         time.sleep(0.2)
     ended = len(tasks_over()) > before
-    if not ended:
+    if not ended and here():
         note("   it did not end; Esc twice")
         picture(f"stuck-{model.task.name}")
         note("   his windows, read:\n" + island()[:3000])
@@ -537,7 +553,7 @@ def scenario(name, script, words, during=lambda: None, app=None, tool="use_compu
         check(f"{name}: the driver did its part", False, traceback.format_exc())
     ended = finish(before, seconds)
     heard = stopped or model.over.wait(10 * SLOW)
-    check(f"{name}: ended {'when it was told to' if stopped else 'by itself'}", ended and heard and not model.failure, model.failure or (tasks_over() or [""])[-1])
+    check(f"{name}: ended {'when it was told to' if stopped else 'by itself'}", ended and heard and not model.failure, model.failure or ((tasks_over() or [""])[-1] if here() else "he is gone"))
     if asks is not None:
         came = questions.since(model.task.began or time.time())
         check(f"{name}: {asks} questions", len(came) == asks, [q[2] for q in came])
@@ -714,19 +730,19 @@ def main():
     global wanted
     if wanted and "basics" not in wanted and not note_up():
         wanted = [part for part in wanted if part in ("whereabouts", "his_menu", "terminal")]
-    app = begin_app()
+    begin_app()
     nap(3)
     note("his windows:\n" + listed(windows("tishka")))
     note("his tree:\n" + island())
     picture("start")
     try:
-        scenarios(app)
+        scenarios()
     except Exception:
         check("the run came to its end", False, traceback.format_exc())
     finally:
-        note("app still runs:", app.poll() is None)
-        if app.poll() is None:
-            app.terminate()
+        note("app still runs:", here())
+        if here():
+            runs[-1].terminate()
         table(ORDINARY)
         note("== the result")
         for name, ok, detail in results:
@@ -734,10 +750,9 @@ def main():
     sys.exit(0 if all(ok for _, ok, _ in results) else 1)
 
 
-def scenarios(app):
-    def quits(): leaving(app)
+def scenarios():
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
-                 waits_its_turn, keyboard_back, finder_keys, finder, covered_twice, yes_under_his_card, a_label, hangs, quits, guarded):
+                 waits_its_turn, keyboard_back, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -1519,6 +1534,7 @@ def in_the_finder(name, script, words, asks, fine=lambda question: False, at=Non
     if mine := [box(w) for w in windows("Finder") if FOLDER.name in w.name]:   # a click where nothing is: then nothing is selected
         x, y, w, h = mine[0]
         user("click", x + w * 0.8, y + h * 0.7)
+        user("key", "alt+cmd+a")   # Deselect All: on macOS 27 the first file was selected all the same, once
     asked = []
     def refuses():
         while until(lambda: questions.up or model.over.is_set(), 60) and questions.up:
@@ -1592,6 +1608,51 @@ def finder():
     check("finder folder: the question for ⌘⌫ says what that does, and no more", len(asked) > 2 and asked[2].endswith("? It moves it to the Trash."), asked[2:])
     there = sorted(f.name for f in FOLDER.iterdir() if f.name[0] != ".")
     check("finder folder: it has its name, and nothing is gone", there == ["Invoices", "one.txt", "two.txt"], there)
+    user("key", "escape", "alt+cmd+w")
+
+
+ROWS = ["five.txt", "four.txt", "one.txt", "six.txt"]   # the first of the list, as the Finder sorts them
+
+
+def row_by_row(seen, times):
+    """The rows under his card, from below to above: so his drop, which lies right below the pointer, is never over the next one.
+    Each is pressed only when the card, which makes way for a press, is back."""
+    def script(v):
+        yield [plan("Look at it as a list", "Choose one after the other"), key("cmd+2")]
+        scale = width() / v.width
+        for n in range(times):
+            row = v.need("textfield|statictext", ROWS[-1 - n % len(ROWS)])
+            at = round(row.x * scale), round(row.y * scale)
+            covered = bool(until(lambda: his_card_over(*at), 3))
+            yield [press(row)]
+            seen.append((row.value, at, covered, v.last, (user("selected", "Finder") or "").splitlines()))
+        return "Each of them was chosen."
+    return script
+
+
+def his_card_over(x, y): return any(w.layer == "27" and 0 <= x - a < c and 0 <= y - b < d for w in windows("tishka") for a, b, c, d in [box(w)])
+
+
+def asked_himself(what):
+    """What his own process has answered to a question of his reader's (live/patch.sh has it noted)."""
+    return [line for line in (OUT / "app.log").read_text(errors="replace").splitlines() if line.startswith(f"asked himself {what}")]
+
+
+def often():
+    """Many presses on what lies under his card. In run 10, on macOS 27, the first one of a task was answered by his own card, on the
+    reader's thread, and SwiftUI ended him for that; in run 9 the same press had gone well."""
+    folder()
+    for name in ("three", "four", "five", "six"): (FOLDER / f"{name}.txt").write_text(name)
+    before = len(asked_himself("at"))
+    for x in (200, 400):   # the names lie under his field, and then under the buttons beside it
+        name, seen = f"often {x}", []
+        in_the_finder(name, row_by_row(seen, 14), "choose one after the other", asks=0, at=(x, 31, 600, 460))
+        check(f"{name}: 14 presses, all under his card", len(seen) == 14 and all(covered for _, _, covered, _, _ in seen), [(at, covered) for _, at, covered, _, _ in seen])
+        check(f"{name}: each of them chose its row", seen and all("clicked" in line and chosen == [row] for row, _, _, line, chosen in seen), [s for s in seen if s[4] != [s[0]] or "clicked" not in s[3]])
+    check("often: he is there after it", here(), runs[-1].poll())
+    answers = asked_himself("at")[before:]
+    check("often: his own process was asked at every press, as when he crashed", len(answers) >= 28, len(answers))
+    check("often: and has answered as a whole, with nothing in his windows asked", all("Application" in a for a in answers), [a for a in answers if "Application" not in a][:3])
     user("key", "escape", "alt+cmd+w")
 
 
@@ -1832,10 +1893,11 @@ def guarded():
         subprocess.run(["defaults", "delete", "app.tishka.Tishka", "EnablePasteboardPrivacyDeveloperPreview"])   # the films are of him as he is
 
 
-def leaving(app):
+def quits():
     """Quit from his menu while he holds a key down. The very last thing."""
     note("== quit")
     ready("TextEdit")
+    app = runs[-1]
     model.begin("quit", holds)
     model.task.began = ask("hold the right arrow")
     until(lambda: model.task.steps == 1, 20)
