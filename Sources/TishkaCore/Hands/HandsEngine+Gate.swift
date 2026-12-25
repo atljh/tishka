@@ -215,9 +215,6 @@ extension HandsEngine {
         }
     }
 
-    /// For what reads the disk: it can be asleep, or on a server far away.
-    func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T { await Task.detached { work() }.value }
-
     // MARK: - Asking
 
     /// The only way a question reaches the user: whole, with everything in it to be seen, or not at all.

@@ -156,7 +156,7 @@ import UniformTypeIdentifiers
 
     /// Asks the system, which may have to wait for a disk: off the main thread.
     func opener(of path: String) async -> HandsOpener? {
-        await Task.detached {
+        await offMain {
             let url = URL(fileURLWithPath: path)
             guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return nil }
             let file = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isAliasFileKey])
@@ -165,7 +165,7 @@ import UniformTypeIdentifiers
             // An alias opens whatever it points at, whatever its own name says.
             let usual = file?.isAliasFile == false && kind.flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) } == app
             return HandsOpener(name: app.deletingPathExtension().lastPathComponent, usual: usual, folder: folder)
-        }.value
+        }
     }
 
     func locateApp(_ name: String) async -> String? {
@@ -174,7 +174,7 @@ import UniformTypeIdentifiers
             return (name, url.path)
         }
         let home = NSHomeDirectory()
-        return await Task.detached { Self.locate(name, home: home, running: running) }.value
+        return await offMain { Self.locate(name, home: home, running: running) }
     }
 
     /// Reads the app folders, so it runs off the main thread.
@@ -200,7 +200,7 @@ import UniformTypeIdentifiers
         let clip = HandsClipboard(change: board.changeCount, isText: isText), name = board.name
         guard reading, isText else { return clip }
         // The app it was copied in may be asked for it only now, and be slow or hang.
-        let text = await withLimit(1) { NSPasteboard(name: name).string(forType: .string) }
+        let text = await withLimit(1) { await offMain { NSPasteboard(name: name).string(forType: .string) } }
         return HandsClipboard(change: clip.change, isText: true, text: text ?? nil)
     }
 

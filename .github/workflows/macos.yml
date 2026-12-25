@@ -27,8 +27,12 @@ jobs:
       - run: swift --version && sw_vers
       - run: swift build --build-tests
       # A test process that ends too early ends with status 0. Only its verdict says that every test was run, one for each bundle.
+      # Swift gets a single thread here, as on a Mac whose others are all busy: whoever holds it to wait hangs every time, not
+      # now and then. After ten minutes the process that hangs is asked where.
       - run: |
-          swift test --skip-build 2>&1 | tee "$RUNNER_TEMP/test.log"
+          (sleep 600; for test in $(pgrep -f swiftpm-testing); do sample "$test" 1 -file /dev/stdout; kill "$test"; done) &
+          trap "kill $!" EXIT
+          LIBDISPATCH_COOPERATIVE_POOL_STRICT=1 swift test --skip-build 2>&1 | tee "$RUNNER_TEMP/test.log"
           test "$(grep -c 'Test run with .* passed' "$RUNNER_TEMP/test.log")" -eq "$(ls -d .build/debug/*.xctest | wc -l)"
         shell: bash
       - run: scripts/build-app.sh --universal --dmg

@@ -64,7 +64,7 @@ import TishkaCore
             // Many an app is asked for what was copied in it only now, and it may be slow, or hang: never on the main thread.
             // ponytail: what does not come in time is not put back; type the text key by key if anybody misses it.
             let name = pasteboard.name, read = self.read
-            let found = await withLimit(readsFor) { read(name) } ?? []
+            let found = await withLimit(readsFor) { await offMain { read(name) } } ?? []
             return await paste(text, into: app, over: found)   // the user may be elsewhere by now
         }
         let item = NSPasteboardItem()

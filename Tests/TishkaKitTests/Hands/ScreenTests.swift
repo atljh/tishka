@@ -65,27 +65,27 @@ import Testing
         return try #require(context.makeImage())
     }
 
-    @Test func textIsReadLineByLineOnThisMac() throws {
-        let lines = try ScreenReader.text(in: picture(of: ["Invoice 4521 is ready", "Total due: 310 EUR"]), preferred: ["en-US"])
+    @Test func textIsReadLineByLineOnThisMac() async throws {
+        let lines = try await ScreenReader.text(in: picture(of: ["Invoice 4521 is ready", "Total due: 310 EUR"]), preferred: ["en-US"])
         // Loosely: what Vision makes of punctuation is its own business and changes between systems.
         #expect(lines.count == 2 && lines.first?.contains("Invoice 4521") == true && lines.last?.contains("310 EUR") == true)
-        #expect(try ScreenReader.text(in: picture(of: [])).isEmpty)
+        #expect(try await ScreenReader.text(in: picture(of: [])).isEmpty)
     }
 
-    @Test func textInTheUsersLanguageIsRead() throws {
-        let lines = try ScreenReader.text(in: picture(of: ["Привет, Тишка"]), preferred: ["ru-RU", "en-US"])
+    @Test func textInTheUsersLanguageIsRead() async throws {
+        let lines = try await ScreenReader.text(in: picture(of: ["Привет, Тишка"]), preferred: ["ru-RU", "en-US"])
         #expect(lines.joined().lowercased().contains("привет"), "the reference read everything as English")
     }
 
-    @Test func aCodeIsReadOnceHoweverManyTimesItShows() throws {
+    @Test func aCodeIsReadOnceHoweverManyTimesItShows() async throws {
         let generator = try #require(CIFilter(name: "CIQRCodeGenerator"))
         generator.setValue(Data("https://example.com/t?x=1".utf8), forKey: "inputMessage")
         let code = try #require(generator.outputImage).transformed(by: CGAffineTransform(scaleX: 8, y: 8))
         let twice = code.composited(over: code.transformed(by: CGAffineTransform(translationX: code.extent.width + 40, y: 0)))
             .composited(over: CIImage(color: .white).cropped(to: CGRect(x: -20, y: -20, width: code.extent.width * 2 + 80, height: code.extent.height + 40)))
         let image = try #require(CIContext().createCGImage(twice, from: twice.extent))
-        #expect(try ScreenReader.codes(in: image) == ["https://example.com/t?x=1"])
-        #expect(try ScreenReader.codes(in: picture(of: ["no code here"])).isEmpty)
+        #expect(try await ScreenReader.codes(in: image) == ["https://example.com/t?x=1"])
+        #expect(try await ScreenReader.codes(in: picture(of: ["no code here"])).isEmpty)
     }
 
     @Test func readingLanguagesAreTheUsersOwnThenEnglish() {

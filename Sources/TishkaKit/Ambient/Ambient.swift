@@ -201,7 +201,7 @@ public final class Ambient {
 
     private func readDisk() {
         Task { [weak self] in
-            let free = await Task.detached(priority: .utility) { DiskProbe.freeBytes() }.value
+            let free = await offMain { DiskProbe.freeBytes() }
             guard let self, self.started else { return }
             self.engine.disk(freeBytes: free)
         }

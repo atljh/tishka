@@ -17,16 +17,11 @@ import TishkaCore
     }
 
     func screenText() async throws -> [String] {
-        try await Self.onScreen { try ScreenReader.text(in: $0) }
+        try await ScreenReader.text(in: ScreenCapture.image(longEdge: nil))
     }
 
     func screenCodes() async throws -> [String] {
-        try await Self.onScreen { try ScreenReader.codes(in: $0) }
-    }
-
-    /// Every pixel of the main display, read off the main thread. The picture never leaves this function.
-    private nonisolated static func onScreen(_ read: @Sendable (CGImage) throws -> [String]) async throws -> [String] {
-        try read(try await ScreenCapture.image(longEdge: nil))
+        try await ScreenReader.codes(in: ScreenCapture.image(longEdge: nil))
     }
 
     func copy(_ text: String) {
