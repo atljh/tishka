@@ -261,6 +261,9 @@ def page(name, title, *lines):
 def two_apps():
     """The list on the left, the shop on the right."""
     close("TextEdit")
+    # Whoever uses Chrome has opened it once, and macOS has asked them about the download then. Here nobody has.
+    subprocess.run(["sudo", "-n", "xattr", "-d", "com.apple.quarantine", "/Applications/Google Chrome.app"], capture_output=True)
+    note("   Chrome's download mark:", repr(subprocess.run(["xattr", "-p", "com.apple.quarantine", "/Applications/Google Chrome.app"], capture_output=True, text=True).stdout.strip()))
     browser = browse("Chrome", f"{BASE}/order.html")   # Safari paints no page on the fast ones of these machines, and this is filmed
     note("   the browser came:", comes(browser, 60))
     until(lambda: windows("UserNotificationCenter"), 8)   # the system asks about the local network
