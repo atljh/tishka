@@ -173,8 +173,9 @@ import TishkaCore
             confirming = $0
             holdConfirmKeys()
         }
-        // Not from inside the island's own pass: a menu runs the main loop until it closes.
-        effects.showMenu = { [unowned self] in DispatchQueue.main.async { self.status?.popUp() } }
+        // Not from inside the island's own pass, nor from a block of the main queue: a menu runs the main loop until it closes,
+        // and in such a block that serves no other. Everything else of him would stand still, and Quit wait for ever.
+        effects.showMenu = { [unowned self] in RunLoop.main.perform { MainActor.assumeIsolated { self.status?.popUp() } } }
         effects.schedule = { [unowned self] in wake(at: $0) }
         island.effects = effects
     }
