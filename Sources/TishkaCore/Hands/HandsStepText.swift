@@ -59,7 +59,7 @@ public enum HandsStepText {
     }
 
     /// An element in the record of what was done. By its name: the next list has other numbers.
-    static func named(_ element: HandsElement) -> String { "\(role(element.role)) \(element.name?.clipped(80).jsonQuoted ?? "#\(element.id)")" }
+    static func named(_ element: HandsElement) -> String { "\(role(element.role)) \(element.label?.clipped(80).jsonQuoted ?? "#\(element.id)")" }
 
     /// The six paragraphs of a step. `screen` is the screenshot's size in px, `added` what the user has said since the task began.
     /// - Parameter asked: the user's own words. The task is the chat model's, which may have put it into another language.
@@ -93,7 +93,7 @@ public enum HandsStepText {
         var line = tool ?? "an unknown tool"
         switch action {
         case .pressElement(let id): line += " #\(id)"
-        case .typeInto(let id, let text): line += " #\(id) (\(text.count) characters)"
+        case .typeInto(let id, let text, _): line += " #\(id) (\(text.count) characters)"
         case .type(let text): line += " (\(text.count) characters)"
         default: break
         }

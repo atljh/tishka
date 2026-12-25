@@ -178,9 +178,10 @@ extension HandsEngine {
             run.list = HandsScreen()
             if let app = run.app, !secretive {
                 run.list = await desktop.elements(of: app, toShow: run.showing)
-                // Another one than before may only be starting, and a step of the model's takes longer than waiting for it.
+                // Another one than before may only be starting, and this one be busy with what it was just told. A step of the
+                // model's takes longer than waiting for that.
                 let new = seen.map { !$0.isSame(as: app) } ?? false
-                for _ in 0..<HandsLimits.startLooks where new && (run.list.silent || run.list.windowless) {
+                for _ in 0..<(new ? HandsLimits.startLooks : seen == nil ? 0 : HandsLimits.busyLooks) where run.list.silent || new && run.list.windowless {
                     try await pause(HandsLimits.frontPoll)
                     run.list = await desktop.elements(of: app, toShow: run.showing)
                 }

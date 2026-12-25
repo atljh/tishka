@@ -299,7 +299,18 @@ import Testing
         monitor.saw(try scroll(0), elsewhere: true)
         #expect(monitor.user == HandsUser())
         monitor.saw(try scroll(-3), elsewhere: true)
-        #expect(monitor.user.acts == 1 && monitor.user.last != nil)
+        #expect(monitor.user.acts == 1 && monitor.user.scrolls == 1 && monitor.user.last != nil)
+    }
+
+    @Test func aRightClickIsToldFromALeftOne() throws {
+        let control = try event(.leftMouseDown)
+        control.cgEvent?.flags = .maskControl
+        let held = try #require(control.cgEvent.flatMap(NSEvent.init(cgEvent:)))
+        for (click, right) in [(try event(.leftMouseDown), false), (try event(.rightMouseDown), true), (try event(.leftMouseDown), false), (held, true)] {
+            monitor.saw(click, elsewhere: true)
+            #expect(monitor.user.right == right)
+        }
+        #expect(monitor.user.clicks == 4 && monitor.user.scrolls == 0)
     }
 
     /// The system keeps ⌘Tab to itself, and all that anyone else sees of it is the ⌘.

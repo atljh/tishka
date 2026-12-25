@@ -220,6 +220,7 @@ import UniformTypeIdentifiers
 
     func inspect(element id: Int) async -> HandsTarget? { await reader.inspect(id) }
     func hasKeyboard(element id: Int) async -> Bool { await reader.hasKeyboard(id) }
+    func clickSpot(of element: Int) async throws -> CGPoint? { try await reader.clickSpot(of: element) }
     func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
     func screenshot(region: CGRect?, side: Int) async throws -> HandsShot {
@@ -280,7 +281,7 @@ import UniformTypeIdentifiers
 
     func hover(at point: CGPoint) { try? input.move(to: point) }
 
-    func focus(element id: Int) async throws { try await reader.focus(id) }
+    func focus(element id: Int, at place: TextPlace) async throws { try await reader.focus(id, at: place) }
 
     func perform(_ action: HandsAction, in app: HandsApp?) async throws {
         if let reason = Self.refusal(of: action, windows: NSApplication.shared.windows, screenHeight: display.height) { throw HandsError(reason) }
@@ -295,7 +296,7 @@ import UniformTypeIdentifiers
             await arrived
         case .scroll(let at, let direction, let amount, let modifiers):
             try await input.scroll(at: at ?? pointer, direction: direction, amount: amount, modifiers: modifiers)
-        case .type(let text), .typeInto(_, let text):   // the element has the keyboard by now
+        case .type(let text), .typeInto(_, let text, _):   // the element has the keyboard by now
             let intoText = await reader.startWriting()
             try await whileInFront(app) { try await self.input.type(text, intoText: intoText, while: self.reader.stillWriting) }
         case .key(let combo, let repeats):

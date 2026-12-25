@@ -79,7 +79,10 @@ import TishkaCore
             user.acts += 1
             if writes { user.letters += 1 }
             if event.type == .flagsChanged || Self.saysYes(event) { user.signs += 1 }
-            if let at, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) { (user.clicks, user.clicked) = (user.clicks + 1, at) }
+            if event.type == .scrollWheel { user.scrolls += 1 }
+            if let at, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+                (user.clicks, user.clicked, user.right) = (user.clicks + 1, at, event.type == .rightMouseDown || event.modifierFlags.contains(.control))
+            }
             onAct?()
         }
         if event.type == .keyDown, Self.counts(keyCode: event.keyCode, modifiers: event.modifierFlags, isRepeat: event.isARepeat), presses.press(at: event.timestamp) { onStop() }

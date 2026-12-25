@@ -347,6 +347,38 @@ import Testing
         #expect(rig.desktop.inputs == [.pressElement(1), .pressElement(2), .typeInto(element: 3, text: "pdf")])
     }
 
+    /// The name of a new folder, open to be changed, is a window of its own in the Finder of macOS 27.
+    @Test func whatHasTheKeyboardIsBehindNothing() async {
+        rig.desktop.front = HandsApp(name: "Finder", bundleID: "com.apple.finder", pid: 2)
+        rig.show([field(1, "untitled folder", window: 1)] + fiveLinks.dropFirst(), app: "Finder",
+                 windows: [HandsWindow(app: "Finder", title: "Documents", front: true), HandsWindow(app: "Finder", title: "", front: false)])
+        rig.desktop.focused = 1
+        rig.answers = [true]
+        await task([Tool.typeInto(1, "Invoices\n", "replace")])
+        #expect(rig.questions == ["Type \"Invoices\\n\" and press Return in “untitled folder” in Finder?"])
+        #expect(rig.desktop.inputs == [.typeInto(element: 1, text: "Invoices\n", place: .replace)])
+    }
+
+    // MARK: - What takes a click and knows no press
+
+    /// The rows of the Finder and of System Settings, some of which say that they were pressed when nothing has happened.
+    @Test func whatKnowsNoPressIsClicked() async {
+        func label(_ id: Int, _ text: String) -> HandsElement {
+            HandsElement(id: id, role: "AXStaticText", value: text, frame: CGRect(x: 100 * id, y: 40, width: 60, height: 20))
+        }
+        rig.show([button(1, "Back"), label(2, "Documents"), label(3, "Desktop"), label(4, "Shared"), label(5, "Trash")])
+        (rig.desktop.covered, rig.desktop.moved[2]) = ([2: false, 3: false, 4: true], CGRect(x: 200, y: 48, width: 60, height: 20))
+        rig.desktop.hit = { $0.x > 300 ? HandsTarget(role: "AXButton", name: "Delete account") : HandsTarget(role: "AXStaticText", value: "Documents") }
+        let outcome = await task([Tool.press(2), Tool.press(1)], [Tool.press(3)], [Tool.press(4)], [Tool.press(5)])
+        let there = CGPoint(x: 230, y: 58)
+        #expect(rig.desktop.inputs == [.click(at: there, button: .left, count: 1, modifiers: []), .pressElement(1), .pressElement(5)] && rig.desktop.hovered.first == there, "where it is by now")
+        #expect(history(2).contains("1. clicked statictext \"Documents\"\n1. pressed button \"Back\"\n") && rig.llm.images(2) == 0)
+        #expect(rig.questions == ["Click “Delete account” in TextEdit?"], "what lies there is judged, and not what the list calls it")
+        #expect(history(3).contains("(statictext \"Desktop\"): failed (the user said no; do not try it another way)"))
+        #expect(history(4).contains("(statictext \"Shared\"): failed (something else lies there)"))
+        #expect(outcome.actions == ["Clicking “Documents”", "Pressing “Back”", "Pressing “Trash”"])
+    }
+
     // MARK: - Return outside a terminal: the quick check
 
     @Test func returnGoesToTheQuickCheckWhichSeesOnlyFixedLines() async {
@@ -715,6 +747,15 @@ import Testing
         rig.desktop.menu = HandsTarget(role: "AXMenuItem", app: "TextEdit")
         await task([Tool.typeInto(1, "weather")])
         #expect(rig.desktop.inputs.count == 2 && history(6).contains("click it, then use type"))
+    }
+
+    /// To add a line to a list he need not write the list anew.
+    @Test func theTextGoesWhereItBelongs() async {
+        rig.show([field(1, "List", value: "eggs")] + fiveLinks.dropFirst())
+        for (place, now) in [("end", "eggs, milk"), ("start", ", milkeggs"), ("replace", ", milk")] {
+            await task([Tool.typeInto(1, ", milk", place)])
+            #expect(rig.desktop.focus?.value == now, "\(place)")
+        }
     }
 
     // MARK: - Nothing the model returns is trusted

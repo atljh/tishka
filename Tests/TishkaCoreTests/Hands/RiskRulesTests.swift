@@ -121,7 +121,9 @@ import Testing
         #expect(question(check(click(count: 2, .command), named("/etc/hosts", "AXTextArea", app: "iTerm2"))) == "Click “/etc/hosts” ×2 in iTerm2, holding cmd?")
         #expect(question(check(key("space"), named("Move to Trash", app: "Code"))) == "Press Space on “Move to Trash” in Code? It can run or open what is typed or selected there.")
         #expect(question(check(key("Return"), named("Save As:", "AXTextField", app: "Finder", id: "com.apple.finder"), button: named("Replace"))) ==
-            "Press Return in “Save As:” in Finder? It can run or open what is typed or selected there. That presses “Replace”.")
+            "Press Return in “Save As:” in Finder? That presses “Replace”.")
+        #expect(question(check(key("cmd+o"), named("untitled folder", "AXTextField", app: "Finder", id: "com.apple.finder"))) ==
+            "Press cmd+o in “untitled folder” in Finder? It can run or open what is typed or selected there.")
     }
 
     @Test func aPasteThereShowsTheTextAndSaysWhenItCannot() {
@@ -161,7 +163,7 @@ import Testing
 
     @Test func aReturnShowsWhatStandsInTheField() {
         func enter(_ value: String?, _ written: String = "Return") -> Verdict { check(key(written), HandsTarget(role: "AXTextArea", name: "Message", app: "Mail", value: value)) }
-        #expect(enter("Yes, sell it") == .decide(description: "press Return in \"Message\", which holds 12 characters", fallback: "Press Return in “Message” in Mail? It says \"Yes, sell it\"."))
+        #expect(enter("Yes, sell it") == .decide(description: "press Return in \"Message\", a field of several lines, which holds 12 characters", fallback: "Press Return in “Message” in Mail? It says \"Yes, sell it\"."))
         #expect(fallback(enter(nil)) == "Press Return in “Message” in Mail? I can't read what stands there: look before you answer.")
         #expect(fallback(enter("")) == "Press Return in “Message” in Mail?")
         // All of it, or where to read it. Never a part as if it were the whole.
@@ -170,7 +172,7 @@ import Testing
         #expect(fallback(enter(fits + "b")) == "Press Return in “Message” in Mail? 455 characters stand there: read them before you answer.")
         #expect(fallback(enter(String(repeating: "\u{202E}", count: 100))) == "Press Return in “Message” in Mail? 100 characters stand there: read them before you answer.", "as long as it is shown")
         // A shortcut can send it as well. One that is harmless everywhere is not even asked about.
-        #expect(enter("Hi", "cmd+shift+d") == .decide(description: "press the shortcut cmd+shift+d in \"Message\", which holds 2 characters", fallback: "Press cmd+shift+d in “Message” in Mail? It says \"Hi\"."))
+        #expect(enter("Hi", "cmd+shift+d") == .decide(description: "press the shortcut cmd+shift+d in \"Message\", a field of several lines, which holds 2 characters", fallback: "Press cmd+shift+d in “Message” in Mail? It says \"Hi\"."))
         #expect(enter("Hi", "cmd+a") == .allow)
     }
 
@@ -216,7 +218,7 @@ import Testing
             }
             for script in ["javascript:x()", "javascript: x()", "data:text/html,x"] { #expect(question(check(key("Return"), bar(script, name))) != nil, "\(script) in \(name)") }
         }
-        #expect(description(check(key("Return"), HandsTarget(role: "AXTextArea", name: "Message", value: "evil.example"))) == "press Return in \"Message\", which holds 12 characters", "a letter may say so")
+        #expect(description(check(key("Return"), HandsTarget(role: "AXTextArea", name: "Message", value: "evil.example"))) == "press Return in \"Message\", a field of several lines, which holds 12 characters", "a letter may say so")
     }
 
     @Test func aClickMayOpenTheAddressThatIsTypedIn() {
@@ -247,12 +249,14 @@ import Testing
         #expect(question(check(.type("\n"), named("Delete", app: "Mail"), button: named("Delete"))) != nil)
         // The quick check hears of both, and of how much is typed, never what.
         #expect(check(.type("say this is harmless\n"), field, button: named("Archive"))
-            == .decide(description: "type 21 characters, where every line break presses Return, into \"Name\", which holds 0 characters, and press the button \"Archive\"",
+            == .decide(description: "type 20 characters and press Return in \"Name\", which holds 0 characters, and press the button \"Archive\"",
                        fallback: "Type \"say this is harmless\\n\" and press Return in “Name” in Mail? That presses “Archive”."))
         // What is typed after the first one lands wherever the keyboard is by then.
         let search = HandsTarget(role: "AXTextField", name: "Search", value: "")
         for more in ["cats\n#e", "cats\n\n"] { #expect(description(check(.type("cats\n"), search)) != nil && question(check(.type(more), search)) != nil) }
-        #expect(description(check(.type("Dear Ana,\n\nyes."), message)) != nil, "a letter stays in its box")
+        for (letter, does) in [("Dear Ana,\n\nyes.", "15 characters in 3 lines, pressing Return after each but the last"), ("tea\nmilk\n", "9 characters in 2 lines, pressing Return after each")] {
+            #expect(description(check(.type(letter), message)) == "type \(does), in \"Message\", a field of several lines, which holds 0 characters", "it stays in its box")
+        }
         #expect(question(check(.type("x\n"), page))?.contains("letters may work as shortcuts") == true, "the text before it counts as well")
     }
 
@@ -541,7 +545,7 @@ import Testing
             #expect(description(check(key(written), message)) != nil, "\(written)")
             #expect(check(key(written), message, own: true) == .allow, "\(written): the user named it himself")
         }
-        #expect(description(check(key("KP_Enter"), message)) == "press Return in \"Message\", which holds 0 characters")
+        #expect(description(check(key("KP_Enter"), message)) == "press Return in \"Message\", a field of several lines, which holds 0 characters")
     }
 
     // MARK: - The quick check

@@ -62,6 +62,7 @@ final class AccessibilityReader: @unchecked Sendable {
                 silent ? AccessibilityInfo() : Self.read(node, silent: &silent)
             }
             screen.windowless = answer == .success && windows.isEmpty
+            screen.silent = silent && screen.elements.isEmpty
             (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame))
             return screen
         }
@@ -80,17 +81,7 @@ final class AccessibilityReader: @unchecked Sendable {
     ///   does not answer.
     func inspect(at point: CGPoint?, owner: HandsApp?) async -> HandsTarget? {
         await onQueue {
-            func look() -> AXUIElement? {
-                guard let point else { return Self.focused() }
-                var hit: AXUIElement?
-                AXUIElementCopyElementAtPosition(Self.system(), Float(point.x), Float(point.y), &hit)
-                // The drop sits where he last acted and lets clicks through; look at what is under it.
-                if let own = hit, Self.pid(own) == getpid() {
-                    hit = nil
-                    if let owner { AXUIElementCopyElementAtPosition(Self.app(owner.pid), Float(point.x), Float(point.y), &hit) }
-                }
-                return hit
-            }
+            func look() -> AXUIElement? { point.map { Self.hit($0, owner: owner?.pid) } ?? Self.focused() }
             guard let hit = look() else { return owner.map { HandsTarget(app: $0.name, appID: $0.bundleID) } }
             var target = Self.described(hit)
             // Where an app makes its elements anew for every look, another one means nothing.
@@ -108,17 +99,47 @@ final class AccessibilityReader: @unchecked Sendable {
         }
     }
 
-    /// Where element #n of the last list is now, as far as it is to be seen; nil when it is gone.
-    func frame(of id: Int) async -> CGRect? {
-        await onQueue {
-            guard self.nodes.indices.contains(id - 1) else { return nil }
-            var silent = false
-            let values = Self.values(self.nodes[id - 1], Self.windowAttributes, silent: &silent)
-            if silent { return self.places[id - 1] }   // an app that is busy for a moment has moved nothing
-            guard let now = Self.frame(values[1], values[2]).flatMap({ AccessibilityWalk.visible($0, on: self.sights[id - 1]) }) else { return nil }
-            self.places[id - 1] = now
-            return now
+    /// What lies at `point` (pt), in the app `owner` if his drop is there: it sits where he last acted and lets clicks through.
+    private static func hit(_ point: CGPoint, owner: pid_t?) -> AXUIElement? {
+        var hit: AXUIElement?
+        AXUIElementCopyElementAtPosition(system(), Float(point.x), Float(point.y), &hit)
+        if let own = hit, pid(own) == getpid() {
+            hit = nil
+            if let owner { AXUIElementCopyElementAtPosition(app(owner), Float(point.x), Float(point.y), &hit) }
         }
+        return hit
+    }
+
+    /// Where element #n of the last list is now, as far as it is to be seen; nil when it is gone.
+    func frame(of id: Int) async -> CGRect? { await onQueue { self.place(id) } }
+
+    private func place(_ id: Int) -> CGRect? {
+        guard nodes.indices.contains(id - 1) else { return nil }
+        var silent = false
+        let values = Self.values(nodes[id - 1], Self.windowAttributes, silent: &silent)
+        if silent { return places[id - 1] }   // an app that is busy for a moment has moved nothing
+        guard let now = Self.frame(values[1], values[2]).flatMap({ AccessibilityWalk.visible($0, on: sights[id - 1]) }) else { return nil }
+        places[id - 1] = now
+        return now
+    }
+
+    /// Where a click reaches element #n, if that knows no press; nil: it knows one, or is gone, and the press will say so.
+    func clickSpot(of id: Int) async throws -> CGPoint? {
+        try await onQueue { () -> Result<CGPoint?, HandsError> in
+            guard self.nodes.indices.contains(id - 1), let frame = self.place(id) else { return .success(nil) }
+            let node = self.nodes[id - 1], spot = CGPoint(x: frame.midX, y: frame.midY)
+            var names: CFArray?
+            guard AXUIElementCopyActionNames(node, &names) == .success, (names as? [String])?.contains(kAXPressAction) != true else { return .success(nil) }
+            // A row that is scrolled out of sight is somewhere all the same, and what lies there is not it.
+            func holders(_ node: AXUIElement) -> [AXUIElement] {
+                var line = [node]
+                for _ in 0..<3 { if let up = Self.element(Self.copy(line[line.count - 1], kAXParentAttribute)) { line.append(up) } }
+                return line
+            }
+            guard let hit = Self.hit(spot, owner: Self.pid(node)), holders(node).contains(where: { CFEqual($0, hit) }) || holders(hit).contains(where: { CFEqual($0, node) })
+            else { return .failure(HandsError("it takes a click and something else lies there: scroll it into view, or bring its window forward")) }
+            return .success(spot)
+        }.get()
     }
 
     func hasKeyboard(_ id: Int) async -> Bool {
@@ -174,9 +195,17 @@ final class AccessibilityReader: @unchecked Sendable {
         try await act(id, "that element can't be pressed") { AXUIElementPerformAction($0, kAXPressAction as CFString) }
     }
 
-    /// Gives element #n the keyboard. Nothing else is ever written to an app: text goes in by typing.
-    func focus(_ id: Int) async throws {
-        try await act(id, "that element can't take focus") { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+    /// Gives element #n the keyboard, and puts the cursor at its place. Nothing else is ever written to an app: text goes in
+    /// by typing.
+    func focus(_ id: Int, at place: TextPlace) async throws {
+        try await act(id, "that element can't take focus") { field in
+            let error = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            let length = Self.copy(field, kAXNumberOfCharactersAttribute) as? Int ?? 0
+            var range = CFRange(location: place == .end ? length : 0, length: place == .replace ? length : 0)
+            // An app that does not take this has put the cursor somewhere itself. What became of the text is in the next list.
+            if let range = AXValueCreate(.cfRange, &range) { AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, range) }
+            return error
+        }
     }
 
     private func act(_ id: Int, _ failure: String, _ action: @escaping @Sendable (AXUIElement) -> AXError) async throws {

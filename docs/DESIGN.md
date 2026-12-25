@@ -474,12 +474,15 @@ them, those in the background included, by their names.
 
   The model works from a list of what the app's windows hold: names, and of what stands in a field its lines, sixty
   characters of an entry and two hundred at either end of a text. It sees the user's own words beside the task that the
-  chat has made of them, and answers in their language.
+  chat has made of them, and answers in their language. To add a line to a text it need not write the text anew: it says
+  whether its words go after what stands there, before it or in its place. A label or the name of a row takes a click and
+  knows no press, and those in System Settings say that they were pressed when nothing has happened: so he asks them first,
+  and clicks where they are, unless something else lies there.
 
   An app that does not answer Accessibility gets one question and not fifty, and the model is told that it does not
   answer, which is another thing than an app that shares nothing or has no window: what is typed into one that hangs
-  comes out minutes later, as often as it was typed. One that has only just come up may still be starting, and is looked
-  at a few times more first.
+  comes out minutes later, as often as it was typed. One that has only just come up may still be starting, and one that
+  has just been told something may be busy with it: these are looked at a few times more first.
 
   He can be corrected as he goes ("no, not that one, the next"), by voice or in the chat's field. The words count from
   that moment: the request to the model is dropped, so is whatever was left to do of its last reply, a wait, a long text or
@@ -489,7 +492,8 @@ them, those in the background included, by their names.
   Asked where something is, or how it is done, he shows it instead (`show_on_screen`): the same loop with other rules
   and other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu
   as well, and leaves out what is scrolled out of sight; of a window on another display it says that there is one. He
-  puts a ring round one control, says in a few words what to do there, and waits; what the user does is his next step.
+  puts a ring round one control, says in a few words what to do there, and waits; what the user does is his next step,
+  and he is told a right click from a left one and a scroll from either.
   Asked by voice, he says the words aloud too. A click inside the ring means they followed him, and so does one between
   the ring and the edge of the display, where macOS takes it for the menu or the Dock's icon beside it; anything else
   that can have changed the screen takes the ring away, and once they have been still for a second he looks again and
@@ -532,17 +536,18 @@ them, those in the background included, by their names.
     or alt held during a click or a drag; a drag, unless it begins and ends on one and the same thing with a name; a
     paste, unless it is the text he copied himself last in this task and goes into a text field (what is on the clipboard
     he then quotes, but not where macOS itself would first ask whether he may read it); a press or a text,
-    without the pointer, in a window behind the front one; quitting an app; and `open`, but for what is checked or free
-    below.
+    without the pointer, in a window behind the front one, unless it goes into what has the keyboard; quitting an app; and
+    `open`, but for what is checked or free below.
   - *The fast model checks, and a check that fails asks*: a Return in any other field, a search field too, since a list
     of commands runs the first one it finds; ↑ and ↓ in a field of one line, where a browser fills in what it has saved
     about the user; a shortcut or a button he does not know; letters in an app that does not say what has the keyboard; a
     web address that he opens, or that a Return or a click may open; a link that another app opens (`shortcuts:` runs
     what it names); a row or a label named like a file that is no plain document. It hears the kind of action, the name
     of what it lands on, the app, the task and what kind the last steps were; never what stands in a field, only how long
-    that is, and of an address only the site and the length. It answers yes or no and nothing more: others wrote what it
-    reads, so no sentence of its own gets into a question. A model on the user's own machine is not asked, they are: the
-    ones that fit there let a "Send" or a "Publish" pass now and then.
+    that is, whether it has several lines (there a Return begins a new one, but in a chat it sends), and of an address only
+    the site and the length. That a document is saved is no reason to ask where the user's own words want it saved. It
+    answers yes or no and nothing more: others wrote what it reads, so no sentence of its own gets into a question. A model
+    on the user's own machine is not asked, they are: the ones that fit there let a "Send" or a "Publish" pass now and then.
   - *Free everywhere*: looking, scrolling, pointing and waiting; opening a folder or a plain document (a list of
     endings) in the usual folders with its usual app, an installed app, unless it came from the web and the user has
     never agreed to open it, and a `mailto:` link, which only makes a draft.

@@ -52,7 +52,7 @@ enum RiskRules {
         if pastes, !own, !(scene.copied && isText(into) && onlyPastes(action, target)) { return .ask(question) }
 
         let verdict: Verdict = switch action {
-        case .type(let text), .typeInto(_, let text): letters(target, question).or(text.contains("\n") ? returning(scene, text, question) : .allow)
+        case .type(let text), .typeInto(_, let text, _): letters(target, question).or(text.contains("\n") ? returning(scene, text, question) : .allow)
         case .key(let combo, _), .holdKey(let combo, _): key(combo, scene, own, question)
         // It only opens a menu, and what is chosen from it is judged by itself. In that menu either button chooses.
         case .click(_, .right, _, _) where target.role != "AXMenuItem": .allow
@@ -113,13 +113,20 @@ enum RiskRules {
     private static func returning(_ scene: HandsScene, _ typed: String?, _ question: String, _ own: Bool = false) -> Verdict {
         let target = scene.target, bar = isAddress(target), button = scene.button.map { press($0, question) }
         guard isText(target) else { return press(target, question).or(button ?? .ask(question)) }
-        let doing = typed.map { "type \($0.count) characters, where every line break presses Return, into" } ?? "press Return in"
+        let doing = typed.map(typing) ?? "press Return in"
         // What is typed may go on from what stands there, or take its place: an address bar has to hold one of the two.
         let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question) }
         let field: Verdict = bar && target.value?.isEmpty != (typed != nil) ? .ask(question)
             : (bar || own && target.role != "AXTextArea") && target.value != nil && !opens.contains(nil) ? .allow
             : .decide(description: "\(doing) \(described(target))", fallback: question)
         return opens.compactMap { $0 }.reduce(field) { $0.or($1) }.or(button ?? .allow)
+    }
+
+    /// For the quick check: a text with line breaks, each of which presses Return. In a chat the first of them sends it off.
+    private static func typing(_ text: String) -> String {
+        let breaks = text.count(where: \.isNewline), ends = text.last?.isNewline == true
+        return breaks == 1 && ends ? "type \(text.count - 1) characters and press Return in"
+            : "type \(text.count) characters in \(ends ? breaks : breaks + 1) lines, pressing Return after each\(ends ? "" : " but the last"), in"
     }
 
     /// A browser looks words up and opens an address. What its bar is called depends on the browser and the language, so every
@@ -209,7 +216,9 @@ enum RiskRules {
 
     private static func press(_ target: HandsTarget, _ question: String) -> Verdict {
         let name = target.name ?? "", role = target.role ?? ""
-        // A tab is named after its page, whatever that page is about.
+        // A page and a window have their titles, whatever those are about, and a click on one is a click on nothing in it.
+        if ["AXWebArea", "AXWindow"].contains(role) { return .allow }
+        // A tab is named after its page as well.
         let tab = target.subrole == "AXTabButton", control = controlRoles.contains(role) && !tab, link = role == "AXLink"
         if RiskWords.isHarmless(name), !leadsAway(target) { return .allow }
         // One click opens a file in a browser's downloads and among the recent items.
@@ -334,7 +343,8 @@ enum RiskRules {
 
     /// The target as the quick check reads it: of what stands in a field, only how much that is.
     private static func described(_ target: HandsTarget) -> String {
-        (target.name?.clipped(60).jsonQuoted ?? "something without a name") + (target.value.map { ", which holds \($0.count) characters" } ?? "")
+        (target.name?.clipped(60).jsonQuoted ?? "something without a name") + (target.role == "AXTextArea" ? ", a field of several lines" : "")
+            + (target.value.map { ", which holds \($0.count) characters" } ?? "")
     }
 
     /// The whole question, whichever rule asks it: what he will do, to what, where, and what the user cannot tell from that.
@@ -349,7 +359,7 @@ enum RiskRules {
         let at = (name.map { control ? tr(" on \($0)", " на \($0)") : tr(" in \($0)", " в \($0)") } ?? "") + here
 
         var text = switch action {
-        case .type(let words), .typeInto(_, let words):
+        case .type(let words), .typeInto(_, let words, _):
             tr("Type \(words.jsonQuoted)", "Напечатать \(words.jsonQuoted)") + (returns ? tr(" and press Return", " и нажать Return") : "") + at
         case .key(let combo, _): tr("Press \(combo.shown)", "Нажать \(combo.shown)") + times + at
         case .holdKey(let combo, let seconds):
@@ -373,8 +383,9 @@ enum RiskRules {
             } else {
                 add(tr("I can't show you what that pastes.", "Я не могу показать, что при этом вставится."))
             }
-        } else if !places.isEmpty, returns || action.combo != nil {
-            // What the screen shows there is the truth, whoever wrote it.
+        } else if !places.isEmpty, returns ? !isText(target) || places.contains(where: { $0 != .lists }) : action.combo != nil {
+            // What the screen shows there is the truth, whoever wrote it. In a field of the Finder's a Return gives a name, looks for
+            // something or presses the button that is named below.
             add(returns && places.contains(.terminal) ? tr("It runs what is on the line there.", "Это выполнит то, что набрано там в строке.")
                 : tr("It can run or open what is typed or selected there.", "Это может запустить или открыть то, что там набрано или выбрано."))
         }

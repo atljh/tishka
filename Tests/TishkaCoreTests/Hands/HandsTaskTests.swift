@@ -436,6 +436,26 @@ import Testing
         #expect(rig.desktop.reads.count == 4 && rig.llm.text(3).contains("the app does not answer"))
     }
 
+    /// The Finder says nothing for a moment while it makes a new folder.
+    @Test func anAppBusyWithWhatHeDidIsAskedAgain() async {
+        var silent = HandsScreen()
+        silent.silent = true
+        rig.show(fiveLinks)
+        rig.desktop.during = { [rig] _ in rig.desktop.lists["TextEdit"] = silent }
+        rig.llm.then(.calls(Tool.press(1)), .calls(Tool.press(2)), .says("Done."))
+        async let running = rig.engine.run(task: "do it")
+        await rig.eventually("waiting for it") { rig.clock.waits.contains(HandsLimits.frontPoll) }
+        rig.show(fiveLinks)
+        rig.clock.advance(by: HandsLimits.frontPoll)
+        // This time it hangs, and the model hears of it soon.
+        for looks in 1...HandsLimits.busyLooks {
+            await rig.eventually("look \(looks)") { rig.desktop.reads.count == 3 + looks && rig.clock.waits.contains(HandsLimits.frontPoll) }
+            rig.clock.advance(by: HandsLimits.frontPoll)
+        }
+        #expect(await running.state == .done)
+        #expect(rig.llm.text(2).contains("Item 1") && rig.llm.text(3).contains("the app does not answer") && rig.desktop.reads.count == 4 + HandsLimits.busyLooks)
+    }
+
     @Test func whenAnotherAppOpensInsteadThatOneGetsTheTask() async {
         // A launcher hands over to the app it starts.
         let launcher = HandsApp(name: "Launcher", pid: 2), game = HandsApp(name: "Game", pid: 3)
