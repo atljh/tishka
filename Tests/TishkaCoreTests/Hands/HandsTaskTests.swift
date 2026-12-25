@@ -553,9 +553,9 @@ import Testing
         rig.clock.advance(by: 1.5)
         await rig.eventually("at work") { rig.llm.requests.count == 1 }
         rig.clock.advance(by: 200)
-        #expect(rig.engine.isBusy, "more than five minutes after he was asked")
+        await rig.eventually("more than five minutes after he was asked he has a hundred seconds left") { rig.clock.waits.contains(100) }
         rig.engine.stop()
-        #expect(await running.state == .stopped)
+        #expect(await running.notes == ["You stopped me."])
     }
 
     @Test func aScreenshotThatFailsSaysWhy() async {
