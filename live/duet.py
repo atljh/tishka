@@ -213,7 +213,7 @@ def follow():
             if re.search("scroll|прокрут|пролист", model.shown, re.I):
                 for _ in range(6): user("scroll", *at, 5 if re.search("up|вверх", model.shown, re.I) else -5)
                 continue
-            user("click", *at)
+            user("click", *at, *["right"] * bool(re.search("right.?click|правой", model.shown, re.I)))
             if e.role in ("textfield", "textarea", "combobox"):   # "Click here and type Wallpaper"
                 quoted = re.findall(r'[«"“](.+?)[»"”]', model.shown)
                 time.sleep(0.5)
