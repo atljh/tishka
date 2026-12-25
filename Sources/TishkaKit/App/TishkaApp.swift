@@ -14,7 +14,7 @@ public enum TishkaApp {
             if let running = others.first(where: { $0 != .current })?.bundleURL { NSWorkspace.shared.open(running) }
             exit(0)
         }
-        let app = NSApplication.shared
+        let app = Himself.shared
         let tishka = Tishka(settings: settings)   // the app does not keep its delegate alive
         app.delegate = tishka
         app.setActivationPolicy(.accessory)
@@ -28,5 +28,17 @@ public enum TishkaApp {
         rows.addItem(withTitle: tr("Close", "Закрыть"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         bar.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = rows
         return bar
+    }
+}
+
+/// The application object. What a process asks Accessibility about itself is answered in that very process, on the thread that
+/// asks: his hands ask from a queue of their own, and SwiftUI on macOS 27 ends an app whose windows are asked anywhere but on
+/// the main thread. There he answers for all he has: whatever lies at that point, or has the keyboard, is his.
+final class Himself: NSApplication {
+    nonisolated override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+        Thread.isMainThread ? super.accessibilityHitTest(point) : self
+    }
+    nonisolated override var accessibilityFocusedUIElement: Any? {
+        Thread.isMainThread ? super.accessibilityFocusedUIElement : self
     }
 }
