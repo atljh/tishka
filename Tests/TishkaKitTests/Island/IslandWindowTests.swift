@@ -77,6 +77,32 @@ final class StandInPanel: IslandPanel {
         #expect(!panel.isReallyVisible, "all of it without a window on the user's screen")
     }
 
+    /// macOS' own island lies over the card round it: a pointer on it has left the panel, and not the card.
+    @Test func aPointerOnTheSystemsIslandHasNotLeftTheCard() throws {
+        controller.show()
+        controller.model.ctx.metrics = IslandRenderer.metrics(.island)   // whatever display the test runs on
+        controller.apply(island.snapshot, animated: false)
+        let content = try #require(panel.contentView as? HoverView), screen = try #require(NSScreen.island("primary"))
+        let camera = CGPoint(x: screen.centreX, y: screen.frame.maxY - 20), rest = panel.frame
+        func pointer(_ on: Bool, at place: CGPoint) {
+            panel.place = place
+            content.onHover?(on)
+            time += 60
+            island.tick()
+            controller.apply(island.snapshot, animated: false)
+        }
+        pointer(true, at: CGPoint(x: rest.midX, y: rest.midY))
+        #expect(island.snapshot.revealed && panel.frame.contains(camera))
+        pointer(false, at: camera)
+        #expect(island.snapshot.revealed)
+        pointer(false, at: .zero)
+        #expect(!island.snapshot.revealed && panel.frame == rest)
+        // At rest the camera is beside him, and whoever goes there has left him.
+        content.onHover?(true)
+        pointer(false, at: camera)
+        #expect(!island.snapshot.revealed)
+    }
+
     /// A card opens under a resting pointer: the pointer is on the island now, and that reveals the tiles while the card
     /// is still being drawn. What was changed then must be drawn too.
     @Test func aChangeMadeWhileDrawingIsDrawn() async throws {
@@ -88,8 +114,7 @@ final class StandInPanel: IslandPanel {
     }
 
     /// The tiles fold; while they do, a working session reports its next tool, which moves nothing.
-    /// With Reduce Motion (GitHub's Macs have it on) nothing shrinks: the shape is small at once, and so is the panel.
-    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) func aChangeThatMovesNothingDoesNotCutAShrinkShort() async throws {
+    @Test func aChangeThatMovesNothingDoesNotCutAShrinkShort() async throws {
         controller.show()
         controller.apply(try snapshot("tiles-8"), animated: false)
         let open = panel.frame
@@ -153,6 +178,39 @@ final class StandInPanel: IslandPanel {
         // With the field gone the panel cannot have it at all.
         controller.apply(try snapshot("rest"), animated: false)
         #expect(!panel.canBecomeKey)
+    }
+
+    /// His hands press what lies under the card.
+    @Test func heLeavesTheScreenForAPressAndComesBackByHimself() async throws {
+        controller.stepAside(for: 0.01)
+        #expect(panel.log.isEmpty, "he is not on the screen yet")
+        controller.show()
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        controller.stepAside(for: 0.05)
+        #expect(!panel.isVisible)
+        #expect(await eventually { panel.isVisible })
+        #expect(!panel.isKeyWindow, "the user's keys go where he has pressed")
+        // Between a look and a press he stays away, whatever he has to say. A question brings him back at once, and so
+        // does the user who wants to write to him.
+        controller.apply(try snapshot("rest"), animated: false)
+        for reason in ["confirm", "chat-typing"] {
+            controller.stepAside(for: 0.05)
+            controller.stepAside(for: 60)
+            controller.apply(try snapshot("chat-replying"), animated: false)
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(!panel.isVisible)
+            controller.apply(try snapshot("rest"), animated: false)
+            controller.apply(try snapshot(reason), animated: false)
+            #expect(panel.isVisible && panel.isKeyWindow == (reason == "chat-typing"), "\(reason)")
+        }
+        controller.stepAside(for: 60)
+        controller.takeKeyboard()
+        #expect(panel.isVisible && panel.isKeyWindow, "the field was open all along")
+        // Hidden meanwhile, he stays hidden.
+        controller.stepAside(for: 0.05)
+        controller.hide()
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(!panel.isVisible)
     }
 
     /// "Type to Tishka" in the menu, with the chat open all along and the keyboard in another app.
@@ -400,9 +458,9 @@ final class StandInPanel: IslandPanel {
         let panel = StandInPanel(), controller = controller(panel: panel)
         controller.show()
         let screen = try #require(NSScreen.island("primary"))
-        let metrics = screen.islandMetrics()
-        #expect(panel.frame == screen.global(metrics.reach(metrics.closed(trailing: 0))))
-        #expect(panel.frame.maxY == screen.frame.maxY + IslandMetrics.overhang && panel.frame.midX.rounded() == screen.centreX)
+        let metrics = screen.islandMetrics(), rest = metrics.closed(trailing: 0)
+        #expect(panel.frame == screen.global(metrics.reach(rest)))
+        #expect(panel.frame.maxY == screen.frame.maxY + IslandMetrics.overhang && panel.frame.midX.rounded() == screen.centreX + rest.midX)
 
         for name in ["message", "question", "tiles-8", "chat-replying", "rest"] {
             let snapshot = try snapshot(name)

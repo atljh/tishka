@@ -45,9 +45,29 @@
     "layout": "notch", "bar": 32, "top": 0, "notch": 186, "openWidth": 420
   },
   {
-    "name": "Mac17,13 camera island as reported: a 59 pt gap, safe area 40",
-    "width": 1512, "height": 982, "menuBar": 40, "safeTop": 40, "auxLeft": 726.5, "auxRight": 726.5,
-    "layout": "notch", "bar": 40, "top": 0, "notch": 60, "openWidth": 420
+    "name": "MacBook Pro 14 at Larger Text (derived)",
+    "width": 1024, "height": 665, "menuBar": 22, "safeTop": 22, "auxLeft": 449.5, "auxRight": 449.5,
+    "layout": "notch", "bar": 22, "top": 0, "notch": 126, "openWidth": 420
+  },
+  {
+    "name": "MacBook Pro 14 of late 2026, the camera in macOS' island: Mac17,13, macOS 27.3 (measured)",
+    "width": 1512, "height": 993, "menuBar": 45, "safeTop": 40, "auxLeft": 726.5, "auxRight": 726.5,
+    "layout": "island", "bar": 34, "top": 6, "notch": 168, "openWidth": 420
+  },
+  {
+    "name": "the same in a full-screen Space: no menu bar is measured",
+    "width": 1512, "height": 993, "menuBar": 0, "safeTop": 40, "auxLeft": 726.5, "auxRight": 726.5,
+    "layout": "island", "bar": 34, "top": 6, "notch": 168, "openWidth": 420
+  },
+  {
+    "name": "the same at More Space (derived)",
+    "width": 1800, "height": 1182, "menuBar": 53, "safeTop": 48, "auxLeft": 865, "auxRight": 865,
+    "layout": "island", "bar": 40, "top": 8, "notch": 202, "openWidth": 420
+  },
+  {
+    "name": "the same at Larger Text (derived)",
+    "width": 1024, "height": 672, "menuBar": 30, "safeTop": 27, "auxLeft": 492, "auxRight": 492,
+    "layout": "island", "bar": 22, "top": 5, "notch": 114, "openWidth": 420
   },
   {
     "name": "a housing so wide that the usual panel would leave no room beside it",

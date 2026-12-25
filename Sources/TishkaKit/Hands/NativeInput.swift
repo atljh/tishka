@@ -23,7 +23,7 @@ import TishkaCore
 
     private let post: (CGEvent) -> Void
     private let layout: @MainActor () -> KeyLayout
-    private let pace: Pace
+    let pace: Pace
     private let source = CGEventSource(stateID: .hidSystemState)
 
     /// - Parameter post: where events go. Tests collect them instead of sending them to the system.

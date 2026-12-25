@@ -63,6 +63,11 @@ extension LLMError {
                 : error(.keyRejected, tr("My \(provider.spoken()) key was rejected. Check \(variable).",
                                          "Ключ \(provider.spoken()) не подошёл. Проверьте \(variable)."))
         case (402, _), (_, "billing_error"):
+            // The likeliest first answer to a new key: the account it belongs to is not the plan the user pays for.
+            if provider == .claude {
+                return error(.other, tr("Claude says the account is out of credit. Add some at platform.claude.com, under Billing. A Max, Ultra or Team plan includes some: claim them on claude.ai, under Settings › Billing.",
+                                        "Claude сообщает, что на счёте нет средств. Пополните его на platform.claude.com, в разделе Billing. В планы Max, Ultra и Team кредиты уже входят: их забирают на claude.ai, в Settings › Billing."))
+            }
             return error(.other, tr("\(provider.spoken().capitalizedFirst) says the account is out of credit.",
                                     "\(provider.spoken().capitalizedFirst) сообщает, что на счёте закончились средства."))
         case (404, _), (_, "not_found_error"):
@@ -95,6 +100,11 @@ extension LLMError {
     static func cutOff(_ provider: LLMProviderID) -> LLMError {
         LLMError(kind: .other, provider: provider, message: tr("The reply was cut off. Try me again.", "Ответ оборвался. Попробуйте ещё раз."))
     }
+
+    /// The reply never took the shape its tools ask for.
+    static func misshapen(_ provider: LLMProviderID) -> LLMError {
+        LLMError(kind: .other, provider: provider, message: tr("The reply came out in the wrong shape. Try me again.", "Ответ пришёл не в том виде. Попробуйте ещё раз."))
+    }
 }
 
 extension LLMError {
@@ -112,12 +122,17 @@ extension LLMError {
         }
         let error = failure(in: body)
         var type = error?["type"]?.string
-        // Two that hide: a prompt that does not fit, as servers after OpenAI and llama.cpp say it (LM Studio hands
-        // the latter on inside a text, and Ollama has only words for it), and Claude's cap on the month's spending, which no
-        // minute's wait lifts.
+        // Three that hide: a prompt that does not fit, as servers after OpenAI and llama.cpp say it (LM Studio hands
+        // the latter on inside a text, and Ollama has only words for it), Claude's cap on the month's spending, which no
+        // minute's wait lifts, and its empty account, for which it has only words.
         if error?["code"]?.string == "context_length_exceeded"
             || provider == .local && ["exceed_context_size_error", "context length", "context size"].contains(where: text.contains) { type = "request_too_large" }
-        if error?["details"]?["error_code"]?.string == "enforced_spend_limit_reached" { type = "billing_error" }
+        if provider == .claude, text.contains("credit balance is too low") { type = "billing_error" }
+        if provider == .claude, error?["details"]?["error_code"]?.string == "enforced_spend_limit_reached" {
+            return LLMError(kind: .other, provider: provider, status: response.status, message: tr(
+                "Claude says the account has reached its spending limit for this month. See Limits at platform.claude.com.",
+                "Claude сообщает, что счёт исчерпал лимит расходов на этот месяц. Его видно на platform.claude.com, в разделе Limits."))
+        }
         return .response(provider, status: response.status, type: type, model: model, variable: variable)
     }
 

@@ -240,6 +240,15 @@ it is a capsule centred in the menu bar: height `max(22, menuBar - 6)`, vertical
 first, then the line. Geometry comes from `NSScreen` (`safeAreaInsets`, `auxiliaryTopLeftArea`,
 `auxiliaryTopRightArea`), never from a guess, and is recomputed when screens change.
 
+The MacBook Pro of late 2026 has its camera in an island of macOS' own. That one lies over every window, whatever its
+level, is in no screenshot, and grows with music, a timer or the microphone in use, and no window is told how wide it is.
+So he keeps out of its reach **[ours]**. At rest he is a circle at its left, as high as it is, and the island stays the
+user's to click and to pull Spotlight from. A line or a card goes round it and leaves 84 pt free to either side of the
+camera; he himself never moves. The `NSScreen` numbers tell it from a notch: that is about six times as wide as it is deep,
+this one and a half times. How far it reaches (33 pt high, up to 77 to a side, 4 more all round under the pointer) others
+have [measured](https://github.com/vorssaint/vorssaint-utils/issues/3998) on that Mac, and everything scales with the
+display's mode. There are ways to draw over it: private ones, and they would hide the light that says the microphone is on.
+
 **Open.** 420 pt wide (wider only if the notch demands it), bottom corners 24, content padding 14, sections in
 this order, each present only when its data is:
 
@@ -268,7 +277,8 @@ With Reduce Motion: cross-fades only. Nothing loops at rest.
 
 **Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps, never
 in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it, and
-nothing has to follow the pointer for that. It becomes key only for the chat's text field: when the chat is opened to
+nothing has to follow the pointer for that. It has the room before the shape grows and is cut back once the shape has
+shrunk, by the clock: on macOS 27 SwiftUI often never says that its animation is over. It becomes key only for the chat's text field: when the chat is opened to
 write in, and with a click into the field. A click on a button leaves the keyboard in the app that has it, because
 "Allow" is pressed in the middle of something else, by the user's hands or by his. Hidden from the menu, he stays off the
 screen until he is spoken to (the chat, hands-free) or opened once more, except that a question of his hands shows him for
@@ -284,7 +294,7 @@ before, and a test says so. The public way, coming to the front and going back, 
 On macOS 27 the menu of the app in front, too, gives the keyboard back to the chat as it closes, and what the user writes
 next would stand there. So, from the moment the panel gets the keyboard until it lets go of it, and at no other time, a
 global monitor tells it that the user has clicked in another app, and it lets go at the click. Measured with real keys:
-five ways to lose every one of them on 27.0.1 and four on 26.7.3, and none lost since in 27 cases on either.
+five ways to lose every one of them on 27.0.1 and four on 26.7.3 and 15.8.3, and none lost since in 27 cases on each.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times
@@ -453,6 +463,8 @@ them, those in the background included, by their names.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.
+  Every step is a request of its own: the task, his plan, what he has done, and the screen as it is now. The model keeps
+  nothing else, so what it will need from a screen it leaves goes into the plan.
   One gate for every action: he points, looks
   afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
   rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
@@ -477,6 +489,10 @@ them, those in the background included, by their names.
   something he pressed or opened, or when it was not running before that, and only if their hands have been still
   since.
 
+  The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes
+  back by itself after about half a second, or at once with a question or when the user wants to write to him. Another
+  window of his does not make way: he is told that it is there, and finds another way.
+
   While he types he watches the keyboard: before every Return, and before every piece of a long text, it has to be where
   it was. What was cut short is on the record as that, and so is that the user was asked about something and allowed it:
   the record is all that he and the chat know afterwards, and without it he would own up to what he had leave to do.
@@ -488,7 +504,8 @@ them, those in the background included, by their names.
   characters of an entry and two hundred at either end of a text. A file among the icons of the Finder is a picture to
   Accessibility, and is told from others by its address. The model sees the user's own words beside the task that the
   chat has made of them, and answers in their language. To add a line to a text it need not write the text anew: it says
-  whether its words go after what stands there, before it or in its place. A label or the name of a row takes a click and
+  whether its words go after what stands there, before it or in its place. A text on a web page may take the keyboard and
+  not the cursor's place; there he goes to it by ⌘↓, ⌘↑ or ⌘A. A label or the name of a row takes a click and
   knows no press, and those in System Settings say that they were pressed when nothing has happened: so he asks them first,
   and clicks where they are, unless something else lies there.
 
@@ -556,9 +573,9 @@ them, those in the background included, by their names.
     about the user; a shortcut or a button he does not know; letters in an app that does not say what has the keyboard; a
     web address that he opens, or that a Return or a click may open; a link that another app opens (`shortcuts:` runs
     what it names); a row or a label named like a file that is no plain document. It hears the kind of action, the name
-    of what it lands on, the app, the task and what kind the last steps were; never what stands in a field, only how long
-    that is, whether it has several lines (there a Return begins a new one, but in a chat it sends), and of an address only
-    the site and the length. That a document is saved is no reason to ask where the user's own words want it saved. It
+    of what it lands on, the app, the window's title (which tells a form from a chat), the task and what kind the last steps
+    were; never what stands in a field, only how long that is, whether it has several lines (there a Return begins a new
+    one, but in a chat it sends), and of an address only the site and the length. That a document is saved is no reason to ask where the user's own words want it saved. It
     answers yes or no and nothing more: others wrote what it reads, so no sentence of its own gets into a question. A model
     on the user's own machine is not asked, they are: the ones that fit there let a "Send" or a "Publish" pass now and then.
   - *Free everywhere*: looking, scrolling, pointing and waiting; opening a folder or a plain document (a list of
@@ -569,7 +586,7 @@ them, those in the background included, by their names.
     field; words looked up in an address bar; buttons like Back, Close and Cancel; opening a menu; labels and links,
     unless their names say one of the things above.
   - *Refused, whatever the answer*: anything in a password manager; text, a paste or a drop into a password or code
-    field or into the system's dialogs; a click on one of Tishka's own windows; Tishka's own shortcuts, one of which
+    field or into the system's dialogs; a click on a window of Tishka's own, except that the island makes way; Tishka's own shortcuts, one of which
     turns the microphone on; and whatever takes a question too long to be shown to its last word. A question about a
     Return shows all that stands in the field, or says how much there is to read or that he cannot read it, and never a
     part as if it were the whole.

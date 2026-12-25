@@ -31,16 +31,16 @@ enum Pictures {
         }
     }
 
-    /// The island in every state it can be in, round a notch and as a capsule, with the look the settings ask for: what a
-    /// change of its looks is judged by.
+    /// The island in every state it can be in and on every kind of display, with the look the settings ask for: what a change
+    /// of its looks is judged by.
     @MainActor private static func states(_ folder: URL) throws {
         var options = IslandRenderer.Options()
         options.settings = SettingsStore().value
         for fixture in IslandFixtures.all() {
             options.now = IslandFixtures.now; options.level = fixture.level; options.hoveredTile = fixture.hoveredTile
-            for notch in [true, false] {
-                try IslandRenderer.png(fixture.snapshot, notch: notch, scale: 2, backdrop: true, options: options)?
-                    .write(to: folder.appendingPathComponent("\(fixture.name)\(notch ? "" : "-capsule").png"))
+            for layout in IslandMetrics.Layout.allCases {
+                try IslandRenderer.png(fixture.snapshot, layout, scale: 2, backdrop: true, options: options)?
+                    .write(to: folder.appendingPathComponent("\(fixture.name)\(layout == .notch ? "" : "-\(layout)").png"))
             }
         }
     }

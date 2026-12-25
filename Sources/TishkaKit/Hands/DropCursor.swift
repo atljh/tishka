@@ -119,6 +119,8 @@ private final class DropView: NSView {
     let bubble = OverlayPanel(size: CGSize(width: 60, height: 26), shadow: true)
     private let label = NSTextField(wrappingLabelWithString: "")
     private var fading: Task<Void, Never>?
+    /// Where the drop is, or is about to be: its window says so only once it has glided there.
+    private var place = CGRect.zero
     var isShown: Bool { drop.isUp }
 
     init() {
@@ -137,7 +139,10 @@ private final class DropView: NSView {
 
     /// Shows the drop with its tip at `point` (pt, origin top left), or where it was last.
     func show(at point: CGPoint? = nil) {
-        if let point { drop.put(CGRect(origin: origin(for: point), size: DropGeometry.size)) }
+        if let point {
+            place = CGRect(origin: origin(for: point), size: DropGeometry.size)
+            drop.put(place)
+        }
         drop.appear()
     }
 
@@ -151,6 +156,7 @@ private final class DropView: NSView {
     func glide(to point: CGPoint) async {
         guard isShown else { return }
         let target = CGRect(origin: origin(for: point), size: DropGeometry.size)
+        place = target
         let beside = CGRect(origin: DropGeometry.bubbleOrigin(drop: target, size: bubble.frame.size, visible: visible), size: bubble.frame.size)
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             drop.put(target)
@@ -173,8 +179,8 @@ private final class DropView: NSView {
         fading?.cancel()
         guard isShown, !text.isEmpty else { return bubble.leave() }
         let size = layOut(text)
-        let origin = ring.map { RingGeometry.bubble(size, ring: $0, drop: drop.frame, visible: visible, inMenu: inMenu) }
-            ?? DropGeometry.bubbleOrigin(drop: drop.frame, size: size, visible: visible)
+        let origin = ring.map { RingGeometry.bubble(size, ring: $0, drop: place, visible: visible, inMenu: inMenu) }
+            ?? DropGeometry.bubbleOrigin(drop: place, size: size, visible: visible)
         bubble.put(CGRect(origin: origin, size: size))
         bubble.appear()
         guard ring == nil else { return }

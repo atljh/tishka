@@ -29,6 +29,8 @@ public final class IslandWindowController {
     private var shown = false
     private var hovering = false
     private var pendingLayout: DispatchWorkItem?
+    /// Brings the panel back that has stepped aside.
+    private var coming: DispatchWorkItem?
 
     /// Which ways to talk the hint row may advertise. The wiring narrows this to what the Mac
     /// allows (the microphone, key monitoring); dictation also needs `Settings.dictation`.
@@ -54,7 +56,7 @@ public final class IslandWindowController {
         host.sizingOptions = []   // the stage has one size; SwiftUI's wishes must not resize the panel
 
         let content = HoverView(frame: .zero)
-        content.onHover = { [weak self] in self?.setHover($0) }
+        content.onHover = { [weak self] in self?.pointer(isOn: $0) }
         panel.contentView = content
         panel.title = AppInfo.name
         panel.onSecondaryClick = { [weak island] in island?.handle(.menu) }
@@ -129,17 +131,22 @@ public final class IslandWindowController {
         let moved = place.rect != model.place.rect
         if moved { moves += 1 }
         let mine = moves
+        if snapshot.question?.awaited != nil || snapshot.chat?.typing == true && !panel.wantsKeyboard { comeBack() }
         keyboard(for: snapshot)
         if animated, panel.isVisible {
             cover(covered.union(place.rect))
-            withAnimation(.island, completionCriteria: .logicallyComplete) {
+            withAnimation(.island) {
                 model.snapshot = snapshot
                 model.place = place
-            } completion: { [weak self] in
-                // A change that moves nothing completes at once, maybe in the middle of an earlier shrink: it cuts nothing.
-                guard let self, moved, mine == self.moves else { return }
-                self.cover(self.model.place.rect)
-                self.checkPointer()
+            }
+            // By the clock: on macOS 27 SwiftUI often never says that its animation is over, and the panel stayed as large as
+            // the card had been. A change that moves nothing cuts nothing: an earlier shrink may still be on its way.
+            if moved {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Dim.move + 0.05) { [weak self] in
+                    guard let self, mine == self.moves else { return }
+                    self.cover(self.model.place.rect)
+                    self.checkPointer()
+                }
             }
         } else {
             model.snapshot = snapshot
@@ -199,6 +206,25 @@ public final class IslandWindowController {
         if shown { panel.orderFrontRegardless() }
     }
 
+    /// Off the screen for so many seconds: his hands are about to press what lies under the card. It comes back by itself,
+    /// whatever becomes of them, and at once with something the user has to see.
+    public func stepAside(for seconds: Double) {
+        guard shown else { return }
+        panel.orderOut(nil)
+        coming?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.comeBack() }
+        coming = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    private func comeBack() {
+        guard let coming else { return }
+        coming.cancel()
+        self.coming = nil
+        refront()
+        checkPointer()
+    }
+
     /// The mascot moves only while someone can see him.
     private func seen() {
         let visible = shown && panel.occlusionState.contains(.visible)
@@ -206,6 +232,14 @@ public final class IslandWindowController {
     }
 
     // MARK: - Pointer and keyboard
+
+    /// What the window server says. macOS' own island lies over the card round it: a pointer that goes onto that has left the
+    /// panel, and not the card.
+    private func pointer(isOn on: Bool) {
+        if !on, let own = model.ctx.metrics.systemsIsland, let screen,
+           Self.pointer(panel.pointer, isOver: panel.frame.intersection(screen.global(own))) { return }
+        setHover(on)
+    }
 
     private func setHover(_ on: Bool) {
         guard on != hovering else { return }
@@ -259,6 +293,7 @@ public final class IslandWindowController {
     /// Gives the chat's text field the keyboard again, if the chat is open and the keyboard has gone elsewhere: released,
     /// or taken by an app the user clicked. For the menu's "Type to Tishka".
     public func takeKeyboard() {
+        comeBack()
         if panel.wantsKeyboard, panel.isVisible { panel.makeKey() }
     }
 

@@ -28,7 +28,7 @@ enum IslandLayout {
         }
 
         let faceInCard = snapshot.question != nil
-        let header = m.layout == .notch || !faceInCard || hasTrailing
+        let header = m.layout != .capsule || !faceInCard || hasTrailing
         let bar = snapshot.revealed ? closed.union(current) : closed
         // The mirror alone needs no more than its picture.
         let rect = m.open(from: bar, content: snapshot.isOpen ? m.openWidth : IslandMetrics.compactWidth, header: header) { width in

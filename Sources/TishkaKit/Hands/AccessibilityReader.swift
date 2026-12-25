@@ -200,12 +200,43 @@ final class AccessibilityReader: @unchecked Sendable {
     func focus(_ id: Int, at place: TextPlace) async throws {
         try await act(id, "that element can't take focus") { field in
             let error = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            let length = Self.copy(field, kAXNumberOfCharactersAttribute) as? Int ?? 0
-            var range = CFRange(location: place == .end ? length : 0, length: place == .replace ? length : 0)
-            // An app that does not take this has put the cursor somewhere itself. What became of the text is in the next list.
+            var range = Self.range(of: place, in: Self.length(field) ?? 0)
+            // Not every app takes this, and none says that it has not: see `isPlaced`.
             if let range = AXValueCreate(.cfRange, &range) { AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, range) }
             return error
         }
+    }
+
+    /// Whether the cursor of element #n is at `place` now, as far as the app tells. In an empty field it is.
+    func isPlaced(_ id: Int, at place: TextPlace) async -> Bool {
+        await onQueue {
+            guard self.nodes.indices.contains(id - 1), let length = Self.length(self.nodes[id - 1]) else { return false }
+            guard length > 0 else { return true }
+            var now = CFRange()
+            guard let range = Self.copy(self.nodes[id - 1], kAXSelectedTextRangeAttribute).flatMap({ Self.axValue($0, .cfRange) }),
+                  AXValueGetValue(range, .cfRange, &now) else { return false }
+            let wanted = Self.range(of: place, in: length)
+            return now.location == wanted.location && now.length == wanted.length
+        }
+    }
+
+    /// Whether element #n is part of a page, in a browser or in an app that is made of pages.
+    func isInPage(_ id: Int) async -> Bool {
+        await onQueue {
+            guard self.nodes.indices.contains(id - 1) else { return false }
+            return sequence(first: self.nodes[id - 1]) { Self.element(Self.copy($0, kAXParentAttribute)) }.prefix(100)
+                .contains { Self.copy($0, kAXRoleAttribute) as? String == "AXWebArea" }
+        }
+    }
+
+    private static func range(of place: TextPlace, in length: Int) -> CFRange {
+        CFRange(location: place == .end ? length : 0, length: place == .replace ? length : 0)
+    }
+
+    /// How long the text of `field` is. nil: it does not tell.
+    private static func length(_ field: AXUIElement) -> Int? {
+        if let count = copy(field, kAXNumberOfCharactersAttribute) as? Int, count > 0 { return count }
+        return (copy(field, kAXValueAttribute) as? String)?.utf16.count
     }
 
     private func act(_ id: Int, _ failure: String, _ action: @escaping @Sendable (AXUIElement) -> AXError) async throws {

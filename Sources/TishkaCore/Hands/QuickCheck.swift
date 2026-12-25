@@ -29,9 +29,11 @@ enum QuickCheck {
         "additionalProperties": false,
     ]
 
+    /// - Parameter window: the front window's title. It tells a form from a chat where a field's name does not.
     /// - Parameter recent: fixed lines only (`HandsHistory.forQuickCheck`), never the model's own words.
-    static func request(description: String, asked: String, task: String, app: String, recent: String) -> LLMRequest {
-        let text = "Action: \(description)\n\nThe user's own words: \(asked.jsonQuoted)\nTask: \(task.oneLine)\nFront app: \(app)\nRecent actions:\n\(recent.isEmpty ? "(none)" : recent)"
+    static func request(description: String, asked: String, task: String, app: String, window: String = "", recent: String) -> LLMRequest {
+        let place = window.isEmpty ? app : "\(app), in the window \(window.clipped(60).jsonQuoted)"
+        let text = "Action: \(description)\n\nThe user's own words: \(asked.jsonQuoted)\nTask: \(task.oneLine)\nFront app: \(place)\nRecent actions:\n\(recent.isEmpty ? "(none)" : recent)"
         var request = LLMRequest(tier: .fast, system: system, messages: [.user(text)], maxTokens: HandsLimits.quickCheckTokens)
         request.effort = .low
         request.jsonSchema = schema

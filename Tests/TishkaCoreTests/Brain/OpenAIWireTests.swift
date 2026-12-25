@@ -32,6 +32,9 @@ import Testing
         #expect(body["max_tokens"]?.int == 4000)
         #expect(try body["messages"] == json(#"[{"role":"system","content":"You are Tishka."},{"role":"user","content":"hi"}]"#))
         #expect(body["reasoning_effort"]?.string == "low")
+        // Room to think first is for those who do. A small model here may go on until it is stopped.
+        let long = LLMRequest(messages: [.user("hi")], maxTokens: HandsLimits.replyTokens)
+        #expect([LLMProviderID.gemini, .local].map { OpenAIWire.body(long, model: "m", provider: $0)["max_tokens"]?.int } == [8192, 4000])
         let tools = try #require(body["tools"]?.array)
         #expect(tools.map { $0["function"]?["name"]?.string } == ["use_computer", "show_on_screen", "look_at_screen"])
         #expect(tools.allSatisfy { $0["type"]?.string == "function" && $0["function"]?["description"]?.string?.isEmpty == false })
