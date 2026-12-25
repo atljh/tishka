@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Three short films of him at work, on a larger display. The workflow lets his drop, his ring and their words be filmed."""
-import select, signal
+import select
 from run import *
 
 
@@ -124,22 +124,21 @@ def note_file(name, title):
 
 
 def main():
-    for app in ("TextEdit", "Safari", "Calculator", "Terminal", "System Settings"):
+    signal.signal(signal.SIGALRM, lambda *_: sys.exit("out of time"))
+    signal.alarm(14 * 60)
+    for app in ("TextEdit", "Safari", "Google Chrome", "Calculator", "Terminal", "System Settings"):
         close(app)
     note("a larger display:", user("mode", 1600, 900))
     time.sleep(4)
     note(user("modes"), "| pictures for the desktop:", sorted(p.name for p in pathlib.Path("/System/Library/Desktop Pictures").iterdir())[:40])
-    painted = (OUT / "browser.txt").read_text().split("\n") if (OUT / "browser.txt").exists() else []
-    browser = "Safari" if "Safari" in painted else "Google Chrome"
-    more = [] if "Chrome" in painted else ["--disable-gpu"] if "Chrome-without-GPU" in painted else ["--in-process-gpu"]
+    painted = OUT / "browser.txt"
+    painted = painted.read_text() if painted.exists() else "Safari"
     backdrop = subprocess.Popen([USER, "backdrop"])
-    note("the browser:", browser, more, "of", painted)
+    note("the browser:", painted)
     app = begin_app()
     time.sleep(12)   # he has said hello by then
     try:
-        page = f"{BASE}/order.html"
-        subprocess.run(["open", "-a", "Safari", page] if browser == "Safari" else ["open", "-na", browser, "--args", "--no-first-run", "--no-default-browser-check",
-                       "--use-mock-keychain", "--user-data-dir=/tmp/live/film", *more, page])
+        browser = browse(painted, f"{BASE}/order.html")
         note("   the browser came:", comes(browser, 40))
         time.sleep(4)
         user("place", browser, 830, 225, 720, 590)

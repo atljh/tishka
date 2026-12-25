@@ -12,7 +12,7 @@ permissions:
 jobs:
   run:
     runs-on: macos-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     env:
       LIVE_OUT: ${{ github.workspace }}/out
       LIVE_APP: ${{ github.workspace }}/dist/Tishka.app
@@ -22,14 +22,21 @@ jobs:
         with:
           fetch-depth: 0
       - run: sw_vers; mkdir -p "$LIVE_OUT" /tmp/live
-      # The one change to the app, and it is made here only: his drop, his ring and their words can be filmed. What the model
-      # gets to see stays the same, since his windows are left out of its pictures by their owner.
-      - name: Let the drop and the ring be filmed
+      # Two changes to the app, and they are made here only. His drop, his ring and their words can be filmed: what the model gets
+      # to see stays the same, since his windows are left out of its pictures by their owner. And his event monitor writes into
+      # app.log what it is told of every click and key: when, its kind, whether it went to another app, which key, where the
+      # CGEvent says it was, where the pointer is, and whether it is his own.
+      - name: Let the drop and the ring be filmed, and his event monitor say what it is told
         run: |
-          file=Sources/TishkaKit/Hands/DropCursor.swift
-          test "$(grep -c 'sharingType = \.none' $file)" = 1
-          sed -i '' 's/sharingType = \.none/sharingType = .readOnly/' $file
-          git diff --stat -- Sources; grep -n sharingType $file; ! git diff --quiet -- Sources
+          cd Sources/TishkaKit/Hands
+          test "$(grep -c 'sharingType = \.none' DropCursor.swift)" = 1
+          sed -i '' 's/sharingType = \.none/sharingType = .readOnly/' DropCursor.swift
+          test "$(grep -c 'func saw(_ event: NSEvent, elsewhere: Bool) {' UserMonitor.swift)" = 1
+          sed -i '' '/func saw(_ event: NSEvent, elsewhere: Bool) {/a\
+          if event.type != .mouseMoved { FileHandle.standardError.write(Data((["saw", Date().timeIntervalSince1970, event.type.rawValue, elsewhere, [.keyDown, .flagsChanged].contains(event.type) ? event.keyCode : 0, event.cgEvent?.location as Any, NSEvent.mouseLocation, event.cgEvent?.getIntegerValueField(.eventSourceUserData) == NativeInput.tag ? "his own" : ""] as [Any]).map { String(describing: $0) }.joined(separator: " ").utf8) + [10]) }
+          ' UserMonitor.swift
+          git diff -- .
+          test "$(git diff --numstat -- . | wc -l)" -eq 2
       - run: scripts/build-app.sh
       - name: Tools
         run: |
@@ -41,14 +48,14 @@ jobs:
           killall TextEdit || true
       - name: Probes
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: python3 live/probes.py
       - name: Checks
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: python3 live/run.py
       - name: Films
         if: ${{ !cancelled() }}
-        timeout-minutes: 12
+        timeout-minutes: 16
         run: python3 live/film.py
       - run: cp ~/Library/Logs/DiagnosticReports/tishka* "$LIVE_OUT/" 2>/dev/null || true
         if: ${{ !cancelled() }}

@@ -139,6 +139,12 @@ func find(_ root: AXUIElement, _ role: String, _ name: String) -> AXUIElement? {
 
 // MARK: Filming
 
+/// ScreenCaptureKit puts an item into the menu bar on the main queue, and that has to be the main thread's: after `dispatchMain` it is not.
+func serve() {
+    NSApplication.shared.setActivationPolicy(.accessory)
+    NSApplication.shared.run()
+}
+
 /// The main display as a film, until SIGINT.
 final class Film: NSObject, SCStreamDelegate, SCRecordingOutputDelegate {
     private var stream: SCStream?
@@ -232,16 +238,14 @@ case "place":
     }
     print(line(window as! AXUIElement))
 case "film":
-    _ = NSApplication.shared   // ScreenCaptureKit wants a connection to the window server
     let film = Film()
     signal(SIGINT, SIG_IGN)
     let stop = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
     stop.setEventHandler { film.end() }
     stop.resume()
     Task { do { try await film.begin(arg(1)) } catch { fail("no film: \(error)") } }
-    withExtendedLifetime((film, stop)) { dispatchMain() }
+    withExtendedLifetime((film, stop), serve)
 case "frames":   // should the film not work: pictures, each named after its moment in milliseconds, until it is killed
-    _ = NSApplication.shared
     Task {
         do {
             let (filter, configuration) = try await Film.view()
@@ -253,7 +257,7 @@ case "frames":   // should the film not work: pictures, each named after its mom
             }
         } catch { fail("no pictures: \(error)") }
     }
-    dispatchMain()
+    serve()
 case "at":
     var hit: AXUIElement?
     AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(number(1)), Float(number(2)), &hit)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What can only be found out on such a Mac, and without the app: what an event monitor is told of a click, who takes the
 cursor out of a text field, and which recorder and which browser work there at all."""
-import select, signal
+import select
 from run import *
 
 TOOLS = pathlib.Path(USER).parent
@@ -91,14 +91,17 @@ def focus():
 
 def recorders():
     note("== what can film the screen")
-    ways = [("screencapture with no input", [], subprocess.DEVNULL, None), ("screencapture with an open pipe", [], subprocess.PIPE, None),
-            ("screencapture ended by SIGINT", [], subprocess.PIPE, signal.SIGINT), ("screencapture in a terminal", ["script", "-q", "/dev/null"], subprocess.PIPE, None)]
-    for n, (name, before, stdin, end) in enumerate(ways):
+    # The last one is how run 2 did it, and got no film.
+    ways = [("screencapture -V 4, no input", ["-V", "4"], subprocess.DEVNULL), ("screencapture -V 4, an open pipe", ["-V", "4"], subprocess.PIPE),
+            ("screencapture ended by SIGINT", [], subprocess.PIPE), ("screencapture ended by SIGINT, no input", [], subprocess.DEVNULL),
+            ("screencapture -V 60 ended by SIGINT", ["-V", "60"], subprocess.DEVNULL)]
+    for n, (name, limit, stdin) in enumerate(ways):
         file, began = OUT / f"try-{n}.mov", time.time()
-        camera = subprocess.Popen([*before, "screencapture", "-v", *([] if end else ["-V", "4"]), "-x", str(file)], stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if end:
+        camera = subprocess.Popen(["screencapture", "-v", *limit, "-x", str(file)], stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if limit != ["-V", "4"]:
             time.sleep(4)
-            camera.send_signal(end)
+            name += f" (still running then: {camera.poll() is None})"
+            camera.send_signal(signal.SIGINT)
         # The pipe stays open until it is over: `communicate` would close it.
         code = until(lambda: camera.poll() is not None and [camera.returncode], 20)
         if not code: camera.kill()
@@ -107,6 +110,7 @@ def recorders():
         file.unlink(missing_ok=True)
     camera = subprocess.Popen([USER, "film", str(OUT / "try-film.mp4")], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     began = camera.stdout.readline().strip() if select.select([camera.stdout], [], [], 15)[0] else "nothing in 15 s"
+    note("   in front while it films:", user("front"))
     user("glide", 600, 500, 1)
     time.sleep(2)
     camera.send_signal(signal.SIGINT)
@@ -123,8 +127,11 @@ def recorders():
     folder.rmdir()
 
 
-def ink(name):
-    """How much of the picture's left half is dark: a page that was not painted is white all over."""
+def ink(name, app):
+    """How much of the inside of the app's window is dark: a page that was not painted is white all over."""
+    frames = [tuple(map(int, re.match(r"(-?\d+),(-?\d+) (\d+)x(\d+)", w.frame).groups())) for w in windows(app) if w.layer == "0"]
+    if not frames: return 0
+    left, top, wide, high = max(frames, key=lambda f: f[2] * f[3])
     file = OUT / "ink.bmp"
     subprocess.run(["sips", "-s", "format", "bmp", str(OUT / f"{name}.png"), "--out", str(file)], capture_output=True)
     data = file.read_bytes()
@@ -132,51 +139,42 @@ def ink(name):
     number = lambda at: int.from_bytes(data[at:at + 4], "little", signed=True)
     begin, w, h, each = number(10), number(18), number(22), data[28] // 8
     row, dark, seen = (w * each + 3) // 4 * 4, 0, 0
-    for y in range(abs(h) // 4, abs(h) * 3 // 4, 2):
+    for y in range(top + 120, min(top + high - 20, abs(h)), 2):   # below its bars
         line = begin + (h - 1 - y if h > 0 else y) * row
-        for x in range(w // 40, w // 2, 2):
+        for x in range(max(0, left) + 20, min(left + wide - 20, w), 2):
             seen, dark = seen + 1, dark + (sum(data[line + x * each:line + x * each + 3]) < 330)
     return dark / seen
 
 
 def browsers():
-    """Safari painted nothing in the first two runs: which browser does, for the films?"""
+    """Safari painted no page in the first three runs. Which browser does, for the films?"""
     note("== which browser paints a page")
-    page = f"{BASE}/order.html"
-    chrome = ["open", "-na", "Google Chrome", "--args", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain"]
-    ways = [("Safari", "Safari", ["open", "-a", "Safari", page]),
-            ("Chrome", "Google Chrome", [*chrome, "--user-data-dir=/tmp/live/chrome", page]),
-            ("Chrome-without-GPU", "Google Chrome", [*chrome, "--user-data-dir=/tmp/live/chrome", "--disable-gpu", page]),
-            ("Chrome-GPU-inside", "Google Chrome", [*chrome, "--user-data-dir=/tmp/live/chrome", "--in-process-gpu", page]),
-            ("Firefox", "Firefox", ["open", "-a", "Firefox", page])]
-    painted = []
-    for name, app, command in ways:
-        subprocess.run(command)
-        came = comes(app, 40)
+    for name in BROWSERS:
+        app = browse(name, f"{BASE}/order.html")
+        came = comes(app, 45)
         time.sleep(6)
         picture(f"browser-{name}")
-        dark = ink(f"browser-{name}")
-        if name == "Safari" and dark < 0.002:
-            note("   Safari in another size:", user("place", "Safari", 30, 60, 900, 560))
-            time.sleep(2)
-            picture(f"browser-{name}-resized")
-            note(f"   Safari resized: {ink(f'browser-{name}-resized'):.4f} dark")
-        note(f"   {name}: {came}, {dark:.4f} dark, the page was fetched {model.pages.count('/order.html')} times")
-        if dark > 0.002: painted.append(name)
+        dark = ink(f"browser-{name}", app)
+        note(f"   {name}: {came}, {dark:.4f} dark, the page was fetched {model.pages.count('/order.html')} times, its field:", user("find", app, "AXTextField", "Name"))
+        if "front" not in came: note("   every window:\n" + listed(windows()))
         close(app)
-        time.sleep(1)
-    (OUT / "browser.txt").write_text("\n".join(painted))
-    note("   painted by:", painted)
+        if dark > 0.002:
+            return (OUT / "browser.txt").write_text(name)
+    note("   none of them")
 
 
 if __name__ == "__main__":
     serve()
     note("trusted:", user("trusted"), "|", user("modes"))
     failed = False
+    def late(*_): raise TimeoutError("out of time")
+    signal.signal(signal.SIGALRM, late)   # or else this would stay behind, with the port that the checks need
     for probe in (monitor, focus, recorders, browsers):
+        signal.alarm(300 if probe is browsers else 150)
         try:
             probe()
         except Exception:
             failed = True
             note("   the probe failed:", traceback.format_exc())
+    signal.alarm(0)
     sys.exit(failed)

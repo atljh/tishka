@@ -5,7 +5,7 @@ It plays both ends. As the model it answers the app's requests by a scenario, fr
 As the person at the Mac it presses the hot keys, types into the chat, answers questions and gets in the way.
 probes.py and film.py beside it use the same parts.
 """
-import base64, collections, http.server, json, os, pathlib, re, subprocess, sys, threading, time, traceback
+import base64, collections, http.server, json, os, pathlib, re, signal, subprocess, sys, threading, time, traceback
 
 if os.environ.get("CI") != "true":
     sys.exit("This takes over the mouse and the keyboard: it runs only on a machine that nobody uses.")
@@ -490,8 +490,34 @@ def comes(name, seconds=40):
 
 
 def close(name):
-    subprocess.run(["pkill", "-ix", name])   # Firefox calls its process "firefox"
-    until(lambda: subprocess.run(["pgrep", "-ix", name], capture_output=True).returncode, 10)
+    for signal_name in ("-TERM", "-KILL"):
+        subprocess.run(["pkill", signal_name, "-ix", name])   # Firefox calls its process "firefox"
+        if until(lambda: subprocess.run(["pgrep", "-ix", name], capture_output=True).returncode, 10):
+            return
+
+
+# Chrome is started by its file: started by `open`, it hung for minutes on one of those machines, and the probes with it.
+CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--user-data-dir=/tmp/live/chrome", "--no-first-run", "--no-default-browser-check",
+          "--use-mock-keychain", "--hide-crash-restore-bubble", "--disable-features=MediaRouter", "--force-renderer-accessibility"]
+BROWSERS = {   # name: the app, the command for a page
+    "Chrome": ("Google Chrome", CHROME),
+    "Chrome-without-GPU": ("Google Chrome", [*CHROME, "--disable-gpu"]),
+    "Chrome-GPU-inside": ("Google Chrome", [*CHROME, "--in-process-gpu"]),
+    "Firefox": ("Firefox", ["/Applications/Firefox.app/Contents/MacOS/firefox", "-no-remote", "-profile", "/tmp/live/firefox"]),
+    "Safari": ("Safari", ["open", "-a", "Safari"]),
+}
+
+
+def browse(name, page):
+    """Starts a browser with a page in it. The app's name."""
+    app, command = BROWSERS[name]
+    profile = pathlib.Path("/tmp/live/firefox")
+    profile.mkdir(exist_ok=True)
+    prefs = {"browser.aboutwelcome.enabled": False, "browser.shell.checkDefaultBrowser": False, "termsofuse.bypassNotification": True,
+             "datareporting.policy.dataSubmissionEnabled": False, "accessibility.force_disabled": -1}
+    (profile / "user.js").write_text("".join(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n" for k, v in prefs.items()))
+    subprocess.Popen([*command, page], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return app
 
 
 def table(names):
@@ -607,6 +633,10 @@ ORDINARY = ["textedit", "calculator", "page", "allow by click", "hover", "agenda
 
 
 def main():
+    signal.signal(signal.SIGALRM, lambda *_: sys.exit("out of time"))   # with the table and the results still printed
+    signal.alarm(28 * 60)
+    for name in ("TextEdit", "Safari", "Google Chrome", "Firefox", "Calculator", "System Information"):   # what the probes may have left
+        close(name)
     DOCS.mkdir(exist_ok=True)
     (DOCS / "live.txt").write_text("")
     note("trusted:", user("trusted"), "| modes:", user("modes"))
