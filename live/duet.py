@@ -226,6 +226,9 @@ def worked(): return model.task.steps > 0
 def dark(): return "Dark" in subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True).stdout
 
 
+def hides(): return subprocess.run(["defaults", "read", "com.apple.dock", "autohide"], capture_output=True, text=True).stdout.strip() == "1"
+
+
 def note_open():
     launch("-a", "TextEdit", str(DOCS / "shopping.txt"))
     time.sleep(3)
@@ -243,6 +246,7 @@ WISHES = {
     "list": ("допиши в этот список хлеб, сыр и яблоки, каждый с новой строки", "TextEdit", note_open, None,
              lambda: lines() == ["eggs", "хлеб", "сыр", "яблоки"]),
     "dark": ("Turn on dark mode", "TextEdit", note_open, None, dark),
+    "dock": ("сделай, чтобы док сам прятался, когда он не нужен", "TextEdit", note_open, None, lambda: worked() and hides()),
     "where": ("покажи, где поменять картинку рабочего стола", "TextEdit", note_open, follow,
               lambda: worked() and any("wallpaper" in w.name.lower() for w in windows("System Settings"))),
     "born": ("Find out on Wikipedia when Ada Lovelace was born and write it at the end of my note.", "TextEdit", note_open, None,

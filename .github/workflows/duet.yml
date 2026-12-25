@@ -3,7 +3,7 @@ name: duet
 
 on:
   push:
-    branches: [duet]
+    branches: [duet-2]
 
 permissions:
   contents: write
@@ -41,7 +41,7 @@ jobs:
           swiftc -swift-version 5 -O -o /tmp/live/user live/user.swift
           defaults write com.apple.universalaccess reduceMotion -bool false || true
           defaults write -g ApplePersistenceIgnoreState -bool true
-      - run: python3 live/duet.py list dark where born sum folder order reminder corrected screen
+      - run: python3 live/duet.py list where dock dark sum
       - run: cp ~/Library/Logs/DiagnosticReports/tishka* "$LIVE_OUT/" 2>/dev/null || true
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v7
