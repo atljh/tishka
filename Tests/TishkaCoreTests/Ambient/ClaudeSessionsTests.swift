@@ -76,6 +76,16 @@ import Testing
         #expect(name("my-app-v2") == "my-app-v2" && name("my-app-3f7") == "my-app-3f7" && name("other-3f") == "other-3f", "somebody chose these")
         #expect(name("my-app-3f", #","id":"1f2e3d4c""#) == "my-app-3f", "those in the background get no such names")
     }
+
+    /// Of the folder's name it keeps four words and 40 characters, small letters and digits, and makes the rest a "-".
+    @Test func aNameMadeUpFromAnyFolderIsNone() {
+        func name(_ name: String, in folder: String) -> String? { read(#"[{"sessionId":"s","cwd":"/Users/me/\#(folder)","name":"\#(name)"}]"#)?.first?.name }
+        for (folder, slug) in [("MyApp", "myapp"), ("my_app", "my-app"), (".dotfiles", "dotfiles"), ("site (old) v2.1 for me", "site-old-v2-1-for"), ("Проект", "claude"),
+                               ("a-name-that-is-cut-just-behind-a-hyphen-now", "a-name-that-is-cut-just-behind-a-hyphen")] {
+            #expect(name("\(slug)-3f", in: folder) == nil, "\(folder)")
+        }
+        #expect(name("api-db", in: "api-server") == "api-db" && name("claude-3f", in: "api") == "claude-3f", "somebody chose these")
+    }
 }
 
 /// The list, beside the hooks.

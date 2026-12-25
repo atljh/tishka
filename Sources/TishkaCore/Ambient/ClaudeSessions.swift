@@ -70,9 +70,10 @@ public struct ClaudeSession: Sendable, Equatable {
     /// characters ("api-3f"). The first thing it was asked says more than either.
     private static func isMadeUp(_ name: String, job: String?, cwd: String) -> Bool {
         if let job { return name == job }
-        guard let folder = cwd.split(separator: "/").last, name.hasPrefix(folder + "-") else { return false }
-        let rest = name.dropFirst(folder.count + 1)
-        return rest.count == 2 && rest.utf8.allSatisfy { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) || (UInt8(ascii: "a")...UInt8(ascii: "f")).contains($0) }
+        // Of the folder's name it takes four words and 40 characters, and makes a "-" of whatever is no Latin letter or digit.
+        let words = (cwd.split(separator: "/").last ?? "").split(whereSeparator: \.isWhitespace).prefix(4).joined(separator: " ").lowercased()
+        let slug = words.replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression).prefix(40).trimmingCharacters(in: ["-"])
+        return name.range(of: "^\(slug.isEmpty ? "claude" : slug)-[0-9a-f]{2}$", options: .regularExpression) != nil
     }
 
     /// What it does right now (`status`) goes before where its work stands (`state`): a session that is answering
