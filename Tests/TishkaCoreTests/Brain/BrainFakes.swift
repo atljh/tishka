@@ -37,6 +37,14 @@ import Testing
         return isBusy
     }
 
+    /// What he was asked to show, and not to do.
+    private(set) var shown: [String] = []
+
+    func show(task: String, asked: String) async -> HandsOutcome {
+        shown.append(task)
+        return await run(task: task, asked: asked)
+    }
+
     func run(task: String, asked: String) async -> HandsOutcome {
         tasks.append(task)
         self.asked.append(asked)

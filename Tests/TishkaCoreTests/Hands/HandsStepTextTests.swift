@@ -235,6 +235,28 @@ import Testing
         #expect(screen.elements.map(\.id) == Array(1...330) && nodes.count == 330, "ids run on across windows")
     }
 
+    /// To show the way he needs the menus too. A closed one has all its items, with no size of its own.
+    @Test func theMenuBarComesFirstWithTheMenuThatIsOpen() {
+        let tree = Tree()
+        let bar = tree.add("AXMenuBar")
+        for (name, open) in [("File", false), ("Edit", true)] {
+            let item = tree.add("AXMenuBarItem", name, under: bar)
+            let menu = tree.add("AXMenu", frame: open ? CGRect(x: 60, y: 24, width: 200, height: 300) : CGRect(x: 0, y: 900, width: 0, height: 0), under: item)
+            tree.add("AXMenuItem", "\(name) item", under: menu)
+        }
+        let root = tree.add("AXWindow")
+        tree.add("AXButton", "Send", under: root)
+        let other = tree.add("AXWindow")
+        let bars = AccessibilityWalk.Window(root: bar, title: "", frame: CGRect(x: 0, y: 0, width: 1440, height: 24), menuBar: true)
+        let (screen, nodes) = AccessibilityWalk.list(windows: [bars, tree.window(root, "Draft"), tree.window(other)], app: "Mail", display: display, read: tree.read)
+        #expect(screen.elements.map(\.name) == ["File", "Edit", "Edit item", "Send"] && nodes.count == 4)
+        #expect(screen.windows.map(\.menuBar) == [true, false, false] && screen.windows.map(\.front) == [false, true, false])
+        let table = HandsStepText.table(screen, scale: 1)
+        #expect(table.hasPrefix("== Menu bar: Mail\n") && table.contains("\n== Front window: Mail"), "\(table)")
+        // An app that shows no window still has a menu bar.
+        #expect(AccessibilityWalk.list(windows: [bars], app: "Mail", display: display, read: tree.read).screen.windows == [HandsWindow(app: "Mail", front: false, menuBar: true)])
+    }
+
     @Test func aLinksOwnTextIsNotSaidTwiceAndLongTextIsCut() {
         let tree = Tree()
         let root = tree.add("AXWindow")

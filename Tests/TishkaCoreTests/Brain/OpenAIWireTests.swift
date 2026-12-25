@@ -33,7 +33,7 @@ import Testing
         #expect(try body["messages"] == json(#"[{"role":"system","content":"You are Tishka."},{"role":"user","content":"hi"}]"#))
         #expect(body["reasoning_effort"]?.string == "low")
         let tools = try #require(body["tools"]?.array)
-        #expect(tools.map { $0["function"]?["name"]?.string } == ["use_computer", "look_at_screen"])
+        #expect(tools.map { $0["function"]?["name"]?.string } == ["use_computer", "show_on_screen", "look_at_screen"])
         #expect(tools.allSatisfy { $0["type"]?.string == "function" && $0["function"]?["description"]?.string?.isEmpty == false })
         // Gemini's schema reader rejects the keyword that closes an object.
         #expect(try tools[0]["function"]?["parameters"] == json("""

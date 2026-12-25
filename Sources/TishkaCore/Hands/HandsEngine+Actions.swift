@@ -23,7 +23,8 @@ extension HandsEngine {
             }
             let call: HandsCall
             do {
-                call = try HandsAction.parse(name: raw.name, arguments: raw.arguments, screen: run.screen, scale: run.scale, elements: run.list.elements.count)
+                call = try HandsAction.parse(name: raw.name, arguments: raw.arguments, screen: run.screen, scale: run.scale, elements: run.list.elements.count,
+                                             tools: run.tools)
             } catch let rejection as HandsRejection {
                 note(Did(line: "\(rejection.label): failed (\(rejection.reason))", failed: true),
                      HandsStepText.riskLine(tool: rejection.tool, action: nil, failed: true))
@@ -61,6 +62,9 @@ extension HandsEngine {
                 let allowed = try await ask(question, run)
                 did.line = "asked \(question.jsonQuoted): the user \(allowed ? "allowed it" : "said no, do not do it")"
                 did.endsStep = !allowed   // a no is a no for everything the model wrote after the question
+            case .show(let spot, let text, let last):
+                did.line = "\(call.label): \(try await show(spot, text, last: last, run))"
+                (did.wantShot, did.endsStep) = (true, true)   // the rest was thought out for the screen as it was
             default:
                 guard try await gate(action, run) else { throw HandsError("the user said no; do not try it another way") }
                 let before = run.copies ? desktop.clipboard(reading: false).change : nil
@@ -85,7 +89,7 @@ extension HandsEngine {
     private func execute(_ action: HandsAction, _ run: HandsRun, _ did: inout Did) async throws {
         did.changed = !action.isLook
         switch action {
-        case .plan, .ask, .screenshot: did.wantShot = true
+        case .plan, .ask, .show, .screenshot: did.wantShot = true
         case .click, .move, .drag, .scroll:
             try await desktop.perform(action, in: run.app)
             did.wantShot = true   // it went by a point on the last picture

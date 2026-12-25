@@ -53,7 +53,7 @@ import Testing
     /// tests may keep for longer than the reader waits: it is asked again until all four of its controls are there.
     private func listed(by reader: AccessibilityReader, display: CGRect) async throws -> HandsScreen {
         for _ in 0..<20 {
-            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), display: display)
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), menus: false, display: display)
             if screen.elements.count >= 4 { return screen }
         }
         throw HandsError("the test process never answered for itself")
@@ -79,7 +79,7 @@ import Testing
         #expect(send.map { Offscreen.region.contains($0.frame) } == true, "frames are in screen points from the top left")
 
         // Only what is on the main display is listed: seen from the real one, this window is not there.
-        let real = await reader.elements(of: me, display: CGDisplayBounds(CGMainDisplayID()))
+        let real = await reader.elements(of: me, menus: false, display: CGDisplayBounds(CGMainDisplayID()))
         #expect(!real.elements.contains { $0.name == "Send" })
         await #expect(throws: HandsError("no element #999 on screen now")) { try await reader.press(999) }
     }
@@ -112,7 +112,7 @@ import Testing
     @Test func tishkaNeverReadsOrQuitsHimself() async {
         let desktop = MacDesktop(input: sink.input())
         let me = HandsApp(name: "Tishka", pid: getpid())
-        #expect(await desktop.elements(of: me) == HandsScreen())
+        #expect(await desktop.elements(of: me, menus: false) == HandsScreen())
         #expect(!desktop.quit(me))
         #expect(!desktop.runningApps().contains { $0.pid == getpid() })
         #expect(desktop.frontApp()?.pid != getpid())

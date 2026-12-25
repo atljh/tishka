@@ -13,13 +13,24 @@ import UniformTypeIdentifiers
     private let willAct: @MainActor () -> Void
     /// The user is writing to Tishka.
     private let isWriting: @MainActor () -> Bool
+    /// Told when he begins to show the user something on the screen, and when nothing of it is left there.
+    private let onPointing: @MainActor (Bool) -> Void
     private let reader = AccessibilityReader()
     /// Made for the first task: at rest he keeps no windows of his own.
     private lazy var drop = DropCursor()
+    private lazy var ring = Ring()
+    /// He is showing the user something, or the last ring is still up.
+    private var pointing = false {
+        didSet { if pointing || oldValue { onPointing(pointing) } }
+    }
+    /// What the ring is round, and whether it outlives its task.
+    private var shown = CGRect.zero, stays = false
+    private var lingering: Task<Void, Never>?
     private let monitor = UserMonitor()
 
-    init(input: NativeInput, willAct: @escaping @MainActor () -> Void = {}, isWriting: @escaping @MainActor () -> Bool = { false }) {
-        self.input = input; self.willAct = willAct; self.isWriting = isWriting
+    init(input: NativeInput, willAct: @escaping @MainActor () -> Void = {}, isWriting: @escaping @MainActor () -> Bool = { false },
+         onPointing: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        self.input = input; self.willAct = willAct; self.isWriting = isWriting; self.onPointing = onPointing
     }
 
     // MARK: - Permissions
@@ -191,10 +202,12 @@ import UniformTypeIdentifiers
 
     // MARK: - Looking
 
-    func elements(of app: HandsApp) async -> HandsScreen {
+    func elements(of app: HandsApp, menus: Bool) async -> HandsScreen {
         guard app.pid != getpid(), AXIsProcessTrusted() else { return HandsScreen() }
-        return await reader.elements(of: app, display: display)
+        return await reader.elements(of: app, menus: menus, display: display)
     }
+
+    func frame(of element: Int) async -> CGRect? { await reader.frame(of: element, display: display) }
 
     func inspect(at point: CGPoint?) async -> HandsTarget? {
         guard AXIsProcessTrusted() else { return nil }
@@ -215,6 +228,50 @@ import UniformTypeIdentifiers
 
     func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot {
         try await ScreenCapture.jpeg(region: region, longEdge: longEdge)
+    }
+
+    // MARK: - Showing
+
+    func circle(_ frame: CGRect, _ text: String, stays: Bool) async {
+        let display = self.display, line = RingGeometry.ring(around: frame, on: display)
+        (pointing, self.stays, shown) = (true, stays, frame)
+        await drop.glide(to: RingGeometry.tip(at: line, on: display))
+        guard !Task.isCancelled else { return }
+        let ring = RingGeometry.flip(line, screenHeight: display.height)
+        self.ring.show(ring)
+        drop.say(text, ring: ring)
+    }
+
+    func uncircle(pressed: Bool) {
+        stays = false
+        ring.hide(pressed: pressed)
+        drop.say("")
+    }
+
+    /// The last ring stands until the user clicks, types or scrolls, or goes to another app; for five minutes at most.
+    private func linger() {
+        let front = frontApp(), workspace = NSWorkspace.shared.notificationCenter
+        monitor.onAct = { [weak self] click in
+            guard let self else { return }
+            leave(pressed: click.map(shown.insetBy(dx: -4, dy: -4).contains) == true)
+        }
+        lingering = Task { [weak self] in
+            _ = await Self.settles(NSWorkspace.didActivateApplicationNotification, from: workspace, within: HandsLimits.taskSeconds) { [weak self] in
+                self?.frontApp() != front
+            }
+            if !Task.isCancelled { self?.leave() }
+        }
+    }
+
+    /// Nothing of his is left on the screen.
+    private func leave(pressed: Bool = false) {
+        lingering?.cancel()
+        (lingering, stays) = (nil, false)
+        monitor.stop()
+        drop.hide()
+        guard pointing else { return }
+        ring.hide(pressed: pressed)
+        pointing = false
     }
 
     // MARK: - Acting
@@ -293,14 +350,14 @@ import UniformTypeIdentifiers
     }
 
     func begin(onStop: @escaping @MainActor () -> Void) {
+        leave()
         drop.show(at: pointer)
         monitor.start(onStop)
     }
 
     func end() {
-        monitor.stop()
-        drop.hide()
         reader.rest()
+        if stays { linger() } else { leave() }
     }
 
     func say(_ text: String) {

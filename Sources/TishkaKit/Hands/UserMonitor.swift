@@ -9,6 +9,8 @@ import TishkaCore
     private var monitors: [Any] = []
     private var presses = DoublePress()
     private var onStop: @MainActor () -> Void = {}
+    /// Told of everything that can have changed the screen. A click says where it was, in pt.
+    var onAct: (@MainActor (CGPoint?) -> Void)?
 
     private static let watched: NSEvent.EventTypeMask = [
         .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
@@ -26,6 +28,7 @@ import TishkaCore
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
         onStop = {}
+        onAct = nil
     }
 
     /// - Parameter elsewhere: outside Tishka's own windows.
@@ -35,7 +38,12 @@ import TishkaCore
         // A mouse on a bad surface trembles by a point or two for ever.
         if moved, abs(event.deltaX) + abs(event.deltaY) <= 2 { return }
         user.last = Date()
-        if elsewhere, !moved { user.acts += 1 }
+        if elsewhere, !moved {
+            let click = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) ? event.cgEvent?.location : nil
+            user.acts += 1
+            if let click { (user.clicks, user.clicked) = (user.clicks + 1, click) }
+            onAct?(click)
+        }
         if event.type == .keyDown, Self.counts(keyCode: event.keyCode, modifiers: event.modifierFlags, isRepeat: event.isARepeat), presses.press(at: event.timestamp) { onStop() }
     }
 

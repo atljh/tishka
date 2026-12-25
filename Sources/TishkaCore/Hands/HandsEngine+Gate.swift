@@ -41,6 +41,8 @@ struct HandsScene: Equatable {
 extension HandsEngine {
     /// true: go ahead. false: the user said no. Throws `HandsError` when it must not run, ever or before a fresh look.
     func gate(_ action: HandsAction, _ run: HandsRun) async throws -> Bool {
+        // The model was offered nothing else. Should that ever change, nothing else gets through here either.
+        guard !run.showing || action.isLook else { throw HandsError("here you only show; the user presses") }
         // He points first. Then a question is about what the drop shows, and nothing lies between the last look and the press.
         if let spot = self.spot(of: action, run) { await desktop.point(at: spot) }
         if !action.isLook { try await yield(run) }

@@ -67,7 +67,7 @@ import TishkaCore
             return false
         }
         effects.cancelConfirm = { island.handle(.answer(false)) }
-        effects.handsAtWork = { island.snapshot.work != nil }
+        effects.handsAtWork = { island.handsAtWork }
         effects.chatBusy = { chat.isBusy }
         effects.interject = { chat.interject($0) }
         effects.send = { [speaker] text, onText, onEnd in

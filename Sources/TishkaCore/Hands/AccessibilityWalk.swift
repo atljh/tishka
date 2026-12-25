@@ -29,8 +29,10 @@ public enum AccessibilityWalk {
         public var title: String
         public var frame: CGRect?
         public var minimized: Bool
-        public init(root: Node, title: String, frame: CGRect?, minimized: Bool = false) {
-            self.root = root; self.title = title; self.frame = frame; self.minimized = minimized
+        /// It is the app's menu bar.
+        public var menuBar: Bool
+        public init(root: Node, title: String, frame: CGRect?, minimized: Bool = false, menuBar: Bool = false) {
+            self.root = root; self.title = title; self.frame = frame; self.minimized = minimized; self.menuBar = menuBar
         }
     }
 
@@ -41,23 +43,24 @@ public enum AccessibilityWalk {
     static let textLimit = 60
     public static let actionable: Set<String> = [
         "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXComboBox", "AXTextField", "AXTextArea",
-        "AXLink", "AXMenuItem", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXTab", "AXSwitch",
+        "AXLink", "AXMenuItem", "AXMenuBarItem", "AXSlider", "AXIncrementor", "AXDisclosureTriangle", "AXTab", "AXSwitch",
     ]
     static let secureField = "AXSecureTextField"
 
     /// The list the model works from: the controls and labels of an app's windows that are visible
     /// on the main display. `nodes[n - 1]` is element #n.
     /// - Parameters:
-    ///   - windows: the app's windows in its own order, the focused one first.
+    ///   - windows: the app's windows in its own order, the focused one first; before them its menu bar, if that is wanted.
     ///   - display: the main display, in pt.
     public static func list<Node>(windows: [Window<Node>], app: String, display: CGRect,
                                   read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node]) {
         var screen = HandsScreen()
         var nodes: [Node] = []
         let shown = windows.filter { !$0.minimized && ($0.frame.map { visible($0, on: display) != nil && $0.width > 40 } ?? false) }
-        for (index, window) in shown.prefix(windowLimit).enumerated() {
-            let cap = caps(front: index == 0)
-            screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == 0))
+        let bars = shown.prefix { $0.menuBar }.count
+        for (index, window) in shown.prefix(bars + windowLimit).enumerated() {
+            let cap = caps(front: index <= bars)
+            screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == bars, menuBar: window.menuBar))
             var count = 0, labels = 0, visited = 0
             var stack = [window.root]
             while let node = stack.popLast(), count < cap.elements, visited < nodeLimit {
@@ -65,6 +68,8 @@ public enum AccessibilityWalk {
                 let info = read(node)
                 // A password field is not listed, and neither is anything inside it.
                 if info.subrole == secureField { continue }
+                // A menu that is closed has all its items, and no size.
+                if info.role == "AXMenu", let size = info.frame?.size, size.width < 4 || size.height < 4 { continue }
                 if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: display) }), frame.width >= 4, frame.height >= 4 {
                     let name = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
@@ -88,7 +93,7 @@ public enum AccessibilityWalk {
 
     /// The part of a frame that is on the display, nil when there is none. An app can report any numbers at all, and
     /// `CGRect.intersection` is not for them: outside the Mac it stops the program on one that is no number.
-    static func visible(_ frame: CGRect, on display: CGRect) -> CGRect? {
+    public static func visible(_ frame: CGRect, on display: CGRect) -> CGRect? {
         // `min` keeps its first number where that is none at all, and nothing is smaller than that.
         let left = max(frame.origin.x, display.minX), right = min(frame.origin.x + frame.size.width, display.maxX)
         let top = max(frame.origin.y, display.minY), bottom = min(frame.origin.y + frame.size.height, display.maxY)

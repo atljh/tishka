@@ -444,6 +444,14 @@ them, those in the background included, by their names.
   that moment: the request to the model is dropped, so is whatever was left to do of its last reply, and a question that
   was up is taken back; the next step sees them under the task. They permit nothing, like everything a model reads.
 
+  Asked where something is, or how it is done, he shows it instead (`show_on_screen`): the same loop with other rules and
+  other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu as
+  well. He puts a ring round one control, says in a few words what to do there, and waits; what the user does is his
+  next step. A click inside the ring means they followed him; anything else that can have changed the screen takes the
+  ring away, and once they have been still for a second he looks again and leads on from there. He follows them into any
+  app and fetches nobody back. The island folds while a ring is up, since what he shows may be right under it. The last
+  ring outlives the task and goes with the user's next click, key or scroll. Five minutes of nothing are the end.
+
   The gate's rule: an action is judged by what it lands on at that moment, never by what he remembers of the steps
   before, and where a key can run something nothing is free.
 

@@ -58,9 +58,15 @@ import CoreGraphics
     /// Do something on the Mac, step by step, with a model that sees the screen. Never throws:
     /// whatever happens comes back as the outcome, and the island has been told already.
     /// - Parameter asked: the user's own words. The task is a model's, and a model reads what others wrote.
-    public func run(task: String, asked: String) async -> HandsOutcome {
+    public func run(task: String, asked: String) async -> HandsOutcome { await run(task, asked: asked, showing: false) }
+
+    /// Shows the user where something is, or the way to it: a ring round one control at a time, and he waits until they
+    /// have pressed it. He presses nothing himself. It ends like a task does.
+    public func show(task: String, asked: String) async -> HandsOutcome { await run(task, asked: asked, showing: true) }
+
+    private func run(_ task: String, asked: String, showing: Bool) async -> HandsOutcome {
         stopped = false
-        var outcome = await attempt(task, asked: asked)
+        var outcome = await attempt(task, asked: asked, showing: showing)
         outcome.halted = stopped
         return outcome
     }
@@ -78,12 +84,14 @@ import CoreGraphics
         return true
     }
 
-    private func attempt(_ task: String, asked: String) async -> HandsOutcome {
+    private func attempt(_ task: String, asked: String, showing: Bool) async -> HandsOutcome {
         let task = String(task.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
         if let obstacle { return HandsOutcome(state: .failed, error: obstacle) }
         guard !task.isEmpty else {
             return HandsOutcome(state: .failed, error: tr("Tell me what to do on your Mac.", "Скажите, что сделать на вашем Mac."))
         }
+        // "Show me how to lock the screen" locks nothing.
+        if showing { return await lifecycle(task, asked: asked, own: false, showing: true, model) }
         if let command = MacCommand.match(task) {
             let (reply, ok) = await runMac(command, own: false)
             return ok ? HandsOutcome(state: .done, notes: [reply.text]) : HandsOutcome(state: .failed, error: reply.text)
@@ -127,9 +135,9 @@ import CoreGraphics
 
     /// Runs `body` as the one task in progress. The first thing the island hears is "Getting
     /// ready", the last is that the work is over, on every way out.
-    private func lifecycle(_ task: String, asked: String, own: Bool,
+    private func lifecycle(_ task: String, asked: String, own: Bool, showing: Bool = false,
                            _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
-        let run = HandsRun(task: task, asked: asked, own: own, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
+        let run = HandsRun(task: task, asked: asked, own: own, showing: showing, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
         self.run = run
         doing(tr("Getting ready", "Готовлюсь"), run)
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
@@ -146,7 +154,7 @@ import CoreGraphics
         }
         run.job = job
         let timer = Task { [clock] in
-            try? await clock.sleep(until: run.deadline)
+            while !Task.isCancelled, clock.now < run.deadline { try? await clock.sleep(until: run.deadline) }   // it can move
             if !Task.isCancelled { self.halt(run, .time) }
         }
         let outcome = await withTaskCancellationHandler { await job.value } onCancel: {
@@ -164,6 +172,8 @@ import CoreGraphics
         } catch {
             if run.stop == nil, error is CancellationError || Task.isCancelled { run.stop = .user }
             switch run.stop {
+            case .time where run.showing:
+                return ended(run, .stopped, tr("Nothing happened for 5 minutes, so I stopped.", "Пять минут ничего не происходило, поэтому я остановился."))
             case .time: return ended(run, .stopped, tr("I stopped after 5 minutes.", "Я остановился через 5 минут."))
             case .user: return ended(run, .stopped, tr("You stopped me.", "Вы меня остановили."))
             case .away: return ended(run, .stopped, tr("I stopped because the screen locked or went dark.", "Я остановился: экран заблокировался или погас."))
@@ -215,10 +225,10 @@ import CoreGraphics
         if run.step > 0 {
             event.meta = tr("\(run.step) \(run.step == 1 ? "step" : "steps")", "\(run.step) \(L10n.plural(run.step, "шаг", "шага", "шагов"))")
         }
-        if outcome.state == .done {
+        if outcome.state == .done, !run.showing {
             event.mood = .done
             if run.instant { event.icon = .bolt }
-        } else if [.user, .away, .left].contains(run.stop) || (run.instant && outcome.state == .stopped) {
+        } else if outcome.state == .done || [.user, .away, .left].contains(run.stop) || ((run.instant || run.showing) && outcome.state == .stopped) {
             event.interrupted = true   // the user's own doing: nothing failed
         } else {
             event.mood = .failed
@@ -271,8 +281,10 @@ import CoreGraphics
     var thinking: Task<LLMReply, any Error>?
     /// The user said it himself: the answer goes back to where he asked, and what he asked for in so many words needs no question.
     let own: Bool
-    /// Five minutes from the start, questions and setup included.
-    let deadline: Date
+    /// He shows the user where to press, and presses nothing.
+    let showing: Bool
+    /// Five minutes from the start, questions and setup included. While he shows: from the last thing the user did.
+    var deadline: Date
     /// One provider, with its model and address, from the first step to the last.
     var llm: any LLMClient
     /// The action that is about to run copies something, and the clipboard's change count right after the last one that did.
@@ -315,8 +327,10 @@ import CoreGraphics
     var quitting: HandsApp?
     /// The title of the control a click landed on, for the record.
     var hit: String?
+    /// The last thing there was to show is on the screen.
+    var shown = false
 
-    init(task: String, asked: String, own: Bool, deadline: Date, llm: any LLMClient) {
-        self.task = task; self.asked = asked; self.own = own; self.deadline = deadline; self.llm = llm
+    init(task: String, asked: String, own: Bool, showing: Bool, deadline: Date, llm: any LLMClient) {
+        self.task = task; self.asked = asked; self.own = own; self.showing = showing; self.deadline = deadline; self.llm = llm
     }
 }

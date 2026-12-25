@@ -116,10 +116,49 @@ import Testing
         #expect(DropGeometry.bubbleSize(text: CGSize(width: 800, height: 4)) == CGSize(width: 324, height: 26))
     }
 
+    @Test func theRingStaysOnTheDisplayAndNothingLiesOverIt() {
+        let display = CGRect(x: 0, y: 0, width: 1440, height: 900), visible = CGRect(x: 0, y: 70, width: 1440, height: 806)   // the Dock, the menu bar
+        #expect(RingGeometry.ring(around: CGRect(x: 100, y: 100, width: 60, height: 20), on: display) == CGRect(x: 95, y: 95, width: 70, height: 30))
+        #expect(RingGeometry.ring(around: CGRect(x: 0, y: 0, width: 60, height: 24), on: display) == CGRect(x: 2, y: 2, width: 63, height: 27))
+        for size in [CGSize(width: 60, height: 26), CGSize(width: 324, height: 80), CGSize(width: 324, height: 292)] {
+            for x in stride(from: 0.0, to: 1440, by: 45) {
+                for y in stride(from: 0.0, to: 900, by: 30) {
+                    let frame = CGRect(x: x, y: y, width: 60, height: 24).intersection(display)
+                    let ring = RingGeometry.ring(around: frame, on: display), tip = RingGeometry.tip(at: ring, on: display)
+                    let drop = CGRect(origin: DropGeometry.origin(tipAt: tip, screenHeight: 900), size: DropGeometry.size)
+                    let line = RingGeometry.flip(ring, screenHeight: 900)
+                    let bubble = CGRect(origin: RingGeometry.bubble(size, ring: line, drop: drop, visible: visible), size: size)
+                    #expect(display.contains(drop.insetBy(dx: 4, dy: 4)) && visible.contains(bubble) && !bubble.intersects(line), "\(frame) \(size)")
+                }
+            }
+        }
+    }
+
+    /// Round something as large as the screen there is no room beside it: then the line stands where it always does.
+    @Test func aRingRoundEverythingStillHasItsLine() {
+        let display = CGRect(x: 0, y: 0, width: 1440, height: 900), ring = RingGeometry.ring(around: display, on: display)
+        #expect(display.contains(ring))
+        let drop = CGRect(origin: DropGeometry.origin(tipAt: RingGeometry.tip(at: ring, on: display), screenHeight: 900), size: DropGeometry.size)
+        #expect(display.contains(CGRect(origin: RingGeometry.bubble(CGSize(width: 200, height: 28), ring: ring, drop: drop, visible: display), size: CGSize(width: 200, height: 28))))
+    }
+
+    /// It begins at the drop, half-way round, and ends at the opposite corner. Small things get a round one.
+    @Test func theRingIsOneClosedLineThatGoesRoundOnce() {
+        for size in [CGSize(width: 60, height: 40), CGSize(width: 700, height: 500), CGSize(width: 36, height: 36)] {
+            let path = RingGeometry.path(in: size)
+            #expect(path.boundingBoxOfPath.insetBy(dx: -0.01, dy: -0.01).contains(CGRect(origin: .zero, size: size).insetBy(dx: 14, dy: 14)))
+            #expect(CGRect(origin: .zero, size: size).insetBy(dx: 13.99, dy: 13.99).contains(path.boundingBoxOfPath))
+            #expect(path.currentPoint.x < size.width / 2 && path.currentPoint.y > size.height / 2, "it closes at the upper left")
+        }
+    }
+
     /// The panels are made but never put on screen here.
     @Test func hisPanelsTakeNeitherTheKeyboardNorThePointerNorAPlaceInScreenshots() {
-        let cursor = DropCursor()
-        for panel in [cursor.drop, cursor.bubble] {
+        let cursor = DropCursor(), ring = Ring()
+        ring.lay(CGRect(x: 100, y: 100, width: 70, height: 30))
+        #expect(ring.panel.frame == CGRect(x: 86, y: 86, width: 98, height: 58) && !ring.isUp)
+        ring.hide(pressed: true)
+        for panel in [cursor.drop, cursor.bubble, ring.panel] {
             #expect(!panel.canBecomeKey && !panel.canBecomeMain, "keys he types must never land in his own window")
             #expect(panel.styleMask.contains(.nonactivatingPanel) && panel.styleMask.contains(.borderless))
             #expect(panel.ignoresMouseEvents && panel.sharingType == .none && !panel.hidesOnDeactivate)

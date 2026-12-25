@@ -36,7 +36,8 @@ public enum HandsStepText {
             if screen.windows.indices.contains(element.window), index == 0 || screen.elements[index - 1].window != element.window {
                 let window = screen.windows[element.window]
                 let title = window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)"
-                lines.append("\(index == 0 ? "" : "\n")== \(window.front ? "Front window" : "Other window"): \(window.app)\(title)")
+                let kind = window.menuBar ? "Menu bar" : window.front ? "Front window" : "Other window"
+                lines.append("\(index == 0 ? "" : "\n")== \(kind): \(window.app)\(title)")
             }
             let name = element.name.map { " \($0.jsonQuoted)" } ?? ""
             let value = element.value.map { " = \($0.jsonQuoted)" } ?? ""

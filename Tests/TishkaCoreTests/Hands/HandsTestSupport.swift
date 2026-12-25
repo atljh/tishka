@@ -208,8 +208,8 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         front = app
         return true
     }
-    func elements(of app: HandsApp) async -> HandsScreen {
-        reads.append(app.name)
+    func elements(of app: HandsApp, menus: Bool) async -> HandsScreen {
+        reads.append(menus ? "\(app.name) and its menus" : app.name)
         listed = lists[app.name] ?? HandsScreen()
         return listed
     }
@@ -243,6 +243,26 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         guard movesFocus else { return }
         focus = await inspect(element: id)
         focused = id
+    }
+    /// Where element #n is by now, when that is not where the list says; nil: it is gone.
+    var moved: [Int: CGRect?] = [:]
+    func frame(of element: Int) async -> CGRect? {
+        moved[element] ?? (listed.elements.indices.contains(element - 1) ? listed.elements[element - 1].frame : nil)
+    }
+    /// The rings so far; how each went: nil while it is up; and whether the one that is up outlives the task.
+    var rings: [CGRect] = [], left: [Bool?] = [], stays = false
+    /// Runs while the drop is on its way to the ring.
+    var whileCircling: () -> Void = {}
+    func circle(_ frame: CGRect, _ text: String, stays: Bool) async {
+        rings.append(frame)
+        left.append(nil)
+        self.stays = stays
+        said.append(text)
+        whileCircling()
+    }
+    func uncircle(pressed: Bool) {
+        if left.last == .some(nil) { left[left.count - 1] = pressed }
+        stays = false
     }
     func perform(_ action: HandsAction, in app: HandsApp?) async throws {
         if let reason = refuse(action) { throw HandsError(reason) }
@@ -433,4 +453,11 @@ enum Tool {
     static func quit(_ app: String) -> (String, JSONValue) { ("quit_app", ["app": .string(app), "say": ""]) }
     static func wait(_ seconds: Double) -> (String, JSONValue) { ("wait", ["seconds": JSONValue(seconds), "say": ""]) }
     static let screenshot: (String, JSONValue) = ("screenshot", ["say": ""])
+    static func show(_ element: Int, _ text: String = "Press this", last: Bool = false) -> (String, JSONValue) {
+        ("show_element", ["element": JSONValue(element), "text": .string(text), "last": .bool(last)])
+    }
+    static func showArea(_ left: Int, _ top: Int, _ right: Int, _ bottom: Int, _ text: String = "Press this", last: Bool = false) -> (String, JSONValue) {
+        ("show_area", ["left": JSONValue(left), "top": JSONValue(top), "right": JSONValue(right), "bottom": JSONValue(bottom),
+                       "text": .string(text), "last": .bool(last)])
+    }
 }

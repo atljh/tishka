@@ -114,6 +114,8 @@ allow it.
   before anything that matters. Correct him as he goes ("no, the next one"), by voice or in the chat. While your own
   hands are at the mouse or the keyboard his wait; <kbd>Esc</kbd> twice stops him. It takes a model that sees pictures:
   Claude, Gemini, or a local one with vision.
+- **"Where is it?"** Ask where something is or how it is done, and he shows you on your own screen: a ring round the
+  control, two words beside it, and once you have pressed it, the next one. Here he presses nothing himself.
 - **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery,
   the memory or the disk runs low, or it is time for bed. What you do not want can be switched off.
 - **Awake while they work.** The Mac does not fall asleep by itself in the middle of a session, as long as its lid is

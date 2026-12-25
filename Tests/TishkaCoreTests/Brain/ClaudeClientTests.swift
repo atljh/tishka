@@ -40,11 +40,11 @@ import Testing
              {"role":"user","content":"who is working?"}]
             """))
         let tools = try #require(body["tools"]?.array)
-        #expect(tools.map { $0["name"]?.string } == ["use_computer", "look_at_screen"])
+        #expect(tools.map { $0["name"]?.string } == ["use_computer", "show_on_screen", "look_at_screen"])
         #expect(tools.allSatisfy { $0["strict"]?.bool == true && $0["input_schema"]?["additionalProperties"]?.bool == false })
         #expect(tools.allSatisfy { $0["description"]?.string?.isEmpty == false })
         #expect(try tools[0]["input_schema"]?["required"] == json(#"["task"]"#))
-        #expect(try tools[1]["input_schema"] == json(#"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#))
+        #expect(try tools[2]["input_schema"] == json(#"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#))
     }
 
     @Test func picksTheModelByTierAndLeavesOutWhatIsNotAsked() async throws {

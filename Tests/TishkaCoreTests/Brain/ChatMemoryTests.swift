@@ -116,6 +116,17 @@ import Testing
         #expect(ran.error == nil)
     }
 
+    /// The same port, another promise: what the record says of it must not read as something he did.
+    @Test func toShowIsNotToDo() async {
+        hands.outcomes = [HandsOutcome(state: .done, actions: ["Showed: Open the File menu"], notes: ["Open the File menu"])]
+        let ran = await run(LLMToolCall(id: "c1", name: "show_on_screen", arguments: ["task": "where is the export?"]))
+        #expect(hands.shown == ["where is the export?"])
+        #expect(ran.line == "hands, asked to show \"where is the export?\": done. looked at the screen. Steps that ran: Showed: Open the File menu")
+        _ = await run(useComputer("export it"))
+        #expect(hands.shown.count == 1 && hands.tasks.count == 2)
+        #expect(await run(LLMToolCall(id: "c2", name: "show_on_screen", arguments: [:])).error == "I did not get what to do." && hands.tasks.count == 2)
+    }
+
     /// The model wrote the task before the user said that, and answers to the words he knows.
     @Test func whatTheUserSaidMeanwhileIsReportedAndRecorded() async {
         hands.outcomes = [HandsOutcome(state: .done, actions: ["Opening Calendar"], added: ["no, the <calendar>", "tomorrow"])]

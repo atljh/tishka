@@ -1,6 +1,6 @@
 import Foundation
 
-/// The two things the chat model may ask of Tishka's hands, and what is written down when it does.
+/// What the chat model may ask of Tishka's hands, and what is written down when it does.
 enum ChatTools {
     static let useComputer = LLMTool(
         name: "use_computer",
@@ -12,12 +12,22 @@ enum ChatTools {
                  "properties": ["task": ["type": "string", "description": "The request in plain words, as the user put it."]],
                  "required": ["task"], "additionalProperties": false])
 
+    static let showOnScreen = LLMTool(
+        name: "show_on_screen",
+        description: "Show the user on their own screen where something is, or lead them through how something is done: your hands put "
+            + "a ring round each control in turn, with a few words beside it, and the user presses it. Call it when they ask where "
+            + "something is, how to do something on this Mac, or to be shown. When they want it done for them, call use_computer. "
+            + "The result says how it ended (state), what the user was shown (actions), what was said (notes) and what they told your hands meanwhile.",
+        schema: ["type": "object",
+                 "properties": ["task": ["type": "string", "description": "What to show, in plain words, as the user put it."]],
+                 "required": ["task"], "additionalProperties": false])
+
     static let lookAtScreen = LLMTool(
         name: "look_at_screen",
         description: "See the user's screen as it is right now. Use it when they ask about something on the screen, or to check a result.",
         schema: ["type": "object", "properties": [:], "required": [], "additionalProperties": false])
 
-    static let all = [useComputer, lookAtScreen]
+    static let all = [useComputer, showOnScreen, lookAtScreen]
 
     /// One call, carried out.
     struct Ran {
@@ -43,13 +53,13 @@ enum ChatTools {
             }
             return Ran(result: LLMToolResult(id: call.id, parts: [.jpeg(picture)]), line: "looked at the screen")
 
-        case useComputer.name:
-            let task = call.arguments["task"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        case useComputer.name, showOnScreen.name:
+            let task = call.arguments["task"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", shows = call.name == showOnScreen.name
             guard !task.isEmpty else {
                 return failed(call, what: call.name, tr("I did not get what to do.", "Я не понял, что нужно сделать."))
             }
-            let outcome = await hands.run(task: task, asked: asked)
-            let what = "hands, asked for \"\(ChatMemory.plain(task, 200))\""
+            let outcome = shows ? await hands.show(task: task, asked: asked) : await hands.run(task: task, asked: asked)
+            let what = "hands, asked \(shows ? "to show" : "for") \"\(ChatMemory.plain(task, 200))\""
                 + outcome.added.suffix(5).map { ", then the user said \"\(ChatMemory.plain($0, 200))\"" }.joined()
             let steps = outcome.actions.suffix(10).map { ChatMemory.plain($0, 100) }
             let ranSteps = "Steps that ran: \(steps.isEmpty ? "none" : steps.joined(separator: ", "))"

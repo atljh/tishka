@@ -27,7 +27,10 @@ public struct HandsShot: Sendable, Equatable {
     /// Bring it forward so keys reach it. false: it did not come forward, or is not running any more.
     func activate(_ app: HandsApp) async -> Bool
     /// Its windows and what is in them. Element ids are valid until the next call.
-    func elements(of app: HandsApp) async -> HandsScreen
+    /// - Parameter menus: its menu bar as well, and what the menu that is open says.
+    func elements(of app: HandsApp, menus: Bool) async -> HandsScreen
+    /// Where element #n of the last list is now, in pt; nil when it is gone.
+    func frame(of element: Int) async -> CGRect?
     /// What is at a point (pt), or with nil what has the keyboard. The app is filled in whenever it is known.
     func inspect(at point: CGPoint?) async -> HandsTarget?
     /// The menu that is open. It takes every key, whatever the app says has the keyboard.
@@ -43,6 +46,11 @@ public struct HandsShot: Sendable, Equatable {
     func freeKeyboard() async -> Bool
     /// Shows where he is about to act, in pt, and returns once that is shown. The pointer itself stays where it is.
     func point(at point: CGPoint) async
+    /// Puts a ring round a part of the screen (pt) with a line beside it, and returns once it is there.
+    /// - Parameter stays: he is done with it, and the user may not be: it goes only once they do something, also after `end`.
+    func circle(_ frame: CGRect, _ text: String, stays: Bool) async
+    /// The ring goes. `pressed`: because the user did what it said.
+    func uncircle(pressed: Bool)
     /// The main display or a part of it (pt), without Tishka's own windows. Throws `HandsError`.
     func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot
     /// Gives element #n the keyboard, or throws `HandsError`.
@@ -65,7 +73,7 @@ public struct HandsShot: Sendable, Equatable {
     func clipboard(reading: Bool) -> HandsClipboard
     /// A task that uses the keyboard and the pointer begins: show where he acts, listen for Esc twice, see what the user does.
     func begin(onStop: @escaping @MainActor () -> Void)
-    /// It is over, however it ended: the drop goes away and nobody listens for Esc any more. Keys
+    /// It is over, however it ended: the drop goes away, unless a ring stays, and nobody listens for Esc any more. Keys
     /// and buttons need no letting go here: `perform` never returns with one held.
     func end()
     /// A line beside the drop while he works.

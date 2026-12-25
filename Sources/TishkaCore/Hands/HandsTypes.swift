@@ -29,6 +29,8 @@ public enum HandsLimits {
     /// He keeps still until the user's own hands have been for this long.
     public static let userPause: TimeInterval = 1
     public static let frontPoll: TimeInterval = 0.5
+    /// How often he looks whether the user has pressed what he shows.
+    public static let showPoll: TimeInterval = 0.25
     /// Screenshots are this many pixels on their long edge; the model's coordinates live in that space.
     public static let screenshotLongEdge = 1024
     public static let replyTokens = 2048
@@ -86,6 +88,9 @@ public struct HandsUser: Sendable, Equatable {
     public var last: Date?
     /// How many times they clicked, typed or scrolled outside Tishka's own windows: each can have changed what is on the screen.
     public var acts = 0
+    /// How many of them were clicks, and where the last one was, in pt.
+    public var clicks = 0
+    public var clicked: CGPoint?
     /// They are writing to him: a window of his own has the keyboard for that.
     public var writing = false
     public init() {}
@@ -114,7 +119,11 @@ public struct HandsWindow: Sendable, Equatable {
     public var app: String
     public var title: String
     public var front: Bool
-    public init(app: String, title: String = "", front: Bool) { self.app = app; self.title = title; self.front = front }
+    /// The app's menu bar, with the menu that is open.
+    public var menuBar: Bool
+    public init(app: String, title: String = "", front: Bool, menuBar: Bool = false) {
+        self.app = app; self.title = title; self.front = front; self.menuBar = menuBar
+    }
 }
 
 /// The task app's windows and what is in them, front window first.

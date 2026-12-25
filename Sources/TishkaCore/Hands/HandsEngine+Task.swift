@@ -75,6 +75,14 @@ extension HandsEngine {
     /// While the user's hands are at the mouse or the keyboard his own are still, and for a moment after. So they are while
     /// the user writes to him: the next key he sends would take the keyboard from them.
     func yield(_ run: HandsRun) async throws {
+        // While he shows it is the user who acts. He looks once they have done nothing more for a second: whoever types or
+        // scrolls is not there yet, and what they opened may still be on its way.
+        while run.showing, desktop.user.acts != run.acts {
+            run.acts = desktop.user.acts
+            run.deadline = clock.now.addingTimeInterval(HandsLimits.taskSeconds)
+            try await pause(HandsLimits.userPause)
+            try checkpoint(run)
+        }
         func left() -> TimeInterval? {
             let user = desktop.user
             if user.writing { return HandsLimits.userPause }
@@ -82,7 +90,7 @@ extension HandsEngine {
             let left = HandsLimits.userPause - clock.now.timeIntervalSince(last)
             return left > 0 && left <= HandsLimits.userPause ? left : nil   // more than that: the clock was set back
         }
-        guard !run.own, left() != nil else { return }
+        guard !run.own, !run.showing, left() != nil else { return }
         let line = run.line
         doing(tr("Waiting for you to finish", "Жду, пока вы закончите"), run)
         while let seconds = left() {
@@ -97,6 +105,7 @@ extension HandsEngine {
     /// them back.
     private func retarget(_ run: HandsRun) async throws {
         let front = desktop.frontApp()
+        if run.showing { return run.app = front }   // he follows the user
         // Still the app he opened the new one from: that one is on its way, and `activate` waits for it.
         let slow = run.left.map { front?.isSame(as: $0) ?? true } ?? false
         if let front, run.mayHaveSwitched, !slow, desktop.user.acts == run.acts { run.app = front }
@@ -138,8 +147,8 @@ extension HandsEngine {
             try await retarget(run)
             try checkpoint(run)
             run.acts = desktop.user.acts
-            if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app) } else { run.list = HandsScreen() }
-            if run.list.elements.count < HandsLimits.fewElements { needShot = true }
+            if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app, menus: run.showing) } else { run.list = HandsScreen() }
+            if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
             let app = run.app?.name ?? "none"
             doing(tr("Looking at \(app)", "Смотрю на \(app)"), run)
 
@@ -160,8 +169,8 @@ extension HandsEngine {
             var parts: [LLMPart] = [.text(text)]
             if let shot { parts.append(.jpeg(shot.jpeg)) }
             if let zoom { parts += [.text("The zoomed view you asked for:"), .jpeg(zoom.jpeg)] }
-            var request = LLMRequest(tier: .strong, system: HandsTools.system, messages: [.user(parts)], tools: HandsTools.all,
-                                     maxTokens: HandsLimits.replyTokens)
+            var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
+                                     tools: run.tools, maxTokens: HandsLimits.replyTokens)
             request.effort = run.plan.isEmpty ? .medium : .low
             request.cacheSystem = true
             guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
@@ -178,11 +187,13 @@ extension HandsEngine {
                 keep(reply.text.trimmingCharacters(in: .whitespacesAndNewlines), run)
                 if reply.turn.toolCalls.isEmpty { return finish(run) }
                 did = try await perform(reply.turn.toolCalls, run)
+                if run.shown { return finish(run) }
             }
 
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.wantShot }
-            if circles.add(did.map(\.line).joined(separator: "|")) {
+            // Once the user has done something it is another screen, and the same step again is no circle.
+            if desktop.user.acts == run.acts, circles.add(did.map(\.line).joined(separator: "|")) {
                 return ended(run, .stopped, tr("I was going in circles, so I stopped.", "Я ходил по кругу, поэтому остановился."))
             }
             try await pause(pauses.settle)

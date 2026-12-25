@@ -16,8 +16,8 @@ import Testing
     }
 
     @Test func everyToolIsStrictAndTheParserReadsExactlyWhatItsSchemaPromises() throws {
-        #expect(HandsTools.all.count == 16 && HandsTools.names.count == 16)
-        for tool in HandsTools.all {
+        #expect(HandsTools.all.count == 16 && HandsTools.shows.count == 6)
+        for tool in HandsTools.all + HandsTools.shows.suffix(2) {
             let properties = tool.schema["properties"]?.members ?? []
             #expect(tool.schema["type"] == "object" && tool.schema["additionalProperties"] == false, "\(tool.name)")
             #expect(tool.schema["required"]?.array == properties.map { .string($0.key) }, "\(tool.name): every property is required")
@@ -29,16 +29,19 @@ import Testing
                 case (_, "keys"): value = "cmd+t"
                 case (_, "modifiers"): value = "shift"
                 case (_, "right"), (_, "bottom"): value = 300
+                case ("boolean", _): value = true
                 case ("integer", _), ("number", _): value = 3
                 default: value = property.value["enum"]?[0] ?? "words"
                 }
                 sample.append(.init(property.key, value))
             }
-            let call = try HandsAction.parse(name: tool.name, arguments: .object(sample), screen: screen, scale: 1, elements: 9)
+            let offered = HandsTools.all.contains { $0.name == tool.name } ? HandsTools.all : HandsTools.shows
+            let call = try HandsAction.parse(name: tool.name, arguments: .object(sample), screen: screen, scale: 1, elements: 9, tools: offered)
             #expect(tool.name.replacingOccurrences(of: "_", with: "").hasPrefix("\(call.action)".prefix { $0 != "(" }.lowercased()), "\(tool.name) became \(call.action)")
             for property in properties where property.key != "say" && !(tool.name == "key" && property.key == "repeat") {
                 #expect(throws: HandsRejection.self, "\(tool.name) without \(property.key)") {
-                    try HandsAction.parse(name: tool.name, arguments: .object(sample.filter { $0.key != property.key }), screen: screen, scale: 1, elements: 9)
+                    try HandsAction.parse(name: tool.name, arguments: .object(sample.filter { $0.key != property.key }), screen: screen, scale: 1, elements: 9,
+                                          tools: offered)
                 }
             }
         }
@@ -140,6 +143,6 @@ import Testing
                                    .scroll(at: nil, direction: .up, amount: 1, modifiers: []), .key(KeyCombo(key: "a"), repeats: 1),
                                    .holdKey(KeyCombo(key: "a"), seconds: 1)]
         #expect(looks.allSatisfy(\.isLook) && !acts.contains(where: \.isLook))
-        #expect(looks.count + acts.count == HandsTools.names.count)
+        #expect(looks.count + acts.count == HandsTools.all.count)
     }
 }

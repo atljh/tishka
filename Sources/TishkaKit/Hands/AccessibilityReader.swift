@@ -21,8 +21,10 @@ final class AccessibilityReader: @unchecked Sendable {
     private static let stateful: Set<String> = ["AXCheckBox", "AXSwitch", "AXRadioButton", "AXSlider"]
 
     /// The windows of `app` and what is in them, as the model will read it.
-    /// - Parameter display: the main display, in pt.
-    func elements(of app: HandsApp, display: CGRect) async -> HandsScreen {
+    /// - Parameters:
+    ///   - menus: its menu bar too.
+    ///   - display: the main display, in pt.
+    func elements(of app: HandsApp, menus: Bool, display: CGRect) async -> HandsScreen {
         await onQueue {
             let element = Self.app(app.pid)
             if Self.copy(element, Self.wake) as? Bool != true, AXUIElementSetAttributeValue(element, Self.wake as CFString, kCFBooleanTrue) == .success {
@@ -35,10 +37,14 @@ final class AccessibilityReader: @unchecked Sendable {
             }
             // An app that stopped answering is given up on at its first silence, not once per element.
             var silent = false
-            let described = windows.map { window -> AccessibilityWalk.Window<AXUIElement> in
+            var described = windows.map { window -> AccessibilityWalk.Window<AXUIElement> in
                 let values = Self.values(window, Self.windowAttributes, silent: &silent)
                 return AccessibilityWalk.Window(root: window, title: values[0] as? String ?? "", frame: Self.frame(values[1], values[2]),
                                                 minimized: values[3] as? Bool ?? false)
+            }
+            if menus, let bar = Self.element(Self.copy(element, kAXMenuBarAttribute)) {
+                let values = Self.values(bar, Self.windowAttributes, silent: &silent)
+                described.insert(AccessibilityWalk.Window(root: bar, title: "", frame: Self.frame(values[1], values[2]), menuBar: true), at: 0)
             }
             let (screen, nodes) = AccessibilityWalk.list(windows: described, app: app.name, display: display) { node in
                 silent ? AccessibilityInfo() : Self.read(node, silent: &silent)
@@ -82,6 +88,16 @@ final class AccessibilityReader: @unchecked Sendable {
             guard self.nodes.indices.contains(id - 1) else { return nil }
             let target = Self.described(self.nodes[id - 1])
             return target.role == nil ? nil : target
+        }
+    }
+
+    /// Where element #n of the last list is now, as far as it is on the display.
+    func frame(of id: Int, display: CGRect) async -> CGRect? {
+        await onQueue {
+            guard self.nodes.indices.contains(id - 1) else { return nil }
+            var silent = false
+            let values = Self.values(self.nodes[id - 1], Self.windowAttributes, silent: &silent)
+            return Self.frame(values[1], values[2]).flatMap { AccessibilityWalk.visible($0, on: display) }
         }
     }
 

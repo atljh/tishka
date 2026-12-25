@@ -16,7 +16,8 @@ import TishkaCore
     ///   - isWriting: the user is in the middle of writing to Tishka; he sends no key until they are done.
     public init(island: Island, llm: any LLMClient, willAct: @escaping @MainActor () -> Void = {}, isWriting: @escaping @MainActor () -> Bool = { false }) {
         let input = NativeInput()
-        engine = HandsEngine(llm: llm, desktop: MacDesktop(input: input, willAct: willAct, isWriting: isWriting), mac: MacCommands(input: input),
+        engine = HandsEngine(llm: llm, desktop: MacDesktop(input: input, willAct: willAct, isWriting: isWriting, onPointing: { island.setPointing($0) }),
+                             mac: MacCommands(input: input),
                              work: { island.setWork($0) }, post: { island.post($0) })
         // A locked or dark screen, sleep, another user: nobody is there to see what he does, or to answer him.
         presence.start { [weak engine] why, away in engine?.absence(why, away) }
@@ -38,6 +39,10 @@ import TishkaCore
 
     public func run(task: String, asked: String) async -> HandsOutcome {
         await engine.run(task: task, asked: asked)
+    }
+
+    public func show(task: String, asked: String) async -> HandsOutcome {
+        await engine.show(task: task, asked: asked)
     }
 
     public func hear(_ words: String) -> Bool { engine.hear(words) }

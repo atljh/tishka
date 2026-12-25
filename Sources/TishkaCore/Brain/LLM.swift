@@ -197,6 +197,8 @@ public struct HandsReply: Sendable, Equatable {
     /// consequential, never throws.
     /// - Parameter asked: the user's own words: the task is a model's.
     func run(task: String, asked: String) async -> HandsOutcome
+    /// Show the user where something is, or the way to it: they press, his hands only point. Otherwise like `run`.
+    func show(task: String, asked: String) async -> HandsOutcome
     /// Something the user says while a task runs: it counts from then on. false: none does, so it was not for his hands.
     func hear(_ words: String) -> Bool
     /// The screen right now, as a JPEG at most 1024 px on its long edge. nil: not allowed to look.

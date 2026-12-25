@@ -25,11 +25,13 @@ public enum HandsAction: Sendable, Equatable {
     case screenshot
     case zoom(CGRect)
     case wait(Double)
+    /// Shows the user where to press, and what to do there. Only for a task that shows; `last`: nothing follows.
+    case show(HandsSpot, text: String, last: Bool)
 
     /// Changes nothing on the Mac, so it is never recorded as something he did.
     public var isLook: Bool {
         switch self {
-        case .plan, .ask, .screenshot, .zoom, .wait, .move: true
+        case .plan, .ask, .screenshot, .zoom, .wait, .move, .show: true
         default: false
         }
     }
@@ -82,6 +84,13 @@ public enum HandsAction: Sendable, Equatable {
     }
 }
 
+/// Something on the screen that he shows the user.
+public enum HandsSpot: Sendable, Equatable {
+    case element(Int)
+    /// In pt.
+    case area(CGRect)
+}
+
 /// One validated tool call of a reply.
 public struct HandsCall: Sendable, Equatable {
     public var tool: String
@@ -107,8 +116,9 @@ extension HandsAction {
     ///   - screen: the screenshot's size in px.
     ///   - scale: pt per px.
     ///   - elements: how many elements this step's list has.
-    public static func parse(name: String, arguments: JSONValue, screen: CGSize, scale: Double, elements: Int) throws -> HandsCall {
-        let known = HandsTools.names.contains(name)
+    ///   - tools: what the model was offered.
+    public static func parse(name: String, arguments: JSONValue, screen: CGSize, scale: Double, elements: Int, tools: [LLMTool] = HandsTools.all) throws -> HandsCall {
+        let known = tools.contains { $0.name == name }
         let label = Self.label(known ? name : nil, arguments)
         guard known else {
             let shown = String(name.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "_" }.prefix(30).map(Character.init))
@@ -153,10 +163,9 @@ extension HandsAction {
             let seconds = try a.number("seconds")
             return .holdKey(try a.combo("keys"), seconds: min(seconds > 0 ? seconds : 1, HandsLimits.holdSeconds))
         case "screenshot": return .screenshot
-        case "zoom":
-            let a0 = try a.point("left", "top"), a1 = try a.point("right", "bottom")
-            guard a1.x - a0.x >= 8, a1.y - a0.y >= 8 else { throw HandsError("the region is too small: right and bottom must be at least 8 pixels past left and top") }
-            return .zoom(CGRect(x: a0.x, y: a0.y, width: a1.x - a0.x, height: a1.y - a0.y))
+        case "zoom": return .zoom(try a.region())
+        case "show_element": return .show(.element(try a.element("element", count: elements)), text: try a.toDo(), last: try a.flag("last"))
+        case "show_area": return .show(.area(try a.region()), text: try a.toDo(), last: try a.flag("last"))
         case "wait":
             let seconds = try a.number("seconds")
             return .wait(min(seconds > 0 ? seconds : 1, HandsLimits.waitSeconds))
@@ -231,6 +240,24 @@ private struct Arguments {
             throw HandsError("\(px),\(py) is off the screen, which is \(Int(screen.width))x\(Int(screen.height)) pixels")
         }
         return CGPoint(x: Double(px) * scale, y: Double(py) * scale)
+    }
+
+    func region() throws -> CGRect {
+        let from = try point("left", "top"), to = try point("right", "bottom")
+        guard to.x - from.x >= 8, to.y - from.y >= 8 else { throw HandsError("the region is too small: right and bottom must be at least 8 pixels past left and top") }
+        return CGRect(x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y)
+    }
+
+    /// What the user reads beside the ring.
+    func toDo() throws -> String {
+        let text = try string("text").oneLine.clipped(HandsLimits.statusCharacters)
+        guard !text.isEmpty else { throw HandsError("text is empty") }
+        return text
+    }
+
+    func flag(_ key: String) throws -> Bool {
+        guard let flag = try raw(key).bool else { throw HandsError("\(key) must be true or false") }
+        return flag
     }
 
     func choice<T: RawRepresentable & CaseIterable>(_ key: String, _ type: T.Type) throws -> T where T.RawValue == String {
