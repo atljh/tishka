@@ -13,5 +13,22 @@ two</textarea></p>
   const tell = () => fetch("/holds", { method: "POST", body: JSON.stringify([++n, a.value, b.value, ...[c, d].map(e => e.innerText.replaceAll("\u00a0", " "))]) })
   addEventListener("input", tell)
   tell()
+  addEventListener("mousedown", e => fetch("/said", { method: "POST", body: `pressed ${e.target.tagName} at ${e.clientX},${e.clientY}` }))
+  // Where the cursor is: the field, how much stands before it, how much is selected, how much there is.
+  const caret = () => {
+    const e = document.activeElement, name = e.getAttribute("aria-label")
+    if (e === a || e === b) return [name, e.selectionStart, e.selectionEnd - e.selectionStart, e.value.length]
+    if (e !== c && e !== d || !getSelection().rangeCount) return [e.tagName, 0, 0, 0]
+    const now = getSelection().getRangeAt(0), r = document.createRange()
+    r.selectNodeContents(e)
+    const all = r.toString().length
+    r.setEnd(now.startContainer, now.startOffset)
+    return [name, r.toString().length, now.toString().length, all]
+  }
+  let was = "", k = 0
+  setInterval(() => {
+    const now = JSON.stringify(caret())
+    if (now !== was) fetch("/caret", { method: "POST", body: JSON.stringify([++k, JSON.parse(was = now)]) })
+  }, 50)
 </script>
 </html>

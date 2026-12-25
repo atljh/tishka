@@ -125,7 +125,7 @@ class Model:
         self.tool, self.words = "use_computer", "That is what I did."
         self.over = threading.Event()
         self.careful, self.checked = lambda action: False, []   # what he asks the script to judge, in his words
-        self.said, self.arrivals, self.pages, self.holds = [], [], [], [0]
+        self.said, self.arrivals, self.pages, self.holds, self.caret = [], [], [], [0], [0]
         self.talk, self.heard = [], []   # plain answers of the chat to come: (what he says, after how many seconds); and what it was asked
 
     def begin(self, name, script, tool="use_computer", words="That is what I did."):
@@ -242,6 +242,9 @@ class Server(http.server.BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         if self.path == "/holds":
             model.holds = max(model.holds, json.loads(body))   # they can overtake each other
+            return self.send("", "text/plain")
+        if self.path == "/caret":
+            model.caret = max(model.caret, json.loads(body))
             return self.send("", "text/plain")
         if self.path == "/said":
             model.said.append(body.decode())
@@ -485,7 +488,20 @@ def ready(app=None):
             note(f"   {app} did not come to the front: {user('front')}")
     user("move", width() - 60, 560)
     nap(1.2)
-    note("   before it: in front", user("front"), "| the keyboard is with", user("keyboard", quiet=True), "| in his own windows it is in", user("focus", "tishka", quiet=True), "| his windows\n" + listed(windows("tishka")))
+    his = windows("tishka")
+    note("   before it: in front", user("front"), "| the keyboard is with", user("keyboard", quiet=True), "| in his own windows it is in", user("focus", "tishka", quiet=True), "| his windows\n" + listed(his))
+    if (more := below_his_card(his)) is not None: strips.append(more)
+
+
+strips = []
+
+
+def below_his_card(his):
+    """How far his window goes on below the field of the chat (pt), the last thing on his card: 25 to 30 when it ends where the card
+    does. On macOS 27 it kept the size it had during the task, and what lies there was under him with nothing to be seen."""
+    if (card := next((w for w in his if w.layer == "27"), None)) and (field := spot("tishka", "AXTextField", "Message to Tishka")):
+        x, y, w, h = box(card)
+        return y + h - int(field[1])
 
 
 def finish(before, seconds):
@@ -720,8 +736,8 @@ def main():
 
 def scenarios(app):
     def quits(): leaving(app)
-    for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, at_its_place, pointed_at, waits_its_turn, keyboard_back, finder, a_label,
-                 hangs, quits, guarded):
+    for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
+                 waits_its_turn, keyboard_back, finder_keys, finder, a_label, hangs, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -729,6 +745,7 @@ def scenarios(app):
             check(f"{part.__name__}: the driver came to its end", False, traceback.format_exc())
     note("presses of the hot key:", presses)
     check("hot key: the first press opens the chat", all(n == 1 for n in presses), presses)
+    check("his window ends where his card does, before every scenario", all(n <= 40 for n in strips), strips)
 
 
 def note_up():
@@ -820,7 +837,7 @@ def whereabouts():
     picture("where-after")
     note("   his windows afterwards:\n" + listed(windows("tishka")))
     close("System Settings")
-    if len(points) < 2:
+    if len(points) < 2 or "front" in came:
         return
     ready("TextEdit")
     user("click", *points[0])
@@ -1119,7 +1136,9 @@ def newest():
     check("other ways: a right click is told as one", "the user right-clicked it" in model.view.done, model.view.done)
     check("other ways: a scroll is told as one, and nothing as a click", "the user scrolled" in model.view.done and "the user clicked it" not in model.view.done, model.view.done)
 
-    # Whose is the keyboard after a click on Allow? Before it they click into their note: until then the chat has it, since their Return.
+
+def whose_keyboard():
+    """Whose is the keyboard after a click on Allow? Before it they click into their note: until then the chat has it, since their Return."""
     subprocess.run(["open", "-a", "Calculator"])
     until(lambda: user("front") == "Calculator", 15)
     def allow():
@@ -1147,6 +1166,9 @@ def newest():
         user("key", *["delete"] * 5)
     else: note("   the chat has folded by then")
 
+
+def words_for_an_answer():
+    """He asks whether he may go back, and they write to him instead."""
     def elsewhere():
         until(lambda: model.task.steps == 1, 20)
         nap(1)
@@ -1161,31 +1183,59 @@ def newest():
 
 
 def places(fields, holds, seen):
-    """Types before what stands in some fields, after it, and in its place. `seen`: what they held before the first and after each."""
+    """Types before what stands in each field, after it, and in its place. `seen`: which field, where, what it held before and
+    after, and what his record says."""
     def script(v):
         yield [plan("Write before it", "Write after it", "Write something else")]
         for text, place in (("one ", "start"), (" three", "end"), ("four", "replace")):
-            time.sleep(0.5)
-            seen.append(holds(v))
-            yield [type_into(v.need(*field), text, place=place) for field in fields]
-        time.sleep(0.5)
-        seen.append(holds(v))
+            for n, field in enumerate(fields):
+                time.sleep(0.3)
+                was = holds(v)[n]
+                yield [type_into(v.need(*field), text, place=place)]
+                time.sleep(0.5)
+                seen.append((n, place, was, holds(v)[n], v.last))
         return "It is written."
     return script
 
 
 def placed(name, fields, seen):
-    if not check(f"{name}: he got through it", len(seen) == 4 and all(len(s) == len(fields) for s in seen), seen): return
-    for field, (was, before, both, new) in zip(fields, zip(*seen)):
-        end = lambda s: repr(s if len(s) < 60 else s[:25] + " … " + s[-25:])
-        check(f"{name}: {field}: before what stands there", before.lower() == ("one " + was).lower(), f"{end(was)} became {end(before)}")
-        check(f"{name}: {field}: after it", both == before + " three", f"{end(before)} became {end(both)}")
-        check(f"{name}: {field}: in its place", new.strip() == "four", f"{end(both)} became {end(new)}")
+    """Each text is where it belongs, or he says that it did not go and nothing has been typed."""
+    if not check(f"{name}: he got through it", len(seen) == 3 * len(fields), seen): return
+    end = lambda s: repr(s if len(s) < 60 else s[:25] + " … " + s[-25:])
+    stand = owned = 0
+    where = {"start": ("before what stands there", lambda was: "one " + was), "end": ("after it", lambda was: was + " three"), "replace": ("in its place", lambda was: "four")}
+    for n, place, was, now, line in seen:
+        said, whole = where[place]
+        right = now.strip("\n").lower() == whole(was).strip("\n").lower()   # TextEdit makes "one" "One"
+        check(f"{name}: {fields[n]}: {said}", right or now == was and "failed" in line, f"{end(was)} became {end(now)}; {line}")
+        stand += right
+        owned += not right and now == was and "failed" in line
+    note(f"   {name}: of {len(seen)} texts {stand} stand where they belong, {owned} he says he could not write and has not, {len(seen) - stand - owned} are WRONG")
+
+
+def carets(app, field):
+    """What a field of the page says of its text, and what becomes of a cursor set in it as he sets it: by accessibility, and by the
+    page itself (how much stands before the cursor, how much is selected, how much there is). Then the keys for the same."""
+    def tell(what, *wish):
+        said = user("caret", app, field, *wish)
+        time.sleep(0.4)
+        note(f"   {app}, {field}: {what}: {said}\n              the page: {model.caret[1:]}")
+    def away(): user("click", *spot(app, "AXTextField", "Line")); time.sleep(0.4)
+    away(); tell("as he sets it for the end", "n", 0)
+    tell("once more, with the keyboard there", "n", 0)
+    away(); tell("as he sets it for all of it", 0, "n")
+    tell("the end, by the length of the value", "v", 0)
+    tell("the start", 0, 0)
+    for keys in ("cmd+down", "cmd+a", "cmd+up"):
+        user("key", keys)
+        time.sleep(0.4)
+        tell(f"after {keys}")
 
 
 def at_its_place():
     """Where in a field his text goes: a long note, a field of one line of AppKit's, and the three kinds of a page's in two browsers."""
     user("click", *spot("TextEdit", "AXTextArea", ""))   # their cursor stands in the middle of it
+    if not text(): user("type", "Buy milk. 12 × 7 = 84")
     seen = []
     scenario("place in a note", places([("textarea",)], lambda v: [text()], seen), "change my note", app="TextEdit", asks=0)
     placed("place in a note", ["the text"], seen)
@@ -1201,11 +1251,13 @@ def at_its_place():
     placed("place in a line", ["the search field"], seen)
 
     for name in ("Safari", "Chrome"):
-        model.holds, seen = [0], []
+        model.holds, model.caret, seen = [0], [0], []
         app = browse(name, f"{BASE}/place.html")
         if not check(f"place in {name}: the page is there", until(lambda: model.holds[0] and user("find", app, "AXTextField", "Line", quiet=True), 40), model.holds): continue
-        scenario(f"place in {name}", places([("textfield", "Line"), ("textarea", "Lines"), ("textarea|group|textfield", "Rich"), ("textarea|group|textfield", "Short")], lambda v: model.holds[1:], seen), "change what stands there", app=app, asks=0)
-        placed(f"place in {name}", ["an input", "a textarea", "a contenteditable", "one of one paragraph"], seen)
+        ready(app)
+        for field in ("Rich", "Lines"): carets(app, field)
+        scenario(f"place in {name}", places([("textarea", "Lines"), ("textarea|group|textfield", "Rich"), ("textarea|group|textfield", "Short")], lambda v: model.holds[2:], seen), "change what stands there", app=app, asks=0)
+        placed(f"place in {name}", ["a textarea", "a contenteditable", "one of one paragraph"], seen)
     close("Google Chrome")
 
 
@@ -1247,13 +1299,19 @@ def among_icons(seen):
 UNDER = (200, 60, 760, 460)   # so that the first file lies under his card while the chat is open
 
 
-def under_him(seen):
+BESIDE = (60, 300, 760, 380)  # and so that it does not
+
+
+def again(seen, name, times):
+    """One file, pressed so many times at the same spot, while its place is watched."""
     def script(v):
         yield [plan("Look at it as icons", "Choose the first one"), key("cmd+1")]
         one, scale = v.need("file", "one.txt"), width() / v.width
-        seen["at"], seen["card"] = (round(one.x * scale), round(one.y * scale)), [w.frame for w in windows("tishka")]
-        yield [press(one)]
-        record(v, seen, "under")
+        seen["watch"] = Watch((round(one.x * scale), round(one.y * scale)))
+        time.sleep(0.5)
+        for n in range(times):
+            yield [press(v.need("file", "one.txt"))]
+            record(v, seen, f"{name}{n + 1}")
         return "It is chosen."
     return script
 
@@ -1291,12 +1349,25 @@ def new_folder(seen):
 def turns(v):
     yield [plan("Open the settings", "Choose Appearance"), call("open", target="System Settings")]
     for n in range(15):
-        if v.front == "System Settings" and v.find("button|statictext", "Appearance"):
+        if v.front == "System Settings" and v.find("button|statictext", "Appearance") and (v.find("button", "About") or n > 6):
             break
         yield [wait(1 + n / 10)]
-    yield [press(v.need("button|statictext", "Appearance"))]
-    yield [wait(1)]
+    one = v.need("button|statictext", "Appearance")
+    above(one, "in the sidebar")
+    if about := v.find("button", "About"): above(about, "it opens a page inside the page")
+    yield [press(one)]
+    for n in range(8):
+        if dark := v.find("button", "Dark"): break
+        yield [wait(1)]
+    if dark: above(dark, "it does something")
     return "It is open."
+
+
+def above(e, what):
+    """A control of the settings and everything it lies in, up to the window: what could tell a page from a button on one."""
+    said = f"{e}, {what}:\n" + (user("above", "System Settings", {"button": "AXButton", "statictext": "AXStaticText"}[e.role], e.name or e.value) or "not there")
+    with open(OUT / "settings.txt", "a") as f: f.write(said + "\n\n")
+    note("   " + said.replace("\n", "\n      "))
 
 
 def pointed_at():
@@ -1420,8 +1491,7 @@ def in_the_finder(name, script, words, asks, fine=lambda question: False, at=Non
 FOLDER = DOCS / "live-folder"
 
 
-def finder():
-    """Another view and a new folder ask nothing, opening a file and deleting do. Files, and the names of rows, are clicked."""
+def folder():
     shutil.rmtree(FOLDER, ignore_errors=True)
     FOLDER.mkdir()
     (FOLDER / "one.txt").write_text("1")
@@ -1429,11 +1499,19 @@ def finder():
     desktop = pathlib.Path.home() / "Desktop"
     desktop.mkdir(exist_ok=True)
     (desktop / "on the desktop.txt").write_text("3")
-    seen, nothing = {}, ("", [], "")
 
+
+def finder_keys():
+    """Another view, a tab, a window, back and up ask nothing."""
+    folder()
     in_the_finder("finder keys", tours, "look round in there", asks=0)
     check("finder keys: each went through", "failed" not in model.view.done and model.view.done.count("cmd+") == 12, model.view.done)
 
+
+def finder():
+    """Files, and the names of rows, are clicked, also under his own card. Opening a file and deleting ask."""
+    folder()
+    seen, nothing = {}, ("", [], "")
     asked = in_the_finder("finder icons", among_icons(seen), "open the first one", asks=1)
     icons = (OUT / "finder-icons.txt").read_text() if (OUT / "finder-icons.txt").exists() else ""
     check("finder icons: the files are on the list", all(f'file "{name}"' in icons for name in ("one.txt", "two.txt")), icons[-1500:])
@@ -1451,10 +1529,17 @@ def finder():
     line, chosen, _ = seen.get("covered", nothing)
     check("finder list: a row with something over it is not, and he says why", "failed" in line and "something else lies there" in line and "one.txt" not in chosen, (line, chosen))
 
-    asked = in_the_finder("finder under", under_him(seen), "choose the first one", asks=0, fine=lambda question: True, at=UNDER)
-    line, _, foot = seen.get("under", nothing)
-    note(f"   the file was at {seen.get('at')}, his window at {seen.get('card')}")
-    check("finder under: what lies under his own card is selected", "1 of 2 selected" in foot, (line, foot))
+    # Under his own card; and beside it, twice, so that his drop lies there the second time.
+    for name, times, at in (("finder under", 1, UNDER), ("finder twice", 2, BESIDE)):
+        asked = in_the_finder(name, again(seen, name, times), "choose the first one", asks=0, fine=lambda question: True, at=at)
+        check(f"{name}: no question names the Dock", not any("Dock" in q or "without a name" in q for q in asked), asked)
+        for n in range(times):
+            line, _, foot = seen.get(f"{name}{n + 1}", nothing)
+            check(f"{name}: press {n + 1} selects the file", 'clicked file "one.txt"' in line and "1 of 2 selected" in foot, (line, foot))
+        if watch := seen.pop("watch", None):
+            watch.end()
+            if at is UNDER: watch.tell(name, "Finder")
+            else: check(f"{name}: with his drop on it, it is still the Finder's", all(names == {"Finder"} for names in watch.named.values()), dict(watch.named))
 
     asked = in_the_finder("finder folder", new_folder(seen), "make a folder for the invoices", asks=3, fine=lambda question: "elete" not in question)
     check("finder folder: there is a list after ⌘⇧N", seen.get("new"), seen.get("new"))
@@ -1464,9 +1549,59 @@ def finder():
     user("key", "escape", "alt+cmd+w")
 
 
+def clicks_at(at, seen):
+    def script(v):
+        yield [plan("Wait", "Click there"), wait(1.5)]
+        scale = v.width / width()
+        yield [click(round(at[0] * scale), round(at[1] * scale))]
+        seen.append(v.last)
+        yield [wait(1)]
+        return "I have clicked there."
+    return script
+
+
+def under_his_card():
+    """A click by its place, on a page that lies under his card: it gets there, and the card comes back, also when he is stopped just then."""
+    model.holds, model.caret = [0], [0]
+    app, at = browse("Chrome", f"{BASE}/place.html"), (512, 168)   # the page's heading: under his card while he works, just below it afterwards
+    if not check("under his card: the page is there", until(lambda: model.holds[0] and user("find", app, "AXTextField", "Line", quiet=True), 40), model.holds): return
+    note("   the window stands at", user("place", app, 22, 38, 980, 636))
+    user("click", *spot(app, "AXTextField", "Line"))   # the keyboard is in the page, and not in the address bar
+    nap(1)
+    for name, stop in (("under his card", False), ("under his card, stopped", True)):
+        watch, seen, before = [], [], len(model.said)
+        def looks():
+            until(lambda: model.task.steps == 1, 20)
+            time.sleep(0.3)
+            watch.append(Watch(at, stop))
+            while until(lambda: questions.up or model.over.is_set() or stop, 20) and questions.up: answer(True)
+        scenario(name, clicks_at(at, seen), "click on the heading", looks, app=app, asks=0, stopped=stop)
+        nap(1)
+        watch[0].end().tell(name, "Google Chrome")
+        came = model.said[before:]
+        if stop: note("   the page got", came or "no press")
+        else: check(f"{name}: the press gets to the page, once", len(came) == 1 and came[0].startswith("pressed H1"), (came, seen))
+        check(f"{name}: his card is on the screen", windows("tishka"), listed(windows()))
+        if stop: continue
+        # The task is over and the card is small again: what lies below it is theirs, whatever the size of his window is. His click may
+        # have left the pointer there, and with it on the island the tiles unfold: it goes away first, and the look is without it.
+        user("move", width() - 60, 560)
+        nap(1.5)
+        was, before = below_his_card(windows("tishka")), len(model.said)
+        note(f"   his window goes on for {was} pt below the field; at {at} a mouse would hit", user("under", *at, 0.1))
+        user("click", *at)
+        check(f"{name}: their own click just below the card gets to the page", until(lambda: len(model.said) > before, 3), was)
+        nap(1)
+        note("   with their pointer left there, his windows\n" + listed(windows("tishka")))
+        picture("below-his-card")
+    close("Google Chrome")
+
+
 def a_label():
     """Among the settings: on macOS 26 their sidebar is made of labels, on 27 of buttons."""
-    scenario("a label", turns, "open the settings for how it looks", app="TextEdit", asks=0)
+    def yes():
+        while until(lambda: questions.up or model.over.is_set(), 60) and questions.up: answer(True)
+    scenario("a label", turns, "open the settings for how it looks", yes, app="TextEdit", asks=0)
     note("   his record:\n" + model.view.done)
     check("a label: it was pressed or clicked", re.search(r'(clicked statictext|pressed button) "Appearance"', model.view.done), model.view.done)
     check("a label: its page is open", 'System Settings · "Appearance"' in model.view.text, re.findall(r"^== .*", model.view.text, re.M))
@@ -1501,6 +1636,43 @@ def hangs():
     check("hangs: no step takes long", max([s for s, _, _ in model.task.own] or [0]) < 10 * SLOW, [round(s, 1) for s, _, _ in model.task.own])
     nap(2)
     note("   TextEdit goes on. The note ends with", repr(text()[-60:]))
+
+
+class Watch:
+    """One point of the screen (pt) while he works: which window a mouse would hit there, by AppKit's word, where his card is, and
+    what AppKit names below the card while that is up: this is what he goes by.
+    With `stop` the person presses Esc twice as soon as the card has left the screen."""
+    def __init__(self, at, stop=False):
+        self.at = at
+        self.run = subprocess.Popen([USER, "under", *map(str, at), "90", *(["stop"] if stop else [])], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+
+    def end(self):
+        self.run.terminate()
+        self.seen = [(float(t) - start, what) for t, what in (line.rstrip("\n").split(" ", 1) for line in self.run.stdout if line.endswith("\n"))]
+        note(f"   for a mouse at {self.at}, and his card:\n" + "\n".join(f"      {t:7.2f}  {what.replace(chr(9), ' | ')}" for t, what in self.seen))
+        self.named, self.gone, left = collections.defaultdict(set), [], None   # by where the card was; and for how long it was away
+        owner = lambda window: window.rsplit(" ", 1)[0]
+        for t, what in self.seen:
+            if "\t" not in what: continue
+            hit, card, below = what.split("\t")
+            if card == "away":
+                left = left or t
+                where = "away"
+            else:
+                if left: self.gone.append(round(t - left, 2))
+                left, (x, y, w, h) = None, map(int, re.match(r"(-?\d+),(-?\d+) (\d+)x(\d+)", card).groups())
+                where = "over it" if x <= self.at[0] < x + w and y <= self.at[1] < y + h else "beside it"
+                if where == "over it": self.named["below it"].add(owner(below))
+            self.named[where].add(owner(hit))
+        if left: self.gone.append(999)
+        return self
+
+    def tell(self, name, app):
+        """The card lay over it, left for it, and came back; and nobody took the Dock for what lies there."""
+        check(f"{name}: his card lay over that point", "Tishka" in self.named["over it"], dict(self.named))
+        check(f"{name}: below the card AppKit names {app} there, while the card is up", self.named["below it"] == {app}, dict(self.named))
+        check(f"{name}: with the card away it is {app}'s", app in self.named["away"], dict(self.named))
+        check(f"{name}: the card is back within a second", self.gone and max(self.gone) < 1, self.gone)
 
 
 def slow_finger():

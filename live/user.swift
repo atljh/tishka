@@ -10,7 +10,7 @@ import ScreenCaptureKit
 //   user wiggle seconds | crawl points | drag x y x y | scroll x y lines | held
 //   user windows [owner] | tree app [depth] | value app | focus app | keyboard | find app role name | press app role name | at x y [press]
 //   user watch app | selected app | trusted | modes | mode width height | display | backdrop | cover x y width height | place app x y width height
-//   user film file | frames folder
+//   user caret app name [from length] | above app role name | under x y seconds [stop] | film file | frames folder
 
 setvbuf(stdout, nil, _IONBF, 0)
 let args = Array(CommandLine.arguments.dropFirst())
@@ -347,6 +347,65 @@ case "keyboard":   // what has it by the system's own account, in whichever app
     var pid: pid_t = 0
     AXUIElementGetPid(focused as! AXUIElement, &pid)
     print("\(NSRunningApplication(processIdentifier: pid)?.localizedName ?? "?")\t\(line(focused as! AXUIElement))")
+case "caret":   // What a field says of its text, and what becomes of a cursor that is set in it in Tishka's way: the focus, and at once the
+    // range. In that, `n` is the number of characters the field names, `v` the length of its value. With no range it only says how things are.
+    let root = app(arg(1)).0
+    guard let field = find(root, "*", arg(2)) else { fail("no \(arg(2)) in \(arg(1))") }
+    func told(_ a: String) -> (value: CFTypeRef?, error: Int32) { var v: CFTypeRef?; let e = AXUIElementCopyAttributeValue(field, a as CFString, &v); return (v, e.rawValue) }
+    func range() -> String {
+        let now = told(kAXSelectedTextRangeAttribute)
+        var r = CFRange()
+        guard let value = now.value, AXValueGetValue(value as! AXValue, .cfRange, &r) else { return "error \(now.error)" }
+        return "\(r.location),\(r.length)"
+    }
+    var said = [string(field, kAXRoleAttribute) ?? "?", "focused \(copy(field, kAXFocusedAttribute) as? Bool ?? false)", "range \(range())"]
+    if !arg(3).isEmpty { said.append("focus: \(AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue).rawValue)") }
+    let count = told(kAXNumberOfCharactersAttribute), n = count.value as? Int, v = string(field, kAXValueAttribute)?.utf16.count
+    said += ["AXNumberOfCharacters \(n.map(String.init) ?? "error \(count.error)")", "AXValue \(v.map(String.init) ?? "error \(told(kAXValueAttribute).error)")"]
+    if !arg(3).isEmpty {
+        func place(_ s: String) -> Int { s == "n" ? n ?? 0 : s == "v" ? v ?? 0 : Int(s) ?? 0 }
+        var wish = CFRange(location: place(arg(3)), length: place(arg(4)))
+        said.append("set \(wish.location),\(wish.length): \(AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, AXValueCreate(.cfRange, &wish)!).rawValue)")
+        said.append("at once \(range())"); pause(0.05)
+        said.append("after 50 ms \(range())"); pause(0.25)
+        said.append("after 300 ms \(range())")
+    }
+    if let now = copy(root, kAXFocusedUIElementAttribute), !CFEqual(now, field) { said.append("BUT THE KEYBOARD IS WITH \(line(now as! AXUIElement))") }
+    print(said.joined(separator: " | "))
+case "above":   // a control and everything it lies in, up to the window: what could tell a page of the settings from a button on one
+    guard var e = find(app(arg(1)).0, arg(2), arg(3)) else { fail("no \(arg(2)) \(arg(3)) in \(arg(1))") }
+    while true {
+        let f = frame(e) ?? .zero, say = { string(e, $0) ?? "-" }
+        print("\(say(kAXRoleAttribute))/\(say(kAXSubroleAttribute)) id=\(say(kAXIdentifierAttribute)) desc=\(say(kAXDescriptionAttribute)) title=\(say(kAXTitleAttribute)) @\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))x\(Int(f.height))")
+        guard say(kAXRoleAttribute) != "AXWindow", let up = copy(e, kAXParentAttribute) else { break }
+        e = up as! AXUIElement
+    }
+case "under":   // for some seconds, each time it changes: which window a mouse would hit at a point, where Tishka's card is, and what is below it there. With `stop`, Esc twice as soon as the card has left
+    _ = NSApplication.shared
+    let at = CGPoint(x: number(1), y: number(2)), end = Date().addingTimeInterval(number(3, 10)), height = CGDisplayBounds(CGMainDisplayID()).height
+    var last = "", stops = arg(4) == "stop", seen = false
+    func say(_ what: String) { print(String(format: "%.3f", Date().timeIntervalSince1970), what) }
+    while Date() < end {
+        let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        func hit(below top: Int) -> String {
+            let n = NSWindow.windowNumber(at: NSPoint(x: at.x, y: height - at.y), belowWindowWithWindowNumber: top)
+            return all.first { $0["kCGWindowNumber"] as? Int == n }.map { "\($0["kCGWindowOwnerName"] ?? "?") \($0["kCGWindowLayer"] ?? "?")" } ?? "no window \(n)"
+        }
+        let his = all.first { $0["kCGWindowOwnerName"] as? String == "Tishka" && $0["kCGWindowLayer"] as? Int == 27 && $0["kCGWindowAlpha"] as? Double != 0 }
+        let card = his.map {
+            let b = $0["kCGWindowBounds"] as? [String: Double] ?? [:]
+            return "\(Int(b["X"] ?? 0)),\(Int(b["Y"] ?? 0)) \(Int(b["Width"] ?? 0))x\(Int(b["Height"] ?? 0)) alpha \($0["kCGWindowAlpha"] ?? "?")"
+        }
+        let now = "\(hit(below: 0))\t\(card ?? "away")\t\((his?["kCGWindowNumber"] as? Int).map(hit) ?? "-")"
+        if now != last { say(now); last = now }
+        if card != nil { seen = true }
+        if stops, seen, card == nil {
+            stops = false
+            DispatchQueue.global().async { press("escape"); pause(0.05); press("escape") }
+            say("Esc twice")
+        }
+        pause(0.01)
+    }
 case "find", "press":
     guard let e = find(app(arg(1)).0, arg(2), arg(3)) else { fail("no \(arg(2)) \(arg(3)) in \(arg(1))") }
     if arg(0) == "press" { print(AXUIElementPerformAction(e, kAXPressAction as CFString).rawValue) } else {
