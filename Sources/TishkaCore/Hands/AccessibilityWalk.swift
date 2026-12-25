@@ -50,7 +50,7 @@ public enum AccessibilityWalk {
     /// His own word for a file among the icons of the Finder. To Accessibility it is a picture, told from others by its address.
     static let file = "AXFile"
     /// And one for a page in the sidebar of System Settings, which is a button there since macOS 27.
-    public static let page = "AXPage"
+    public static let page = "AXSettingsPage"
     static let secureField = "AXSecureTextField"
 
     /// These hide whatever of their contents lies outside of them, and it says where it is all the same.

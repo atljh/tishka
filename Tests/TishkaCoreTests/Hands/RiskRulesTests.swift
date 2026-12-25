@@ -94,6 +94,7 @@ import Testing
         let page = named("Network", AccessibilityWalk.page, app: "System Settings", id: "com.apple.systempreferences")
         for action in [click(), .pressElement(1)] { #expect(check(action, page) == .allow, "\(action)") }
         for action in [click(count: 2), click(.left, .command), click(.right), drag] { #expect(question(check(action, page)) != nil, "\(action)") }
+        #expect(question(check(.pressElement(1), named("Page 1", "AXPage", app: "Finder", id: "com.apple.finder"))) != nil, "macOS' own word is for a page of a document")
         #expect(question(check(click(), named("Terminal", "AXMenuItem", app: "Finder", id: "com.apple.finder"))) != nil, "in Finder's Open With, reached by hovering")
     }
 
