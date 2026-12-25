@@ -22,7 +22,7 @@ jobs:
       LIVE_APP: ${{ github.workspace }}/dist/Tishka.app
       LIVE_USER: /tmp/live/user
       # The parts of live/run.py to run, by the names of their functions. With none it is all of them, the probes and the films as well.
-      PARTS: whereabouts whose_keyboard at_its_place under_his_card finder a_label
+      PARTS: finder covered_twice yes_under_his_card
     steps:
       - uses: actions/checkout@v7
         with:

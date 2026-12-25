@@ -231,12 +231,17 @@ case "backdrop":   // the desktop is black on those machines: something quiet be
     window.contentView = view
     window.orderFrontRegardless()
     me.run()
-case "cover":   // something of another app's that lies over the others, until it is killed
+case "cover":   // something of another app's that lies over the others, until it is killed; it says when it is pressed
+    final class Cover: NSView {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func mouseDown(with event: NSEvent) { print("pressed") }
+    }
     let me = NSApplication.shared, height = NSScreen.screens[0].frame.height
     me.setActivationPolicy(.accessory)
     let window = NSPanel(contentRect: NSRect(x: number(1), y: height - number(2) - number(4), width: number(3), height: number(4)), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     window.level = .floating
     window.backgroundColor = .systemOrange
+    window.contentView = Cover()
     window.orderFrontRegardless()
     me.run()
 case "selected":   // what is selected in the front window of an app, each by its name; in a sidebar too

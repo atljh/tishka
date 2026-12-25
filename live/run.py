@@ -737,7 +737,7 @@ def main():
 def scenarios(app):
     def quits(): leaving(app)
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
-                 waits_its_turn, keyboard_back, finder_keys, finder, a_label, hangs, quits, guarded):
+                 waits_its_turn, keyboard_back, finder_keys, finder, covered_twice, yes_under_his_card, a_label, hangs, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -1548,6 +1548,50 @@ def finder():
     there = sorted(f.name for f in FOLDER.iterdir() if f.name[0] != ".")
     check("finder folder: it has its name, and nothing is gone", there == ["Invoices", "one.txt", "two.txt"], there)
     user("key", "escape", "alt+cmd+w")
+
+
+def presses_the_text(v):
+    yield [plan("Click into the note"), wait(1)]
+    yield [press(v.need("textarea"))]
+    return "I have clicked there."
+
+
+def covered_twice():
+    """What he means lies under his card, and under another app's window as well. In the Finder everything asks; here it is a note, in
+    an app where a click on something without a name needs no question."""
+    ready("TextEdit")
+    note("   the window stands at", user("place", "TextEdit", 200, 40, 620, 240))
+    x, y = spot("TextEdit", "AXTextArea", "")
+    over = subprocess.Popen([USER, "cover", str(x - 60), str(y - 15), "120", "30"], stdout=subprocess.PIPE, text=True)
+    nap(1.5)
+    watch = []
+    def looks():
+        until(lambda: model.task.steps == 1, 20)
+        watch.append(Watch((x, y)))
+        while until(lambda: questions.up or model.over.is_set(), 20) and questions.up:
+            note("   he asks instead:", questions.up[2])
+            answer(False)
+    scenario("covered twice", presses_the_text, "click into my note", looks, app="TextEdit")
+    over.terminate()
+    pressed = over.stdout.read().split()
+    if watch: watch[0].end()
+    check("covered twice: his card lay over it too", watch and "Tishka" in watch[0].named["over it"], (x, y))
+    check("covered twice: the other app's window is not pressed", not pressed, (pressed, model.view.last))
+    check("covered twice: he does not say that he clicked the note", "clicked" not in model.view.last, model.view.last)
+
+
+def yes_under_his_card():
+    """A question about what lies under his card, and a yes: the card is there for the question, goes once more, and the press arrives."""
+    folder()
+    def script(v):
+        yield [plan("Look at it as icons", "Open the first one"), key("cmd+1")]
+        one = v.need("file", "one.txt")
+        yield [click(one.x, one.y, count=2)]
+        yield [wait(2)]
+        return "It is open."
+    asked = in_the_finder("yes under", script, "open the first one", asks=1, fine=lambda question: True, at=UNDER)
+    check("yes under: he asks about the file", asked and "one.txt" in asked[0] and "×2" in asked[0], asked)
+    check("yes under: and opens it", until(lambda: any("one.txt" in w.name for w in windows("TextEdit")), 10), (model.view.done, listed(windows("TextEdit"))))
 
 
 def clicks_at(at, seen):
