@@ -253,8 +253,11 @@ def page(name, title, *lines):
 def two_apps():
     """The list on the left, the shop on the right."""
     close("TextEdit")
-    form()
-    user("place", "Safari", 830, 225, 720, 590)
+    browser = browse("Chrome", f"{BASE}/order.html")   # Safari paints no page on the fast ones of these machines, and this is filmed
+    note("   the browser came:", comes(browser, 60))
+    until(lambda: windows("UserNotificationCenter"), 8)   # the system asks about the local network
+    dismiss()
+    user("place", browser, 830, 225, 720, 590)
     page("Friday", "For Friday", "Coffee, 2 kg", "Oat milk, 6 cartons", "Paper cups, a hundred")
     user("place", "TextEdit", 50, 225, 740, 590)
 
