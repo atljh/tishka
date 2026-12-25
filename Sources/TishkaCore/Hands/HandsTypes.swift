@@ -33,7 +33,7 @@ public enum HandsLimits {
     /// He keeps still until the user's own hands have been for this long.
     public static let userPause: TimeInterval = 1
     public static let frontPoll: TimeInterval = 0.5
-    /// How many times more he looks at an app that is only starting, before the model hears that it has nothing to say.
+    /// How many times more he looks at an app that has just come up, before the model hears that it has nothing to say.
     public static let startLooks = 6
     /// How often he looks whether the user has pressed what he shows.
     public static let showPoll: TimeInterval = 0.25

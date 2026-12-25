@@ -146,7 +146,7 @@ listens. The looks are code as well: vector light computed from the time and the
     `me.md` and `soul.md`;
   - dictated text to tidy up, with the name of the app it goes into; this can be switched off;
   - while he does something on the Mac for you, at every step what the windows of that app say, those behind included:
-    titles, buttons and the beginnings of texts, never a password field;
+    titles, buttons, and how each text begins and ends, never a password field;
   - when he has to look at the screen, a picture of it, without the windows of password managers. He says so when he
     does.
 

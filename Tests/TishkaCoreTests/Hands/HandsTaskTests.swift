@@ -430,12 +430,10 @@ import Testing
         _ = await running
         #expect(rig.desktop.reads == ["TextEdit", "Safari", "Safari"] && rig.llm.text(2).contains("Item 1"))
 
-        // One that was running before hangs.
+        // One that he starts out in hangs.
         rig.desktop.lists["Safari"] = silent
-        rig.desktop.front = rig.desktop.running.first ?? HandsApp(name: "TextEdit", bundleID: "com.apple.TextEdit", pid: 10)
-        rig.llm.then(.calls(Tool.open("Safari")), .says("Done."))
         _ = await rig.engine.run(task: "look something up")
-        #expect(rig.desktop.reads.count == 5 && rig.llm.text(4).contains("the app does not answer"))
+        #expect(rig.desktop.reads.count == 4 && rig.llm.text(3).contains("the app does not answer"))
     }
 
     @Test func whenAnotherAppOpensInsteadThatOneGetsTheTask() async {

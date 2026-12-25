@@ -162,6 +162,7 @@ extension HandsEngine {
 
     private func loop(_ run: HandsRun) async throws -> HandsOutcome {
         var needShot = true
+        var seen: HandsApp?
         var zoom: HandsShot?
         var circles = CircleDetector()
         var plans = 0   // steps in a row that wrote a plan and did nothing else
@@ -177,13 +178,14 @@ extension HandsEngine {
             run.list = HandsScreen()
             if let app = run.app, !secretive {
                 run.list = await desktop.elements(of: app, toShow: run.showing)
-                // One he has only just started has nothing to say yet, and a step of the model's takes longer than waiting for it.
-                let starting = run.push.map { !$0.running.contains(where: app.isSame) } ?? false
-                for _ in 0..<HandsLimits.startLooks where starting && (run.list.silent || run.list.windowless) {
+                // Another one than before may only be starting, and a step of the model's takes longer than waiting for it.
+                let new = seen.map { !$0.isSame(as: app) } ?? false
+                for _ in 0..<HandsLimits.startLooks where new && (run.list.silent || run.list.windowless) {
                     try await pause(HandsLimits.frontPoll)
                     run.list = await desktop.elements(of: app, toShow: run.showing)
                 }
             }
+            seen = run.app
             if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
             // What he has typed can be read nowhere, so a picture has to tell whether it got there.
             if let typed = run.typed, !typed.isEmpty, !run.list.elements.contains(where: { $0.value?.contains(typed) == true }) { needShot = true }
