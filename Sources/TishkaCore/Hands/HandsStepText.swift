@@ -22,13 +22,8 @@ public struct HandsHistory: Sendable, Equatable {
         lines.append(Line(text: "\(step). \(line)", risk: risk.map { "\(step). \($0)" }))
     }
 
-    public func forModel(_ count: Int = HandsLimits.historyLines) -> String {
-        lines.suffix(count).map(\.text).joined(separator: "\n")
-    }
-
-    public func forQuickCheck(_ count: Int = HandsLimits.riskLines) -> String {
-        lines.compactMap(\.risk).suffix(count).joined(separator: "\n")
-    }
+    public var forModel: String { lines.suffix(HandsLimits.historyLines).map(\.text).joined(separator: "\n") }
+    public var forQuickCheck: String { lines.compactMap(\.risk).suffix(HandsLimits.riskLines).joined(separator: "\n") }
 }
 
 /// The text of one step, as the model reads it. None of it is shown to the user.
@@ -58,7 +53,7 @@ public enum HandsStepText {
 
     /// The six paragraphs of a step. `screen` is the screenshot's size in px.
     public static func block(task: String, plan: String, history: HandsHistory, app: String, screen: CGSize, table: String, screenshot: Bool) -> String {
-        let done = history.forModel()
+        let done = history.forModel
         return [
             "Task: \(task)",
             "Your plan:\n\(plan.isEmpty ? "(none yet: make one this step)" : plan)",

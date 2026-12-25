@@ -89,20 +89,21 @@ public enum AccessibilityWalk {
     /// The part of a frame that is on the display, nil when there is none. An app can report any numbers at all, and
     /// `CGRect.intersection` is not for them: outside the Mac it stops the program on one that is no number.
     static func visible(_ frame: CGRect, on display: CGRect) -> CGRect? {
-        let sides = [frame.origin.x, frame.origin.y, frame.size.width, frame.size.height].map { Double($0) }
-        guard sides.allSatisfy({ !$0.isNaN }), sides[0].isFinite, sides[1].isFinite, sides[2] > 0, sides[3] > 0 else { return nil }
-        let left = max(sides[0], Double(display.minX)), right = min(sides[0] + sides[2], Double(display.maxX))
-        let top = max(sides[1], Double(display.minY)), bottom = min(sides[1] + sides[3], Double(display.maxY))
+        // `min` keeps its first number where that is none at all, and nothing is smaller than that.
+        let left = max(frame.origin.x, display.minX), right = min(frame.origin.x + frame.size.width, display.maxX)
+        let top = max(frame.origin.y, display.minY), bottom = min(frame.origin.y + frame.size.height, display.maxY)
         return right > left && bottom > top ? CGRect(x: left, y: top, width: right - left, height: bottom - top) : nil
     }
 
     /// What an action lands on, from the element under the pointer or the one with the keyboard. A
     /// click usually hits the label inside a button, so the control that owns it is looked for one
     /// and two levels up.
-    /// - Parameter secretive: the app is one whose contents are never read: only the kind of control is.
-    public static func target<Node>(hit: Node, secretive: Bool, parent: (Node) -> Node?,
+    /// - Parameter app: whose it is. In a password manager, and where nobody knows (nil), only the kind of control is read.
+    public static func target<Node>(hit: Node, in app: HandsApp?, parent: (Node) -> Node?,
                                     read: (Node) -> AccessibilityInfo<Node>) -> HandsTarget {
-        var target = HandsTarget()
+        var target = HandsTarget(app: app?.name, appID: app?.bundleID)
+        let secretive = app.map(NeverRead.matches) ?? true
+        var value: String?
         var node: Node? = hit
         for _ in 0..<3 {
             guard let current = node else { break }
@@ -112,6 +113,7 @@ public enum AccessibilityWalk {
             if target.role == nil || control {
                 target.role = role ?? target.role
                 target.subrole = tidy(info.subrole) ?? target.subrole
+                value = info.value
                 // The name is the control's own, or failing that the label that was hit. Never what a
                 // field holds: it goes into questions, and into the quick check's prompt.
                 // In full: what it is judged by, and what a question quotes, may stand at its very end.
@@ -120,6 +122,8 @@ public enum AccessibilityWalk {
             }
             node = parent(current)
         }
+        // What stands in a field, as it is: empty is an answer too. Never a secret, and never a terminal's whole screen.
+        if !secretive, RiskRules.isText(target), !RiskRules.isSecret(target), RiskRules.place(target) == nil { target.value = value }
         return target
     }
 
@@ -149,7 +153,7 @@ public enum NeverRead {
     }
 
     private static let ids = [
-        "password", "keychain", "1password", "agilebits", "bitwarden", "lastpass", "dashlane", "enpass", "keepass", "keepersecurity",
+        "password", "keychain", "agilebits", "bitwarden", "lastpass", "dashlane", "enpass", "keepass", "keepersecurity",
         "callpod", "nordpass", "roboform", "macpass", "strongbox", "protonpass", "proton.pass", "secrets",
     ]
     private static let names = HandsPattern(

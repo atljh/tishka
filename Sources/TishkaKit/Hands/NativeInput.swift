@@ -106,7 +106,6 @@ import TishkaCore
         }
         try move(to: point)
         for click in 1...max(1, count) {
-            try Task.checkCancellation()
             let down = try mouse(kind.down, at: point, button: kind.button, click: click, modifiers: modifiers)
             let up = try mouse(kind.up, at: point, button: kind.button, click: click, modifiers: modifiers)
             post(down)
@@ -140,7 +139,6 @@ import TishkaCore
         case .right: lines = (0, -3)
         }
         for _ in 0..<max(1, amount) {
-            try Task.checkCancellation()
             guard let event = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 2,
                                       wheel1: lines.vertical, wheel2: lines.horizontal, wheel3: 0) else { throw Self.unmade }
             event.flags = Self.flags(modifiers)
@@ -179,7 +177,6 @@ import TishkaCore
         if modifiers.contains(.control) { flags.insert(.maskControl) }
         if modifiers.contains(.option) { flags.insert(.maskAlternate) }
         if modifiers.contains(.shift) { flags.insert(.maskShift) }
-        if modifiers.contains(.function) { flags.insert(.maskSecondaryFn) }
         return flags
     }
 }

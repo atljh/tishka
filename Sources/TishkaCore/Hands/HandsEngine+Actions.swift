@@ -23,7 +23,7 @@ extension HandsEngine {
             }
             let call: HandsCall
             do {
-                call = try HandsAction.parse(name: raw.name, arguments: raw.arguments, screen: run.screen, elements: run.list.elements.count)
+                call = try HandsAction.parse(name: raw.name, arguments: raw.arguments, screen: run.screen, scale: run.scale, elements: run.list.elements.count)
             } catch let rejection as HandsRejection {
                 note(Did(line: "\(rejection.label): failed (\(rejection.reason))", failed: true),
                      HandsStepText.riskLine(tool: rejection.tool, action: nil, failed: true))
@@ -38,7 +38,7 @@ extension HandsEngine {
             let did = try await perform(call, run)
             // The answer to the model's own question is not for the quick check: its yes would speak for whatever comes next.
             if case .ask = call.action { note(did, nil) } else {
-                note(did, HandsStepText.riskLine(tool: call.action.tool, action: call.action, failed: did.failed))
+                note(did, HandsStepText.riskLine(tool: call.tool, action: call.action, failed: did.failed))
             }
             if did.failed || did.endsStep { break }
         }
@@ -63,7 +63,13 @@ extension HandsEngine {
                 did.endsStep = !allowed   // a no is a no for everything the model wrote after the question
             default:
                 guard try await gate(action, run) else { throw HandsError("the user said no; do not try it another way") }
+                let before = run.copies ? desktop.clipboard(reading: false).change : nil
                 try await execute(action, run, &did)
+                if let before {
+                    try await pause(pauses.settle)
+                    let after = desktop.clipboard(reading: false).change
+                    if after != before { run.copied = after }
+                }
             }
         } catch let error as HandsError {
             did.failed = true
@@ -79,14 +85,14 @@ extension HandsEngine {
     private func execute(_ action: HandsAction, _ run: HandsRun, _ did: inout Did) async throws {
         did.changed = !action.isLook
         switch action {
-        case .plan, .ask, .screenshot:
-            did.wantShot = true
-        case .pressElement(let id):
-            try await desktop.perform(.press(element: id))
-            did.line = "pressed #\(id)"
-        case .typeInto(let id, let text):
-            try await desktop.perform(.type(text))   // the gate has given #n the keyboard
-            did.line = "typed \(text.clipped(300).jsonQuoted) into #\(id)"
+        case .plan, .ask, .screenshot: did.wantShot = true
+        case .click, .move, .drag, .scroll:
+            try await desktop.perform(action, in: run.app)
+            did.wantShot = true   // it went by a point on the last picture
+        case .pressElement, .typeInto, .type, .key, .holdKey:
+            try await desktop.perform(action, in: run.app)
+            if case .pressElement(let id) = action { did.line = "pressed #\(id)" }
+            if case .typeInto(let id, let text) = action { did.line = "typed \(text.clipped(300).jsonQuoted) into #\(id)" }
         case .open(let target):
             guard let place = run.opening else { throw HandsError("there is nothing to open") }
             let before = desktop.frontApp()
@@ -103,29 +109,10 @@ extension HandsEngine {
                 return
             }
             guard desktop.quit(app) else { throw HandsError("\(app.name) did not take the request to quit") }
+            if run.app?.isSame(as: app) == true { run.app = nil }   // done with it: the task goes on in whatever comes forward
             did.line = "quit \(app.name)"
-        case .click(let at, let button, let count, let modifiers):
-            try await desktop.perform(.click(at: at.map(run.pt) ?? desktop.pointer, button: button, count: count, modifiers: modifiers))
-            did.pixels = at != nil
-        case .move(let to):
-            try await desktop.perform(.move(to: run.pt(to)))
-            did.pixels = true
-        case .drag(let from, let to, let modifiers):
-            try await desktop.perform(.drag(from: run.pt(from), to: run.pt(to), modifiers: modifiers))
-            did.pixels = true
-        case .scroll(let at, let direction, let amount, let modifiers):
-            try await desktop.perform(.scroll(at: at.map(run.pt) ?? desktop.pointer, direction: direction, amount: amount, modifiers: modifiers))
-            did.pixels = at != nil
-        case .type(let text):
-            try await desktop.perform(.type(text))
-        case .key(let combo, let repeats):
-            try await desktop.perform(.key(combo, repeats: repeats))
-        case .holdKey(let combo, let seconds):
-            try await desktop.perform(.hold(combo, seconds: seconds))
-        case .zoom(let px):
-            did.zoom = try await capture(CGRect(origin: run.pt(px.origin), size: CGSize(width: Double(px.width) * run.scale, height: Double(px.height) * run.scale)))
-        case .wait(let seconds):
-            try await pause(seconds)
+        case .zoom(let region): did.zoom = try await capture(region)
+        case .wait(let seconds): try await pause(seconds)
         }
     }
 

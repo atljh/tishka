@@ -1,7 +1,7 @@
 import Foundation
 
 /// What `open` was asked for.
-public enum OpenTarget: Sendable, Equatable {
+enum OpenTarget: Sendable, Equatable {
     /// A web or mail link.
     case url(String)
     /// A file or a folder, fully resolved.
@@ -12,9 +12,9 @@ public enum OpenTarget: Sendable, Equatable {
 
 /// What a target means, and whether opening a path needs a yes first. The gate and the opener both
 /// read it here, so they cannot disagree about where `open` goes.
-public enum OpenRules {
+enum OpenRules {
     /// - Parameter home: the user's home folder (tests pass their own).
-    public static func target(_ text: String, home: String) -> OpenTarget {
+    static func target(_ text: String, home: String) -> OpenTarget {
         var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let first = t.first, first == "\"" || first == "'" { t.removeFirst() }
         if let last = t.last, last == "\"" || last == "'" { t.removeLast() }
@@ -43,7 +43,7 @@ public enum OpenRules {
     /// The path with every symlink and `..` followed, as the system would. A part that does not
     /// exist is only tidied, on top of wherever its closest existing folder really is. A path
     /// that does not start at the root starts at the home folder.
-    public static func real(_ path: String, home: String) -> String {
+    static func real(_ path: String, home: String) -> String {
         let absolute = tidy(path.hasPrefix("/") ? path : home + "/" + path)
         var existing = absolute.split(separator: "/").map(String.init)
         var missing: [String] = []
@@ -78,7 +78,7 @@ public enum OpenRules {
 
     /// A link the model wrote. Its address alone can carry off what he has read, so the quick check hears
     /// where it leads and how long it is. A mailto: link only makes a draft.
-    public static func link(_ url: String) -> Verdict {
+    static func link(_ url: String) -> Verdict {
         if url.lowercased().hasPrefix("mailto:") { return .allow }
         let host = URL(string: url)?.host.flatMap { hostName.matches($0) ? $0 : nil }
         return .decide(description: "open a web page on \(host ?? "an unreadable host") (the address is \(url.count) characters long)",
@@ -86,81 +86,48 @@ public enum OpenRules {
     }
     private static let hostName = HandsPattern(#"^[a-z0-9.-]{1,80}$"#)
 
-    /// The check for a path already resolved by `target`: the very one that gets opened.
-    public static func check(path: String, home: String) -> Verdict {
-        guard let why = risk(path, home: home) else { return .allow }
+    /// The check for a path already resolved by `target`: the very one that gets opened. It lists what is free: a plain
+    /// document with the app every document of its kind opens with, a folder, and an installed app.
+    /// - Parameter opener: nil when nobody can tell which app would open it.
+    static func check(path: String, home: String, opener: HandsOpener?) -> Verdict {
+        func inside(_ folders: [String]) -> Bool {
+            folders.contains { (path + "/").hasPrefix(real($0, home: home) + "/") }
+        }
         let root = real(home, home: home) + "/"
         let shown = path.hasPrefix(root) ? "~/" + path.dropFirst(root.count) : path
-        return .ask(tr("Open \(shown)? \(why)", "Открыть \(shown)? \(why)"))
+        let ending = URL(fileURLWithPath: path, isDirectory: false).pathExtension.lowercased()
+        if ending == "app" {
+            return inside(trustedApps) && approved(path) ? .allow
+                : .ask(tr("Open \(shown)? It can run or install something.", "Открыть \(shown)? Это может что-то запустить или установить."))
+        }
+        guard let opener else {
+            return .ask(tr("Open \(shown)? I can't tell which app would open it.", "Открыть \(shown)? Я не знаю, какое приложение это откроет."))
+        }
+        if opener.usual, opener.folder || documents.contains(ending), path + "/" == root || inside(usual) { return .allow }
+        return .ask(tr("Open \(shown) with \(opener.name)?", "Открыть \(shown) в \(opener.name)?"))
     }
 
-    /// Opening one of these runs it, installs it, or changes settings. A .terminal file can carry a command, a .webloc any link at all.
-    private static let runs: Set<String> = [
-        ".app", ".command", ".tool", ".sh", ".bash", ".zsh", ".csh", ".ksh", ".fish", ".terminal", ".pkg", ".mpkg", ".dmg", ".jar",
-        ".py", ".pyw", ".workflow", ".action", ".prefpane", ".saver", ".mobileconfig", ".inetloc", ".fileloc", ".webloc", ".url",
+    private static let documents: Set<String> = [
+        "pdf", "txt", "rtf", "csv", "docx", "xlsx", "pptx", "pages", "numbers", "key", "epub", "png", "jpg", "jpeg", "gif", "heic", "webp",
+        "tif", "tiff", "bmp", "mp3", "m4a", "wav", "aac", "aif", "aiff", "flac", "mp4", "m4v", "mov",
     ]
-    /// Whether something with this name is one of those, as far as a name tells: a list may show an app without its ".app".
-    static func isProgram(_ name: String) -> Bool { runs.contains(ending(name)) }
+    /// The system's folders, and those of the home folder. Not all of /System: /System/Volumes/Data is the whole user disk.
+    /// Safari really lives in Cryptexes.
+    private static let trustedApps = ["/Applications", "/System/Applications", "/System/Library", "/System/Cryptexes", "/System/Volumes/Preboot/Cryptexes", "Applications"]
+    private static let usual = ["/Applications", "/System/Applications", "Desktop", "Documents", "Downloads", "Applications", "Pictures", "Music", "Movies", "Public",
+                                "Library/Mobile Documents/com~apple~CloudDocs"]
 
-    /// ".command" for "x.command", empty when there is none.
-    private static func ending(_ name: String) -> String { name.dropFirst().lastIndex(of: ".").map { name[$0...].lowercased() } ?? "" }
-
-    /// Not all of /System: /System/Volumes/Data is the whole user disk. Safari really lives in Cryptexes.
-    private static let trustedApps = ["/Applications", "/System/Applications", "/System/Library", "/System/Cryptexes",
-                                      "/System/Volumes/Preboot/Cryptexes", "~/Applications"]
-    private static let usual = ["/Applications", "/System/Applications", "~/Desktop", "~/Documents", "~/Downloads", "~/Applications",
-                                "~/Pictures", "~/Music", "~/Movies", "~/Public", "~/Library/Mobile Documents/com~apple~CloudDocs"]
-    private static let programs: [[UInt8]] = [[0x23, 0x21], [0xCF, 0xFA, 0xED, 0xFE], [0xCE, 0xFA, 0xED, 0xFE],
-                                              [0xCA, 0xFE, 0xBA, 0xBE], [0xCA, 0xFE, 0xBA, 0xBF]]
-    // ponytail: every Finder alias asks; resolve it and judge where it leads if that proves noisy. Pre-10.6 aliases have no such header.
-    private static let alias = Array("book".utf8) + [0, 0, 0, 0] + Array("mark".utf8)
-
-    /// Why opening this path needs a yes, or nil for an ordinary file, folder or installed app.
-    private static func risk(_ path: String, home: String) -> String? {
-        func inside(_ folders: [String]) -> Bool {
-            folders.contains { folder in
-                let root = real(folder.hasPrefix("~/") ? home + folder.dropFirst() : folder, home: home)
-                return (path + "/").lowercased().hasPrefix((root + "/").lowercased())
-            }
-        }
-        let name = path.split(separator: "/").last.map(String.init) ?? ""
-        let ext = ending(name)
-        if ext == ".app", inside(trustedApps) { return nil }
-        // A program with no extension, or a version for one (tool-1.2), runs in Terminal. Other files can be
-        // marked executable and still be documents (everything on a USB stick is), so those count only if
-        // they start like a program.
-        let file = peek(path)
-        let versionLike = ext.isEmpty || (ext.dropFirst().first?.isNumber ?? false)
-        let program = file.head.map { head in programs.contains { head.starts(with: $0) } } ?? false
-        if isProgram(name) || (file.executable && (versionLike || program)) {
-            return tr("It can run or install something.", "Это может что-то запустить или установить.")
-        }
-        guard let head = file.head else { return tr("I can't read it to check what it is.", "Я не могу прочитать его и проверить, что это.") }
-        if head.starts(with: alias) { return tr("It's an alias, so it can open something else.", "Это псевдоним: он может открыть что-то другое.") }
-        if path == real(home, home: home) || inside(usual) { return nil }
-        return tr("It's outside your usual folders.", "Это за пределами ваших обычных папок.")
-    }
-
-    /// Whether a file is marked executable, and its first bytes. `head` is nil when they cannot be
-    /// read, and empty for a folder or a file that is not there.
-    private static func peek(_ path: String) -> (executable: Bool, head: [UInt8]?) {
-        #if os(Windows)
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), !isFolder.boolValue else { return (false, []) }
-        let executable = false
-        #else
-        var info = stat()
-        guard stat(path, &info) == 0 else { return (false, errno == ENOENT || errno == ENOTDIR ? [] : nil) }
-        guard info.st_mode & 0o170000 == 0o100000 else { return (false, []) }   // not a regular file
-        let executable = info.st_mode & 0o111 != 0
+    /// Whether the user has opened this app before, or it never came from the web: what did is marked, and stays marked
+    /// wherever it is moved, until he agrees to open it.
+    private static func approved(_ path: String) -> Bool {
         #if canImport(Darwin)
-        // Still in iCloud (a size, but nothing on disk): reading it would wait for the download.
-        if info.st_size > 0, info.st_blocks == 0 { return (executable, nil) }
+        var mark = [UInt8](repeating: 0, count: 256)
+        let size = getxattr(path, "com.apple.quarantine", &mark, mark.count, 0, 0)
+        guard size >= 0 else { return errno == ENOATTR || errno == ENOENT }
+        let flags = String(decoding: mark[..<size], as: UTF8.self).prefix { $0 != ";" }
+        return Int(flags, radix: 16).map { $0 & 0x40 != 0 } ?? false
+        #else
+        return true
         #endif
-        #endif
-        guard let handle = FileHandle(forReadingAtPath: path) else { return (executable, nil) }
-        defer { try? handle.close() }
-        do { return (executable, Array(try handle.read(upToCount: 12) ?? Data())) }   // nil is an empty file, not a failure
-        catch { return (executable, nil) }
     }
 }

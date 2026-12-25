@@ -7,8 +7,11 @@ import TishkaCore
 /// thread. What is listed and what is left out is decided by `AccessibilityWalk`; this only fetches.
 final class AccessibilityReader: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.tishka.hands.accessibility", qos: .userInitiated)
-    /// Element #n of the last list is `nodes[n - 1]`. Touched on `queue` only.
+    /// Element #n of the last list is `nodes[n - 1]`. Touched on `queue` only, like `woken`.
     private var nodes: [AXUIElement] = []
+    /// The apps whose tree he asked for. Electron builds it only then, and works differently for as long as somebody asks.
+    private var woken: Set<pid_t> = []
+    private static let wake = "AXManualAccessibility"
 
     private static let timeout: Float = 1
     private static let attributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute,
@@ -21,22 +24,22 @@ final class AccessibilityReader: @unchecked Sendable {
     /// - Parameter display: the main display, in pt.
     func elements(of app: HandsApp, display: CGRect) async -> HandsScreen {
         await onQueue {
-            let element = AXUIElementCreateApplication(app.pid)
-            AXUIElementSetMessagingTimeout(element, Self.timeout)
-            // Electron apps build their tree only for someone who asks.
-            AXUIElementSetAttributeValue(element, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            let element = Self.app(app.pid)
+            if Self.copy(element, Self.wake) as? Bool != true, AXUIElementSetAttributeValue(element, Self.wake as CFString, kCFBooleanTrue) == .success {
+                self.woken.insert(app.pid)
+            }
             var windows = Self.copy(element, kAXWindowsAttribute) as? [AXUIElement] ?? []
             if let front = Self.element(Self.copy(element, kAXFocusedWindowAttribute) ?? Self.copy(element, kAXMainWindowAttribute)) {
                 windows.removeAll { CFEqual($0, front) }
                 windows.insert(front, at: 0)
             }
+            // An app that stopped answering is given up on at its first silence, not once per element.
+            var silent = false
             let described = windows.map { window -> AccessibilityWalk.Window<AXUIElement> in
-                let values = Self.values(window, Self.windowAttributes)
+                let values = Self.values(window, Self.windowAttributes, silent: &silent)
                 return AccessibilityWalk.Window(root: window, title: values[0] as? String ?? "", frame: Self.frame(values[1], values[2]),
                                                 minimized: values[3] as? Bool ?? false)
             }
-            // An app that stopped answering is given up on at its first silence, not once per element.
-            var silent = false
             let (screen, nodes) = AccessibilityWalk.list(windows: described, app: app.name, display: display) { node in
                 silent ? AccessibilityInfo() : Self.read(node, silent: &silent)
             }
@@ -45,27 +48,31 @@ final class AccessibilityReader: @unchecked Sendable {
         }
     }
 
+    /// The tree goes back to sleep where he woke it.
+    func rest() {
+        queue.async {
+            for pid in self.woken { AXUIElementSetAttributeValue(Self.app(pid), Self.wake as CFString, kCFBooleanFalse) }
+            self.woken = []
+        }
+    }
+
     /// What is at `point` (pt), or with nil what has the keyboard.
-    /// - Parameters:
-    ///   - front: the app the keys go to, as far as the system says.
-    ///   - under: the app to look in when the point is covered by one of Tishka's own click-through windows.
-    func inspect(at point: CGPoint?, front: HandsApp?, under: HandsApp?) async -> HandsTarget? {
+    /// - Parameter owner: the app whose window is there, or the one the keys go to. It is all that is known of a place that
+    ///   does not answer.
+    func inspect(at point: CGPoint?, owner: HandsApp?) async -> HandsTarget? {
         await onQueue {
-            let system = AXUIElementCreateSystemWide()
-            AXUIElementSetMessagingTimeout(system, Self.timeout)
             var hit: AXUIElement?
             if let point {
-                AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit)
+                AXUIElementCopyElementAtPosition(Self.system(), Float(point.x), Float(point.y), &hit)
                 // The drop sits where he last acted and lets clicks through; look at what is under it.
                 if let own = hit, Self.pid(own) == getpid() {
                     hit = nil
-                    if let under { AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(under.pid), Float(point.x), Float(point.y), &hit) }
+                    if let owner { AXUIElementCopyElementAtPosition(Self.app(owner.pid), Float(point.x), Float(point.y), &hit) }
                 }
             } else {
-                hit = Self.element(Self.copy(system, kAXFocusedUIElementAttribute))
+                hit = Self.focused()
             }
-            guard let hit else { return point == nil ? front.map { HandsTarget(app: $0.name, appID: $0.bundleID) } : nil }
-            return Self.described(hit, front: front)
+            return hit.map(Self.described) ?? owner.map { HandsTarget(app: $0.name, appID: $0.bundleID) }
         }
     }
 
@@ -73,20 +80,30 @@ final class AccessibilityReader: @unchecked Sendable {
     func inspect(_ id: Int) async -> HandsTarget? {
         await onQueue {
             guard self.nodes.indices.contains(id - 1) else { return nil }
-            let target = Self.described(self.nodes[id - 1], front: nil)
+            let target = Self.described(self.nodes[id - 1])
             return target.role == nil ? nil : target
         }
     }
 
-    private static func described(_ hit: AXUIElement, front: HandsApp?) -> HandsTarget {
-        let owner = NSRunningApplication(processIdentifier: pid(hit))
-        let secretive = owner == nil || NeverRead.matches(name: owner?.localizedName, bundleID: owner?.bundleIdentifier)
+    func hasKeyboard(_ id: Int) async -> Bool {
+        await onQueue { self.nodes.indices.contains(id - 1) && Self.focused().map { CFEqual($0, self.nodes[id - 1]) } ?? false }
+    }
+
+    /// The default button of the window, or the sheet, that has the keyboard.
+    /// - Parameter front: the app to ask for its window when nothing in it says that it has the keyboard.
+    func defaultButton(front: HandsApp?) async -> HandsTarget? {
+        await onQueue {
+            // A dialog whose buttons take no focus has the keyboard itself.
+            let window = Self.focused().map { Self.element(Self.copy($0, kAXTopLevelUIElementAttribute)) ?? $0 }
+                ?? front.flatMap { Self.element(Self.copy(Self.app($0.pid), kAXFocusedWindowAttribute)) }
+            return window.flatMap { Self.element(Self.copy($0, kAXDefaultButtonAttribute)) }.map(Self.described)
+        }
+    }
+
+    private static func described(_ hit: AXUIElement) -> HandsTarget {
         var silent = false
-        var target = AccessibilityWalk.target(hit: hit, secretive: secretive, parent: { element(copy($0, kAXParentAttribute)) },
-                                              read: { read($0, silent: &silent) })
-        target.app = owner?.localizedName ?? front?.name
-        target.appID = owner?.bundleIdentifier ?? front?.bundleID
-        return target
+        return AccessibilityWalk.target(hit: hit, in: NSRunningApplication(processIdentifier: pid(hit)).map(HandsApp.init),
+                                        parent: { element(copy($0, kAXParentAttribute)) }, read: { read($0, silent: &silent) })
     }
 
     /// The accessibility "press" on element #n. The pointer stays where it is.
@@ -116,11 +133,7 @@ final class AccessibilityReader: @unchecked Sendable {
     // MARK: - One round trip per element
 
     private static func read(_ element: AXUIElement, silent: inout Bool) -> AccessibilityInfo<AXUIElement> {
-        var result: CFArray?
-        let error = AXUIElementCopyMultipleAttributeValues(element, attributes, [], &result)
-        if error == .cannotComplete { silent = true }
-        guard error == .success, let values = result as? [Any], values.count == 9 else { return AccessibilityInfo() }
-        let role = values[0] as? String
+        let values = values(element, attributes, silent: &silent), role = values[0] as? String
         var value = values[5] as? String
         if value == nil, let number = values[5] as? NSNumber, stateful.contains(role ?? "") { value = number.stringValue }
         return AccessibilityInfo(role: role, subrole: values[1] as? String, title: values[2] as? String, description: values[3] as? String,
@@ -129,14 +142,28 @@ final class AccessibilityReader: @unchecked Sendable {
     }
 
     /// Several attributes at once; one that is missing comes back as something that is no string and no number.
-    private static func values(_ element: AXUIElement, _ names: CFArray) -> [Any] {
+    private static func values(_ element: AXUIElement, _ names: CFArray, silent: inout Bool) -> [Any] {
         var result: CFArray?
-        let count = CFArrayGetCount(names)
-        guard AXUIElementCopyMultipleAttributeValues(element, names, [], &result) == .success, let values = result as? [Any], values.count == count else {
-            return Array(repeating: NSNull(), count: count)
-        }
+        let count = CFArrayGetCount(names), error = AXUIElementCopyMultipleAttributeValues(element, names, [], &result)
+        if error == .cannotComplete { silent = true }
+        guard error == .success, let values = result as? [Any], values.count == count else { return Array(repeating: NSNull(), count: count) }
         return values
     }
+
+    private static func app(_ pid: pid_t) -> AXUIElement {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, timeout)
+        return app
+    }
+
+    private static func system() -> AXUIElement {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, timeout)
+        return system
+    }
+
+    /// What has the keyboard, in whichever app.
+    private static func focused() -> AXUIElement? { element(copy(system(), kAXFocusedUIElementAttribute)) }
 
     private static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         var value: CFTypeRef?

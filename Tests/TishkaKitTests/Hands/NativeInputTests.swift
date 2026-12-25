@@ -66,10 +66,10 @@ extension CGEvent {
     @Test func namedKeysSitInTheSamePlaceOnEveryKeyboard() async throws {
         let input = sink.input(layout: KeyLayout(current: ["a": .init(code: 12)]))
         for name in ["return", "kpenter", "tab", "escape", "backspace", "forwarddelete", "pagedown", "f5", "left"] {
-            try await input.key(KeyCombo(modifiers: name == "tab" ? [.control, .option, .function] : [], key: name), repeats: 1)
+            try await input.key(KeyCombo(modifiers: name == "tab" ? [.control, .option] : [], key: name), repeats: 1)
         }
         #expect(sink.events.filter { $0.type == .keyDown }.map(\.keyCode) == [36, 76, 48, 53, 51, 117, 121, 96, 123])
-        #expect(sink.events[4].modifiers == [.maskControl, .maskAlternate, .maskSecondaryFn])
+        #expect(sink.events[4].modifiers == [.maskControl, .maskAlternate])
     }
 
     @Test func aComboThatNamesNoKeyPressesNothing() async {
@@ -102,7 +102,8 @@ extension CGEvent {
             withUnsafeCurrentTask { $0?.cancel() }
             try? await input.hold(KeyCombo(key: "a"), seconds: 1)
             try? await input.key(KeyCombo(key: "a"), repeats: 2)
-            try? await input.type("a\nb")
+            try? await input.type("a")
+            try? await input.type("\n")
         }
         await stopped.value
         #expect(sink.events.isEmpty)
@@ -151,6 +152,22 @@ extension CGEvent {
         #expect(sink.events.allSatisfy { $0.location == point && $0.isTishkas })
         #expect(sink.events.dropFirst().map(\.clicks) == [1, 1, 2, 2, 3, 3])
         #expect(sink.events.dropFirst().allSatisfy { $0.modifiers == [.maskCommand, .maskShift] })
+    }
+
+    @Test func aStopComesBetweenTwoClicksAndTwoNotches() async {
+        let input = sink.input(pace: NativeInput.Pace(click: 5, scroll: 5))
+        let rows: [(events: Int, act: @MainActor () async throws -> Void)] = [
+            (3, { try await input.click(at: .zero, button: .left, count: 3, modifiers: []) }),
+            (2, { try await input.scroll(at: .zero, direction: .down, amount: 3, modifiers: []) }),
+        ]
+        for row in rows {
+            sink.events = []
+            let going = Task { try await row.act() }
+            await sink.eventually { sink.events.count == row.events }
+            going.cancel()
+            _ = await going.result
+            #expect(sink.events.count == row.events, "moved there, and did it once")
+        }
     }
 
     @Test func rightAndMiddleClicksUseTheirOwnButtons() async throws {

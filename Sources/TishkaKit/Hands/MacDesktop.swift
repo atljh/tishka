@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import TishkaCore
+import UniformTypeIdentifiers
 
 /// The Mac as Tishka's hands use it: what is in front, what is on screen, the keyboard and the
 /// pointer. Nothing here decides anything: `HandsEngine` and its gate have said yes before any of
@@ -36,7 +37,7 @@ import TishkaCore
 
     private var display: CGRect { CGDisplayBounds(CGMainDisplayID()) }
     var screenSize: CGSize { display.size }
-    var pointer: CGPoint { CGEvent(source: nil)?.location ?? .zero }
+    private var pointer: CGPoint { CGEvent(source: nil)?.location ?? .zero }
 
     /// The windows on screen that are not Tishka's, front to back. Their places and owners are no
     /// secret: reading them needs no permission.
@@ -124,7 +125,7 @@ import TishkaCore
         do {
             switch place {
             case .url(let text):
-                guard let url = URL(string: text), ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { throw unopened }
+                guard let url = URL(string: text) else { throw unopened }
                 opened = try await NSWorkspace.shared.open(url, configuration: configuration)
             case .path(let path):
                 let url = URL(fileURLWithPath: path)
@@ -136,6 +137,20 @@ import TishkaCore
             throw unopened
         }
         return opened.processIdentifier == getpid() ? nil : HandsApp(opened)
+    }
+
+    /// Asks the system, which may have to wait for a disk: off the main thread.
+    func opener(of path: String) async -> HandsOpener? {
+        await Task.detached {
+            let url = URL(fileURLWithPath: path)
+            guard let app = NSWorkspace.shared.urlForApplication(toOpen: url) else { return nil }
+            let file = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey, .isAliasFileKey])
+            let folder = file?.isDirectory == true && file?.isPackage == false
+            let kind = folder ? UTType.folder : UTType(filenameExtension: url.pathExtension)
+            // An alias opens whatever it points at, whatever its own name says.
+            let usual = file?.isAliasFile == false && kind.flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) } == app
+            return HandsOpener(name: app.deletingPathExtension().lastPathComponent, usual: usual, folder: folder)
+        }.value
     }
 
     func locateApp(_ name: String) async -> String? {
@@ -161,11 +176,14 @@ import TishkaCore
         return AppMatch.pick(name, among: shown) ?? AppMatch.pick(name, among: running)
     }
 
-    func clipboard() -> HandsClipboard {
-        HandsClipboard(text: NSPasteboard.general.string(forType: .string) ?? "", change: clipboardChange)
-    }
+    func clipboard(reading: Bool) -> HandsClipboard { Self.clipboard(.general, reading: reading) }
 
-    var clipboardChange: Int { NSPasteboard.general.changeCount }
+    static func clipboard(_ board: NSPasteboard, reading: Bool) -> HandsClipboard {
+        // A copied file brings its name along as text. The kinds alone are no secret: asking for them tells nobody.
+        let kinds = board.pasteboardItems?.flatMap(\.types) ?? []
+        let isText = kinds.contains(.string) && !kinds.contains { [.fileURL, .tiff, .png].contains($0) }
+        return HandsClipboard(change: board.changeCount, isText: isText, text: reading && isText ? board.string(forType: .string) : nil)
+    }
 
     // MARK: - Looking
 
@@ -176,10 +194,20 @@ import TishkaCore
 
     func inspect(at point: CGPoint?) async -> HandsTarget? {
         guard AXIsProcessTrusted() else { return nil }
-        return await reader.inspect(at: point, front: NSWorkspace.shared.frontmostApplication.map(HandsApp.init), under: point.flatMap(owner(at:)))
+        return await reader.inspect(at: point, owner: point.map(owner(at:)) ?? NSWorkspace.shared.frontmostApplication.map(HandsApp.init))
+    }
+
+    /// Read off the windows on screen: the app itself still names the field that had the keyboard before.
+    func openMenu() async -> HandsTarget? {
+        guard let menu = othersWindows().first(where: { $0.layer == Int(CGWindowLevelForKey(.popUpMenuWindow)) }) else { return nil }
+        let there = await inspect(at: CGPoint(x: menu.frame.midX, y: menu.frame.midY))
+        // Other things can float as high as a menu. One that does not say what it is, is taken for one.
+        return there?.role?.hasPrefix("AXMenu") == false ? nil : HandsTarget(role: "AXMenuItem", app: there?.app, appID: there?.appID)
     }
 
     func inspect(element id: Int) async -> HandsTarget? { await reader.inspect(id) }
+    func hasKeyboard(element id: Int) async -> Bool { await reader.hasKeyboard(id) }
+    func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
     func screenshot(region: CGRect?, longEdge: Int) async throws -> HandsShot {
         try await ScreenCapture.jpeg(region: region, longEdge: longEdge)
@@ -189,68 +217,67 @@ import TishkaCore
 
     func point(at point: CGPoint) async { await drop.glide(to: point) }
 
-    func perform(_ input: HandsInput) async throws {
-        if let reason = Self.refusal(of: input, keyboardIsOurs: NSApplication.shared.keyWindow != nil,
-                                     windows: NSApplication.shared.windows, screenHeight: display.height) {
-            throw HandsError(reason)
-        }
-        switch input {
+    func focus(element id: Int) async throws { try await reader.focus(id) }
+
+    func perform(_ action: HandsAction, in app: HandsApp?) async throws {
+        if let reason = Self.refusal(of: action, windows: NSApplication.shared.windows, screenHeight: display.height) { throw HandsError(reason) }
+        switch action {
         case .click(let at, let button, let count, let modifiers):
-            try await self.input.click(at: at, button: button, count: count, modifiers: modifiers)
+            try await input.click(at: at, button: button, count: count, modifiers: modifiers)
         case .move(let to):
-            try self.input.move(to: to)
+            try input.move(to: to)
         case .drag(let from, let to, let modifiers):
             async let arrived: Void = drop.glide(to: to)   // the drop travels with the drag
-            try await self.input.drag(from: from, to: to, modifiers: modifiers)
+            try await input.drag(from: from, to: to, modifiers: modifiers)
             await arrived
         case .scroll(let at, let direction, let amount, let modifiers):
-            try await self.input.scroll(at: at, direction: direction, amount: amount, modifiers: modifiers)
-        case .type(let text):
-            try await whileInFront { try await self.input.type(text) }
+            try await input.scroll(at: at ?? pointer, direction: direction, amount: amount, modifiers: modifiers)
+        case .type(let text), .typeInto(_, let text):   // the element has the keyboard by now
+            try await whileInFront(app) { try await self.input.type(text) }
         case .key(let combo, let repeats):
-            try await whileInFront { try await self.input.key(combo, repeats: repeats) }
-        case .hold(let combo, let seconds):
-            try await whileInFront { try await self.input.hold(combo, seconds: seconds) }
-        case .press(let id):
+            try await whileInFront(app) { try await self.input.key(combo, repeats: repeats) }
+        case .holdKey(let combo, let seconds):
+            try await whileInFront(app) { try await self.input.hold(combo, seconds: seconds) }
+        case .pressElement(let id):
             try await reader.press(id)
-        case .focus(let id):
-            try await reader.focus(id)
+        default: break   // nothing for the pointer, the keyboard or an element
         }
     }
 
-    /// Keys go to whichever app is in front, and the user can bring another one there in the middle of
-    /// a long text or a held key: the rest of them stays unsent.
-    private func whileInFront(_ send: @escaping @MainActor () async throws -> Void) async throws {
-        let center = NSWorkspace.shared.notificationCenter, front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        let sending = Task { try await send() }
-        let token = center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: nil) { note in
-            if (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier != front { sending.cancel() }
-        }
-        defer { center.removeObserver(token) }
+    /// Keys go to whatever has the keyboard, and the user can bring another app there at any moment, in the middle of a long
+    /// text too, or click into one of Tishka's own windows: from then on nothing more is sent.
+    private func whileInFront(_ app: HandsApp?, _ keys: @escaping @MainActor () async throws -> Void) async throws {
+        let news = [(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification), (.default, NSWindow.didBecomeKeyNotification)]
+        try await Self.send(keys, unless: news) { NSApplication.shared.keyWindow != nil || app.map { !self.isFront($0.pid) } == true }
+    }
+
+    /// Sends `keys` until `elsewhere` holds. It is asked before the first of them and at each of the `news`.
+    static func send(_ keys: @escaping @MainActor () async throws -> Void, unless news: [(NotificationCenter, Notification.Name)],
+                     _ elsewhere: @escaping @MainActor () -> Bool) async throws {
+        let sending = Task { try await keys() }
+        let look: @MainActor () -> Void = { if elsewhere() { sending.cancel() } }
+        let tokens = news.map { center, name in (center, center.addObserver(forName: name, object: nil, queue: nil) { _ in MainActor.assumeIsolated(look) }) }
+        defer { for (center, token) in tokens { center.removeObserver(token) } }
+        look()   // nothing has gone out yet: `sending` begins when this waits for it
         do {
             try await withTaskCancellationHandler { try await sending.value } onCancel: { sending.cancel() }
         } catch is CancellationError where !Task.isCancelled {
-            throw HandsError("another app came to the front while the keys were going out, so the rest of them did not; look again first")
+            throw HandsError("something else has the keyboard now, so the keys, or the rest of them, were not sent; look again first")
         }
     }
 
-    /// He works in other apps only. A click on his own island, or keys while one of his windows has
-    /// the keyboard, would be Tishka operating Tishka; screenshots leave his windows out, so the
-    /// model cannot know they are there. Returns why not, for the model to read.
+    /// He works in other apps only. A click on his own island would be Tishka operating Tishka; screenshots leave his
+    /// windows out, so the model cannot know they are there. Returns why not, for the model to read.
     // ponytail: any of his windows at the point counts, even one behind another app's; compare window order if a settings window left open gets in the way.
-    static func refusal(of input: HandsInput, keyboardIsOurs: Bool, windows: [NSWindow], screenHeight: CGFloat) -> String? {
-        func ours(_ point: CGPoint) -> Bool {
-            let spot = CGPoint(x: point.x, y: screenHeight - point.y)   // AppKit counts from the bottom
-            return windows.contains { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.contains(spot) }
+    static func refusal(of action: HandsAction, windows: [NSWindow], screenHeight: CGFloat) -> String? {
+        let points: [CGPoint] = switch action {
+        case .click(let at, _, _, _): [at]
+        case .drag(let from, let to, _): [from, to]
+        default: []
         }
-        let covered = "\(AppInfo.name)'s own window covers that point (screenshots leave it out); use press_element or a keyboard shortcut instead"
-        switch input {
-        case .click(let at, _, _, _): return ours(at) ? covered : nil
-        case .drag(let from, let to, _): return ours(from) || ours(to) ? covered : nil
-        case .type, .key, .hold:
-            return keyboardIsOurs ? "\(AppInfo.name)'s own window has the keyboard, so the keys would go to \(AppInfo.name); look again first" : nil
-        case .move, .scroll, .press, .focus: return nil
-        }
+        let spots = points.map { CGPoint(x: $0.x, y: screenHeight - $0.y) }   // AppKit counts from the bottom
+        guard windows.contains(where: { $0.isVisible && !$0.ignoresMouseEvents && spots.contains(where: $0.frame.contains) }) else { return nil }
+        return "\(AppInfo.name)'s own window covers that point (screenshots leave it out); use press_element or a keyboard shortcut instead"
     }
 
     // MARK: - A task's beginning and end
@@ -263,6 +290,7 @@ import TishkaCore
     func end() {
         esc.stop()
         drop.hide()
+        reader.rest()
     }
 
     func say(_ text: String) {

@@ -20,9 +20,8 @@ import CoreGraphics
     let post: @MainActor (IslandEvent) -> Void
     let questions = HandsQuestions()
     var run: HandsRun?
-    /// What is typed and not yet run at each app's prompt, by bundle id (else name). It outlives a task:
-    /// what one leaves on a line, the next one's Return would run. Never sent anywhere.
-    var typed: [String: String] = [:]
+    /// Why nobody is at the Mac right now.
+    private var absences: Set<Absence> = []
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
@@ -49,7 +48,7 @@ import CoreGraphics
     public func instant(_ text: String) async -> HandsReply? {
         if let command = MacCommand.match(text) { return await runMac(command, own: true).reply }
         guard let quick = InstantCommand.match(text), let command = await resolve(quick) else { return nil }
-        guard run == nil, !questions.isPending else { return HandsReply(busy) }
+        if let obstacle { return HandsReply(obstacle) }
         let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), own: true) { try await self.instantly(command, $0) }
         return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."))
     }
@@ -58,7 +57,7 @@ import CoreGraphics
     /// whatever happens comes back as the outcome, and the island has been told already.
     public func run(task: String) async -> HandsOutcome {
         let task = String(task.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
-        guard run == nil, !questions.isPending else { return HandsOutcome(state: .failed, error: busy) }
+        if let obstacle { return HandsOutcome(state: .failed, error: obstacle) }
         guard !task.isEmpty else {
             return HandsOutcome(state: .failed, error: tr("Tell me what to do on your Mac.", "Скажите, что сделать на вашем Mac."))
         }
@@ -87,6 +86,14 @@ import CoreGraphics
         if let run { halt(run, away ? .away : .user) } else { questions.cancel() }
     }
 
+    /// The screen locked or went dark, the Mac sleeps, another user is on; or that is over. Until all of it is, no task
+    /// begins, whoever asks for one.
+    public func absence(_ why: Absence, _ away: Bool) {
+        guard away else { return _ = absences.remove(why) }
+        absences.insert(why)
+        stop(away: true)
+    }
+
     /// The user's answer to a question. false: that question is not waiting any more.
     @discardableResult public func answer(_ id: String, approved: Bool) -> Bool {
         questions.resolve(id, approved)
@@ -97,7 +104,7 @@ import CoreGraphics
     /// Runs `body` as the one task in progress. The first thing the island hears is "Getting
     /// ready", the last is that the work is over, on every way out.
     private func lifecycle(_ task: String, own: Bool, _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
-        let run = HandsRun(task: task, own: own, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), clipboard: desktop.clipboardChange)
+        let run = HandsRun(task: task, own: own, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
         self.run = run
         doing(tr("Getting ready", "Готовлюсь"), run)
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
@@ -147,7 +154,7 @@ import CoreGraphics
     }
 
     func halt(_ run: HandsRun, _ reason: HandsRun.Stop) {
-        guard self.run === run, run.stop == nil else { return }
+        guard run.stop == nil else { return }
         run.stop = reason
         run.job?.cancel()
     }
@@ -211,10 +218,15 @@ import CoreGraphics
     /// Text that may come from a model or from the screen, as the island shows it.
     private func line(_ text: String) -> String { text.oneLine.clipped(HandsLimits.statusCharacters) }
 
-    var busy: String {
-        run != nil
-            ? tr("My hands are busy with another task. Press Esc twice to stop it.", "Мои руки заняты другой задачей. Нажмите Esc дважды, чтобы остановить её.")
-            : tr("I'm still waiting for your answer to my last question.", "Я ещё жду вашего ответа на прошлый вопрос.")
+    /// Why nothing new can begin now.
+    var obstacle: String? {
+        if !absences.isEmpty {
+            return tr("Your screen is locked or dark, so I'm not touching anything.", "Экран заблокирован или погас, поэтому я ничего не трогаю.")
+        }
+        if run != nil {
+            return tr("My hands are busy with another task. Press Esc twice to stop it.", "Мои руки заняты другой задачей. Нажмите Esc дважды, чтобы остановить её.")
+        }
+        return questions.isPending ? tr("I'm still waiting for your answer to my last question.", "Я ещё жду вашего ответа на прошлый вопрос.") : nil
     }
 }
 
@@ -227,8 +239,12 @@ import CoreGraphics
     let own: Bool
     /// Five minutes from the start, questions and setup included.
     let deadline: Date
-    /// The clipboard's change count at the start. While it stays the same, what is there is what the user copied, a password perhaps.
-    let clipboard: Int
+    /// One provider, with its model and address, from the first step to the last.
+    var llm: any LLMClient
+    /// The action that is about to run copies something, and the clipboard's change count right after the last one that did.
+    /// Anything else on the clipboard is the user's, a password perhaps.
+    var copies = false
+    var copied: Int?
     var job: Task<HandsOutcome, Never>?
     var stop: Stop?
     /// A command that takes no model to work out.
@@ -258,10 +274,7 @@ import CoreGraphics
     /// The title of the control a click landed on, for the record.
     var hit: String?
 
-    init(task: String, own: Bool, deadline: Date, clipboard: Int) {
-        self.task = task; self.own = own; self.deadline = deadline; self.clipboard = clipboard
+    init(task: String, own: Bool, deadline: Date, llm: any LLMClient) {
+        self.task = task; self.own = own; self.deadline = deadline; self.llm = llm
     }
-
-    /// A point of the screenshot, on the screen.
-    func pt(_ px: CGPoint) -> CGPoint { CGPoint(x: Double(px.x) * scale, y: Double(px.y) * scale) }
 }

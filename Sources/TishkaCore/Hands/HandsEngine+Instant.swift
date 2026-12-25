@@ -1,67 +1,52 @@
 import Foundation
 
-/// An instant command that is known to name something real.
-enum InstantPlan: Equatable {
-    /// nil: the app is installed but not open.
-    case quit(HandsApp?, said: String)
-    case open(String)
-    case scroll(ScrollDirection, amount: Int)
-    case key(KeyCombo)
-}
-
 // Commands carried out at once, with no model: the hands' own ("open Safari", "next tab") and the Mac's ("lock the screen").
 extension HandsEngine {
     /// nil: it reads like a command but names nothing he can find ("open a new tab", "quit the
     /// browser"). That is for a model to work out, not for an error.
-    func resolve(_ command: InstantCommand) async -> InstantPlan? {
+    func resolve(_ command: InstantCommand) async -> HandsAction? {
         switch command {
         case .quit(let said):
-            if let app = running(said) { return .quit(app, said: app.name) }
-            return await desktop.locateApp(said) != nil ? .quit(nil, said: said) : nil
+            if let app = running(said) { return .quitApp(app.name) }
+            return await desktop.locateApp(said) != nil ? .quitApp(said) : nil
         case .open(let said):
             if case .app(let name) = await offMain({ [home] in OpenRules.target(said, home: home) }), await desktop.locateApp(name) == nil { return nil }
             return .open(said)
         case .scroll(let direction, let amount):
-            return .scroll(direction, amount: amount)
+            return .scroll(at: nil, direction: direction, amount: amount, modifiers: [])
         case .key(let written):
             guard let combo = try? KeyCombo.parse(written), combo.key != nil else { return nil }
-            return .key(combo)
+            return .key(combo, repeats: 1)
         }
     }
 
-    func instantly(_ plan: InstantPlan, _ run: HandsRun) async throws -> HandsOutcome {
-        let action: HandsAction, input: HandsInput
-        switch plan {
-        case .quit(let app, let said):
+    func instantly(_ action: HandsAction, _ run: HandsRun) async throws -> HandsOutcome {
+        switch action {
+        case .quitApp(let said):
             // Quitting and opening need no permission at all, and never show the drop.
-            guard let app else { return ended(run, .done, tr("\(said) isn't open.", "Приложение \(said) не запущено.")) }
-            guard try await gate(.quitApp(app.name), run) else { return ended(run, .stopped, tr("I left \(app.name) open.", "Не стал закрывать \(app.name).")) }
+            guard try await gate(action, run) else { return ended(run, .stopped, tr("I left \(said) open.", "Не стал закрывать \(said).")) }
+            guard let app = run.quitting else { return ended(run, .done, tr("\(said) isn't open.", "Приложение \(said) не запущено.")) }
             guard desktop.quit(app) else {
                 throw HandsError(tr("\(app.name) didn't take my request to quit.", "\(app.name) не ответил на просьбу закрыться."))
             }
-            run.acted.append(HandsDoing.phrase(.quitApp(app.name)))
+            run.acted.append(HandsDoing.phrase(action))
             return ended(run, .done, tr("Quit \(app.name).", "Закрыл \(app.name)."))
         case .open(let said):
             // The same gate as the model's `open`: a program, an alias or an odd place asks first.
-            guard try await gate(.open(said), run), let place = run.opening else {
+            guard try await gate(action, run), let place = run.opening else {
                 return ended(run, .stopped, tr("I didn't open \(said).", "Я не стал открывать \(said)."))
             }
             run.app = try await desktop.open(place)
-            run.acted.append(HandsDoing.phrase(.open(said)))
+            run.acted.append(HandsDoing.phrase(action))
             return ended(run, .done, tr("Opened \(said).", "Открыл \(said)."))
-        case .scroll(let direction, let amount):
-            action = .scroll(at: nil, direction: direction, amount: amount, modifiers: [])
-            input = .scroll(at: desktop.pointer, direction: direction, amount: amount, modifiers: [])
-        case .key(let combo):
-            action = .key(combo, repeats: 1)
-            input = .key(combo, repeats: 1)
+        default: break
         }
         // A scroll or a key needs Accessibility only.
         try await setup(run, needScreen: false)
-        await prepare(run)
+        try await prepare(run)
         do {
             guard try await gate(action, run) else { return ended(run, .stopped, tr("OK, I left it.", "Хорошо, не трогаю.")) }
-            try await desktop.perform(input)
+            try await desktop.perform(action, in: run.app)
         } catch let error as HandsError {
             if error.refused { return ended(run, .stopped, error.message) }
             throw HandsError(tr("That didn't work.", "Не получилось."))   // the reason itself is worded for a model
@@ -186,7 +171,7 @@ extension HandsEngine {
 
     /// Asks, and does `yes` only after an Allow. How it went is the reply, and nothing else.
     private func confirmed(_ question: String, no: String, yes: () async throws -> String) async throws -> String {
-        guard run == nil, !questions.isPending else { throw HandsError(busy) }
+        if let obstacle { throw HandsError(obstacle) }
         return try await ask(question, nil) ? try await yes() : no
     }
 

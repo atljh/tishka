@@ -10,7 +10,7 @@ import Foundation
 
     /// - Parameter announce: called once the question can be answered, with its id.
     func ask(until deadline: Date, clock: any HandsClock, announce: (String) -> Void) async -> Bool {
-        guard pending == nil, !Task.isCancelled else { return false }
+        guard !Task.isCancelled else { return false }
         let id = String(UUID().uuidString.prefix(8)).lowercased()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in

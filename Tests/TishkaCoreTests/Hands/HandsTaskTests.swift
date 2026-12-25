@@ -9,13 +9,13 @@ import Testing
     // MARK: - How a task begins and ends
 
     @Test func aTaskRunsItsActionsAndEndsWithTheModelsLastSentence() async {
-        rig.show(fiveButtons)
+        rig.show(fiveLinks)
         rig.llm.then(.calls(("plan", ["steps": "1. Press Item 2\n2. Say so"]), ("press_element", ["element": 2, "say": "Step 1: pressing it"])),
                      .says("I pressed Item 2."))
         let outcome = await rig.engine.run(task: "press item 2")
 
         #expect(outcome == HandsOutcome(state: .done, actions: ["Pressing “Item 2”"], notes: ["Step 1: pressing it", "I pressed Item 2."], app: "TextEdit"))
-        #expect(rig.desktop.inputs == [.press(element: 2)])
+        #expect(rig.desktop.inputs == [.pressElement(2)])
         // The island hears "Getting ready" first and "no more work" last, and one closing event.
         #expect(rig.works.first == WorkStatus(doing: "Getting ready", task: "press item 2", step: 0))
         #expect(rig.works.last == .some(nil))
@@ -63,11 +63,29 @@ import Testing
         async let running = rig.engine.run(task: "long")
         await rig.eventually("the model is being asked") { rig.llm.requests.count == 1 }
         rig.engine.stop()
+        rig.engine.absence(.locked, true)   // he may stop him and lock the Mac: the first reason is the one that counts
         let outcome = await running
         #expect(outcome.state == .stopped && outcome.notes == ["You stopped me."])
         // The user's own doing: the island is told it was interrupted, not that something failed.
         #expect(rig.last?.interrupted == true && rig.last?.mood == nil)
         #expect(rig.desktop.ended == 1 && rig.works.last == .some(nil))
+    }
+
+    /// The quick check can take twenty seconds, and a disk that has to wake up nearly as long.
+    @Test func whatHeHasGivenUpIsNeitherAskedAboutNorOpened() async {
+        rig.show(fiveLinks)
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Message")
+        rig.llm.quickCheck(.says("no idea"))
+        rig.llm.duringCheck { [rig] in await rig.engine.stop() }
+        rig.llm.then(.calls(Tool.key("Return")))
+        #expect(await rig.engine.run(task: "send it").notes == ["You stopped me."])
+        rig.desktop.opener = { [rig] _ in
+            rig.engine.stop()
+            return HandsOpener(name: "Finder", usual: true, folder: true)
+        }
+        rig.llm.then(.calls(Tool.open("~/Documents")))
+        #expect(await rig.engine.run(task: "open my documents").notes == ["You stopped me."])
+        #expect(rig.questions.isEmpty && rig.desktop.inputs.isEmpty && rig.desktop.opened.isEmpty)
     }
 
     @Test func escTwiceStopsThroughTheDesktop() async {
@@ -79,7 +97,7 @@ import Testing
     }
 
     @Test func stopInterruptsAWaitAndAHeldKey() async {
-        rig.show(fiveButtons)
+        rig.show(fiveLinks)
         rig.llm.then(.calls(("wait", ["seconds": 30, "say": ""])))
         async let waiting = rig.engine.run(task: "wait")
         await rig.eventually("the wait started") { rig.clock.waits.contains(30) }
@@ -87,10 +105,10 @@ import Testing
         #expect(await waiting.notes == ["You stopped me."])
 
         let held = Rig()
-        held.show(fiveButtons)
+        held.show(fiveLinks)
         held.llm.then(.calls(("hold_key", ["keys": "space", "seconds": 200, "say": ""])))
         held.desktop.during = { [clock = held.clock] input in
-            if case .hold(_, let seconds) = input { try await clock.sleep(until: clock.now.addingTimeInterval(seconds)) }
+            if case .holdKey(_, let seconds) = input { try await clock.sleep(until: clock.now.addingTimeInterval(seconds)) }
         }
         async let holding = held.engine.run(task: "hold")
         await held.eventually("the key is down") { held.clock.waits.contains(200) }
@@ -100,19 +118,25 @@ import Testing
     }
 
     @Test func fiveMinutesIsTheLimitQuestionsIncluded() async {
-        rig.show([button(1, "Send")] + fiveButtons.dropFirst())
+        rig.show([button(1, "Send")] + fiveLinks.dropFirst())
         rig.llm.then(.calls(("press_element", ["element": 1, "say": ""])))
-        rig.onQuestion = { [clock = rig.clock] confirm in
-            // The question may not outlive the task: its deadline is the nearer of the two.
-            #expect(confirm.deadline == clock.now.addingTimeInterval(120))
-        }
+        rig.onQuestion = { [clock = rig.clock] confirm in #expect(confirm.deadline == clock.now.addingTimeInterval(120)) }
         async let running = rig.engine.run(task: "send it")
-        await rig.eventually("asked") { rig.questions == ["Click “Send”?"] }
+        await rig.eventually("asked") { rig.questions == ["Click “Send” in TextEdit?"] }
         rig.clock.advance(by: 121)   // no answer is a no
         await rig.eventually("carried on") { rig.llm.requests.count == 2 }
         #expect(rig.statuses.contains("OK, not doing that"))
         #expect(rig.desktop.inputs.isEmpty)
         _ = await running
+
+        // The question may not outlive the task: its deadline is the nearer of the two.
+        let near = Rig()
+        near.show([button(1, "Send")] + fiveLinks.dropFirst())
+        near.llm.before { [clock = near.clock] n in if n == 1 { clock.advance(by: 240) } }
+        near.llm.then(.calls(Tool.press(1)))
+        near.answers = [false]
+        _ = await near.engine.run(task: "send it")
+        #expect(near.events.compactMap(\.confirm).map { $0.deadline.timeIntervalSince(near.clock.now) } == [60])
 
         let late = Rig()
         late.llm.then(.hang)
@@ -122,11 +146,18 @@ import Testing
         let outcome = await slow
         #expect(outcome.state == .stopped && outcome.notes == ["I stopped after 5 minutes."])
         #expect(late.last?.mood == .failed && late.last?.turnEnded == true)
+
+        // It can run out while he looks. The timer is heard only after that, and by then he would have clicked.
+        let last = Rig()
+        last.show(fiveLinks)
+        last.desktop.whilePointing = { [clock = last.clock] in clock.advance(by: 301) }
+        last.llm.then(.calls(Tool.click(5, 5)))
+        #expect(await last.engine.run(task: "click").notes == ["I stopped after 5 minutes."] && last.desktop.inputs.isEmpty)
     }
 
     @Test func thirtyStepsIsTheLimit() async {
-        rig.show(fiveButtons)
-        for n in 1...31 { rig.llm.then(.calls(("key", ["keys": .string("f\(n % 12 + 1)"), "repeat": JSONValue(n), "say": ""]))) }
+        rig.show(fiveLinks)
+        for n in 1...31 { rig.llm.then(.calls(Tool.key("Down", times: n))) }
         let outcome = await rig.engine.run(task: "keep going")
         #expect(outcome.state == .stopped && outcome.notes.last == "I stopped after 30 steps.")
         #expect(rig.llm.requests.count == 30)
@@ -135,7 +166,7 @@ import Testing
     }
 
     @Test func theFourthIdenticalStepIsGoingInCircles() async {
-        rig.show(fiveButtons)
+        rig.show(fiveLinks)
         for _ in 1...6 { rig.llm.then(.calls(("press_element", ["element": 3, "say": ""]))) }
         let outcome = await rig.engine.run(task: "again")
         #expect(outcome.notes.last == "I was going in circles, so I stopped.")
@@ -143,7 +174,7 @@ import Testing
     }
 
     @Test func twoStepsTakingTurnsIsGoingInCirclesToo() async {
-        rig.show(fiveButtons)
+        rig.show(fiveLinks)
         for n in 1...10 { rig.llm.then(.calls(("press_element", ["element": JSONValue(n % 2 + 1), "say": ""]))) }
         let outcome = await rig.engine.run(task: "back and forth")
         #expect(outcome.notes.last == "I was going in circles, so I stopped.")
@@ -158,7 +189,7 @@ import Testing
     }
 
     @Test func anErrorAfterActingSaysWhatWasDoneBefore() async {
-        rig.show(fiveButtons)
+        rig.show(fiveLinks)
         rig.llm.then(.calls(("press_element", ["element": 1, "say": ""]), ("key", ["keys": "cmd+t", "repeat": 1, "say": ""])),
                      .fail(CocoaError(.fileNoSuchFile)))
         let outcome = await rig.engine.run(task: "do it")
@@ -190,9 +221,9 @@ import Testing
     @Test func theTaskStaysInItsAppUnlessHeMovedItHimself() async {
         let notes = HandsApp(name: "Notes", bundleID: "com.apple.Notes", pid: 20)
         rig.desktop.running = [rig.desktop.front!, notes, mail]
-        rig.show(fiveButtons)
-        rig.show(fiveButtons, app: "Notes")
-        rig.show(fiveButtons, app: "Mail")
+        rig.show(fiveLinks)
+        rig.show(fiveLinks, app: "Notes")
+        rig.show(fiveLinks, app: "Mail")
         rig.llm.then(.calls(Tool.wait(1)), .calls(Tool.press(1)), .says("Done."))
         rig.desktop.during = { [rig] _ in rig.desktop.front = notes }   // what he presses in step 2 opens Notes
         async let running = rig.engine.run(task: "stay")
@@ -211,8 +242,8 @@ import Testing
         rig.desktop.running = [rig.desktop.front!, safari]
         rig.desktop.opens = safari
         rig.desktop.opensAtOnce = false
-        rig.show(fiveButtons)
-        rig.show(fiveButtons, app: "Safari")
+        rig.show(fiveLinks)
+        rig.show(fiveLinks, app: "Safari")
         rig.llm.then(.calls(Tool.open("Safari")), .calls(Tool.screenshot))
         let outcome = await rig.engine.run(task: "look something up")
         #expect(rig.desktop.reads == ["TextEdit", "Safari", "Safari"], "the app it was opened from does not take the task back")
@@ -225,8 +256,8 @@ import Testing
         rig.desktop.running = [rig.desktop.front!, launcher, game]
         rig.desktop.installed["Launcher"] = "/Applications/Test Launcher.app"
         rig.desktop.opens = launcher
-        rig.show(fiveButtons)
-        rig.show(fiveButtons, app: "Game")
+        rig.show(fiveLinks)
+        rig.show(fiveLinks, app: "Game")
         rig.llm.then(.calls(Tool.open("Launcher")), .says("Done."))
         rig.llm.before { [rig] n in await MainActor.run { if n == 1 { rig.desktop.opensAtOnce = false } } }
         rig.desktop.whileOpening = { [rig] in rig.desktop.front = game }
@@ -234,9 +265,93 @@ import Testing
         #expect(rig.desktop.reads == ["TextEdit", "Game"])
     }
 
+    /// The user reads his mail while a task works in TextEdit. Whatever becomes of TextEdit, the task does not move into Mail.
+    @Test func whenTheTasksAppClosesTheTaskEnds() async {
+        rig.desktop.running = [rig.desktop.front!, mail]
+        rig.show(fiveLinks)
+        rig.show(fiveLinks, app: "Mail")
+        rig.llm.then(.calls(Tool.press(1)), .calls(Tool.screenshot), .calls(Tool.press(2)), .calls(Tool.press(3)))
+        rig.llm.before { [rig] n in await MainActor.run { if n == 3 { (rig.desktop.front, rig.desktop.running) = (mail, [mail]) } } }
+        let outcome = await rig.engine.run(task: "stay")
+        #expect(outcome.state == .stopped && outcome.notes == ["TextEdit closed, so I stopped. Before that I did: Pressing “Item 1”."])
+        #expect(rig.desktop.inputs == [.pressElement(1)] && !rig.desktop.reads.contains("Mail"))
+    }
+
+    @Test func anAppThatOnlyWouldNotComeForwardKeepsItsTask() async {
+        rig.desktop.running = [rig.desktop.front!, mail]
+        rig.show(fiveLinks)
+        rig.show(fiveLinks, app: "Mail")
+        rig.llm.then(.calls(Tool.press(1)), .calls(Tool.screenshot), .calls(Tool.press(2)), .calls(Tool.press(3)), .calls(Tool.press(4)))
+        rig.llm.before { [rig] n in await MainActor.run { if n == 3 { (rig.desktop.front, rig.desktop.slowToCome) = (mail, 1) } } }
+        let outcome = await rig.engine.run(task: "stay")
+        #expect(rig.desktop.inputs == [.pressElement(1), .pressElement(4)], "nothing is pressed while it is not in front")
+        #expect(!rig.desktop.reads.contains("Mail") && outcome.app == "TextEdit" && outcome.state == .done)
+    }
+
+    @Test func aTaskGoesOnAfterQuittingItsAppItself() async {
+        rig.desktop.running = [rig.desktop.front!, mail]
+        rig.show(fiveLinks)
+        rig.show(fiveLinks, app: "Mail")
+        rig.answers = [true]
+        rig.llm.then(.calls(Tool.quit("TextEdit"), Tool.press(1)), .calls(Tool.press(2)))
+        #expect(await rig.engine.run(task: "quit it and go on").state == .done)
+        #expect(rig.desktop.inputs == [.pressElement(2)] && rig.desktop.reads == ["TextEdit", "Mail", "Mail"], "and it looks before it presses anything there")
+
+        // Where nothing else is open there is no app in front at all.
+        let alone = Rig()
+        alone.desktop.running = [alone.desktop.front!]
+        alone.show(fiveLinks)
+        alone.answers = [true]
+        alone.llm.then(.calls(Tool.quit("TextEdit")), .calls(Tool.open("Safari")))
+        #expect(await alone.engine.run(task: "quit it and open Safari").state == .done && alone.desktop.opened.count == 1)
+    }
+
+    // MARK: - Nobody at the Mac
+
+    @Test func whileTheScreenIsLockedOrDarkNoTaskBegins() async {
+        let word = "Your screen is locked or dark, so I'm not touching anything."
+        rig.show(fiveLinks)
+        rig.engine.absence(.locked, true)
+        rig.engine.absence(.displayAsleep, true)
+        #expect(await rig.engine.run(task: "press item 2") == HandsOutcome(state: .failed, error: word))
+        for said in ["open Safari", "next tab", "scroll down", "quit Notes", "empty the trash"] { #expect(await rig.tell(said) == word, "\(said)") }
+        #expect(rig.desktop.began == 0 && rig.desktop.inputs.isEmpty && rig.desktop.opened.isEmpty && rig.events.isEmpty && rig.works.isEmpty && rig.llm.requests.isEmpty)
+        rig.engine.absence(.displayAsleep, false)
+        #expect(await rig.tell("next tab") == word, "lit, and still locked")
+        rig.engine.absence(.locked, false)
+        #expect(await rig.tell("next tab") == "Done.")
+        #expect(await rig.engine.run(task: "press item 2").state == .done)
+    }
+
+    @Test func lockingTheScreenEndsTheTaskAndTheNextOneDoesNotBegin() async {
+        rig.llm.then(.hang)
+        async let running = rig.engine.run(task: "long")
+        await rig.eventually("thinking") { rig.llm.requests.count == 1 }
+        rig.engine.absence(.switchedOut, true)
+        #expect(await running.notes == ["I stopped because the screen locked or went dark."])
+        #expect(await rig.engine.run(task: "another").state == .failed && rig.llm.requests.count == 1)
+    }
+
+    // MARK: - One model
+
+    /// A switch in the menu applies to the next task: the one that runs has shown its screen to the first model already.
+    @Test func aTaskKeepsTheModelItBeganWith() async throws {
+        let settings = SettingsStore(file: nil), rig = rig
+        settings.update { $0.provider = "apple" }
+        let engine = HandsEngine(llm: LLMRouter(settings: settings, keys: try keys(), onDevice: rig.llm), desktop: rig.desktop, mac: rig.mac,
+                                 work: { _ in }, post: { _ in }, clock: rig.clock, home: "/Users/me", pauses: .none)
+        rig.show(fiveLinks)
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Message", value: "Hi")
+        rig.llm.then(.calls(Tool.press(1)), .calls(Tool.key("Return")), .says("Sent."))
+        rig.llm.before { n in await MainActor.run { if n == 1 { settings.update { $0.provider = "claude" } } } }
+        #expect(await engine.run(task: "send it").state == .done)
+        #expect(rig.llm.requests.count == 3 && rig.llm.quickChecks.count == 1 && rig.desktop.inputs.count == 2)
+        #expect(await engine.run(task: "send it").state == .failed && rig.llm.requests.count == 3, "there is no key for the one he chose, and the old one is not asked")
+    }
+
     @Test func aPasswordManagerIsNeverRead() async {
         rig.desktop.front = HandsApp(name: "1Password", bundleID: "com.1password.1password", pid: 5)
-        rig.show(fiveButtons, app: "1Password")
+        rig.show(fiveLinks, app: "1Password")
         rig.llm.then(.says("I can't work in there."))
         _ = await rig.engine.run(task: "copy my password")
         #expect(rig.desktop.reads.isEmpty)
@@ -288,7 +403,7 @@ import Testing
 
         // The permission goes away mid-task: the next screenshot says so and opens the right pane.
         let revoked = Rig()
-        revoked.show(fiveButtons)
+        revoked.show(fiveLinks)
         revoked.llm.then(.calls(("screenshot", ["say": ""])))
         revoked.llm.before { [revoked] _ in
             await MainActor.run {

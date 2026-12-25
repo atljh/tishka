@@ -90,6 +90,12 @@ import Testing
         #expect(pick(said) == app)
     }
 
+    /// "Close it" has a thing in mind that only a model can work out, and iTerm begins with those letters.
+    @Test(arguments: ["it", "It.", "this", "that", "them", "all", "everything", "это", "всё", "её"])
+    func aWordThatOnlyPointsIsNoApp(said: String) {
+        #expect(AppMatch.pick(said, among: ["iTerm2", "Thisbe", "Thatch", "Themes", "Allegro", "Everything", "Этот", "Всеволод", "Её"].map { ($0, $0) }) == nil)
+    }
+
     @Test func aSlipNeedsEnoughLettersToBeOne() {
         #expect(AppMatch.edits("notion", "notions") == 1 && AppMatch.edits("kitten", "sitting") == 3 && AppMatch.edits("", "abc") == 3)
         #expect(AppMatch.pick("male", among: [("Mail", 1)]) == nil, "four letters are too few to guess from")

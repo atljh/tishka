@@ -45,6 +45,24 @@ enum RiskWords {
         return anywhere.matches(name) || (control || name.split(separator: " ").count <= 3) && onControls.matches(name)
     }
 
+    /// Whole names of buttons that send, change and lose nothing: "Close" is one, "Close account" is not. A button whose
+    /// name says nothing he knows goes to the quick check.
+    private static let harmless: Set<String> = [
+        "back", "forward", "close", "close window", "close tab", "cancel", "dismiss", "not now", "later", "skip", "next page", "previous page", "more",
+        "load more", "show more", "show less", "show all", "expand", "collapse", "zoom", "zoom in", "zoom out", "full screen", "minimize", "play", "pause",
+        "menu", "search", "find", "reload", "new tab", "new window", "copy", "cut", "paste", "undo", "redo", "select all",
+        "назад", "вперед", "закрыть", "закрыть окно", "закрыть вкладку", "отмена", "отменить", "не сейчас", "позже", "пропустить", "следующая страница",
+        "предыдущая страница", "еще", "показать еще", "показать все", "развернуть", "свернуть", "увеличить", "уменьшить", "во весь экран", "воспроизвести",
+        "пауза", "меню", "поиск", "найти", "новая вкладка", "новое окно", "скопировать", "копировать", "вырезать", "вставить", "повторить", "выбрать все",
+    ]
+    static func isHarmless(_ name: String) -> Bool { harmless.contains(fold(name).trimmingCharacters(in: CharacterSet(charactersIn: " .…"))) }
+
+    /// A name that ends like something that runs, installs or leads elsewhere: a list may show an app with or without its ".app".
+    private static let program = HandsPattern(
+        #".\.(app|command|tool|sh|bash|zsh|csh|tcsh|ksh|fish|terminal|term|m?pkg|dmg|iso|img|sparseimage|sparsebundle|jar|jnlp|pyw?"#
+            + #"|scptd?|applescript|workflow|action|prefpane|saver|mobileconfig|configprofile|webloc|inetloc|fileloc|ftploc|vncloc|afploc|url)$"#)
+    static func isProgram(_ name: String) -> Bool { program.matches(name) }
+
     private static func pattern(_ words: [String]) -> HandsPattern {
         HandsPattern("\\b(" + words.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|") + ")\\b")
     }

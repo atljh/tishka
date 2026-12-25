@@ -37,8 +37,8 @@ public enum HandsLimits {
     /// With fewer elements than this the list is not enough to work from: the step gets a screenshot.
     public static let fewElements = 5
     public static let typedCharacters = 4000
-    /// What the island shows of a question. A longer one is never asked: the cut is where the rest would hide.
-    public static let questionCharacters = Island.Text.question
+    /// What the island shows of a question, in code points. A longer one is never asked: the cut is where the rest would hide.
+    public static let questionScalars = Island.Text.confirm
     public static let waitSeconds = 30.0
     public static let holdSeconds = 300.0
     public static let keyRepeats = 100
@@ -47,7 +47,7 @@ public enum HandsLimits {
     public static let statusCharacters = 200
 }
 
-/// Pauses that let the screen catch up. Tests run without them.
+/// Pauses that let the screen catch up.
 public struct HandsPauses: Sendable, Equatable {
     public var settle: TimeInterval = 0.25
     // ponytail: a fixed wait after `open`; wait for the app's activation notification if 0.8 s proves too short or too long.
@@ -55,14 +55,19 @@ public struct HandsPauses: Sendable, Equatable {
     /// Before looking again whether a stopped process let go of its port.
     public var afterStop: TimeInterval = 0.4
     public init() {}
-    public static let none: HandsPauses = { var p = HandsPauses(); p.settle = 0; p.afterOpen = 0; p.afterStop = 0; return p }()
 }
 
 public struct HandsApp: Sendable, Equatable {
     public var name: String
     public var bundleID: String?
     public var pid: Int32
-    public init(name: String, bundleID: String? = nil, pid: Int32 = 0) { self.name = name; self.bundleID = bundleID; self.pid = pid }
+    public init(name: String, bundleID: String? = nil, pid: Int32 = 0) {
+        // The pages of every app are drawn by processes that share one id. "Safari Web Content" is Safari, and not Mail.
+        let page = bundleID == "com.apple.WebKit.WebContent"
+        self.name = page ? name.replacingOccurrences(of: " Web Content", with: "") : name
+        self.bundleID = page ? nil : bundleID
+        self.pid = pid
+    }
 
     func isSame(as other: HandsApp) -> Bool {
         if let a = bundleID, let b = other.bundleID, !a.isEmpty, !b.isEmpty { return a == b }
@@ -111,30 +116,16 @@ public struct HandsTarget: Sendable, Equatable {
     public var name: String?
     public var app: String?
     public var appID: String?
-    public init(role: String? = nil, subrole: String? = nil, name: String? = nil, app: String? = nil, appID: String? = nil) {
-        self.role = role; self.subrole = subrole; self.name = name; self.app = app; self.appID = appID
+    /// What stands in a text field, for the user's own question: no log, no history and no model gets it, but for the
+    /// site of an address that may be opened. nil: it holds a secret, or nobody can tell what stands there.
+    public var value: String?
+    public init(role: String? = nil, subrole: String? = nil, name: String? = nil, app: String? = nil, appID: String? = nil, value: String? = nil) {
+        self.role = role; self.subrole = subrole; self.name = name; self.app = app; self.appID = appID; self.value = value
     }
 }
 
 public enum MouseButton: String, Sendable, Equatable, CaseIterable { case left, right, middle }
 public enum ScrollDirection: String, Sendable, Equatable, CaseIterable { case up, down, left, right }
-
-/// What the native layer is asked to do. Points are pt; the gate has already said yes.
-public enum HandsInput: Sendable, Equatable {
-    case click(at: CGPoint, button: MouseButton, count: Int, modifiers: KeyModifiers)
-    case move(to: CGPoint)
-    case drag(from: CGPoint, to: CGPoint, modifiers: KeyModifiers)
-    /// `amount` notches of three lines each.
-    case scroll(at: CGPoint, direction: ScrollDirection, amount: Int, modifiers: KeyModifiers)
-    /// A line break is a Return press.
-    case type(String)
-    case key(KeyCombo, repeats: Int)
-    case hold(KeyCombo, seconds: Double)
-    /// The accessibility "press" on element #n; the real pointer stays where it is.
-    case press(element: Int)
-    /// Give element #n the keyboard.
-    case focus(element: Int)
-}
 
 /// Where `open` really goes: worked out once, judged, and then opened, so the three cannot disagree.
 public enum OpenPlace: Sendable, Equatable {
@@ -145,9 +136,21 @@ public enum OpenPlace: Sendable, Equatable {
 }
 
 public struct HandsClipboard: Sendable, Equatable {
-    /// Its text; empty when it holds something else or nothing.
-    public var text: String
-    /// Changes whenever the clipboard does, text or not.
+    /// Changes whenever the clipboard does.
     public var change: Int
-    public init(text: String, change: Int) { self.text = text; self.change = change }
+    /// It holds text, and neither files nor a picture.
+    public var isText: Bool
+    /// The text itself, where it was asked for.
+    public var text: String?
+    public init(change: Int = 0, isText: Bool = false, text: String? = nil) { self.change = change; self.isText = isText; self.text = text }
+}
+
+/// The app that would open a file.
+public struct HandsOpener: Sendable, Equatable {
+    public var name: String
+    /// Every file of that kind opens with it. A file can carry an opener of its own.
+    public var usual: Bool
+    /// It is a plain folder, which only shows what is in it.
+    public var folder: Bool
+    public init(name: String, usual: Bool, folder: Bool = false) { self.name = name; self.usual = usual; self.folder = folder }
 }

@@ -18,7 +18,7 @@ import TishkaCore
         engine = HandsEngine(llm: llm, desktop: MacDesktop(input: input, willAct: willAct), mac: MacCommands(input: input),
                              work: { island.setWork($0) }, post: { island.post($0) })
         // A locked or dark screen, sleep, another user: nobody is there to see what he does, or to answer him.
-        presence.start { [weak engine] _, away in if away { engine?.stop(away: true) } }
+        presence.start { [weak engine] why, away in engine?.absence(why, away) }
     }
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and

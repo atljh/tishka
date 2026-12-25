@@ -8,8 +8,31 @@ struct HandsScene: Equatable {
     var target = HandsTarget()
     /// What a drag picks up.
     var source: HandsTarget?
-    /// What a paste would put in.
+    /// What has the keyboard, for a press that acts on that: a menu item, a paste, a click that may open the address in it.
+    var focus: HandsTarget?
+    /// The button that a Return would press.
+    var button: HandsTarget?
+    /// The app the task works in.
+    var app: HandsApp?
+    /// The window it is in, when that is not the front one.
+    var behind: String?
+    /// What a paste would put in, and whether he copied that himself in this task.
     var clip: HandsClipboard?
+    var copied = false
+
+    /// Everything it has to do with.
+    var touched: [HandsTarget] {
+        [target, source, focus, button, app.map { HandsTarget(app: $0.name, appID: $0.bundleID) }].compactMap { $0 }
+    }
+
+    /// The app something is in: its own, or where it names none, the one the task works in.
+    func app(of target: HandsTarget?) -> HandsApp? { target?.app.map { HandsApp(name: $0, bundleID: target?.appID) } ?? app }
+
+    /// A drag out of one app into another.
+    var crossesApps: Bool {
+        guard let source, let from = app(of: source), let to = app(of: target) else { return false }
+        return !from.isSame(as: to)
+    }
 }
 
 // The gate: the risk rules wired in front of every action, so that asking first never depends on
@@ -18,20 +41,16 @@ struct HandsScene: Equatable {
 extension HandsEngine {
     /// true: go ahead. false: the user said no. Throws `HandsError` when it must not run, ever or before a fresh look.
     func gate(_ action: HandsAction, _ run: HandsRun) async throws -> Bool {
-        run.opening = nil
-        run.quitting = nil
         // He points first. Then a question is about what the drop shows, and nothing lies between the last look and the press.
         if let spot = self.spot(of: action, run) { await desktop.point(at: spot) }
         let scene = try await look(action, run)
-        let target = scene.target
-        if case .click(_, .left, _, _) = action { run.hit = RiskRules.pressedTitle(target) } else { run.hit = nil }
+        if case .click(_, .left, _, _) = action { run.hit = RiskRules.pressedTitle(scene.target) } else { run.hit = nil }
 
-        let prompt = target.appID ?? target.app ?? ""
-        var verdict = try await judge(action, scene, typed[prompt] ?? "", run)
+        var verdict = try await judge(action, scene, run)
         var waited = false
         if case .decide(let description, let fallback) = verdict {
             // No model is called about what the user said himself: he is asked.
-            verdict = run.own ? .ask(fallback) : try await quickCheck(description, fallback, run)
+            verdict = run.own ? .ask(fallback) : await quickCheck(description, fallback, run)
             waited = true
         }
         if case .refuse(let reason) = verdict { throw HandsError(reason, refused: true) }
@@ -44,121 +63,101 @@ extension HandsEngine {
 
         if case .typeInto(let id, let text) = action {
             // An app can say that it moved the keyboard and not do it, and then the text goes wherever the keyboard was.
-            try await desktop.perform(.focus(element: id))
+            try await desktop.focus(element: id)
             try await pause(pauses.settle)
-            guard try await look(.type(text), run).target == target else { throw HandsError("the keyboard did not move to #\(id): click it, then use type") }
+            var now = try await look(.type(text), run)
+            now.behind = scene.behind
+            guard await desktop.hasKeyboard(element: id), now == scene else { throw HandsError("the keyboard did not move to #\(id): click it, then use type") }
         }
-        try checkpoint(run)
-
-        // The line at the prompt, as it will be once this has run.
-        var entered = action
-        if TerminalRules.pastes(action, target: target) == .clipboard, let text = scene.clip?.text, !text.isEmpty {
-            entered = .type(String(repeating: String(text.prefix(HandsLimits.questionCharacters + 1)), count: action.times))
-        }
-        typed[prompt] = TerminalRules.typedAfter(typed[prompt] ?? "", entered, target: target)
+        try checkpoint(run)   // a disk that has to wake up answers late which app would open a file
+        run.copies = RiskRules.copies(action, scene.target)
         return true
     }
 
     /// What the rules say about it, before anyone is asked.
-    private func judge(_ action: HandsAction, _ scene: HandsScene, _ typed: String, _ run: HandsRun) async throws -> Verdict {
+    private func judge(_ action: HandsAction, _ scene: HandsScene, _ run: HandsRun) async throws -> Verdict {
         switch action {
         case .open(let text):
             let place = try await locate(text)
             run.opening = place
             switch place {
             case .url(let url): return run.own ? .allow : OpenRules.link(url)
-            case .path(let path): return await offMain { [home] in OpenRules.check(path: path, home: home) }
+            case .path(let path):
+                let opener = await desktop.opener(of: path)
+                return await offMain { [home] in OpenRules.check(path: path, home: home, opener: opener) }
             }
         case .quitApp(let name):
             // Asked under the app's real name. One that is not open needs no question, and neither does the user's own word.
             run.quitting = running(name)
-            return run.own ? .allow : run.quitting.map { RiskRules.check(.quitApp($0.name), target: nil) } ?? .allow
+            return run.own ? .allow : run.quitting.map { .ask(tr("Quit \($0.name)?", "Закрыть \($0.name)?")) } ?? .allow
         default:
-            break
+            return RiskRules.check(action, scene, own: run.own)
         }
-        for target in [scene.target, scene.source].compactMap({ $0 }) where NeverRead.matches(name: target.app, bundleID: target.appID) {
-            // Nothing of a password manager is ever read, so nobody could tell what this would press.
-            return .refuse(tr("I don't touch password managers, so you need to do that yourself.", "Я не трогаю менеджеры паролей: сделайте это сами."))
-        }
-        var verdict = RiskRules.check(action, target: scene.target, source: scene.source, typed: typed, own: run.own)
-
-        // A paste is judged by what the clipboard really holds, or by whose it is.
-        if let kind = TerminalRules.pastes(action, target: scene.target) {
-            let his = !run.own && scene.clip?.change == run.clipboard
-            switch (verdict, TerminalRules.checkPaste(kind, target: scene.target, clip: scene.clip?.text ?? "", times: action.times, his: his)) {
-            case (.refuse, _), (_, .allow), (.ask, .decide): break
-            case (.ask(let first), .ask(let paste)) where kind != .maybe: verdict = .ask(first + " " + paste)
-            case (_, let paste): verdict = paste
-            }
-        }
-
-        // A window behind the front one always asks, and is named: he may not see it at all.
-        if let element = self.element(of: action, run), run.list.windows.indices.contains(element.window), !run.list.windows[element.window].front {
-            let window = run.list.windows[element.window]
-            let name = window.app + (window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)")
-            let place = " " + tr("That is behind the front window, in \(name).", "Это позади переднего окна, в \(name).")
-            switch verdict {
-            case .refuse: break
-            case .ask(let question), .decide(_, let question): verdict = .ask(question + place)
-            case .allow:
-                let what = RiskRules.what(scene.target)
-                if case .typeInto(_, let text) = action {
-                    verdict = .ask(tr("Type \(text.jsonQuoted) into \(what)?", "Напечатать \(text.jsonQuoted) в \(what)?") + place)
-                } else {
-                    verdict = .ask(tr("Click \(what)?", "Нажать \(what)?") + place)
-                }
-            }
-        }
-        return verdict
     }
 
     /// What it would land on right now. Throws when the keyboard, or the app in front, is not what this step was thought out for.
     private func look(_ action: HandsAction, _ run: HandsRun) async throws -> HandsScene {
-        func known(_ target: HandsTarget?) -> HandsTarget {
-            var target = target ?? HandsTarget()
-            if target.app == nil {
-                target.app = run.app?.name
-                target.appID = run.app?.bundleID
-            }
-            return target
-        }
+        var scene = HandsScene(app: run.app)
         switch action {
         // An instant "open Safari" or "quit Mail" works in no app, so none can be the wrong one.
-        case .open where run.app == nil, .quitApp where run.app == nil: return HandsScene()
+        case .open where run.app == nil, .quitApp where run.app == nil: return scene
         default: break
         }
         if action.usesKeyboard, !(await desktop.freeKeyboard()) { throw keyboardKept }
-        try checkpoint(run)
-        if let astray = self.astray(run) { throw HandsError("\(astray); look again first") }
+        try inFront(run)
 
-        var scene = HandsScene()
         switch action {
         case .pressElement(let id), .typeInto(let id, _):
             guard let now = await desktop.inspect(element: id) else { throw HandsError("#\(id) is not there any more; look again first") }
-            scene.target = known(now)
+            scene.target = now
+            // He may not see a window behind the front one at all, so a question names it.
+            if let element = element(of: action, run), run.list.windows.indices.contains(element.window), !run.list.windows[element.window].front {
+                let window = run.list.windows[element.window]
+                scene.behind = window.app + (window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)")
+            }
         case .click(let at, _, _, _):
-            scene.target = known(await desktop.inspect(at: at.map(run.pt) ?? desktop.pointer))
+            scene.target = await desktop.inspect(at: at) ?? HandsTarget()
         case .drag(let from, let to, _):
-            scene.target = known(await desktop.inspect(at: run.pt(to)))   // judged by where it lets go
-            scene.source = known(await desktop.inspect(at: run.pt(from)))
+            scene.target = await desktop.inspect(at: to) ?? HandsTarget()
+            scene.source = await desktop.inspect(at: from) ?? HandsTarget()
         case .type, .key, .holdKey:
-            scene.target = known(await desktop.inspect(at: nil))
+            if let menu = await desktop.openMenu() { scene.target = menu } else { scene.target = await desktop.inspect(at: nil) ?? HandsTarget() }
         default:
             return scene
         }
-        if let paste = TerminalRules.pastes(action, target: scene.target), paste != .unknown {
-            // Its text only where it counts as typed: reading it is something the system may tell the user about.
-            scene.clip = TerminalRules.isPrompt(scene.target) ? desktop.clipboard() : HandsClipboard(text: "", change: desktop.clipboardChange)
+        let pastes = RiskRules.pastes(action, scene.target)
+        if !action.usesKeyboard, scene.source == nil {
+            // A paste and a menu item act on what has the keyboard, and a click may open the address that stands there.
+            scene.focus = await desktop.inspect(at: nil) ?? HandsTarget()
+            if !pastes, scene.target.role != "AXMenuItem", !RiskRules.mayOpen(scene) { scene.focus = nil }
         }
+        // In a box of several lines, or in a menu, a Return is not the window's business.
+        if action.pressesReturn, !["AXTextArea", "AXMenuItem"].contains(scene.target.role) { scene.button = await desktop.defaultButton() }
+        // Only a Return or a shortcut sends what stands there.
+        if action.combo == nil, !action.pressesReturn { scene.target.value = nil; scene.source?.value = nil }
+        if pastes {
+            // Its text only where a question shows it: reading it is something the system may tell the user about.
+            var clip = desktop.clipboard(reading: scene.touched.contains { RiskRules.place($0) != nil })
+            // One more than a question holds is enough to refuse it.
+            clip.text = clip.text.map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(HandsLimits.questionScalars + 1))) }
+            scene.copied = clip.isText && clip.change == run.copied
+            scene.clip = clip
+        }
+        try inFront(run)   // looking takes a second when an app hangs, and that is when people go elsewhere
         return scene
+    }
+
+    /// Throws when the task is over, or when the user has gone to another app than the one this step was thought out for.
+    private func inFront(_ run: HandsRun) throws {
+        try checkpoint(run)
+        if let astray = self.astray(run) { throw HandsError("\(astray); look again first") }
     }
 
     /// Where on the screen it happens, in pt. nil: nowhere, or wherever the pointer already is.
     private func spot(of action: HandsAction, _ run: HandsRun) -> CGPoint? {
         switch action {
-        case .click(let at, _, _, _), .scroll(let at, _, _, _): return at.map(run.pt)
-        case .move(let to): return run.pt(to)
-        case .drag(let from, _, _): return run.pt(from)
+        case .click(let at, _, _, _), .move(let at), .drag(let at, _, _): return at
+        case .scroll(let at, _, _, _): return at
         default: return element(of: action, run)?.center
         }
     }
@@ -198,8 +197,8 @@ extension HandsEngine {
     /// He has two minutes, and never longer than the task. false: he said no, or nothing.
     /// - Parameter run: nil for a Mac command, which no task stands behind.
     func ask(_ question: String, _ run: HandsRun?) async throws -> Bool {
+        guard question.fitsAQuestion else { throw HandsError(RiskRules.tooLong, refused: true) }
         let question = question.visible
-        guard Island.Text.clamp(question, HandsLimits.questionCharacters) == question else { throw HandsError(RiskRules.tooLong, refused: true) }
         let deadline = min(run?.deadline ?? .distantFuture, clock.now.addingTimeInterval(HandsLimits.answerSeconds))
         let allowed = await questions.ask(until: deadline, clock: clock) { id in
             post(IslandEvent(session: SessionID.hands, mood: .needsYou, text: question, confirm: ConfirmRequest(id: id, deadline: deadline)))
@@ -210,15 +209,14 @@ extension HandsEngine {
         return allowed
     }
 
-    /// Allow, or a question. Whatever goes wrong means the question. Only a stop gets out of here as an error.
-    private func quickCheck(_ description: String, _ fallback: String, _ run: HandsRun) async throws -> Verdict {
-        let request = QuickCheck.request(description: description, task: run.task, app: run.app?.name ?? "none", recent: run.history.forQuickCheck())
-        let reply = try? await llm.complete(request)
-        try checkpoint(run)
+    /// Allow, or a question. Whatever goes wrong means the question.
+    private func quickCheck(_ description: String, _ fallback: String, _ run: HandsRun) async -> Verdict {
+        let request = QuickCheck.request(description: description, task: run.task, app: run.app?.name ?? "none", recent: run.history.forQuickCheck)
+        let reply = try? await run.llm.complete(request)
         guard let reply, reply.stop == .end, let answer = QuickCheck.parse(reply.text) else { return .ask(fallback) }
         guard answer.consequential else { return .allow }
         // His own sentence says what will be done. The checker's only adds what it is for, where there is room.
         let both = answer.question.isEmpty ? fallback : fallback + " " + answer.question
-        return .ask(both.visible.count <= HandsLimits.questionCharacters ? both : fallback)
+        return .ask(both.fitsAQuestion ? both : fallback)
     }
 }

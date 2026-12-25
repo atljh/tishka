@@ -8,47 +8,26 @@ import Testing
     private let home: String
     private let files = FileManager.default
 
-    private static let can = "It can run or install something."
-    private static let outside = "It's outside your usual folders."
-
     init() throws {
         home = OpenRules.real(root + "/me", home: root)
-        for folder in ["Documents", "Downloads", "Documents Old", ".ssh", "elsewhere"] {
+        for folder in ["Documents", "Downloads", "Documents Old", ".ssh", "elsewhere", "Applications/Mine.app", "Downloads/Evil.app"] {
             try files.createDirectory(atPath: home + "/" + folder, withIntermediateDirectories: true)
         }
-        write("Documents/cv.pdf", "%PDF-1.7")
-        write("Downloads/a b.pdf", "%PDF-1.7")
-        write("Downloads/usb.pdf", "%PDF-1.7", executable: true)
-        write("Downloads/run.command", "echo hi")
-        write("Downloads/tool", "plain text", executable: true)
-        write("Downloads/tool-1.2", "plain text", executable: true)
-        write("Downloads/a.out", Data([0xCF, 0xFA, 0xED, 0xFE, 7, 0, 0, 1]), executable: true)
-        write("Downloads/run.txt", "#!/bin/sh\nrm -rf ~", executable: true)
-        write("Downloads/script.txt", "#!/bin/sh\necho not marked as a program")
-        write("Downloads/Shortcut", Data("book".utf8) + Data([0, 0, 0, 0]) + Data("mark".utf8) + Data([0, 0, 0, 0]))
-        write("Downloads/empty.txt", "")
-        write(".ssh/config", "Host *")
-        write("Documents Old/x.pdf", "%PDF-1.7")
-        write("elsewhere/x.command", "echo hi")
-        write("elsewhere/doc.pdf", "%PDF-1.7")
-        try files.createDirectory(atPath: home + "/Downloads/Evil.app/Contents", withIntermediateDirectories: true)
+        for file in ["Documents/cv.pdf", "Downloads/a b.pdf", "elsewhere/x.command", "elsewhere/doc.pdf"] { files.createFile(atPath: home + "/" + file, contents: nil) }
         try files.createSymbolicLink(atPath: home + "/Documents/same.pdf", withDestinationPath: home + "/Documents/cv.pdf")
-        try files.createSymbolicLink(atPath: home + "/Documents/run", withDestinationPath: home + "/elsewhere/x.command")
+        try files.createSymbolicLink(atPath: home + "/Documents/run.pdf", withDestinationPath: home + "/elsewhere/x.command")
         try files.createSymbolicLink(atPath: home + "/Documents/link", withDestinationPath: home + "/elsewhere")
     }
 
     deinit { try? FileManager.default.removeItem(atPath: root) }
 
-    private func write(_ path: String, _ text: String, executable: Bool = false) { write(path, Data(text.utf8), executable: executable) }
-    private func write(_ path: String, _ data: Data, executable: Bool = false) {
-        files.createFile(atPath: home + "/" + path, contents: data, attributes: [.posixPermissions: executable ? 0o755 : 0o644])
-    }
-
-    /// The question's second sentence for a target as someone would write it; nil when it opens without one.
-    private func why(_ written: String) -> String? {
+    /// The question for a target as someone would write it; nil when it opens without one.
+    /// - Parameter opener: a name without an ending is a folder unless a test says otherwise, and everything else opens as usual.
+    private func question(_ written: String, opener: HandsOpener? = nil) -> String? {
         guard case .path(let path) = OpenRules.target(written, home: home) else { return nil }
-        guard case .ask(let question) = OpenRules.check(path: path, home: home) else { return nil }
-        return question.range(of: "? ").map { String(question[$0.upperBound...]) }
+        let usual = URL(fileURLWithPath: path).pathExtension.isEmpty ? HandsOpener(name: "Finder", usual: true, folder: true) : HandsOpener(name: "Preview", usual: true)
+        guard case .ask(let question) = OpenRules.check(path: path, home: home, opener: opener ?? usual) else { return nil }
+        return question
     }
 
     @Test func whatATargetMeans() {
@@ -71,72 +50,54 @@ import Testing
     }
 
     @Test(arguments: [
-        "Downloads", "documents", "~/Documents", "~/Documents/", "~/documents/cv.pdf", "\"~/Downloads/a b.pdf\"", "~/Downloads/usb.pdf",
-        "~/Downloads/not-there.pdf", "~/", "~", "~/Documents/same.pdf", "~/Downloads/../Documents/cv.pdf", "/Applications",
-        "/Applications/Safari.app", "/System/Applications/Calculator.app/", "~/Downloads/empty.txt", "~/Downloads/script.txt",
-        "~/Applications/Mine.app", "/System/Library/CoreServices/Finder.app",
+        "Downloads", "documents", "~/Documents", "~/Documents/", "~/documents/cv.pdf", "\"~/Downloads/a b.pdf\"", "~/", "~", "~/Documents/same.pdf",
+        "~/Downloads/../Documents/cv.pdf", "/Applications", "~/Downloads/notes.TXT", "~/Pictures/me.heic", "~/Movies/x.mov", "~/Documents/sheet.xlsx",
+        "/Applications/Safari.app", "/System/Applications/Calculator.app/", "~/Applications/Mine.app", "/System/Library/CoreServices/Finder.app",
     ])
-    func ordinaryThingsOpenWithoutAQuestion(written: String) {
-        #expect(why(written) == nil)
+    func plainDocumentsFoldersAndInstalledAppsOpenWithoutAQuestion(written: String) {
+        #expect(question(written) == nil)
+    }
+
+    /// It is the list of what is free that counts: a kind of file nobody thought of asks too.
+    @Test(arguments: [
+        "x.term", "x.terminal", "RUN.COMMAND", "x.command/", "x.webloc", "x.inetloc", "x.vncloc", "x.ftploc", "x.url", "x.iso", "x.img", "x.dmg", "x.sparseimage", "x.pkg", "x.configprofile",
+        "x.mobileconfig", "x.jnlp", "x.jar", "x.class", "x.tcsh", "x.sh", "x.applescript", "x.scpt", "x.pl", "x.rb", "x.py", "x.workflow", "x.html", "x.svg", "x.md", "x.shortcut", "x.anything", "tool-1.2",
+    ])
+    func everyOtherKindOfFileAsksAndNamesTheAppThatWouldOpenIt(name: String) {
+        let shown = name.hasSuffix("/") ? String(name.dropLast()) : name
+        #expect(question("~/Downloads/" + name, opener: HandsOpener(name: "Terminal", usual: true)) == "Open ~/Downloads/\(shown) with Terminal?")
+    }
+
+    @Test func aDocumentWithAnOpenerOfItsOwnAsks() {
+        #expect(question("~/Downloads/notes.txt", opener: HandsOpener(name: "Terminal", usual: false)) == "Open ~/Downloads/notes.txt with Terminal?")
+        #expect(question("~/Downloads/tool", opener: HandsOpener(name: "Terminal", usual: false)) == "Open ~/Downloads/tool with Terminal?", "a program has no ending at all")
+        #expect(question("~/Documents/run.pdf") == "Open ~/elsewhere/x.command with Preview?", "a symlink is judged by where it leads")
+        guard case .ask(let question) = OpenRules.check(path: "/nowhere/x.pdf", home: home, opener: nil) else { Issue.record("not asked"); return }
+        #expect(question == "Open /nowhere/x.pdf? I can't tell which app would open it.")
     }
 
     @Test(arguments: [
-        "~/Downloads/run.command", "~/Downloads/RUN.COMMAND", "~/Downloads/run.command/", "~/Downloads/Evil.app", "~/Downloads/missing.PKG",
-        "~/Downloads/x.dmg", "~/Downloads/x.webloc", "~/Downloads/x.url", "~/Documents/x.sh", "~/Downloads/tool", "~/Downloads/tool-1.2", "~/Documents/run", "~/Documents/link/x.command",
-        "/tmp/x.terminal", "FILE:///tmp/a%2Esh", "~/Downloads/a.out", "~/Downloads/run.txt", "/System/Volumes/Data/Users/me/Downloads/Evil.app",
-        "~/Documents/setup.mobileconfig", "~/Downloads/x.jar", "~/Downloads/Thing.workflow",
-    ])
-    func programsAsk(written: String) {
-        #expect(why(written) == Self.can)
-    }
-
-    @Test(arguments: [
-        "~/.ssh/config", "~/Documents Old/x.pdf", "~/Downloads/../.ssh/config", "~/Documents/link/doc.pdf", "/etc/hosts", "/",
-        "/Applications/../etc/hosts", "file:///etc/hosts", "file://server/share/x.pdf", "../x.pdf", "Documents/../../x",
+        "~/.ssh/config.txt", "~/.ssh", "~/Documents Old/x.pdf", "~/Downloads/../.ssh/x.txt", "~/Documents/link/doc.pdf", "/etc/hosts", "/",
+        "/Applications/../etc/x.txt", "file:///etc/x.txt", "file://server/share/x.pdf", "../x.pdf", "Documents/../../x.pdf",
     ])
     func placesOutsideTheUsualFoldersAsk(written: String) {
-        #expect(why(written) == Self.outside)
+        #expect(question(written)?.contains(" with ") == true)
     }
 
-    @Test func aFileURLOfAProgramAsksAndOfADocumentDoesNot() {
-        #expect(why("file://" + home + "/Downloads/run.command") == Self.can)
-        #expect(why("file://" + home + "/Downloads/a%20b.pdf") == nil)
-    }
-
-    @Test func anAliasAsksBecauseItCanLeadAnywhere() {
-        #expect(why("~/Downloads/Shortcut") == "It's an alias, so it can open something else.")
-    }
-
-    @Test func whatCannotBeReadAsks() throws {
-        write("Downloads/locked.pdf", "%PDF-1.7")
-        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: home + "/Downloads/locked.pdf")
-        defer { try? files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: home + "/Downloads/locked.pdf") }
-        // As root (some CI containers) every file can be read, and then there is nothing to ask about.
-        guard FileHandle(forReadingAtPath: home + "/Downloads/locked.pdf") == nil else { return }
-        #expect(why("~/Downloads/locked.pdf") == "I can't read it to check what it is.")
-    }
-
-    #if canImport(Darwin)
-    /// A file with a size and nothing on disk is how one that is still in iCloud looks.
-    @Test func aFileThatIsNotDownloadedYetIsNotReadAndAsks() throws {
-        files.createFile(atPath: home + "/Documents/cloud.pdf", contents: nil)
-        let handle = try #require(FileHandle(forWritingAtPath: home + "/Documents/cloud.pdf"))
-        try handle.truncate(atOffset: 1 << 20)
-        try handle.close()
-        #expect(why("~/Documents/cloud.pdf") == "I can't read it to check what it is.")
-    }
-    #endif
-
-    @Test func theQuestionNamesWhatWouldReallyOpen() {
-        func question(_ written: String) -> String? {
-            guard case .path(let path) = OpenRules.target(written, home: home),
-                  case .ask(let question) = OpenRules.check(path: path, home: home) else { return nil }
-            return question
+    @Test func anAppAsksUnlessItIsInstalledAndApproved() throws {
+        for app in ["~/Downloads/Evil.app", "/Volumes/Setup/Install.app", "/System/Volumes/Data/Users/me/Downloads/Evil.app"] {
+            #expect(question(app) == "Open \(app)? It can run or install something.", "\(app)")
         }
-        #expect(question("~/Documents/run") == "Open ~/elsewhere/x.command? It can run or install something.", "where the symlink leads")
-        #expect(question("~/.ssh/config") == "Open ~/.ssh/config? It's outside your usual folders.")
-        #expect(question(home + "/Documents Old/x.pdf") == "Open ~/Documents Old/x.pdf? It's outside your usual folders.")
-        #expect(question("/nowhere/at all/x.sh") == "Open /nowhere/at all/x.sh? It can run or install something.")
+        #if canImport(Darwin)
+        // What came from the web says so wherever it is moved. The second digit from the right says that the user has opened it.
+        let mine = home + "/Applications/Mine.app"
+        for (mark, free) in [("0081;5f0c;Safari;", false), ("0181;5f0c;Chrome;", false), ("nonsense", false), ("", false), ("01c1;5f0c;Safari;", true), ("0040", true)] {
+            #expect(setxattr(mine, "com.apple.quarantine", mark, mark.utf8.count, 0, 0) == 0)
+            #expect((question("~/Applications/Mine.app") == nil) == free, "\(mark)")
+        }
+        #expect(chmod(mine, 0) == 0 && question("~/Applications/Mine.app") != nil, "a mark nobody can read is no approval")
+        chmod(mine, 0o755)
+        #endif
     }
 
     @Test func pathsAreResolvedTheWayTheSystemWould() {

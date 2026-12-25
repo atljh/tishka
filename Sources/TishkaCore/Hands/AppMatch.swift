@@ -10,7 +10,7 @@ public enum AppMatch {
     ///  4. a slip of the tongue: one letter off from five letters, two from eight
     public static func pick<T>(_ said: String, among candidates: [(name: String, value: T)]) -> T? {
         let want = spoken[flat(said)] ?? flat(said)
-        guard !want.isEmpty else { return nil }
+        guard !want.isEmpty, !pointing.contains(want) else { return nil }
         let all = candidates.map { (flat: flat($0.name), words: words($0.name), value: $0.value) }
         func first(_ fits: ((flat: String, words: [String], value: T)) -> Bool) -> T? {
             all.enumerated().filter { fits($0.element) }
@@ -21,6 +21,10 @@ public enum AppMatch {
             ?? first { $0.words.contains(want) }
             ?? (want.count >= 5 ? first { edits($0.flat, want) <= (want.count >= 8 ? 2 : 1) } : nil)
     }
+
+    /// "Close it" points at something that only a model can work out. No app is called that, though iTerm begins with it.
+    private static let pointing: Set<String> = ["it", "this", "that", "them", "these", "those", "all", "everything",
+                                                "это", "этот", "эту", "эти", "все", "его", "ее", "их"]
 
     /// What people say, for the names no rule above can reach. Apple's own apps answer to their
     /// Russian names whatever language the system is in.
@@ -34,11 +38,11 @@ public enum AppMatch {
     ]
 
     static func flat(_ text: String) -> String {
-        String(text.lowercased().replacingOccurrences(of: "ё", with: "е").filter { $0.isLetter || $0.isNumber })
+        String(RiskWords.fold(text).filter { $0.isLetter || $0.isNumber })
     }
 
     private static func words(_ text: String) -> [String] {
-        text.lowercased().replacingOccurrences(of: "ё", with: "е").split { !($0.isLetter || $0.isNumber) }.map(String.init)
+        RiskWords.fold(text).split { !($0.isLetter || $0.isNumber) }.map(String.init)
     }
 
     /// Letters to change, add or drop to turn one word into the other.

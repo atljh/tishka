@@ -6,14 +6,15 @@ import CoreGraphics
 // A task the model carries out: permissions, then one fresh request per step.
 extension HandsEngine {
     func model(_ run: HandsRun) async throws -> HandsOutcome {
-        let can = await llm.capabilities()
+        run.llm = await (llm as? LLMRouter)?.current() ?? llm
+        let can = await run.llm.capabilities()
         if let problem = can.problem { throw HandsError(problem) }
         guard can.images, can.tools else {
             throw HandsError(tr("My hands need a model that sees the screen and can use tools: Claude, Gemini, or a local model with vision. Pick one in Settings.",
                                 "Моим рукам нужна модель, которая видит экран и умеет пользоваться инструментами: Claude, Gemini или локальная модель со зрением. Выберите её в настройках."))
         }
         try await setup(run, needScreen: true)
-        await prepare(run)
+        try await prepare(run)
         desktop.begin { [weak self] in self?.stop() }
         status(tr("On it", "Приступаю"))
         return try await loop(run)
@@ -63,26 +64,29 @@ extension HandsEngine {
     }
 
     /// The screen's size as the model will see it, and the app the task starts in.
-    func prepare(_ run: HandsRun) async {
+    func prepare(_ run: HandsRun) async throws {
         let size = desktop.screenSize
         run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotLongEdge), 0.01)
         run.screen = CGSize(width: (Double(size.width) / run.scale).rounded(), height: (Double(size.height) / run.scale).rounded())
-        await retarget(run)
+        try await retarget(run)
     }
 
     /// Which app this step works in. The task's app stays the task's app: if the user wanders off
     /// it is brought back, and another one is followed only when his own last step brought it forward.
-    func retarget(_ run: HandsRun) async {
+    private func retarget(_ run: HandsRun) async throws {
         let front = desktop.frontApp()
         // Still the app he opened the new one from: that one is on its way, and `activate` waits for it.
         let slow = run.left.map { front?.isSame(as: $0) ?? true } ?? false
         if let front, run.mayHaveSwitched, !slow { run.app = front }
         if run.app == nil { run.app = front }
         run.left = nil
-        guard let app = run.app else { return }
-        if await desktop.activate(app) { return }
-        run.app = front   // it quit, or would not come forward: carry on with what is in front
-        if let front { _ = await desktop.activate(front) }
+        guard let app = run.app, await !desktop.activate(app) else { return }
+        // What is in front now is the user's. An app that only would not come forward gets another try in the next step, and
+        // until then nothing is pressed.
+        guard let there = desktop.runningApps().first(where: app.isSame) else {
+            throw HandsError(tr("\(app.name) closed, so I stopped.", "Приложение \(app.name) закрылось, поэтому я остановился."))
+        }
+        run.app = there   // it may have been started anew
     }
 
     // MARK: - The loop
@@ -94,7 +98,7 @@ extension HandsEngine {
         for step in 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
-            await retarget(run)
+            try await retarget(run)
             try checkpoint(run)
             if let app = run.app, !NeverRead.matches(app) { run.list = await desktop.elements(of: app) } else { run.list = HandsScreen() }
             if run.list.elements.count < HandsLimits.fewElements { needShot = true }
@@ -121,7 +125,7 @@ extension HandsEngine {
                                      maxTokens: HandsLimits.replyTokens)
             request.effort = run.plan.isEmpty ? .medium : .low
             request.cacheSystem = true
-            let reply = try await llm.complete(request)
+            let reply = try await run.llm.complete(request)
             try checkpoint(run)
 
             let did: [Did]
@@ -139,7 +143,7 @@ extension HandsEngine {
             }
 
             zoom = did.compactMap(\.zoom).first
-            needShot = did.contains { $0.failed || $0.pixels || $0.wantShot }
+            needShot = did.contains { $0.failed || $0.wantShot }
             if circles.add(did.map(\.line).joined(separator: "|")) {
                 return ended(run, .stopped, tr("I was going in circles, so I stopped.", "Я ходил по кругу, поэтому остановился."))
             }
@@ -202,8 +206,7 @@ struct Did {
     /// For the model's history.
     var line: String
     var failed = false
-    /// It used a point on the screenshot, so the next step needs a fresh one.
-    var pixels = false
+    /// The next step needs a fresh screenshot.
     var wantShot = false
     var zoom: HandsShot?
     /// It did something to the Mac (a look, a question or an app that was not open did not).
