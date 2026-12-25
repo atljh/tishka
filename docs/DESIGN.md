@@ -267,12 +267,22 @@ question is another card, which fades out and in, so that whoever is about to pr
 With Reduce Motion: cross-fades only. Nothing loops at rest.
 
 **Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps, never
-in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it, with
-no global mouse monitor. It becomes key only for the chat's text field: when the chat is opened to write in, and with a
-click into the field. A click on a button leaves the keyboard in the app that has it, because "Allow" is pressed in the
-middle of something else, by the user's hands or by his. Hidden from the menu, he stays off the screen until he is
-spoken to (the chat, hands-free) or opened once more, except that a question of his hands shows him for as long as it
-is up. Hiding him ends hands-free listening: a light that is not there cannot say that the microphone is on.
+in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it, and
+nothing has to follow the pointer for that. It becomes key only for the chat's text field: when the chat is opened to
+write in, and with a click into the field. A click on a button leaves the keyboard in the app that has it, because
+"Allow" is pressed in the middle of something else, by the user's hands or by his. Hidden from the menu, he stays off the
+screen until he is spoken to (the chat, hands-free) or opened once more, except that a question of his hands shows him for
+as long as it is up. Hiding him ends hands-free listening: a light that is not there cannot say that the microphone is on.
+
+A panel that has the keyboard without being in front loses it to any menu another app opens, and gets it back as the menu
+closes. On macOS 27 it then cannot let go any more: the window leaves the screen, AppKit says that the keyboard is free,
+and the window server goes on sending every key to Tishka, where no window takes it. Nobody can type until something is
+clicked, and neither can he. So, from the moment the panel gets the keyboard until it lets go of it, and at no other time, a
+global monitor tells it that the user has clicked in another app, and it lets go at the click. For what comes without a
+click (a menu opened by a key, Spotlight, another app's panel) it makes a call of AppKit's own as it lets go,
+`_releaseKeyFocus`. That is private API, the only one here: it is looked up by name, made on macOS 27 only, and where it is
+gone the rest works as before, and a test says so. The public way, coming to the front and going back, changes the app
+in front twice. Measured on 27.0.1 with real keys: five ways to lose every one of them, and none lost in 27 cases since.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times

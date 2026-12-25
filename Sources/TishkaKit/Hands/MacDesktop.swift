@@ -317,7 +317,11 @@ import UniformTypeIdentifiers
                     (.default, UserMonitor.sawHisKey)]
         let monitor = monitor
         monitor.keys = UserMonitor.Keys()
-        let lost = { HandsError("the keys did not get to the app: the system gave them to \(AppInfo.name) instead", partly: monitor.keys.arrived > 0) }
+        let lost = {
+            // The next ones find the way. If he has a window with the keyboard, the user has just gone there, and may keep it.
+            if NSApplication.shared.keyWindow == nil { NSApplication.shared.freeKeys() }
+            return HandsError("the keys did not get to the app: the system gave them to \(AppInfo.name) instead", partly: monitor.keys.arrived > 0)
+        }
         do {
             try await Self.send(keys, unless: news) { monitor.keys.lost > 0 || NSApplication.shared.keyWindow != nil || app.map { !self.isFront($0.pid) } == true }
         } catch is HandsError where monitor.keys.lost > 0 { throw lost() }

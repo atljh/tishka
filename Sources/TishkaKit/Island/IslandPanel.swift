@@ -13,6 +13,12 @@ class IslandPanel: NSPanel {
     var onSecondaryClick: (() -> Void)?
     /// Esc while the panel has the keyboard but the text field does not.
     var onCancel: (() -> Void)?
+    /// A click outside Tishka's windows while the panel holds the keyboard.
+    var onClickElsewhere: (() -> Void)?
+    /// It was given the keyboard and has not let go of it since. Meanwhile something else may have it, a menu of another app
+    /// for one: once that has closed the panel is key again, by itself.
+    private(set) var holdsKeyboard = false
+    private var clicks: Any?
     /// Where the pointer is on the display. Asked, never followed.
     var pointer: CGPoint { NSEvent.mouseLocation }
 
@@ -67,7 +73,26 @@ class IslandPanel: NSPanel {
     override func becomeKey() {
         super.becomeKey()
         if !(firstResponder is NSText), let field = initialFirstResponder, field.window === self { makeFirstResponder(field) }
+        guard !holdsKeyboard else { return }
+        holdsKeyboard = true
+        clicks = clicksElsewhere()
     }
+
+    /// Not as long as it is key, but until it lets go: a menu can take the keyboard before the click that opens it is heard.
+    func clicksElsewhere() -> Any? {
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in self?.onClickElsewhere?() }
+    }
+
+    override func orderOut(_ sender: Any?) {
+        super.orderOut(sender)
+        guard holdsKeyboard else { return }
+        holdsKeyboard = false
+        if let clicks { NSEvent.removeMonitor(clicks) }
+        clicks = nil
+        freeKeys()
+    }
+
+    func freeKeys() { NSApplication.shared.freeKeys() }
 
     override func cancelOperation(_ sender: Any?) { onCancel?() }
 
@@ -94,6 +119,20 @@ class IslandPanel: NSPanel {
         case ("z", [.command, .shift]): return Selector(("redo:"))
         default: return nil
         }
+    }
+}
+
+extension NSApplication {
+    static let release = Selector(("_releaseKeyFocus"))
+
+    /// On macOS 27 a key window that leaves the screen does not hand the keyboard back once something else has had it in between,
+    /// be it a menu, Spotlight or another app's panel. AppKit says that it has, but the window server goes on sending every key
+    /// to this process, and there is no window for it: the user's keys are lost, and his. Of all that was tried only this frees
+    /// them without a trace on the screen. It is private, so it is looked up by name, and without it things are as they were.
+    func freeKeys() {
+        guard #available(macOS 27, *), responds(to: Self.release) else { return }
+        typealias Release = @convention(c) (AnyObject, Selector) -> Int32
+        _ = unsafeBitCast(method(for: Self.release), to: Release.self)(self, Self.release)
     }
 }
 
