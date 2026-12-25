@@ -487,7 +487,7 @@ def ready(app=None):
         if not until(lambda: user("front") == app, 15):
             note(f"   {app} did not come to the front: {user('front')}")
     user("move", width() - 60, 560)
-    nap(1.2)
+    nap(1.8)   # his rows fold 0.4 s after the pointer has left, and his window is cut to size 0.55 s after that
     his = windows("tishka")
     note("   before it: in front", user("front"), "| the keyboard is with", user("keyboard", quiet=True), "| in his own windows it is in", user("focus", "tishka", quiet=True), "| his windows\n" + listed(his))
     if (more := below_his_card(his)) is not None: strips.append(more)
@@ -1529,8 +1529,9 @@ def finder():
     line, chosen, _ = seen.get("covered", nothing)
     check("finder list: a row with something over it is not, and he says why", "failed" in line and "something else lies there" in line and "one.txt" not in chosen, (line, chosen))
 
-    # Under his own card; and beside it, twice, so that his drop lies there the second time.
-    for name, times, at in (("finder under", 1, UNDER), ("finder twice", 2, BESIDE)):
+    # Under his own card, twice: the second time the card is back, with the pointer on it that he has left there. And beside it,
+    # where his drop lies the second time.
+    for name, times, at in (("finder under", 2, UNDER), ("finder twice", 2, BESIDE)):
         asked = in_the_finder(name, again(seen, name, times), "choose the first one", asks=0, fine=lambda question: True, at=at)
         check(f"{name}: no question names the Dock", not any("Dock" in q or "without a name" in q for q in asked), asked)
         for n in range(times):
@@ -1672,7 +1673,7 @@ class Watch:
         check(f"{name}: his card lay over that point", "Tishka" in self.named["over it"], dict(self.named))
         check(f"{name}: below the card AppKit names {app} there, while the card is up", self.named["below it"] == {app}, dict(self.named))
         check(f"{name}: with the card away it is {app}'s", app in self.named["away"], dict(self.named))
-        check(f"{name}: the card is back within a second", self.gone and max(self.gone) < 1, self.gone)
+        check(f"{name}: the card is back 0.5 s after the look, and after the press: within 1.5 s", self.gone and max(self.gone) < 1.5, self.gone)
 
 
 def slow_finger():
