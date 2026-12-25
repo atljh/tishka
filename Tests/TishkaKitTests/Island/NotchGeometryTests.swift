@@ -102,15 +102,18 @@ import TishkaCore
         #expect(wide == CGRect(x: -216, y: 0, width: across, height: 132) && given == inside)
     }
 
-    /// macOS' own island lies over every window, and no window is told how wide it is. So nothing of his is ever where it can
-    /// reach, and what is black there covers it whole. As measured on that Mac: 33 pt high, up to 66 to the left and 77 to the
-    /// right while the microphone is on, and 4 more all round under the pointer.
-    @MainActor @Test(arguments: [1, 2]) func nothingOfHisLiesUnderTheSystemsIsland(_ aspect: Int) {
+    /// macOS' own island lies over every window. So nothing of his is ever where it reaches, and what is black there covers it
+    /// whole. As measured on that Mac: 33 pt high, 30 to a side, up to 66 to the left and 77 to the right while the microphone
+    /// is on, and 4 more all round under the pointer.
+    @MainActor @Test(arguments: [1, 2], [false, true]) func nothingOfHisLiesUnderTheSystemsIsland(_ aspect: Int, _ close: Bool) {
         let screens = Self.screens.filter { $0.layout == "island" }
         #expect(screens.count > 2)
         for screen in screens {
-            let metrics = screen.metrics(aspect: CGFloat(aspect)), unit = screen.safeTop / 40
-            let widest = CGRect(x: -70 * unit, y: 2.5 * unit, width: 151 * unit, height: 41 * unit)
+            var metrics = screen.metrics(aspect: CGFloat(aspect))
+            metrics.close = close
+            let unit = screen.safeTop / 40
+            let widest = close ? CGRect(x: -34 * unit, y: 2.5 * unit, width: 68 * unit, height: 41 * unit)
+                : CGRect(x: -70 * unit, y: 2.5 * unit, width: 151 * unit, height: 41 * unit)
             #expect(!metrics.reach(metrics.closed(trailing: 0)).intersects(widest), "at rest it is the user's to click: \(screen)")
             for fixture in IslandFixtures.all(.en) {
                 let ctx = IslandContext(metrics: metrics), place = IslandLayout.place(fixture.snapshot, ctx: ctx)
@@ -125,7 +128,12 @@ import TishkaCore
 
     /// Whatever grows round the camera, he stays where he is.
     @MainActor @Test(arguments: screens.filter { $0.layout != "capsule" }, [1, 2]) func besideACameraHeNeverMoves(_ screen: Screen, _ aspect: Int) {
-        let metrics = screen.metrics(aspect: CGFloat(aspect)), rest = metrics.closed(trailing: 0), line = metrics.closed(trailing: 90)
+        for close in [false, true] { heNeverMoves(screen, aspect, close: close) }
+    }
+    @MainActor private func heNeverMoves(_ screen: Screen, _ aspect: Int, close: Bool) {
+        var metrics = screen.metrics(aspect: CGFloat(aspect))
+        metrics.close = close
+        let rest = metrics.closed(trailing: 0), line = metrics.closed(trailing: 90)
         let places = [IslandPlacement(rect: rest), IslandPlacement(rect: line, trailing: true),
                       IslandPlacement(rect: metrics.open(from: rest, content: metrics.openWidth, header: true) { _ in 200 }, open: true),
                       IslandPlacement(rect: metrics.open(from: line, content: metrics.openWidth, header: true) { _ in 200 }, open: true, trailing: true)]

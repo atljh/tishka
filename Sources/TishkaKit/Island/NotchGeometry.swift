@@ -21,8 +21,8 @@ struct IslandMetrics: Equatable, Sendable {
         /// The bar hangs from the top edge and goes around the camera housing.
         case notch
         /// The camera sits in macOS' own island, a little below the edge. That one lies over every window, whatever its level,
-        /// and grows with music, a timer, the microphone in use. He floats at its left, as high as it is, where it never
-        /// reaches; the bar goes around it only while there is something to say.
+        /// and grows with music, a timer, the microphone in use. He floats right beside it, as high as it is, and further off
+        /// while it is grown; the bar goes around it only while there is something to say.
         case island
         /// No housing: a capsule floating in the menu bar.
         case capsule
@@ -32,8 +32,14 @@ struct IslandMetrics: Equatable, Sendable {
     var bar: CGFloat
     /// From the display's top edge to the shape's: 0 with a notch.
     var top: CGFloat
-    /// Width of the housing the bar goes around, or of macOS' island at its widest; 0 in a capsule.
-    var notch: CGFloat
+    /// Width of the camera housing, or of macOS' island at its widest; 0 in a capsule.
+    var housing: CGFloat
+    /// macOS' island is as small as it gets: he may sit right beside it.
+    var close = false
+    /// From the camera to him while he does. The island reaches 30 pt then, and 34 with the pointer on it.
+    var beside: CGFloat { (housing * 19 / 84).rounded(.up) }
+    /// How much of the middle he leaves free, and the bar goes around.
+    var notch: CGFloat { layout == .island && close ? 2 * beside : housing }
     /// Width of the island grown.
     var openWidth: CGFloat
     /// The display, so the shape never grows off it.
@@ -45,7 +51,7 @@ struct IslandMetrics: Equatable, Sendable {
     var rise: CGFloat = 0
 
     /// Where macOS' own island can be, whatever it has to show. It lies over anything of his.
-    var systemsIsland: CGRect? { layout == .island ? CGRect(x: -notch / 2, y: 0, width: notch, height: top + bar + rise) : nil }
+    var systemsIsland: CGRect? { layout == .island ? CGRect(x: -housing / 2, y: 0, width: housing, height: top + bar + rise) : nil }
 
     /// The widest the bar's status line may get before the text is cut. Beside a housing
     /// the menu bar's own items want the room; a capsule has the middle of the menu bar to itself.
@@ -120,7 +126,7 @@ struct IslandMetrics: Equatable, Sendable {
 
     /// The largest rectangle the shape can ever take: the SwiftUI stage is this big and never resizes.
     var stage: CGSize {
-        let half = max(openWidth / 2, notch / 2 + max(ear, gap + maxTrailing + trail)) + flare + 8
+        let half = max(openWidth / 2, housing / 2 + max(ear, gap + maxTrailing + trail)) + flare + 8
         return CGSize(width: 2 * half.rounded(.up), height: min(screen.height, Self.maxStageHeight))
     }
     /// Taller than everything at once (a question, the chat and eight tiles) ever gets.
@@ -135,7 +141,7 @@ enum NotchGeometry {
     ///   - aspect: `MascotForm.aspect` of the form he takes.
     static func metrics(for screen: ScreenFacts, fallbackBar: CGFloat = 24, aspect: CGFloat = 1) -> IslandMetrics {
         if screen.safeTop > 0, let left = screen.auxLeft, let right = screen.auxRight, case let gap = screen.size.width - left - right, gap > 0 {
-            var metrics = IslandMetrics(layout: .notch, bar: screen.safeTop, top: 0, notch: (gap / 2).rounded(.up) * 2, openWidth: openWidth,
+            var metrics = IslandMetrics(layout: .notch, bar: screen.safeTop, top: 0, housing: (gap / 2).rounded(.up) * 2, openWidth: openWidth,
                                         screen: screen.size, aspect: aspect)
             // A notch is about six times as wide as it is deep, the camera island of the MacBook Pro of late 2026 one and a half
             // times. Measured there, with 40 pt from the edge to the camera's lower end: macOS' island begins 6.5 below the edge,
@@ -146,17 +152,17 @@ enum NotchGeometry {
                 metrics.layout = .island
                 metrics.bar = (17 * unit).rounded() * 2
                 metrics.top = (23 * unit).rounded() - metrics.bar / 2
-                metrics.notch = (84 * unit).rounded(.up) * 2
+                metrics.housing = (84 * unit).rounded(.up) * 2
                 metrics.rise = metrics.top - (2.5 * unit).rounded(.down)
             }
             // Wider than usual only when the housing leaves no room for the face beside it.
-            metrics.openWidth = max(openWidth, metrics.notch + 2 * (metrics.ear + Dim.pad))
+            metrics.openWidth = max(openWidth, metrics.housing + 2 * (metrics.ear + Dim.pad))
             return metrics
         }
         let menuBar = screen.menuBar > 0 ? screen.menuBar : fallbackBar
         let bar = max(22, menuBar - 6)
         let top = max(0, ((menuBar - bar) / 2).rounded(.down))
-        return IslandMetrics(layout: .capsule, bar: bar, top: top, notch: 0, openWidth: openWidth, screen: screen.size, aspect: aspect)
+        return IslandMetrics(layout: .capsule, bar: bar, top: top, housing: 0, openWidth: openWidth, screen: screen.size, aspect: aspect)
     }
 }
 

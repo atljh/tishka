@@ -42,7 +42,8 @@ enum IslandRenderer {
     }
 
     @MainActor static func image(_ snapshot: IslandSnapshot, _ layout: IslandMetrics.Layout, scale: Double, backdrop: Bool, options: Options) -> CGImage? {
-        let metrics = metrics(layout, aspect: options.settings.look.form.aspect)
+        var metrics = metrics(layout, aspect: options.settings.look.form.aspect)
+        metrics.close = !IslandLayout.widensSystemsIsland(snapshot)
         var ctx = IslandContext(metrics: metrics)
         ctx.now = options.now
         ctx.level = options.level
@@ -56,7 +57,7 @@ enum IslandRenderer {
         let renderer = ImageRenderer(content: ZStack(alignment: .top) {
             if backdrop { ScreenBackdrop(metrics: metrics).frame(width: canvas.width, height: canvas.height) }
             island
-            if backdrop, metrics.layout == .island { SystemIsland(metrics: metrics, grown: snapshot.mood == .listening || snapshot.work != nil) }
+            if backdrop, metrics.layout == .island { SystemIsland(metrics: metrics) }
             if backdrop, metrics.notch > 0 { CameraLens().offset(y: metrics.top + metrics.bar / 2 - 5) }
         })
         renderer.scale = scale
@@ -115,10 +116,9 @@ struct ScreenBackdrop: View {
 /// microphone is on or the screen is looked at.
 private struct SystemIsland: View {
     var metrics: IslandMetrics
-    var grown: Bool
 
     var body: some View {
-        let unit = metrics.bar / 34
+        let unit = metrics.bar / 34, grown = !metrics.close
         Capsule().fill(.black)
             .overlay(alignment: .leading) {
                 if grown { Image(systemName: "mic.circle.fill").font(.system(size: 18 * unit)).foregroundStyle(.white, .orange).padding(.leading, 8 * unit) }

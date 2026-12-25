@@ -13,7 +13,11 @@ final class StandInPanel: IslandPanel {
     /// Something else is in front of all of it: a full-screen app, a locked or a dark display.
     var covered = false { didSet { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self) } }
 
+    /// The window under him that a press at a point would hit.
+    var windows: (CGPoint) -> Int = { _ in 0 }
+
     override var pointer: CGPoint { place }
+    override func window(at point: CGPoint, below window: Int) -> Int { window == 0 && shown && frame.contains(point) ? windowNumber : windows(point) }
     override var isVisible: Bool { shown }
     override var occlusionState: NSWindow.OcclusionState { shown && !covered ? [.visible] : [] }
     override var isKeyWindow: Bool { key }
@@ -26,6 +30,93 @@ final class StandInPanel: IslandPanel {
     func menuOpens() { key = false }
     /// What AppKit says.
     var isReallyVisible: Bool { super.isVisible }
+}
+
+/// On the Mac whose camera sits in macOS' own island. How far that reaches he can only find out by asking whose window is there.
+@MainActor @Suite(.serialized, .enabled(if: !NSScreen.screens.isEmpty)) struct BesideTheSystemsIslandTests {
+    private let island = Island(stateFile: nil), panel = StandInPanel()
+    private let controller: IslandWindowController
+    private let close = CGRect(x: -72, y: 6, width: 34, height: 34), off = CGRect(x: -118, y: 6, width: 34, height: 34)
+    private var place: CGRect { controller.model.place.rect }
+
+    init() {
+        _ = NSApplication.shared
+        Self.reaches(30, 30, panel)
+        controller = IslandWindowController(island: island, settings: SettingsStore(file: nil), panel: panel) { _, _ in IslandRenderer.metrics(.island) }
+    }
+
+    /// macOS' island is as wide as this to either side, and the menu bar's window lies all round it.
+    private static func reaches(_ left: CGFloat, _ right: CGFloat, _ panel: StandInPanel) {
+        let camera = NSScreen.island("builtin")?.centreX ?? 0
+        panel.windows = { (camera - left...camera + right).contains($0.x) ? 1 : 2 }
+    }
+    private func reaches(_ left: CGFloat, _ right: CGFloat) { Self.reaches(left, right, panel) }
+
+    @Test func heSitsRightBesideItAndGivesWayAsItGrows() {
+        reaches(34, 34)   // at rest, with the pointer on it
+        controller.show()
+        #expect(place == close)
+        for (left, right) in [(66.0, 77.0), (30, 77), (66, 30)] {
+            reaches(left, right)
+            controller.look()
+            #expect(place == off, "\(left), \(right): at once")
+            reaches(30, 30)
+            controller.look()
+            controller.look()
+            #expect(place == off, "it may grow again in a moment")
+            controller.look()
+            #expect(place == close)
+        }
+    }
+
+    @Test func heDoesNotComeBackFromUnderThePointer() throws {
+        reaches(66, 77)
+        controller.show()
+        #expect(place == off, "grown before he came")
+        reaches(30, 30)
+        let screen = try #require(NSScreen.island("builtin"))
+        panel.place = screen.global(off).center
+        controller.apply(IslandSnapshot(), animated: true)   // finds the pointer on him
+        for _ in 0..<5 { controller.look() }
+        #expect(place.minX <= off.minX)
+        panel.place = CGPoint(x: -10_000, y: -10_000)
+        controller.apply(IslandSnapshot(), animated: true)
+        for _ in 0..<3 { controller.look() }
+        #expect(place == close)
+    }
+
+    /// macOS shows both in its island, and he knows before it does.
+    @Test(arguments: ["hands-free", "chat-listening", "dictating", "work"]) func forHisOwnMicrophoneAndHandsHeMakesRoomAtOnce(_ name: String) throws {
+        controller.show()
+        #expect(place == close)
+        controller.apply(try #require(IslandFixtures.named(name, .en)).snapshot, animated: true)
+        #expect(!controller.model.ctx.metrics.close)
+        controller.apply(IslandSnapshot(), animated: true)
+        #expect(place == close)
+    }
+
+    /// A line or a card of his lies over the camera, and a press there would hit that.
+    @Test(arguments: ["message", "tiles-4"]) func hisOwnCardIsNotTheSystemsIslandGrown(_ name: String) throws {
+        controller.show()
+        controller.apply(try #require(IslandFixtures.named(name, .en)).snapshot, animated: true)
+        for _ in 0..<3 { controller.look() }
+        #expect(controller.model.ctx.metrics.close)
+        reaches(66, 77)
+        controller.look()
+        #expect(!controller.model.ctx.metrics.close, "under it that still counts")
+    }
+
+    /// The menu bar's window, or a full-screen app's, for the camera and for the places beside it.
+    @Test func whereNothingIsToldHeKeepsHisDistance() {
+        panel.windows = { _ in 7 }
+        controller.show()
+        for _ in 0..<5 { controller.look() }
+        #expect(place == off)
+    }
+}
+
+private extension CGRect {
+    var center: CGPoint { CGPoint(x: midX, y: midY) }
 }
 
 /// The panel at work: what it covers while the shape moves, what it makes of the pointer, whose the keyboard is.

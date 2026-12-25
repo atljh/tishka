@@ -242,12 +242,16 @@ first, then the line. Geometry comes from `NSScreen` (`safeAreaInsets`, `auxilia
 
 The MacBook Pro of late 2026 has its camera in an island of macOS' own. That one lies over every window, whatever its
 level, is in no screenshot, and grows with music, a timer or the microphone in use, and no window is told how wide it is.
-So he keeps out of its reach **[ours]**. At rest he is a circle at its left, as high as it is, and the island stays the
-user's to click and to pull Spotlight from. A line or a card goes round it and leaves 84 pt free to either side of the
-camera; he himself never moves. The `NSScreen` numbers tell it from a notch: that is about six times as wide as it is deep,
-this one and a half times. How far it reaches (33 pt high, up to 77 to a side, 4 more all round under the pointer) others
-have [measured](https://github.com/vorssaint/vorssaint-utils/issues/3998) on that Mac, and everything scales with the
-display's mode. There are ways to draw over it: private ones, and they would hide the light that says the microphone is on.
+So he keeps out of its reach **[ours]**. At rest he is a circle right beside it, 8 pt to its left and as high as it is, the
+way an iPhone shows a second activity, and the island stays the user's to click and to pull Spotlight from. A line or a card
+goes round it. While it is grown he moves 46 pt further out: at once where that is his own microphone or his look at the
+screen, else within a second. He comes back when it has been small for three seconds, and never from under the pointer. How
+it stands he learns from the window server, which tells whose window a press would hit (`NSWindow.windowNumber(at:)`), under
+his own too, and names macOS' only where the island is; if it ever names one for all of it, he stays further out. The
+`NSScreen` numbers tell the island from a notch: that is about six times as wide as it is deep, this one and a half times.
+How far it reaches (33 pt high, 30 to a side and up to 77, 4 more all round under the pointer) others have
+[measured](https://github.com/vorssaint/vorssaint-utils/issues/3998) on that Mac, and everything scales with the display's
+mode. There are ways to draw over it: private ones, and they would hide the light that says the microphone is on.
 
 **Open.** 420 pt wide (wider only if the notch demands it), bottom corners 24, content padding 14, sections in
 this order, each present only when its data is:
