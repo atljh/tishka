@@ -28,6 +28,11 @@ public final class IslandWindowController {
     private var moves = 0
     private var shown = false
     private var hovering = false
+    /// For how many seconds macOS' own island has been small, as far as he has looked.
+    private var small = IslandWindowController.wait
+    private static let wait = 3
+    private var looking = false
+    private let metrics: @MainActor (NSScreen?, MascotForm) -> IslandMetrics
     private var pendingLayout: DispatchWorkItem?
     /// Brings the panel back that has stepped aside.
     private var coming: DispatchWorkItem?
@@ -41,12 +46,16 @@ public final class IslandWindowController {
     /// Called after the island came onto the screen or left it.
     public var onVisible: () -> Void = {}
 
-    /// - Parameter panel: tests bring one that never reaches the screen.
-    init(island: Island, settings: SettingsStore, panel: IslandPanel) {
+    /// - Parameters:
+    ///   - panel: tests bring one that never reaches the screen.
+    ///   - metrics: and the numbers of another display.
+    init(island: Island, settings: SettingsStore, panel: IslandPanel,
+         metrics: @escaping @MainActor (NSScreen?, MascotForm) -> IslandMetrics = IslandWindowController.metrics) {
         self.island = island
         self.settings = settings
         self.panel = panel
-        var ctx = IslandContext(metrics: Self.metrics(NSScreen.island(settings.value.display), settings.value.look.form))
+        self.metrics = metrics
+        var ctx = IslandContext(metrics: metrics(NSScreen.island(settings.value.display), settings.value.look.form))
         ctx.island = island
         ctx.send = { [weak island] in island?.handle($0) }
         ctx.live = true
@@ -126,8 +135,10 @@ public final class IslandWindowController {
     /// Draws `snapshot`: makes room, lets the shape move, then fits the panel to it.
     func apply(_ snapshot: IslandSnapshot, animated: Bool) {
         let old = model.snapshot
+        var ctx = model.ctx
+        ctx.metrics.close = isClose(snapshot)
         // Not animated: another display or another form may be why, and the old shape means nothing there.
-        let place = IslandLayout.place(snapshot, ctx: model.ctx, current: animated ? model.place.rect : .null)
+        let place = IslandLayout.place(snapshot, ctx: ctx, current: animated ? model.place.rect : .null)
         let moved = place.rect != model.place.rect
         if moved { moves += 1 }
         let mine = moves
@@ -136,6 +147,7 @@ public final class IslandWindowController {
         if animated, panel.isVisible {
             cover(covered.union(place.rect))
             withAnimation(.island) {
+                if model.ctx.metrics != ctx.metrics { model.ctx.metrics = ctx.metrics }
                 model.snapshot = snapshot
                 model.place = place
             }
@@ -149,6 +161,7 @@ public final class IslandWindowController {
                 }
             }
         } else {
+            model.ctx = ctx
             model.snapshot = snapshot
             model.place = place
             cover(place.rect)
@@ -167,19 +180,55 @@ public final class IslandWindowController {
     private func refresh() {
         screen = NSScreen.island(settings.value.display)
         var ctx = model.ctx
-        ctx.metrics = Self.metrics(screen, settings.value.look.form)
+        ctx.metrics = metrics(screen, settings.value.look.form)
         ctx.hints = hints
         ctx.settings = settings.value
         ctx.language = L10n.language
         model.ctx = ctx
         host.setFrameSize(CGSize(width: ctx.metrics.stage.width, height: ctx.metrics.stage.height + IslandMetrics.overhang))
+        if isCrowded { small = 0 }
         apply(model.snapshot, animated: false)
+        lookLater()
     }
 
     private static func metrics(_ screen: NSScreen?, _ form: MascotForm) -> IslandMetrics {
         // No display at all (a headless session): any sane numbers, nothing is drawn anyway.
         screen?.islandMetrics(aspect: form.aspect)
             ?? NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1440, height: 900), menuBar: 24), aspect: form.aspect)
+    }
+
+    // MARK: - macOS' own island
+
+    /// Whether macOS' island reaches over the place right beside the camera. It lies over his window and nothing says how wide
+    /// it is. But the window server tells which window a press would hit, and names macOS' only where that island is. When one
+    /// window answers for both places, the menu bar's for one, that says nothing: he keeps his distance.
+    private var isCrowded: Bool {
+        let m = model.ctx.metrics
+        guard m.layout == .island, let screen else { return false }
+        let window = { [panel] (x: CGFloat) in panel.window(at: CGPoint(x: screen.centreX + x, y: screen.frame.maxY - m.top - m.bar / 2)) }
+        let camera = window(0)
+        return window(-m.beside - 2) == camera || window(m.beside + 2) == camera
+    }
+
+    /// He gives way at once and comes back once it has been small for a while.
+    private func isClose(_ snapshot: IslandSnapshot) -> Bool { small == Self.wait && !IslandLayout.widensSystemsIsland(snapshot) }
+
+    /// Once a second, while someone can see him. There is nothing to be told by.
+    private func lookLater() {
+        guard !looking, model.ctx.visible, model.ctx.metrics.layout == .island else { return }
+        looking = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            looking = false
+            look()
+            lookLater()
+        }
+    }
+
+    func look() {
+        // Not from under the pointer: he comes back when that has gone.
+        if isCrowded { small = 0 } else if small < Self.wait, !hovering { small += 1 }
+        if isClose(model.snapshot) != model.ctx.metrics.close { apply(model.snapshot, animated: true) }
     }
 
     private func layoutSoon() {
@@ -229,6 +278,7 @@ public final class IslandWindowController {
     private func seen() {
         let visible = shown && panel.occlusionState.contains(.visible)
         if model.ctx.visible != visible { model.ctx.visible = visible }
+        lookLater()
     }
 
     // MARK: - Pointer and keyboard

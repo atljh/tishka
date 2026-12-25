@@ -21,6 +21,8 @@ class IslandPanel: NSPanel {
     private var clicks: Any?
     /// Where the pointer is on the display. Asked, never followed.
     var pointer: CGPoint { NSEvent.mouseLocation }
+    /// The window a press at a point of the display would hit, whoever's it is.
+    func window(at point: CGPoint) -> Int { NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0) }
 
     init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
