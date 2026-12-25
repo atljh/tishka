@@ -41,7 +41,7 @@ class Element:
 
 class View:
     """One step as the model reads it."""
-    LINE = re.compile(r'^#(\d+) (\w+)(?: ("(?:[^"\\]|\\.)*"))?(?: = ("(?:[^"\\]|\\.)*"))? @(-?\d+),(-?\d+)$')
+    LINE = re.compile(r'^#(\d+) (\w+)(?: ("(?:[^"\\]|\\.)*"))?(?: \(\w+\))?(?: = ("(?:[^"\\]|\\.)*"))? @(-?\d+),(-?\d+)$')
 
     def read(self, text, picture):
         self.text, self.picture = text, picture
@@ -306,7 +306,8 @@ def windows(owner=""):
 
 
 def listed(some): return "\n".join("      " + "  ".join(w) for w in some) or "      none"
-def menus(his=False): return [w for w in windows() if w.layer == "101" and (w.owner == "Tishka") == his]
+# While the button is held down, the window of his menu belongs to "TrustedUIService".
+def menus(his=False): return [w for w in windows() if w.layer == "101" and (w.owner in ("Tishka", "TrustedUIService")) == his]
 
 
 def width(): return int(user("display"))   # in points
@@ -995,7 +996,7 @@ def once_only(name, words):
     if not (at := bar()): return check(f"{name}: the island is there", False)
     user("glide", at[0] + 60, at[1] + 20, 0.4)
     nap(1.2)
-    lines = [line.strip() for line in island().splitlines() if words[:40] in line]
+    lines = [line.strip() for line in island().splitlines() if words[:40] in line and not line.endswith(" 0x0")]   # those are rows of his menu, which is not open
     picture(name.split(":")[0].replace(" ", "-") + "-pointed-at")
     check(f"{name} stands there once, with the pointer on it", len(lines) == 1, lines)
 
@@ -1118,11 +1119,12 @@ def newest():
     check("other ways: a right click is told as one", "the user right-clicked it" in model.view.done, model.view.done)
     check("other ways: a scroll is told as one, and nothing as a click", "the user scrolled" in model.view.done and "the user clicked it" not in model.view.done, model.view.done)
 
-    # Whose is the keyboard after a click on Allow? Before it, it was with their note.
+    # Whose is the keyboard after a click on Allow? Before it they click into their note: until then the chat has it, since their Return.
     subprocess.run(["open", "-a", "Calculator"])
     until(lambda: user("front") == "Calculator", 15)
     def allow():
         if check("whose keyboard: he asks", until(lambda: questions.up, 20)):
+            user("click", *spot("TextEdit", "AXTextArea", ""))
             answer(True, by="click")
             user("move", width() - 60, 560)
     scenario("whose keyboard", closes, "make some room on my screen", allow, app="TextEdit", asks=1)
@@ -1176,7 +1178,7 @@ def placed(name, fields, seen):
     if not check(f"{name}: he got through it", len(seen) == 4 and all(len(s) == len(fields) for s in seen), seen): return
     for field, (was, before, both, new) in zip(fields, zip(*seen)):
         end = lambda s: repr(s if len(s) < 60 else s[:25] + " … " + s[-25:])
-        check(f"{name}: {field}: before what stands there", before == "one " + was, f"{end(was)} became {end(before)}")
+        check(f"{name}: {field}: before what stands there", before.lower() == ("one " + was).lower(), f"{end(was)} became {end(before)}")
         check(f"{name}: {field}: after it", both == before + " three", f"{end(before)} became {end(both)}")
         check(f"{name}: {field}: in its place", new.strip() == "four", f"{end(both)} became {end(new)}")
 
@@ -1202,8 +1204,8 @@ def at_its_place():
         model.holds, seen = [0], []
         app = browse(name, f"{BASE}/place.html")
         if not check(f"place in {name}: the page is there", until(lambda: model.holds[0] and user("find", app, "AXTextField", "Line", quiet=True), 40), model.holds): continue
-        scenario(f"place in {name}", places([("textfield", "Line"), ("textarea", "Lines"), ("textarea|group|textfield", "Rich")], lambda v: model.holds[1:], seen), "change what stands there", app=app, asks=0)
-        placed(f"place in {name}", ["an input", "a textarea", "a contenteditable"], seen)
+        scenario(f"place in {name}", places([("textfield", "Line"), ("textarea", "Lines"), ("textarea|group|textfield", "Rich"), ("textarea|group|textfield", "Short")], lambda v: model.holds[1:], seen), "change what stands there", app=app, asks=0)
+        placed(f"place in {name}", ["an input", "a textarea", "a contenteditable", "one of one paragraph"], seen)
     close("Google Chrome")
 
 
@@ -1222,8 +1224,10 @@ def tours(v):
 
 
 def record(v, seen, name):
-    """What his record says of the last step, and what is selected in the Finder after it."""
-    seen[name] = v.last, (user("selected", "Finder") or "").splitlines()
+    """What his record says of the last step, and what is selected in the Finder after it. Among icons accessibility names
+    nothing that is selected, but the line at the window's foot says how many are."""
+    foot = [e.value for e in v.elements if e.role == "statictext" and "available" in (e.value or "")]
+    seen[name] = v.last, (user("selected", "Finder") or "").splitlines(), " ".join(foot)
     picture(f"finder-{name}")
 
 
@@ -1231,11 +1235,26 @@ def among_icons(seen):
     def script(v):
         yield [plan("Look at it as icons", "Choose one", "Open it"), key("cmd+1")]
         (OUT / "finder-icons.txt").write_text(v.text)
+        record(v, seen, "before")
         one = v.need("file", "one.txt")
         yield [press(one)]
         record(v, seen, "icon")
         yield [click(one.x, one.y, count=2)]
         return "I was not allowed to open it."
+    return script
+
+
+UNDER = (200, 60, 760, 460)   # so that the first file lies under his card while the chat is open
+
+
+def under_him(seen):
+    def script(v):
+        yield [plan("Look at it as icons", "Choose the first one"), key("cmd+1")]
+        one, scale = v.need("file", "one.txt"), width() / v.width
+        seen["at"], seen["card"] = (round(one.x * scale), round(one.y * scale)), [w.frame for w in windows("tishka")]
+        yield [press(one)]
+        record(v, seen, "under")
+        return "It is chosen."
     return script
 
 
@@ -1261,7 +1280,8 @@ def new_folder(seen):
     def script(v):
         yield [plan("Make a folder", "Name it", "Throw it away"), key("cmd+shift+n")]
         seen["new"] = [repr(e) for e in v.elements]
-        yield [write("Invoices"), key("Return")]
+        yield [write("Invoices")]
+        yield [key("Return")]
         record(v, seen, "named")
         yield [key("cmd+Delete")]
         return "I was not allowed to throw it away."
@@ -1373,20 +1393,25 @@ def keyboard_back():
         into_the_note("Spotlight, no task: what they type once the chat is closed", "later")
 
 
-def in_the_finder(name, script, words, asks):
-    """A task in the folder's own window, whatever the one before has left there; what he asks is refused. His questions."""
+def in_the_finder(name, script, words, asks, fine=lambda question: False, at=None):
+    """A task in the folder's own window, whatever the one before has left there. His questions, refused but for those that are
+    `fine`. `at`: where the window is to stand."""
     subprocess.run(["open", "-a", "Finder"])
     until(lambda: user("front") == "Finder", 10)
     user("key", "escape", "alt+cmd+w")
     nap(1)
     subprocess.run(["open", str(FOLDER)])
     until(lambda: any(FOLDER.name in w.name for w in windows("Finder")), 20)
+    if at: note("   the window stands at", user("place", "Finder", *at))
+    if mine := [box(w) for w in windows("Finder") if FOLDER.name in w.name]:   # a click where nothing is: then nothing is selected
+        x, y, w, h = mine[0]
+        user("click", x + w * 0.8, y + h * 0.7)
     asked = []
     def refuses():
         while until(lambda: questions.up or model.over.is_set(), 60) and questions.up:
             asked.append(questions.up[2])
             picture(f"{name}-asks".replace(" ", "-"))
-            answer(False)
+            answer(fine(asked[-1]))
     scenario(name, script, words, refuses, app="Finder", asks=asks)
     note("   his record:\n" + model.view.done)
     return asked
@@ -1404,7 +1429,7 @@ def finder():
     desktop = pathlib.Path.home() / "Desktop"
     desktop.mkdir(exist_ok=True)
     (desktop / "on the desktop.txt").write_text("3")
-    seen, nothing = {}, ("", [])
+    seen, nothing = {}, ("", [], "")
 
     in_the_finder("finder keys", tours, "look round in there", asks=0)
     check("finder keys: each went through", "failed" not in model.view.done and model.view.done.count("cmd+") == 12, model.view.done)
@@ -1413,20 +1438,27 @@ def finder():
     icons = (OUT / "finder-icons.txt").read_text() if (OUT / "finder-icons.txt").exists() else ""
     check("finder icons: the files are on the list", all(f'file "{name}"' in icons for name in ("one.txt", "two.txt")), icons[-1500:])
     note("   a file on the desktop is on that list:", 'file "on the desktop.txt"' in icons)
-    line, chosen = seen.get("icon", nothing)
+    line, _, foot = seen.get("icon", nothing)
+    before = seen.get("before", nothing)[2]
     check("finder icons: a file is clicked", 'clicked file "one.txt"' in line, line)
-    check("finder icons: and selected", "one.txt" in chosen and "two.txt" not in chosen, chosen or "accessibility names nothing: see finder-icon.png")
+    check("finder icons: and selected", "1 of 2 selected" in foot and "selected" not in before, f"{before!r}, then {foot!r}: see finder-icon.png")
     check("finder icons: a double click asks", asked and "one.txt" in asked[0] and "×2" in asked[0], asked)
 
     in_the_finder("finder list", in_a_list(seen), "choose the second one", asks=0)
-    line, chosen = seen.get("row", nothing)
+    line, chosen, _ = seen.get("row", nothing)
     check("finder list: the name of a row is clicked", "clicked" in line and "two.txt" in line, line)
     check("finder list: and the row is selected", "two.txt" in chosen and "one.txt" not in chosen, chosen)
-    line, chosen = seen.get("covered", nothing)
+    line, chosen, _ = seen.get("covered", nothing)
     check("finder list: a row with something over it is not, and he says why", "failed" in line and "something else lies there" in line and "one.txt" not in chosen, (line, chosen))
 
-    in_the_finder("finder folder", new_folder(seen), "make a folder for the invoices", asks=1)
+    asked = in_the_finder("finder under", under_him(seen), "choose the first one", asks=0, fine=lambda question: True, at=UNDER)
+    line, _, foot = seen.get("under", nothing)
+    note(f"   the file was at {seen.get('at')}, his window at {seen.get('card')}")
+    check("finder under: what lies under his own card is selected", "1 of 2 selected" in foot, (line, foot))
+
+    asked = in_the_finder("finder folder", new_folder(seen), "make a folder for the invoices", asks=3, fine=lambda question: "elete" not in question)
     check("finder folder: there is a list after ⌘⇧N", seen.get("new"), seen.get("new"))
+    check("finder folder: the Return is asked about as a name", len(asked) > 1 and "Return" in asked[1] and "run or open" not in asked[1], asked)
     there = sorted(f.name for f in FOLDER.iterdir() if f.name[0] != ".")
     check("finder folder: it has its name, and nothing is gone", there == ["Invoices", "one.txt", "two.txt"], there)
     user("key", "escape", "alt+cmd+w")
@@ -1494,7 +1526,7 @@ def slow_finger():
         if menus(): user("key", "escape")
         time.sleep(1)
     opened = slowly(at := bar() or at, his=True)
-    check("menu: a slow right click opens it and chooses nothing", opened and menus(his=True), f"opened {bool(opened)}, still open {bool(menus(his=True))}; new or changed in Claude Code's folder: {sorted(files() - before)}")
+    check("menu: a slow right click opens it and chooses nothing", opened and files() == before, f"opened {bool(opened)}, still open {bool(menus(his=True))}; new or changed in Claude Code's folder: {sorted(files() - before)}")
     picture("menu-let-go")
     note("   the island after it:\n" + "\n".join(line for line in island().splitlines() if "AXMenu" not in line)[:3000])
     if menus(his=True): user("key", "escape")

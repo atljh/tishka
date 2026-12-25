@@ -1,15 +1,16 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><title>Places</title>
-<style> body { font: 16px -apple-system, system-ui; margin: 24px; width: 640px } input, textarea { width: 300px } #c { border: 1px solid #999; padding: 6px } </style>
+<style> body { font: 16px -apple-system, system-ui; margin: 24px; width: 640px } input, textarea { width: 300px } #c, #d { border: 1px solid #999; padding: 6px } </style>
 <h1>Places</h1>
 <p><input id="a" aria-label="Line" value="two 🙂"></p>
 <p><textarea id="b" aria-label="Lines" rows="4">two 🙂
 two</textarea></p>
 <div id="c" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Rich"><p>two 🙂</p><p>two</p></div>
+<div id="d" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Short">two 🙂</div>
 <script>
-  // What the three hold, by the page itself.
+  // What the four hold, by the page itself.
   let n = 0
-  const tell = () => fetch("/holds", { method: "POST", body: JSON.stringify([++n, a.value, b.value, c.innerText.replaceAll("\u00a0", " ")]) })
+  const tell = () => fetch("/holds", { method: "POST", body: JSON.stringify([++n, a.value, b.value, ...[c, d].map(e => e.innerText.replaceAll("\u00a0", " "))]) })
   addEventListener("input", tell)
   tell()
 </script>
