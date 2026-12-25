@@ -257,6 +257,16 @@ import Testing
         #expect(tiles(rig, tracker.ingest([session(.working)], at: at(20))).map(\.kind) == [.working])
     }
 
+    /// It asked before he came, or something no hook tells of. A helper that works on beside it is not the answer: the list tells of that.
+    @Test mutating func aQuestionThatOnlyTheListKnowsOf() {
+        let rig = IslandRig(), helper = IslandEvent(session: "s", mood: .working, text: "reading", project: "api")
+        #expect(tiles(rig, tracker.ingest([session(.waiting)], at: at(0))).map(\.kind) == [.waiting])
+        #expect(tiles(rig, [tracker.heard(helper, at: at(10)), tracker.heard(IslandEvent(session: "s", mood: .needsYou), at: at(11)), tracker.heard(helper, at: at(12))]).map(\.kind) == [.waiting])
+        #expect(tiles(rig, tracker.ingest([session(.working)], at: at(13))).map(\.kind) == [.working], "answered")
+        _ = tiles(rig, tracker.ingest([session(.waiting)], at: at(20)) + tracker.ingest([session(.waiting)], at: at(25)))
+        #expect(tiles(rig, [tracker.heard(IslandEvent(session: "s", mood: .listening, newTurn: true), at: at(26))]).map(\.kind) == [.working], "nobody types a prompt while it asks")
+    }
+
     /// Asked, answered, and answered again in a moment: the mark of the question before still stands.
     @Test mutating func aMarkFromTheTurnBeforeIsNoQuestion() {
         _ = tracker.ingest([session(.waiting, live: false)], at: at(0))

@@ -352,6 +352,8 @@ them, those in the background included, by their names.
   been busy for three minutes since, has hooks that tell nothing any more.
 - What only `state` says, and a question no hook has told of, has to stand for 5 s. One marked `working` that has no
   process has died: Claude Code keeps the process for as long as there is work.
+- A question that only the list has told of is over when the list says so, or with its turn: what a hook tells meanwhile
+  may be work beside it.
 - A session is gone when two lists in a row have not had it. It leaves without a chime and without a tile: the user has
   closed it. The same goes for one the island remembers from before he was started, except that a finished one nobody has
   seen stays to be seen. The agent scan does likewise.

@@ -180,6 +180,8 @@ public struct ClaudeSessionTracker {
             session.phase = .working
             session.listed = false   // the next list tells whether it has it: some never do
         }
+        // A question that only the list has told of stands until the list says otherwise: what a hook tells may be work beside it.
+        if session.phase == .waiting, session.heard == nil, !event.newTurn, event.mood != .needsYou || event.text == nil { event.keepsWaiting = true }
         let stillAsks = session.phase == .waiting && event.keepsWaiting
         switch event.mood {
         case .needsYou: session.phase = .waiting
@@ -310,6 +312,7 @@ public struct ClaudeSessionTracker {
         }
         was.phase = first && session.phase == .died ? .failed : session.phase   // it will be marked so, and that is old news too
         was.told = asked
+        if was.phase == .waiting { was.heard = nil }   // they did not tell of this question, and will not tell of its answer
         return event
     }
 }
