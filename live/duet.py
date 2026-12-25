@@ -122,7 +122,7 @@ class Far(Model):
             for c in calls if kind == "step" else []:
                 a = c.get("arguments", {})
                 if c["name"] == "show_element":
-                    self.ring = step, next((e for e in view if e.n == a["element"]), None)
+                    self.ring, self.shown = (step, next((e for e in view if e.n == a["element"]), None)), a.get("text") or ""
                 if c["name"] == "show_area":
                     self.ring = step, Element(0, "area", a.get("text"), None, (a["left"] + a["right"]) // 2, (a["top"] + a["bottom"]) // 2, "")
             if kind == "chat" and not calls:
@@ -210,6 +210,10 @@ def follow():
             user("glide", round(e.x * width() / model.view.width), round(e.y * width() / model.view.width), 0.6)
             time.sleep(0.2)
             user("click", round(e.x * width() / model.view.width), round(e.y * width() / model.view.width))
+            if e.role in ("textfield", "textarea", "combobox"):   # "Click here and type Wallpaper"
+                quoted = re.findall(r'[«"“](.+?)[»"”]', model.shown)
+                time.sleep(0.5)
+                user("type", quoted[-1] if quoted else model.shown.split()[-1].strip(".!"), 0.08)
         time.sleep(0.2)
 
 
