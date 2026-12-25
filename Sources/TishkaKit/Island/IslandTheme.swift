@@ -57,11 +57,13 @@ enum Dim {
     static let control: CGFloat = 28
     static let openRadius: CGFloat = 24
     static let micDot: CGFloat = 8
+    /// How long the shape is on its way to another size, in seconds.
+    static let move = 0.5
 }
 
 extension Animation {
     /// Size changes of the shape.
-    static let island = Animation.timingCurve(0.32, 0.72, 0, 1, duration: 0.5)
+    static let island = Animation.timingCurve(0.32, 0.72, 0, 1, duration: Dim.move)
     /// Content arriving once the shape has room for it; `index` staggers rows.
     static func arrive(_ index: Int = 0) -> Animation { .easeOut(duration: 0.2).delay(0.16 + 0.03 * Double(index)) }
     /// Gone before what stays has moved far, and before anything arrives: no two texts are ever read through each other.

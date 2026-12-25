@@ -114,8 +114,7 @@ final class StandInPanel: IslandPanel {
     }
 
     /// The tiles fold; while they do, a working session reports its next tool, which moves nothing.
-    /// With Reduce Motion (GitHub's Macs have it on) nothing shrinks: the shape is small at once, and so is the panel.
-    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) func aChangeThatMovesNothingDoesNotCutAShrinkShort() async throws {
+    @Test func aChangeThatMovesNothingDoesNotCutAShrinkShort() async throws {
         controller.show()
         controller.apply(try snapshot("tiles-8"), animated: false)
         let open = panel.frame
@@ -179,6 +178,39 @@ final class StandInPanel: IslandPanel {
         // With the field gone the panel cannot have it at all.
         controller.apply(try snapshot("rest"), animated: false)
         #expect(!panel.canBecomeKey)
+    }
+
+    /// His hands press what lies under the card.
+    @Test func heLeavesTheScreenForAPressAndComesBackByHimself() async throws {
+        controller.stepAside(for: 0.01)
+        #expect(panel.log.isEmpty, "he is not on the screen yet")
+        controller.show()
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        controller.stepAside(for: 0.05)
+        #expect(!panel.isVisible)
+        #expect(await eventually { panel.isVisible })
+        #expect(!panel.isKeyWindow, "the user's keys go where he has pressed")
+        // Between a look and a press he stays away, whatever he has to say. A question brings him back at once, and so
+        // does the user who wants to write to him.
+        controller.apply(try snapshot("rest"), animated: false)
+        for reason in ["confirm", "chat-typing"] {
+            controller.stepAside(for: 0.05)
+            controller.stepAside(for: 60)
+            controller.apply(try snapshot("chat-replying"), animated: false)
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(!panel.isVisible)
+            controller.apply(try snapshot("rest"), animated: false)
+            controller.apply(try snapshot(reason), animated: false)
+            #expect(panel.isVisible && panel.isKeyWindow == (reason == "chat-typing"), "\(reason)")
+        }
+        controller.stepAside(for: 60)
+        controller.takeKeyboard()
+        #expect(panel.isVisible && panel.isKeyWindow, "the field was open all along")
+        // Hidden meanwhile, he stays hidden.
+        controller.stepAside(for: 0.05)
+        controller.hide()
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(!panel.isVisible)
     }
 
     /// "Type to Tishka" in the menu, with the chat open all along and the keyboard in another app.
