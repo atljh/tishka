@@ -57,7 +57,7 @@ public final class Brain: ChatPort {
         // A turn is still here only if it was told to stop. The island goes to this one now, his hands and
         // the memory when the other has unwound: two at once would mix there.
         let stopped = task
-        if stopped != nil { surface.ended() }
+        if stopped != nil { surface.ended(true) }
         surface.heard(words)
         surface.began()
         turns += 1
@@ -72,7 +72,7 @@ public final class Brain: ChatPort {
             // Stopped while it waited, it does nothing about what was asked: not even a command of his hands.
             if !Task.isCancelled { await self.answer(words, reply) }
             if self.turns == turn {
-                self.surface.ended()
+                self.surface.ended(Task.isCancelled || reply.stopped)
                 self.task = nil
             }
             onEnd?()
@@ -153,6 +153,7 @@ public final class Brain: ChatPort {
             declined = true
             if !turn.steps.isEmpty { memory.rememberDeeds(["hands. Steps that ran: \(turn.steps.joined(separator: ", "))"]) }
         } catch let stop where stop is CancellationError || stop is Halted {
+            reply.stopped = true
             if stop is Halted { reply.tell(tr("OK, I stopped.", "Хорошо, остановился.")) }
             if !turn.lines.isEmpty || !reply.said.isEmpty { keep(unsaid: "(stopped before answering)") }
         } catch {
@@ -303,6 +304,8 @@ private final class Turn {
 private final class Reply {
     /// His own words so far: what is remembered as what he said.
     private(set) var said = ""
+    /// The user has cut it short.
+    var stopped = false
     private var shown = ""
     private let show: @MainActor (String) -> Void
     /// Only for the ear: it stands elsewhere on the screen already.
@@ -338,7 +341,8 @@ struct ChatSurface {
     var heard: @MainActor (String) -> Void
     var began: @MainActor () -> Void
     var append: @MainActor (String) -> Void
-    var ended: @MainActor () -> Void
+    /// True: the user has cut the reply short.
+    var ended: @MainActor (Bool) -> Void
     var notice: @MainActor (String) -> Void
     var recent: @MainActor () -> [SessionActivity]
 }
@@ -346,7 +350,7 @@ struct ChatSurface {
 extension ChatSurface {
     @MainActor init(_ island: Island) {
         self.init(heard: { island.chatHeard($0) }, began: { island.chatReplyBegan() },
-                  append: { island.chatReply(appending: $0) }, ended: { island.chatReplyEnded() },
+                  append: { island.chatReply(appending: $0) }, ended: { island.chatReplyEnded(stopped: $0) },
                   notice: { island.chatNotice($0) }, recent: { island.recentActivity() })
     }
 }
