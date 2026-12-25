@@ -45,14 +45,18 @@ import TishkaCore
         looks = LookWindow(settings: settings)
         ambient = Ambient(island: island, settings: settings)
         scanner = AgentScanner(settings: settings) { island.post($0) }
-        let claude = ClaudeWatch(settings: settings) { island.post($0) }
+        let hooks = HookMapper()
+        let claude = ClaudeWatch(settings: settings) {
+            hooks.listSays($0)
+            island.post($0)
+        }
         self.claude = claude
         keepAwake = KeepAwake(settings: settings)
         router = LLMRouter(settings: settings, keys: KeyStore(), onDevice: OnDeviceModel.client())
         brain = Brain(llm: router, island: island)
         hands = Hands(island: island, llm: router, willAct: window.releaseKeyboard)
         voice = Voice(island: island, settings: settings, chat: brain, llm: router)
-        server = EventServer { events in
+        server = EventServer(mapper: hooks) { events in
             // A queue rather than a task for each: what happened first is shown first.
             DispatchQueue.main.async { MainActor.assumeIsolated { events.forEach { island.post(claude.heard($0)) } } }
         }

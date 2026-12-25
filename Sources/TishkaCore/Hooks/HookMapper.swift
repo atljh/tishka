@@ -183,6 +183,13 @@ public final class HookMapper: @unchecked Sendable {
 
     // MARK: Waiting sessions
 
+    /// What Claude Code's own list told the island. Unless the session waits, or that was only its name, whatever it asked is settled:
+    /// no hook tells that a command was allowed before that command ends, and until then its question would be shown for the next one.
+    public func listSays(_ event: IslandEvent) {
+        guard let session = event.session, event.mood != .needsYou, !event.keepsWaiting else { return }
+        settle(in: session) { _ in true }
+    }
+
     /// Takes out the questions of a session that are settled, only the oldest of those with `one`, and remembers a new one.
     @discardableResult
     private func settle(in session: String, one: Bool = false, adding question: Question? = nil, _ isSettled: (Question) -> Bool) -> Effect {

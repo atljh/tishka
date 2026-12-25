@@ -72,7 +72,7 @@ public final class EventServer: @unchecked Sendable {
     private let onEvents: @Sendable ([IslandEvent]) -> Void
     /// The longest one connection may take, start to end.
     private let patience: TimeInterval
-    private let mapper = HookMapper()
+    private let mapper: HookMapper
     private let queue = DispatchQueue(label: "tishka.hook-server")
     private let health: String
     private let lock = NSLock()
@@ -85,15 +85,17 @@ public final class EventServer: @unchecked Sendable {
 
     /// - Parameters:
     ///   - socket: where to listen. Its folder is created (user only) when missing.
+    ///   - mapper: remembers what the hooks asked; whoever hears elsewhere that it is settled tells it so.
     ///   - onEvents: called on the server's queue, in the order the hooks connected. Never with an empty list.
-    public convenience init(socket: URL = Paths.socket, onEvents: @escaping @Sendable ([IslandEvent]) -> Void) {
-        self.init(socket: socket, patience: 1.5, onEvents: onEvents)
+    public convenience init(socket: URL = Paths.socket, mapper: HookMapper = HookMapper(), onEvents: @escaping @Sendable ([IslandEvent]) -> Void) {
+        self.init(socket: socket, patience: 1.5, mapper: mapper, onEvents: onEvents)
     }
 
     // The hook's curl gives up after one second, so a client that is still silent after `patience` is not a hook.
-    init(socket: URL, patience: TimeInterval, onEvents: @escaping @Sendable ([IslandEvent]) -> Void) {
+    init(socket: URL, patience: TimeInterval, mapper: HookMapper = HookMapper(), onEvents: @escaping @Sendable ([IslandEvent]) -> Void) {
         self.socket = socket
         self.patience = patience
+        self.mapper = mapper
         self.onEvents = onEvents
         health = (["name": .string(AppInfo.name), "version": .string(AppInfo.version),
                    "pid": JSONValue(Int(ProcessInfo.processInfo.processIdentifier))] as JSONValue).serialized()

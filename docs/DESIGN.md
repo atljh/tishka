@@ -387,7 +387,8 @@ them, those in the background included, by their names.
   every session, by who asked and about which call. A question is over with its own call, with the turn, or when its asker
   begins another call and one of the two is of the kind that Claude Code never runs beside others. No clock takes part: the
   calls of one reply may begin many seconds apart. The island shows a session's oldest open question, and the next one
-  when that is settled; what a helper in the background asked outlives the turn.
+  when that is settled; what a helper in the background asked outlives the turn. Where Claude Code's list shows that a
+  session waits for nobody, its questions are forgotten here too: a command that was allowed says nothing until it ends.
 - The installer keeps every byte that is not ours (`JSONPatch` writes into the original text), refuses a file it
   cannot read with certainty (broken, with comments, or with `hooks` or an event written twice), keeps a backup, and
   coexists with the reference's `#bob` hooks. It is run by the user (`tishka install`, or the menu), never silently.
