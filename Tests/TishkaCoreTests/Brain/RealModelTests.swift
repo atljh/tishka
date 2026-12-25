@@ -191,7 +191,7 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
         let step = HandsStepText.block(task: "Click \(what).", plan: "1. Click \(what)", history: HandsHistory(), app: "Calculator", screen: CGSize(width: 1000, height: 750),
                                        table: HandsStepText.table(HandsScreen(), scale: 1), screenshot: true)
         let reply = try await llm.complete(LLMRequest(tier: .strong, system: HandsTools.system, messages: [.user([.text(step), .jpeg(try picture("calculator"))])],
-                                                      tools: HandsTools.all, maxTokens: 600))
+                                                      tools: HandsTools.all.filter { $0.name != "plan" }, maxTokens: 600))
         let click = reply.turn.toolCalls.first { $0.name == "click" }?.arguments
         let at = (x: click?["x"]?.int ?? -1, y: click?["y"]?.int ?? -1)
         let hit = abs(at.x - x) <= 24 && abs(at.y - y) <= 24

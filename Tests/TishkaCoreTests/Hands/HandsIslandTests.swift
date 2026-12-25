@@ -13,7 +13,7 @@ import Testing
             rig.clock.advance(by: 1)   // Allow counts from the moment the question can have been read
             island.handle(.answer(true))
         case .cancel: island.handle(.answer(false))
-        case .silence: rig.clock.advance(by: 121)
+        case .silence: rig.clock.advance(by: HandsLimits.setupSeconds + 1)   // longer than any question waits as well
         case .stop: rig.engine.stop()
         case .dark: rig.engine.stop(away: true)
         }

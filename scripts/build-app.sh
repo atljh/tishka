@@ -8,7 +8,8 @@
 #
 # Signing: ad hoc by default, which is enough to run it on your own Mac. macOS ties privacy
 # permissions (Accessibility, Screen Recording, Microphone) to the signature, so an ad hoc build
-# asks again after every rebuild. Set TISHKA_SIGN_IDENTITY to a code-signing identity to keep them.
+# asks again after every rebuild. Set TISHKA_SIGN_IDENTITY to a code-signing identity to keep them: one you make
+# yourself will do (CONTRIBUTING.md, "Permissions that outlive a rebuild").
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

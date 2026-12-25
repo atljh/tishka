@@ -174,6 +174,13 @@ extension CGEvent {
         #expect(sink.events.allSatisfy { $0.modifiers == [] && $0.isTishkas })
     }
 
+    /// The Calculator took only the 4 of "48*25=" while it came in one event.
+    @Test func whatIsNoTextGetsOneCharacterAtATime() async throws {
+        try await sink.input().type("48*25=", intoText: false)
+        #expect(sink.events.filter { $0.type == .keyDown }.map(\.typed) == ["4", "8", "*", "2", "5", "="])
+        #expect(TypingRules.chunks("d👨‍👩‍👧‍👦", intoText: false) == ["d", "👨‍👩‍👧‍👦"], "a character is never cut in two")
+    }
+
     @Test func typingStopsBetweenChunksAndNeverInsideAPress() async {
         let input = sink.input()
         await sink.stopping(at: 5) { try await input.type(String(repeating: "abcdefgh", count: 40)) }

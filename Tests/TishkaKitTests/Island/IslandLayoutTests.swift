@@ -192,15 +192,19 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
 
     /// A wide form leaves less room beside him: what a permission is for goes on in the next line, it is not cut.
     @Test func thePermissionsAreNamedWhole() {
-        func checklist(_ aspect: CGFloat) -> CGFloat {
+        func checklist(_ aspect: CGFloat, _ setup: SetupState = SetupState(accessibility: true, screen: false)) -> CGFloat {
             func height(_ kind: Question.Kind) -> CGFloat {
                 var snapshot = IslandSnapshot()
                 snapshot.question = Question(session: SessionID.hands, title: "Mac", text: "OK?", kind: kind)
                 return IslandLayout.place(snapshot, ctx: IslandContext(metrics: IslandRenderer.metrics(notch: false, aspect: aspect))).rect.height
             }
-            return height(.setup(SetupState(accessibility: true, screen: false))) - height(.open)
+            return height(.setup(setup)) - height(.open)
         }
         #expect(checklist(4) > checklist(1) + 10)
+        // Where System Settings has no switch to flip, what to press there stands under the first of them, until that is done.
+        let steps = checklist(1, SetupState(accessibility: false, screen: false, wholeMac: "Override System Protections"))
+        #expect(steps > checklist(1, SetupState(accessibility: false, screen: false)) + 25)
+        #expect(checklist(1, SetupState(accessibility: true, screen: false, wholeMac: "Override System Protections")) == checklist(1))
     }
 
     @Test func aLongReplyStopsGrowingAtSixLines() throws {

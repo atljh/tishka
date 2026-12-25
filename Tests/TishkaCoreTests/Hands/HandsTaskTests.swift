@@ -204,6 +204,16 @@ import Testing
         #expect(rig.llm.requests.count == 6)
     }
 
+    @Test func whoOnlyPlansIsLedOn() async {
+        rig.show(fiveLinks)
+        let plan: (String, JSONValue) = ("plan", ["steps": "1. Press Item 2"])
+        rig.llm.then(.calls(plan), .calls(plan), .calls(Tool.press(2)), .says("Pressed it."))
+        let outcome = await rig.engine.run(task: "press Item 2")
+        #expect(outcome.state == .done)
+        let mayPlan = rig.llm.requests.map { request in request.tools.contains { $0.name == "plan" } }
+        #expect(mayPlan == [true, true, false, true])
+    }
+
     @Test func anErrorBeforeAnythingWasDoneGoesToTheCaller() async {
         rig.llm.then(.fail(LLMError(kind: .rateLimited, provider: .claude, message: "Claude is busy right now. Try again in a minute.")))
         let outcome = await rig.engine.run(task: "do it")
@@ -526,19 +536,36 @@ import Testing
         #expect(rig.desktop.began == 1)
     }
 
-    @Test func afterTwoMinutesHeSaysWhichPermissionIsStillMissing() async {
+    @Test func afterFourMinutesHeSaysWhichPermissionIsStillMissing() async {
         rig.desktop.granted = SetupState(accessibility: true, screen: false)
         async let running = rig.engine.run(task: "do it")
         await rig.eventually("the checklist is up") { rig.clock.waits.contains(1.5) }
-        rig.clock.advance(by: 121)
+        rig.clock.advance(by: HandsLimits.setupSeconds + 1)
         #expect(await running.error == "Screen Recording is still off. If you just allowed it, quit and reopen Tishka, then ask again.")
 
         let other = Rig()
         other.desktop.granted = SetupState(accessibility: false, screen: true)
         async let second = other.engine.run(task: "do it")
         await other.eventually("the checklist is up") { other.clock.waits.contains(1.5) }
-        other.clock.advance(by: 121)
-        #expect(await second.error == "I still need Accessibility permission (System Settings → Privacy & Security → Accessibility).")
+        other.clock.advance(by: HandsLimits.setupSeconds + 1)
+        #expect(await second.error == "I still can't use your Mac. Allow it in my menu: Permissions › Use your Mac (mouse and keyboard).")
+    }
+
+    /// Since macOS 27.3 the way to them is long. It is not taken off the task's five minutes.
+    @Test func theTaskHasItsFullTimeAfterThePermissions() async {
+        rig.desktop.granted = SetupState(accessibility: false, screen: true)
+        rig.llm.then(.hang)
+        async let running = rig.engine.run(task: "do it")
+        await rig.eventually("the checklist is up") { rig.clock.waits.contains(1.5) }
+        rig.clock.advance(by: 200)
+        await rig.eventually("still waiting") { rig.clock.waits.contains(1.5) }
+        rig.desktop.granted.accessibility = true
+        rig.clock.advance(by: 1.5)
+        await rig.eventually("at work") { rig.llm.requests.count == 1 }
+        rig.clock.advance(by: 200)
+        await rig.eventually("more than five minutes after he was asked he has a hundred seconds left") { rig.clock.waits.contains(100) }
+        rig.engine.stop()
+        #expect(await running.notes == ["You stopped me."])
     }
 
     @Test func aScreenshotThatFailsSaysWhy() async {
@@ -557,7 +584,7 @@ import Testing
             }
         }
         let second = await revoked.engine.run(task: "do it")
-        #expect(second.error == "I can't see your screen: allow Screen Recording for Tishka (System Settings → Privacy & Security → Screen Recording).")
+        #expect(second.error == "I can't see your screen. Allow it in my menu: Permissions › See your screen.")
         #expect(revoked.desktop.requested == [SetupState(accessibility: true, screen: false)])
     }
 

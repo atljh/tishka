@@ -57,7 +57,11 @@ public enum BadgeChange: Sendable, Equatable {
 public struct SetupState: Sendable, Equatable {
     public var accessibility: Bool
     public var screen: Bool
-    public init(accessibility: Bool, screen: Bool) { self.accessibility = accessibility; self.screen = screen }
+    /// The button of System Settings that lets him use the whole Mac, by its name there. Nil where flipping a switch is all there is to do.
+    public var wholeMac: String?
+    public init(accessibility: Bool, screen: Bool, wholeMac: String? = nil) {
+        self.accessibility = accessibility; self.screen = screen; self.wholeMac = wholeMac
+    }
 }
 
 /// "May I?" from Tishka's hands.

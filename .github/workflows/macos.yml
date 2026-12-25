@@ -8,6 +8,10 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      machine:
+        description: "Which Mac: xcode-27 has the next macOS"
+        default: macos-latest
 
 permissions:
   contents: read
@@ -18,7 +22,7 @@ concurrency:
 
 jobs:
   app:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.machine || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
