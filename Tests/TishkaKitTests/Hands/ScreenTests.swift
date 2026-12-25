@@ -204,7 +204,7 @@ import Testing
     }
 
     @Test func whatTheUserDoesIsToldFromWhatHeDoesHimself() throws {
-        for event in [try event(.leftMouseDown, his: true), try event(.mouseMoved, x: 90, his: true)] { monitor.saw(event, elsewhere: true) }
+        for event in [try event(.mouseMoved), try event(.leftMouseDown, his: true), try event(.mouseMoved, x: 90, his: true)] { monitor.saw(event, elsewhere: true) }
         #expect(monitor.user == HandsUser())
         for x in [91.0, 89, 92, 90, 88, 90] { monitor.saw(try event(.mouseMoved, x: x), elsewhere: true) }
         #expect(monitor.user.last == nil, "a mouse that only trembles, where he has left the pointer")

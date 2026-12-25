@@ -72,6 +72,13 @@ struct IslandLineTests {
         rig.act { $0.setWork(nil) }
         rig.to(20)
         #expect(rig.diary == ["0.0 -", "0.0 Drink some water", "4.0 Written.", "5.0 -"])
+
+        rig.post(.hands(.done, "Written."))
+        rig.post(.nudge("Stretch your legs"))
+        rig.to(22)
+        rig.post(IslandEvent(session: SessionID.hands, text: "You stopped me.", interrupted: true))
+        rig.to(40)
+        #expect(rig.diary.suffix(3) == ["20.0 Written.", "22.0 Stretch your legs", "26.0 -"], "what stood behind it has its own four seconds")
     }
 
     @Test func dictationOutranksAMessageWhichOutranksWhatLasts() {

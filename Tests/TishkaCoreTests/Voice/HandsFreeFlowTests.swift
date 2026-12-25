@@ -75,6 +75,8 @@ import Testing
         rig.flow.speechEnded()
         rig.quiet(60)
         rig.now -= 3600
+        for _ in 1...2 { rig.flow.toggleHandsFree() }   // off and on again
+        await rig.settle()
         rig.quiet(1)
         await rig.utter()
         #expect(rig.sent == ["Tell me a story", "And another one"])
