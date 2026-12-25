@@ -192,7 +192,7 @@ extension HandsEngine {
             }
             run.known = run.added.count
             let table = secretive ? "(none: you never see a password manager, on a screenshot neither)" : HandsStepText.table(run.list, scale: run.scale)
-            let text = HandsStepText.block(task: run.task, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
+            let text = HandsStepText.block(task: run.task, asked: run.asked, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
                                            table: table, screenshot: shot != nil)
             // The same step on another screen gets somewhere: a long page is read that way.
             // ponytail: a picture as long as the last one is the same picture; a blinking cursor makes it another, and then the steps run out.

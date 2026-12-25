@@ -32,6 +32,9 @@ public enum HandsDoing {
         }
     }
 
-    /// Typed text in the working view: its start only, on one line.
-    private static func short(_ text: String, _ limit: Int = 30) -> String { text.oneLine.clipped(limit) }
+    /// Typed text in the working view: its start only, on one line. His breaks are seen: without them the model that reads
+    /// the record took three entries of a list for one.
+    private static func short(_ text: String, _ limit: Int = 30) -> String {
+        text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).joined(separator: " ⏎ ").oneLine.clipped(limit)
+    }
 }
