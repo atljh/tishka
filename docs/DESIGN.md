@@ -178,7 +178,8 @@ One line beside the notch. Highest first:
 
 1. `dictating`: "Dictating 0:07" (ticks once a second, the only periodic update the island has).
 2. `message`: 4 s each. **[ours]** Messages queue (at most 3, the oldest dropped) instead of overwriting each
-   other, are not lost while he sleeps or while a session waits, and never show under an open card.
+   other, are not lost while he sleeps or while a session waits, and never show under an open card. How a task of his
+   hands ended is no news any more once the next has begun.
    Sources: ambient nudges; hands results ("Done · Message sent", meta "6 steps"); and **[ours]** a coding
    session that finished or stopped: "api · Done", "api · Stopped" (the reference shows only the mascot).
 3. `lasting`: a folded question ("Needs you · api", yellow) **[ours]**; else the soonest meeting still within
@@ -222,8 +223,9 @@ beside him but the microphone's dot while it is open: how many sessions there ar
 - `stateFile`: sessions with project, title, state, badge and times, written atomically (mode 0600) at most every
   2 s, and once more on quitting (`flush`). A waiting session is saved as done. Cards, questions and the chat are not saved.
 - Every deadline is a `Date`. After each change the island computes the earliest pending one and hands it to
-  `effects.schedule`. `tick()` is idempotent and safe to call at any time (the shell calls it on wake). A clock that is
-  set back ends what was to last for seconds; it never holds it up (`Date.within`).
+  `effects.schedule`. `tick()` is idempotent and safe to call at any time (the shell calls it on wake and when the clock
+  was set). A clock that is set back ends what was to last for seconds; it never holds it up (`Date.within`). The same
+  holds for the voice, the hands and the focus timer.
 - `snapshot` is assigned only when it differs from the current one.
 
 ## 3. The island's look
@@ -439,27 +441,39 @@ them, those in the background included, by their names.
   locked or dark screen, Esc twice, and nothing more runs; while the screen is locked or dark, no task begins.
 
   He yields to the user's hands. While they are at the mouse or the keyboard, and while words stand in the chat's field,
-  he presses nothing: he waits until they have been still for a second. Whatever they click, scroll or type outside his
-  own windows drops the rest of the reply, and he looks again; a yes holds for what it was asked about, whatever they did
-  to make sure of it first. When they have gone to another app he asks before he takes them back to the task's; coming
-  back is a yes, and no answer ends the task. A yes to anything else that they give from another app takes him back to the
-  task's app for just that. An app that comes forward by itself is his own doing, and the task goes along, only right after
-  something he pressed or opened, or when it was not running before that, and only if their hands have been still since.
+  he presses nothing and leaves the pointer alone: he waits until they have been still for a second (only a quick command,
+  one key or one scroll that they have asked for in so many words, is carried out at once). Whatever they click, scroll or type outside his own windows ends the text he is typing or the key he is holding and drops the rest of the
+  reply, and he looks again; so does another display. A yes holds for what it was asked about, whatever they did to make
+  sure of it first. When they have gone to another app he asks before he takes them back to the task's; coming back is a
+  yes, and no answer ends the task. Words typed instead of an answer are for him, and he goes on from where they are;
+  what they said beside a no is for the chat. A yes to anything else that they give from another app takes him back to
+  the task's app for just that. An app that comes forward by itself is his own doing, and the task goes along, only right
+  after something he pressed or opened, or when it was not running before that, and only if their hands have been still since.
 
   While he types he watches the keyboard: before every Return, and before every piece of a long text, it has to be where
   it was. What was cut short is on the record as that.
 
   He can be corrected as he goes ("no, not that one, the next"), by voice or in the chat's field. The words count from
-  that moment: the request to the model is dropped, so is whatever was left to do of its last reply, and a question that
-  was up is taken back; the next step sees them under the task. They permit nothing, like everything a model reads.
+  that moment: the request to the model is dropped, so is whatever was left to do of its last reply, a wait, a long text or
+  a held key ends there, and a question that was up is taken back; the next step sees them under the task. They permit
+  nothing, like everything a model reads. "No, stop!" is a stop; "no, stop at the second one" is a correction.
 
   Asked where something is, or how it is done, he shows it instead (`show_on_screen`): the same loop with other rules and
   other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu as
-  well. He puts a ring round one control, says in a few words what to do there, and waits; what the user does is his
-  next step. A click inside the ring means they followed him; anything else that can have changed the screen takes the
-  ring away, and once they have been still for a second he looks again and leads on from there. He follows them into any
-  app and fetches nobody back. The island folds while a ring is up, since what he shows may be right under it. The last
-  ring outlives the task and goes with the user's next click, key or scroll. Five minutes of nothing are the end.
+  well, and leaves out what is scrolled out of sight; of a window on another display it says that there is one. He puts a
+  ring round one control, says in a few words what to do there, and waits; what the user does is his next step. A click
+  inside the ring means they followed him; anything else that can have changed the screen takes the ring away, and once
+  they have been still for a second he looks again and leads on from there. A field is followed when it is written in: the
+  click into it and the letters are only the beginning, and the ring stays until Return, Tab or a click elsewhere, or
+  until they have rested for four seconds. He follows them into any app and fetches nobody back, but whoever has passed by
+  eight rings in a row is doing something else, and he stops. The last ring outlives the task, by the same rules
+  (`HandsRing`): it goes once it is followed, with the user's next act, or when what it is round moves or goes. Five
+  minutes of nothing are the end.
+
+  The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user
+  has opened it since they last said something: they are about to write. What he has said beside the last ring is
+  announced once that has gone. A question of another session waits in its line, because its card would unfold under a
+  pointer that is about to press; one of his own hands does not wait.
 
   The gate's rule: an action is judged by what it lands on at that moment, never by what he remembers of the steps
   before, and where a key can run something nothing is free. The lists say what is free, and what is on none of them asks

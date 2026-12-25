@@ -30,7 +30,8 @@ public struct HandsHistory: Sendable, Equatable {
 public enum HandsStepText {
     /// One line per element, its centre in px; a header whenever the window changes.
     public static func table(_ screen: HandsScreen, scale: Double) -> String {
-        guard !screen.elements.isEmpty else { return "(none: this app shares no accessibility list, use the screenshot)" }
+        let unseen = screen.unseen == 0 ? nil : "(its windows on another display, which you cannot see: \(screen.unseen). If it may be there, say so)"
+        guard !screen.elements.isEmpty else { return unseen ?? "(none: this app shares no accessibility list, use the screenshot)" }
         var lines: [String] = []
         for (index, element) in screen.elements.enumerated() {
             if screen.windows.indices.contains(element.window), index == 0 || screen.elements[index - 1].window != element.window {
@@ -44,6 +45,7 @@ public enum HandsStepText {
             let x = Int((Double(element.frame.midX) / scale).rounded()), y = Int((Double(element.frame.midY) / scale).rounded())
             lines.append("#\(element.id) \(role(element.role))\(name)\(value) @\(x),\(y)")
         }
+        if let unseen { lines.append("\n" + unseen) }
         return lines.joined(separator: "\n")
     }
 

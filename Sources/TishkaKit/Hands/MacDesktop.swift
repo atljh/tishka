@@ -17,18 +17,16 @@ import UniformTypeIdentifiers
     private let onPointing: @MainActor (Bool) -> Void
     private let reader = AccessibilityReader()
     /// Made for the first task: at rest he keeps no windows of his own.
-    private lazy var drop = DropCursor()
-    private lazy var ring = Ring()
+    private(set) lazy var drop = DropCursor()
+    private(set) lazy var ring = Ring()
     /// He is showing the user something, or the last ring is still up.
     private var pointing = false {
         didSet { if pointing || oldValue { onPointing(pointing) } }
     }
-    /// What the ring is round, and whether it outlives its task.
-    private var shown = CGRect.zero, stays = false
+    /// The last thing he shows: it outlives its task.
+    private var last: HandsRing?
     private var lingering: Task<Void, Never>?
-    /// Listens for a change of displays: every window may stand elsewhere then, and the ring be round something else.
-    private var moved: (any NSObjectProtocol)?
-    private let monitor = UserMonitor()
+    let monitor = UserMonitor()
 
     init(input: NativeInput, willAct: @escaping @MainActor () -> Void = {}, isWriting: @escaping @MainActor () -> Bool = { false },
          onPointing: @escaping @MainActor (Bool) -> Void = { _ in }) {
@@ -208,12 +206,12 @@ import UniformTypeIdentifiers
 
     // MARK: - Looking
 
-    func elements(of app: HandsApp, menus: Bool) async -> HandsScreen {
+    func elements(of app: HandsApp, toShow: Bool) async -> HandsScreen {
         guard app.pid != getpid(), AXIsProcessTrusted() else { return HandsScreen() }
-        return await reader.elements(of: app, menus: menus, display: display)
+        return await reader.elements(of: app, toShow: toShow, display: display)
     }
 
-    func frame(of element: Int) async -> CGRect? { await reader.frame(of: element, display: display) }
+    func frame(of element: Int) async -> CGRect? { await reader.frame(of: element) }
 
     func inspect(at point: CGPoint?) async -> HandsTarget? {
         guard AXIsProcessTrusted() else { return nil }
@@ -238,46 +236,46 @@ import UniformTypeIdentifiers
 
     // MARK: - Showing
 
-    func circle(_ frame: CGRect, _ text: String, stays: Bool) async {
-        let display = self.display, line = RingGeometry.ring(around: frame, on: display)
-        (pointing, self.stays, shown) = (true, stays, frame)
-        await drop.glide(to: RingGeometry.tip(at: line, on: display))
+    func circle(_ ring: HandsRing, _ text: String, stays: Bool) async {
+        let display = self.display, line = RingGeometry.ring(around: ring.frame, on: display), inMenu = ring.element?.role == "AXMenuItem"
+        (pointing, last) = (true, stays ? ring : nil)
+        drop.show()   // it left with the last ring
+        await drop.glide(to: RingGeometry.tip(at: line, on: display, inMenu: inMenu))
         guard !Task.isCancelled else { return }
         let ring = RingGeometry.flip(line, screenHeight: display.height)
         self.ring.show(ring)
-        drop.say(text, ring: ring)
+        drop.say(text, ring: ring, inMenu: inMenu)
     }
 
+    /// The drop goes with the ring: under it there may be the menu that has just opened.
     func uncircle(pressed: Bool) {
-        stays = false
+        last = nil
         ring.hide(pressed: pressed)
-        drop.say("")
+        drop.hide()
     }
 
-    /// The last ring stands until the user clicks, types or scrolls, or goes to another app; for five minutes at most.
-    private func linger() {
-        let front = frontApp(), workspace = NSWorkspace.shared.notificationCenter
-        monitor.onAct = { [weak self] click in
-            guard let self else { return }
-            leave(pressed: click.map(shown.insetBy(dx: -4, dy: -4).contains) == true)
-        }
+    /// The last ring stands until its fate takes it away, another app comes forward or the display changes; for five minutes at most.
+    private func linger(_ ring: HandsRing) {
+        let front = frontApp(), display = self.display
         lingering = Task { [weak self] in
-            _ = await Self.settles(NSWorkspace.didActivateApplicationNotification, from: workspace, within: HandsLimits.taskSeconds) { [weak self] in
-                self?.frontApp() != front
+            let until = ContinuousClock.now + .seconds(HandsLimits.taskSeconds)
+            var ring = ring, fate: HandsRing.Fate?
+            // ponytail: polled, only while it is up.
+            while fate == nil, ContinuousClock.now < until, let self, frontApp() == front, self.display == display {
+                fate = await ring.fate(on: self) { Date() }
+                try? await Task.sleep(for: .seconds(fate == nil ? HandsLimits.showPoll : 0))
+                if Task.isCancelled { return }
             }
-            if !Task.isCancelled { self?.leave() }
-        }
-        moved = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.leave() }
+            self?.leave(pressed: fate == .pressed || fate == .written)
         }
     }
 
     /// Nothing of his is left on the screen.
     private func leave(pressed: Bool = false) {
         lingering?.cancel()
-        moved.map(NotificationCenter.default.removeObserver)
-        (lingering, stays, moved) = (nil, false, nil)
+        (lingering, last) = (nil, nil)
         monitor.stop()
+        reader.rest()
         drop.hide()
         guard pointing else { return }
         ring.hide(pressed: pressed)
@@ -363,17 +361,16 @@ import UniformTypeIdentifiers
         return user
     }
 
-    func begin(onStop: @escaping @MainActor () -> Void) {
+    func begin(onStop: @escaping @MainActor () -> Void, onAct: @escaping @MainActor () -> Void) {
         leave()
         drop.show(at: pointer)
         monitor.start(onStop)
+        monitor.onAct = onAct
     }
 
     func end() {
-        reader.rest()
-        // A quick command begins nothing here: the ring of the task before it stands as it stood.
-        guard lingering == nil else { return }
-        if stays { linger() } else { leave() }
+        // A quick command begins nothing here, but it has scrolled what the ring of the task before it is round.
+        if let last, lingering == nil { linger(last) } else { leave() }
     }
 
     func say(_ text: String) {

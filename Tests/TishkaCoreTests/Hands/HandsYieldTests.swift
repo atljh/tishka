@@ -95,6 +95,50 @@ import Testing
         #expect(rig.desktop.inputs == [.pressElement(2)] && rig.clock.waits.isEmpty, "nothing of the question is left")
     }
 
+    /// Typed instead of an answer: he goes on from where they are. With a no they are for the chat: he does not carry on.
+    @Test(arguments: [false, true]) func wordsInsteadOfAnAnswer(no: Bool) async {
+        rig.show([button(1, "Reply")], app: "Mail")
+        rig.llm.before { [rig] n in await MainActor.run { if n == 1 { rig.desktop.front = mail } } }
+        rig.onQuestion = { [rig] in
+            if no { rig.engine.answer($0.id, approved: false) }
+            #expect(rig.engine.hear("do it here instead"))
+        }
+        rig.llm.then(.calls(Tool.press(1)), .says("Here it is."))
+        let outcome = await rig.engine.run(task: "do it")
+        #expect(rig.questions == [ask] && rig.desktop.inputs.isEmpty && rig.desktop.front == mail)
+        #expect(outcome.added == ["do it here instead"] && !outcome.halted, "the chat goes on, and knows what they said")
+        if no {
+            #expect(outcome.notes == ["I stopped because you went to another app."] && rig.llm.requests.count == 1)
+        } else {
+            #expect(outcome.state == .done && rig.desktop.reads == ["TextEdit", "Mail"] && rig.llm.text(2).contains("- \"do it here instead\""))
+        }
+    }
+
+    /// What they said before the question is no answer to it.
+    @Test func wordsBeforeTheQuestionAnswerNothing() async {
+        rig.llm.before { [rig] n in
+            await MainActor.run {
+                if n == 1 { #expect(rig.engine.hear("and then close it")) }
+                if n == 1 { rig.desktop.front = mail }
+            }
+        }
+        rig.llm.then(.calls(Tool.press(1)))
+        let outcome = await rig.engine.run(task: "do it")   // the answer is no
+        #expect(rig.questions == [ask] && outcome.halted && !rig.desktop.reads.contains("Mail"))
+    }
+
+    /// To move the pointer looks at nothing and changes nothing, but it is under their hand.
+    @Test func thePointerIsNotTakenOutOfTheUsersHand() async {
+        rig.llm.before { [rig] _ in await MainActor.run { rig.desktop.user.last = rig.clock.now } }
+        rig.llm.then(.calls(("move", ["x": 5, "y": 5, "say": ""])))
+        async let running = rig.engine.run(task: "do it")
+        await rig.eventually("keeping still") { rig.clock.waits.contains(1) }
+        #expect(rig.desktop.inputs.isEmpty)
+        rig.clock.advance(by: 1)
+        _ = await running
+        #expect(rig.desktop.inputs.count == 1)
+    }
+
     @Test func whoStaysWhereTheyAreIsLeftInPeace() async {
         rig.llm.before { [rig] n in await MainActor.run { if n == 2 { rig.desktop.front = mail } } }
         rig.llm.then(.calls(Tool.screenshot), .calls(Tool.press(1)))
@@ -102,6 +146,20 @@ import Testing
         #expect(outcome.state == .stopped && outcome.halted && outcome.notes == ["I stopped because you went to another app."])
         #expect(rig.last?.interrupted == true, "nothing failed")
         #expect(rig.desktop.front == mail && rig.desktop.inputs.isEmpty)
+    }
+
+    /// A press they have allowed opens Mail: that is his own doing, also when they scrolled through the page before the yes.
+    @Test(arguments: [false, true]) func theAppHisOwnPressBroughtForwardIsWhereHeGoesOn(scrolledFirst: Bool) async {
+        rig.show([button(1, "Send with Mail")] + fiveLinks.dropFirst())
+        rig.show(fiveLinks, app: "Mail")
+        rig.onQuestion = { [rig] in
+            if scrolledFirst { rig.desktop.user.acts += 1 }
+            rig.engine.answer($0.id, approved: true)
+        }
+        rig.desktop.during = { [rig] in if $0 == .pressElement(1) { rig.desktop.front = mail } }
+        rig.llm.then(.calls(Tool.press(1)), .calls(Tool.press(2)))
+        #expect(await rig.engine.run(task: "send this page with Mail").state == .done)
+        #expect(rig.questions.count == 1 && rig.desktop.reads.suffix(2) == ["Mail", "Mail"] && rig.desktop.inputs == [.pressElement(1), .pressElement(2)])
     }
 
     @Test func anAppThatCameForwardWhileTheUserClickedIsTheirs() async {

@@ -78,9 +78,11 @@ import CoreGraphics
         let words = words.oneLine.clipped(HandsLimits.addedCharacters)
         guard let run, !run.own, !run.instant, run.stop == nil, !words.isEmpty else { return false }
         run.added.append(words)
-        run.thinking?.cancel()
+        run.cut?(false)
         questions.takeBack()
-        status(tr("Got it", "Понял"))
+        if run.showing { run.deadline = clock.now.addingTimeInterval(HandsLimits.taskSeconds) }
+        // Before the first step it would take the place of the card with the permissions he waits for.
+        if run.step > 0 { status(tr("Got it", "Понял")) }
         return true
     }
 
@@ -212,6 +214,15 @@ import CoreGraphics
         if seconds > 0 { try await clock.sleep(until: clock.now.addingTimeInterval(seconds)) }
     }
 
+    /// What takes a while ends with the user's next word: it was begun without it. What his hands are at, a long text or a
+    /// held key, ends with whatever theirs do as well.
+    func lasting<T: Sendable>(_ run: HandsRun, hands: Bool = false, _ work: @escaping @MainActor () async throws -> T) async -> Result<T, any Error> {
+        let task = Task { try await work() }
+        run.cut = { byHand in if hands || !byHand { task.cancel() } }
+        defer { run.cut = nil }
+        return await withTaskCancellationHandler { await task.result } onCancel: { task.cancel() }
+    }
+
     /// An outcome that ends on `sentence`.
     func ended(_ run: HandsRun, _ state: HandsOutcome.State, _ sentence: String) -> HandsOutcome {
         HandsOutcome(state: state, actions: run.acted.suffix(10), notes: (run.notes + [sentence]).suffix(6), app: run.app?.name)
@@ -281,13 +292,13 @@ import CoreGraphics
     let asked: String
     /// What they have said since, and how much of it the model knew when it last answered.
     var added: [String] = [], known = 0
-    /// The request the model is working on.
-    var thinking: Task<LLMReply, any Error>?
+    /// Ends what he is at, because the user has said something or, `byHand`, done something.
+    var cut: ((_ byHand: Bool) -> Void)?
     /// The user said it himself: the answer goes back to where he asked, and what he asked for in so many words needs no question.
     let own: Bool
     /// He shows the user where to press, and presses nothing.
     let showing: Bool
-    /// Five minutes from the start, questions and setup included. While he shows: from the last thing the user did.
+    /// Five minutes from the start, questions and setup included. While he shows: from the last thing the user did or said.
     var deadline: Date
     /// One provider, with its model and address, from the first step to the last.
     var llm: any LLMClient
@@ -334,8 +345,8 @@ import CoreGraphics
     var quitting: HandsApp?
     /// The title of the control a click landed on, for the record.
     var hit: String?
-    /// The last thing there was to show is on the screen.
-    var shown = false
+    /// The last thing there was to show is on the screen; and how many rings in a row the user has passed by.
+    var shown = false, missed = 0
 
     init(task: String, asked: String, own: Bool, showing: Bool, deadline: Date, llm: any LLMClient) {
         self.task = task; self.asked = asked; self.own = own; self.showing = showing; self.deadline = deadline; self.llm = llm

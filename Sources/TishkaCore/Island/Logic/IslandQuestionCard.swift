@@ -29,7 +29,7 @@ extension Island {
             return !words.isEmpty && words.allSatisfy(yes.contains) ? true : nil
         }
         private static let yes: Set<String> = ["yes", "y", "yep", "yeah", "ok", "okay", "sure", "allow", "да", "ага", "угу", "ок", "окей", "хорошо",
-                                               "давай", "давайте", "можно", "конечно", "разрешаю", "разрешить"]
+                                               "давай", "давайте", "можно", "конечно", "разрешаю", "разрешить", "continue", "продолжай", "продолжайте"]
 
         static func isOpen(_ question: Asked?, now: Date) -> Bool {
             guard let question else { return false }

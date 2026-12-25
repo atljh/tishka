@@ -100,8 +100,12 @@ public final class Brain: ChatPort {
     /// Whether a message is nothing but "stop", in one of its forms. While he is busy it is meant for him.
     public nonisolated static func isStop(_ text: String) -> Bool {
         let words = NoiseFilter.words(text).filter { !VoiceAnswer.beside.contains($0) }
-        return words.count <= 2 && words.first.map(stops.contains) == true
+        if words.count <= 2, let first = words.first, stops.contains(first) { return true }
+        return words.contains(where: stops.contains) && words.allSatisfy { stops.contains($0) || around.contains($0) }
     }
+    /// What people say around it when they mean it: "no, stop!", "ok, stop it now", "всё, хватит". Not "не хватит", and not "don't".
+    private nonisolated static let around: Set<String> = ["no", "nope", "ok", "okay", "wait", "now", "it", "that", "thats", "right", "there",
+                                                          "нет", "ну", "да", "так", "всё", "все", "это", "сейчас", "подожди", "погоди"]
     private nonisolated static let stops: Set<String> = ["stop", "cancel", "abort", "enough", "стоп", "стой", "стойте", "хватит", "отмена", "довольно",
                                              "прекрати", "прекратите", "перестань", "перестаньте", "остановись", "остановитесь"]
 

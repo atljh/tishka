@@ -500,7 +500,7 @@ import Testing
         rig.llm.then(.says("I can't work in there."))
         _ = await rig.engine.run(task: "copy my password")
         #expect(rig.desktop.reads.isEmpty)
-        #expect(rig.llm.text(1).contains("(none: this app shares no accessibility list, use the screenshot)"))
+        #expect(rig.llm.text(1).contains("(none: you never see a password manager, on a screenshot neither)"))
     }
 
     // MARK: - Permissions

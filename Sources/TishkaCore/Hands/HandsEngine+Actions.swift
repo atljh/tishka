@@ -105,9 +105,11 @@ extension HandsEngine {
         case .click, .move, .drag, .scroll:
             try await desktop.perform(action, in: run.app)
             did.wantShot = true   // it went by a point on the last picture
-        case .pressElement, .typeInto, .type, .key, .holdKey:
+        case .pressElement(let id):
             try await desktop.perform(action, in: run.app)
-            if case .pressElement(let id) = action { did.line = "pressed #\(id)" }
+            did.line = "pressed #\(id)"
+        case .typeInto, .type, .key, .holdKey:
+            try await uncut(action, run) { [desktop] in try await desktop.perform(action, in: run.app) }
             if case .typeInto(let id, let text) = action { did.line = "typed \(text.clipped(300).jsonQuoted) into #\(id)" }
         case .open(let target):
             guard let place = run.opening else { throw HandsError("there is nothing to open") }
@@ -128,7 +130,16 @@ extension HandsEngine {
             if run.app?.isSame(as: app) == true { run.app = nil }   // done with it: the task goes on in whatever comes forward
             did.line = "quit \(app.name)"
         case .zoom(let region): did.zoom = try await capture(region)
-        case .wait(let seconds): try await pause(seconds)
+        case .wait(let seconds): try await uncut(action, run) { try await self.pause(seconds) }
+        }
+    }
+
+    /// Carries out what takes a while, or throws because the user came in between.
+    private func uncut(_ action: HandsAction, _ run: HandsRun, _ work: @escaping @MainActor () async throws -> Void) async throws {
+        let acts = desktop.user.acts
+        do { try await lasting(run, hands: !action.isLook, work).get() } catch is CancellationError {
+            try checkpoint(run)
+            throw HandsError("\(astray(run, since: acts) ?? "the user came in between"), so it was cut short; look again first", partly: !action.isLook)
         }
     }
 
