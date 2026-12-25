@@ -124,7 +124,7 @@ class Far(Model):
                 if c["name"] == "show_element":
                     self.ring, self.shown = (step, next((e for e in view if e.n == a["element"]), None)), a.get("text") or ""
                 if c["name"] == "show_area":
-                    self.ring = step, Element(0, "area", a.get("text"), None, (a["left"] + a["right"]) // 2, (a["top"] + a["bottom"]) // 2, "")
+                    self.ring, self.shown = (step, Element(0, "area", a.get("text"), None, (a["left"] + a["right"]) // 2, (a["top"] + a["bottom"]) // 2, "")), a.get("text") or ""
             if kind == "chat" and not calls:
                 self.spoken = reply.get("text") or ""
                 self.over.set()
@@ -209,7 +209,11 @@ def follow():
             note("   the ring is round", e)
             user("glide", round(e.x * width() / model.view.width), round(e.y * width() / model.view.width), 0.6)
             time.sleep(0.2)
-            user("click", round(e.x * width() / model.view.width), round(e.y * width() / model.view.width))
+            at = round(e.x * width() / model.view.width), round(e.y * width() / model.view.width)
+            if re.search("scroll|прокрут|пролист", model.shown, re.I):
+                for _ in range(6): user("scroll", *at, 5 if re.search("up|вверх", model.shown, re.I) else -5)
+                continue
+            user("click", *at)
             if e.role in ("textfield", "textarea", "combobox"):   # "Click here and type Wallpaper"
                 quoted = re.findall(r'[«"“](.+?)[»"”]', model.shown)
                 time.sleep(0.5)
