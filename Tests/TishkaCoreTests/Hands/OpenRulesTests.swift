@@ -50,12 +50,17 @@ import Testing
     }
 
     @Test(arguments: [
-        "Downloads", "documents", "~/Documents", "~/Documents/", "~/documents/cv.pdf", "\"~/Downloads/a b.pdf\"", "~/", "~", "~/Documents/same.pdf",
+        "Downloads", "documents", "~/Documents", "~/Documents/", "~/Documents/cv.pdf", "\"~/Downloads/a b.pdf\"", "~/", "~", "~/Documents/same.pdf",
         "~/Downloads/../Documents/cv.pdf", "/Applications", "~/Downloads/notes.TXT", "~/Pictures/me.heic", "~/Movies/x.mov", "~/Documents/sheet.xlsx",
         "/Applications/Safari.app", "/System/Applications/Calculator.app/", "~/Applications/Mine.app", "/System/Library/CoreServices/Finder.app",
     ])
     func plainDocumentsFoldersAndInstalledAppsOpenWithoutAQuestion(written: String) {
         #expect(question(written) == nil)
+    }
+
+    /// On a disk that takes "documents" for "Documents", as a Mac's does, it is the same folder. On any other it is none of the usual ones.
+    @Test func aFolderInOtherLettersIsWhatTheDiskMakesOfIt() {
+        #expect((question("~/documents/cv.pdf") == nil) == files.fileExists(atPath: home + "/documents"))
     }
 
     /// It is the list of what is free that counts: a kind of file nobody thought of asks too.
