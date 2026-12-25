@@ -122,6 +122,8 @@ public struct ClaudeSessionTracker {
         var told = Date.distantPast
         /// When its hooks last spoke. nil: they do not, and the list speaks for it.
         var heard: Date?
+        /// When a list last showed it at rest, since then.
+        var rested: Date?
         /// Its hooks said that it ended. Kept so that a list from before that does not bring it back.
         var ended = false
         /// A list has had it. The last one had not.
@@ -191,6 +193,7 @@ public struct ClaudeSessionTracker {
         session.told = now
         session.missing = false
         session.pending = nil
+        session.rested = nil
         known[id] = session
         let unlisted = known.filter { !$0.value.listed }
         if unlisted.count > Self.cap, let oldest = unlisted.min(by: { $0.value.told < $1.value.told }) { known[oldest.key] = nil }
@@ -222,6 +225,7 @@ public struct ClaudeSessionTracker {
                 if session.phase.atRest { was.phase = session.phase }   // its hooks have told how it ended
             }
 
+            if !late, session.phase.atRest { was.rested = asked }
             var news = late ? nil : Self.news(of: session, first: first, after: &was, at: asked)
             if news == nil, session.name != nil, session.name != was.name { news = IslandEvent(keepsWaiting: true) }   // a new name answers no question
             was.name = session.name
@@ -271,8 +275,11 @@ public struct ClaudeSessionTracker {
             guard session.phase == .working, asked.timeIntervalSince(before.told) > AgentTracker.stillBusy else { return nil }
             event.mood = .working
         case .working:
-            // Until then the turn is over if they said so: what is still busy tidies up, and a mark knows no better.
-            guard !before.toldOver || silent && session.live else { return nil }
+            // The turn is over if they said so: what is still busy is a command left running, or a compaction, and a mark knows no better.
+            // But one that was at rest and has been busy for minutes since has hooks that tell nothing any more. And an Esc or an error
+            // stops no helpers.
+            let goesOn = before.rested.map { asked.timeIntervalSince($0) > AgentTracker.stillBusy } ?? (silent && before.phase != .done)
+            guard !before.toldOver || goesOn && session.live else { return nil }
             if silent, before.phase.atRest { was.heard = nil }
             event.mood = .working
             event.newTurn = before.phase.atRest && !first

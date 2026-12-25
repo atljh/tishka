@@ -346,7 +346,9 @@ them, those in the background included, by their names.
 - Hooks are quicker and know more, so they go first. For a session whose hooks speak, the list adds only what they
   cannot tell or missed, and nothing in the 3 s after a hook spoke: a list is a look at a moment that has passed.
   Against a hook's "working" it is believed only when no hook has spoken for three minutes: helpers may still be at it
-  while the session itself looks idle.
+  while the session itself looks idle. Against a hook's "done" it is not: a development server left running keeps the
+  session busy for as long as it runs, and so does a compaction. Only one that a list has shown at rest, and that has
+  been busy for three minutes since, has hooks that tell nothing any more.
 - What only `state` says, and a question no hook has told of, has to stand for 5 s. One marked `working` that has no
   process has died: Claude Code keeps the process for as long as there is work.
 - A session is gone when two lists in a row have not had it. It leaves without a chime and without a tile: the user has

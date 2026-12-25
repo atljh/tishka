@@ -220,6 +220,17 @@ import Testing
         #expect(tracker.ingest([session(.done)], at: at(3_010)).isEmpty)
     }
 
+    /// "Start the dev server": its hooks said that the turn is over, and the server keeps the session busy for as long as it runs. Or it is
+    /// compacted, an hour after its turn, which no hook tells of. Neither is a turn, with a chime at its end.
+    @Test mutating func whatGoesOnAfterATurnIsNotANewOne() {
+        _ = tracker.heard(IslandEvent(session: "s", mood: .done), at: at(0))
+        #expect([20.0, 300, 3_000].allSatisfy { tracker.ingest([session(.working, name: nil)], at: at($0)).isEmpty }, "a command left in the background")
+        _ = tracker.ingest([session(.idle, name: nil)], at: at(3_600))
+        #expect([3_620.0, 3_700].allSatisfy { tracker.ingest([session(.working, name: nil)], at: at($0)).isEmpty }, "compacted")
+        _ = tracker.heard(IslandEvent(session: "t", interrupted: true), at: at(4_000))
+        #expect(tracker.ingest([session(.working, name: nil, id: "t")], at: at(4_200)).map(\.mood) == [.working], "an Esc does not stop its helpers, and one may be at a long command")
+    }
+
     /// His hooks were taken out of Claude Code while it ran.
     @Test mutating func whereHooksHaveFallenSilentTheListSpeaks() {
         _ = tracker.heard(IslandEvent(session: "s", mood: .done), at: at(0))
