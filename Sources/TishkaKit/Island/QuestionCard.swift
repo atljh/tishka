@@ -58,6 +58,7 @@ struct QuestionCard: View {
             if asking {
                 // What is about to be allowed is shown to its last word, with the buttons under it. In the letters of any
                 // alphabet as much as the core hands on fits the smallest display; in wider signs (⸻, ﷽) it is written smaller.
+                // ponytail: six points are the end of it. Words of the widest cuneiform signs (𒐫) would still push the buttons off.
                 ViewThatFits(in: .vertical) { ForEach([15, 10, 6], id: \.self) { words(said, size: $0) } }
             } else {
                 words(said, size: 15).lineLimit(3)

@@ -7,7 +7,7 @@ extension Island {
         static let dotCap = 5
 
         /// The rows, most pressing first, and the moment one of their minute counters next changes.
-        /// `sessions`: least recently active first, as the store keeps them.
+        /// `sessions`: as `Sessions.shown` has them, the newest last.
         static func rows(sessions: [Session], cards: [Card], now: Date) -> (tiles: [Tile], next: Date?) {
             var soon = Soonest(now: now)
             var ranked: [(rank: Double, tile: Tile)] = []

@@ -32,7 +32,8 @@ One Swift package, no third-party code, three targets.
 Rules for `TishkaCore` (the Linux CI job enforces them):
 
 - `import Foundation` only, plus `Observation`, and `FoundationNetworking` / `FoundationXML` behind `#if canImport`.
-  `CGPoint`, `CGRect` need `#if canImport(CoreGraphics) import CoreGraphics #endif` on Apple platforms.
+  What CoreGraphics adds to `CGPoint` and `CGRect` (`==`, `.zero`, `contains`…) needs
+  `#if canImport(CoreGraphics) import CoreGraphics #endif` in that file on Apple platforms; a point and its `x` do not.
 - No `URLSession.bytes(for:)` (not on Linux): stream with a `URLSessionDataDelegate`.
 - No `os` module, no `OSAllocatedUnfairLock` (use `NSLock`), no AppKit, no SwiftUI. `Process` belongs in Kit; the one
   exception is `Sources/TishkaCore/CLI`, which asks `claude --version` on every platform.
@@ -199,8 +200,9 @@ does anything need me" without the pointer.
   arrived, even if it is still there]**. `reveal(for:)` shows for that long without the pointer. While revealed
   the snapshot is refreshed when a minute counter would change, not every second.
 - Tiles: live sessions and cards, ranked as the reference (waiting 0; meeting starting within 2 min 0.5; failure
-  badge 1; PR badge 2; working 3; later meeting 4; done, idle, failed 5; music 5.5; focus 6), newest first within
-  a rank, at most 8. `openTile`: a session is marked seen and focused (a PR tile opens the PR); a meeting opens
+  badge 1; PR badge 2; working 3; later meeting 4; done, idle, failed 5; music 5.5; focus 6), at most 8. Within a rank
+  the latest to begin its turn, or to come to rest, is first **[ours: the reference goes by the last event, so rows and
+  dots trade places with every tool]**. `openTile`: a session is marked seen and focused (a PR tile opens the PR); a meeting opens
   its link; music toggles play; "Held back" shows what was held, then goes. `dismissTile` removes a session (it
   returns with its next event) or hides a card until it changes.
 - `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, or Esc,

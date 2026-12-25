@@ -213,9 +213,10 @@ extension Island {
 
         // MARK: Reading
 
-        /// The sessions that may show: all of them, or only Tishka's own while coding sessions are switched off.
+        /// The sessions that may show, the latest to begin its turn or to come to rest at the end: all of them, or only
+        /// Tishka's own while coding sessions are switched off.
         func shown(_ showSessions: Bool) -> [Session] {
-            showSessions ? all : all.filter(\.isHands)
+            (showSessions ? all : all.filter(\.isHands)).sorted { $0.since < $1.since }
         }
 
         /// Those that wait, the one to ask about first: hands' confirm or checklist, else the one whose card is

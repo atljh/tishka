@@ -22,6 +22,19 @@ import TishkaCore
         if let file = env["TISHKA_LOOK_PNG"] { try picture.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file)) }
     }
 
+    /// It may stay open for days behind the window the user works in.
+    @Test(arguments: [ControlActiveState.key, .active, .inactive]) func theFormsMoveOnlyWhileTheUserIsAtThem(state: ControlActiveState) async throws {
+        _ = NSApplication.shared
+        let window = NSWindow(contentViewController: NSHostingController(rootView: LookView(settings: SettingsStore(file: nil)).environment(\.controlActiveState, state)))
+        window.isReleasedWhenClosed = false
+        window.layoutIfNeeded()
+        func lights(_ view: NSView) -> [LightNSView] { (view as? LightNSView).map { [$0] } ?? view.subviews.flatMap(lights) }
+        let forms = lights(try #require(window.contentView))
+        #expect(forms.count == MascotForm.allCases.count)
+        #expect(forms.filter { !$0.isResting }.count == (state == .inactive ? 0 : forms.count))
+        window.contentViewController = nil
+    }
+
     @Test func theIconHasItsPlateAndItsMargin() throws {
         let icon = try #require(AppIcon.png(128).flatMap(NSBitmapImageRep.init(data:)))
         #expect(icon.pixelsWide == 128 && icon.pixelsHigh == 128)

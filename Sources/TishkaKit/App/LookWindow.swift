@@ -43,6 +43,8 @@ struct LookView: View {
     @Held private var hovered: MascotForm?
     @Held private var began = Date()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Behind the window the user works in everybody stands still: seven of him take most of a core.
+    @Environment(\.controlActiveState) private var active
     /// A fixed moment of the story (offscreen); nil runs on the clock.
     var at: TimeInterval?
 
@@ -60,7 +62,7 @@ struct LookView: View {
                     }
                 }
                 .frame(width: Self.width)
-                TimelineView(.periodic(from: began, by: 0.1)) { MoodLegend(mood: MascotReel.mood(at: at ?? $0.date.timeIntervalSince(began))) }
+                TimelineView(.animation(minimumInterval: 0.2, paused: active == .inactive)) { MoodLegend(mood: MascotReel.mood(at: at ?? $0.date.timeIntervalSince(began))) }
             }
             HStack(alignment: .top, spacing: 28) {
                 AccentPicker(settings: settings)
@@ -85,7 +87,7 @@ struct LookView: View {
             VStack(spacing: 10) {
                 LightView(picture: MovingPicture { [began] date, height in
                     Mascot.draw(MascotReel.frame(at: date.timeIntervalSince(began), look: shown.look, reducedMotion: shown.reduced), size: height)
-                }, key: shown, at: at.map { began.addingTimeInterval($0) })
+                }, key: shown, framesPerSecond: form == hovered ?? look.form ? 60 : 30, running: active != .inactive, at: at.map { began.addingTimeInterval($0) })
                 .frame(width: height * form.aspect, height: height)
                 .frame(height: 112)
                 Text(verbatim: form.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(chosen ? 1 : 0.6))
