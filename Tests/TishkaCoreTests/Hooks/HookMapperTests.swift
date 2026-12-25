@@ -124,8 +124,8 @@ import Testing
     }
 
     @Test func aStopAfterOneThatWasRefusedMayNotBeTheEndEither() {
-        for (fields, mayGoOn) in [(["stop_hook_active": true], true), (["stop_hook_active": false], false),
-                                  (["stop_hook_active": true, "background_tasks": [["type": "shell"]]], false)] as [(JSONValue, Bool)] {
+        for (fields, mayGoOn) in [(["stop_hook_active": true, "background_tasks": []], true), (["stop_hook_active": false, "background_tasks": []], false),
+                                  (["stop_hook_active": true], false), (["stop_hook_active": true, "background_tasks": [["type": "monitor"]]], false)] as [(JSONValue, Bool)] {
             #expect(Self.map("Stop", fields).map(\.mayGoOn) == [mayGoOn], "\(fields)")
         }
     }

@@ -71,24 +71,26 @@ public struct ClaudeSession: Sendable, Equatable {
     private static func isMadeUp(_ name: String, job: String?, cwd: String) -> Bool {
         if let job { return name == job }
         // Of the folder's name it takes four words and 40 characters, and makes a "-" of whatever is no Latin letter or digit.
-        let words = (cwd.split(separator: "/").last ?? "").split(whereSeparator: \.isWhitespace).prefix(4).joined(separator: " ").lowercased()
-        let slug = words.replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression).prefix(40).trimmingCharacters(in: ["-"])
-        return name.range(of: "^\(slug.isEmpty ? "claude" : slug)-[0-9a-f]{2}$", options: .regularExpression) != nil
+        // It is the folder it was started in: in a worktree it may have been the repository's.
+        return [cwd.split(separator: "/").last.map(String.init) ?? "", AgentTracker.project(cwd, home: "")].contains { folder in
+            let words = folder.split(whereSeparator: \.isWhitespace).prefix(4).joined(separator: " ").lowercased()
+            let slug = words.replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression).prefix(40).trimmingCharacters(in: ["-"])
+            return name.range(of: "^\(slug.isEmpty ? "claude" : slug)-[0-9a-f]{2}$", options: .regularExpression) != nil
+        }
     }
 
-    /// What it does right now (`status`) goes before where its work stands (`state`): a session that is answering
-    /// may still be marked "blocked" from before. Not "done": one that is busy after its turn has left a command running.
+    /// Where its work stands (`state`) goes before "busy": Claude Code marks a session that is answering as "working", whatever its
+    /// mark was. With any other mark it only has a command running that it left behind.
     static func phase(status: String?, state: String?) -> (phase: Phase, live: Bool) {
         switch (status, state) {
         case ("waiting", _): (.waiting, true)
-        case ("busy", "done"): (.done, false)
-        case ("busy", _): (.working, true)
-        case (_?, "working"): (.working, false)   // between two steps of its own
-        case (nil, "working"): (.died, false)
         case (_, "blocked"): (.waiting, false)
         case (_, "done"): (.done, false)
         case (_, "failed"): (.failed, false)
         case (_, "stopped"): (.stopped, false)
+        case ("busy", _): (.working, true)
+        case (_?, "working"): (.working, false)   // between two steps of its own
+        case (nil, "working"): (.died, false)
         case ("idle", nil): (.idle, true)
         default: (.unknown, false)
         }
@@ -124,8 +126,10 @@ public struct ClaudeSessionTracker {
         var told = Date.distantPast
         /// When its hooks last spoke. nil: they do not, and the list speaks for it.
         var heard: Date?
-        /// A list has shown it at rest since then; and busy after that.
-        var rested = false, stirred = false
+        /// When a list last showed it at rest, since then; and whether it has been busy for minutes after that.
+        var rested: Date?, stirred = false
+        /// Its hooks said that the turn is over, unless they send Claude back once more: the list tells which.
+        var mayGoOn = false
         /// Its hooks said that it ended. Kept so that a list from before that does not bring it back.
         var ended = false
         /// A list has had it. The last one had not.
@@ -135,7 +139,7 @@ public struct ClaudeSessionTracker {
         var background = false
         var name: String?, project: String?, app: String?
 
-        func isNewer(than asked: Date) -> Bool { heard.map { asked.timeIntervalSince($0) < settles } ?? false }
+        func isNewer(than asked: Date) -> Bool { heard.map { asked.timeIntervalSince($0) < (mayGoOn ? 0 : settles) } ?? false }
         /// The turn is over, and it was the hooks that said so.
         var toldOver: Bool { phase.atRest && heard == told }
 
@@ -177,7 +181,8 @@ public struct ClaudeSessionTracker {
         if event.sessionEnded, known[id]?.background == true { event.sessionEnded = false; event.keepsWaiting = true }
         var session = known[id] ?? Known(phase: .working)
         // Closed long after its turn, by its window say: whoever did that has seen it. A `claude -p` run ends with its turn.
-        // ponytail: one that a slow Stop hook of the user's holds up is taken for closed too. `SessionEnd` does not tell the two apart.
+        // ponytail: one that a slow Stop hook of the user's holds up is taken for closed too, and so is a `claude -p` run that waited for a
+        // command of its own. `SessionEnd` does not tell them apart.
         if event.sessionEnded, session.phase.atRest, now.timeIntervalSince(session.told) > Self.onItsWay { event.interrupted = true }
         if session.told == .distantPast || session.ended {
             guard event.mood != nil || event.sessionEnded else { return event }   // a word that does not say what it is doing is no beginning
@@ -186,9 +191,10 @@ public struct ClaudeSessionTracker {
         }
         // A question that only the list has told of stands until the list says otherwise: what a hook tells may be work beside it.
         if session.phase == .waiting, session.heard == nil, !event.newTurn, event.mood != .needsYou || event.text == nil { event.keepsWaiting = true }
-        // Sent back to work once, it may be again, and no hook tells. The list does, if it has the session.
-        let listTells = event.mayGoOn && session.listed
-        if listTells { event.mood = .working; event.text = nil; event.keepsWaiting = false }
+        // Sent back to work once, it may be again, and no hook tells. The list does, if it has the session; a `claude -p` run ends without it.
+        if event.sessionEnded, session.mayGoOn { event.mood = .done; event.text = tr("done", "готово") }
+        session.mayGoOn = event.mayGoOn && session.listed
+        if session.mayGoOn { event.mood = .working; event.text = nil; event.keepsWaiting = false }
         let stillAsks = session.phase == .waiting && event.keepsWaiting
         switch event.mood {
         case .needsYou: session.phase = .waiting
@@ -200,11 +206,11 @@ public struct ClaudeSessionTracker {
         if event.interrupted || event.sessionEnded { session.phase = .idle }
         session.ended = event.sessionEnded
         // What goes on beside a question says nothing of its answer, so the list may.
-        if session.phase != .waiting || !event.keepsWaiting { session.heard = listTells ? nil : now }
+        if session.phase != .waiting || !event.keepsWaiting { session.heard = now }
         session.told = now
         session.missing = false
         session.pending = nil
-        session.rested = false
+        session.rested = nil
         session.stirred = false
         known[id] = session
         let unlisted = known.filter { !$0.value.listed }
@@ -238,8 +244,8 @@ public struct ClaudeSessionTracker {
             }
 
             if !late, session.phase.atRest {
-                if was.stirred { was.heard = nil }   // it was busy meanwhile, and no hook told of it: they tell nothing any more
-                was.rested = true
+                if was.stirred { was.heard = nil }   // busy for minutes, and no hook told of it: they tell nothing any more
+                was.rested = asked
             }
             var news = late ? nil : Self.news(of: session, first: first, after: &was, at: asked)
             if news == nil, session.name != nil, session.name != was.name { news = IslandEvent(keepsWaiting: true) }   // a new name answers no question
@@ -290,10 +296,10 @@ public struct ClaudeSessionTracker {
             guard session.phase == .working, asked.timeIntervalSince(before.told) > AgentTracker.stillBusy else { return nil }
             event.mood = .working
         case .working:
-            // The turn is over if they said so: what is still busy is a command left running, or a compaction, and a mark knows no better.
-            // But an Esc or an error stops no helpers.
-            guard !before.toldOver || !before.rested && silent && before.phase != .done && session.live else {
-                was.stirred = before.rested
+            // The turn is over if they said so, and they tell of the next one: what is still busy is a command left running, or a compaction,
+            // and a mark knows no better. Helpers that an Esc does not stop have hooks of their own.
+            guard !before.toldOver else {
+                was.stirred = before.rested.map { asked.timeIntervalSince($0) > AgentTracker.stillBusy } ?? false
                 return nil
             }
             if silent, before.phase.atRest { was.heard = nil }
@@ -310,10 +316,13 @@ public struct ClaudeSessionTracker {
             event.sessionEnded = true
         case .done, .idle, .died:
             // Until then it is at work if they say so: only its helpers may be, and the session itself looks idle.
-            guard !before.phase.atRest, silent || before.phase == .waiting else { return nil }
+            guard !before.phase.atRest, silent || before.phase == .waiting || before.mayGoOn else { return nil }
             // Its hooks tell when a turn is done. They did not: the user broke it off. And whoever was there to
             // answer a question has seen what came of it. One that died is not done.
-            if before.heard != nil || before.phase == .waiting || session.phase == .died { event.interrupted = true } else { event.mood = .done }
+            if before.mayGoOn, session.phase != .died {
+                event.mood = .done
+                (was.heard, was.mayGoOn) = (asked, false)   // they had said so
+            } else if before.heard != nil || before.phase == .waiting || session.phase == .died { event.interrupted = true } else { event.mood = .done }
         }
         if !first, session.doubtful || session.phase == .waiting && before.heard != nil {
             let since = before.pending.flatMap { $0.phase == session.phase ? $0.since : nil } ?? asked

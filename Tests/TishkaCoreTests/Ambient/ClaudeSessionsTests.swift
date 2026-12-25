@@ -15,12 +15,13 @@ import Testing
                          ClaudeSession(id: "bbbb-2", cwd: "/Users/me", pid: 12, phase: .waiting, question: "needs your OK")])
     }
 
-    /// Seen for real: answering again, and still marked as blocked from before.
-    @Test func whatItDoesNowGoesFirst() {
+    /// Seen for real: "busy" and "blocked". Claude Code 2.1.358 prints that of a session that waits for the user beside a command left running.
+    @Test func whereItsWorkStandsGoesBeforeBusy() {
         func reads(_ status: String?, _ state: String?, _ phase: ClaudeSession.Phase, live: Bool) -> Bool {
             ClaudeSession.phase(status: status, state: state) == (phase, live)
         }
-        #expect(reads("busy", "blocked", .working, live: true))
+        #expect(reads("busy", "working", .working, live: true) && reads("busy", nil, .working, live: true) && reads("busy", "adrift", .working, live: true))
+        #expect(reads("busy", "blocked", .waiting, live: false) && reads("busy", "failed", .failed, live: false) && reads("busy", "stopped", .stopped, live: false))
         #expect(reads("waiting", "working", .waiting, live: true))
         #expect(reads("idle", "blocked", .waiting, live: false))
         #expect(reads("idle", "working", .working, live: false), "between two steps of its own")
@@ -85,6 +86,7 @@ import Testing
             #expect(name("\(slug)-3f", in: folder) == nil, "\(folder)")
         }
         #expect(name("api-db", in: "api-server") == "api-db" && name("claude-3f", in: "api") == "claude-3f", "somebody chose these")
+        for (made, now) in [("shop-3f", "shop/.claude/worktrees/v0.1"), ("v0-1-3f", "shop/.claude/worktrees/v0.1")] { #expect(name(made, in: now) == nil, "\(made)") }
     }
 }
 
@@ -247,9 +249,9 @@ import Testing
         _ = tracker.heard(IslandEvent(session: "s", mood: .done), at: at(0))
         #expect([20.0, 300, 3_000].allSatisfy { tracker.ingest([session(.working, name: nil)], at: at($0)).isEmpty }, "a command left in the background")
         _ = tracker.ingest([session(.idle, name: nil)], at: at(3_600))
-        #expect([3_620.0, 4_200].allSatisfy { tracker.ingest([session(.working, name: nil)], at: at($0)).isEmpty }, "compacted, ten minutes long")
-        _ = tracker.heard(IslandEvent(session: "t", interrupted: true), at: at(5_000))
-        #expect(tracker.ingest([session(.working, name: nil, id: "t")], at: at(5_200)).map(\.mood) == [.working], "an Esc does not stop its helpers, and one may be at a long command")
+        #expect([3_620.0, 3_700].allSatisfy { tracker.ingest([session(.working, name: nil)], at: at($0)).isEmpty }, "compacted")
+        for told in [IslandEvent(session: "t", mood: .working), IslandEvent(session: "t", interrupted: true)] { _ = tracker.heard(told, at: at(4_000)) }
+        #expect(tracker.ingest([session(.working, name: nil, id: "t")], at: at(4_200)).isEmpty, "an Esc stops no server either; helpers that go on have hooks")
     }
 
     /// `/goal`, or a Stop hook of the user's, has sent Claude back to work once, and may do so again. One chime at the end, not one for each round.
@@ -265,6 +267,11 @@ import Testing
         _ = tracker.ingest([session(.waiting)], at: at(30))
         #expect(tracker.heard(again, at: at(40)).mood == .working, "whatever it asked is answered")
         #expect(tracker.ingest([session(.idle)], at: at(41)).map(\.mood) == [.done])
+        #expect(tracker.ingest([session(.working)], at: at(3_600)).isEmpty, "compacted: the turn was over all the same")
+        _ = tracker.heard(IslandEvent(session: "s", mood: .working), at: at(4_000))
+        _ = tracker.ingest([session(.working, job: nil)], at: at(4_005))
+        _ = tracker.heard(again, at: at(4_010))
+        #expect(tracker.heard(IslandEvent(session: "s", sessionEnded: true), at: at(4_011)).mood == .done, "a claude -p run: no list will tell")
     }
 
     /// His hooks were taken out of Claude Code while it ran.
