@@ -303,8 +303,8 @@ def menus(his=False): return [w for w in windows() if w.layer == "101" and (w.ow
 
 
 def width():
-    """The display's, in points."""
-    return int(re.search(r"(\d+)x\d+", next(w for w in windows() if "Menubar" in w.name or w.owner == "Window Server").frame)[1])
+    """The display's, in points. The window server has smaller windows as well: the light that says the screen is being recorded."""
+    return max(int(re.search(r"(\d+)x\d+", w.frame)[1]) for w in windows() if "Menubar" in w.name or w.owner == "Window Server")
 
 
 def island(): return user("tree", "tishka", 14, quiet=True) or ""
@@ -435,6 +435,12 @@ def ready(app=None):
         user("key", "escape")
     if questions.up:
         answer(False)
+    for _ in range(4):   # macOS' own questions about what this driver does; one of them holds back whatever would come after it
+        if not (allow := spot("UserNotificationCenter", "AXButton", "Allow")): break
+        picture(f"macOS-asks-{round(time.time() - start)}")
+        note("   macOS asks something; Allow")
+        user("click", *allow)
+        time.sleep(3)
     if app:
         launch("-a", app)
         if not until(lambda: user("front") == app, 15):

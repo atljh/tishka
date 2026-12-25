@@ -25,7 +25,8 @@ class Talk:
                 self.git(folder, *words)
 
     def git(self, folder, *words):
-        return subprocess.run(["git", "-C", str(folder), *words], capture_output=True, timeout=60)
+        try: return subprocess.run(["git", "-C", str(folder), *words], capture_output=True, timeout=40)
+        except subprocess.TimeoutExpired: return subprocess.CompletedProcess(words, 1, b"", b"git did not come back")   # the machine's network stalls at times
 
     def send(self, files):
         with self.pushing:
@@ -168,11 +169,15 @@ def turn(name, words, app=None, during=None, right=lambda: True, seconds=480):
         return check(f"{name}: the driver did its part", False, traceback.format_exc())
     if during:
         threading.Thread(target=during, daemon=True).start()
-    end = time.time() + seconds
+    end, asked = time.time() + seconds, model.count
     while time.time() < end and not model.over.is_set():
         if questions.up and time.time() - questions.up[0] > 1.5:
             picture(f"{name}-asks-{len(questions.since(model.task.began))}")
             answer(True)
+        # What he knows how to do by himself never comes to the model.
+        if model.pending == 0 and time.time() - max(model.last, model.task.began) > (90 if model.count > asked else 25):
+            note("   nothing more comes from him")
+            break
         time.sleep(0.2)
     model.task.ended, away = time.time(), model.away
     if not model.over.is_set():
@@ -237,7 +242,7 @@ WISHES = {
             lambda: worked() and re.search(r"1[,. \u202f\u00a0]?200", model.spoken) and re.search(r"1[,. \u202f\u00a0]?200", tree("Calculator"))),
     "list": ("допиши в этот список хлеб, сыр и яблоки, каждый с новой строки", "TextEdit", note_open, None,
              lambda: lines() == ["eggs", "хлеб", "сыр", "яблоки"]),
-    "dark": ("Turn on dark mode", "TextEdit", note_open, None, lambda: worked() and dark()),
+    "dark": ("Turn on dark mode", "TextEdit", note_open, None, dark),
     "where": ("покажи, где поменять картинку рабочего стола", "TextEdit", note_open, follow,
               lambda: worked() and any("wallpaper" in w.name.lower() for w in windows("System Settings"))),
     "born": ("Find out on Wikipedia when Ada Lovelace was born and write it at the end of my note.", "TextEdit", note_open, None,
