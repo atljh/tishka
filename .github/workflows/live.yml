@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   run:
-    runs-on: macos-latest
+    runs-on: xcode-27   # macOS 27; macos-latest is macOS 26
     timeout-minutes: 75
     env:
       LIVE_OUT: ${{ github.workspace }}/out
@@ -21,12 +21,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - run: sw_vers; mkdir -p "$LIVE_OUT" /tmp/live
-      # Two changes to the app, and they are made here only. His drop, his ring and their words can be filmed: what the model gets
+      - run: sw_vers; swift --version; uname -m; mkdir -p "$LIVE_OUT" /tmp/live
+      # Three changes to the app, and they are made here only. His drop, his ring and their words can be filmed: what the model gets
       # to see stays the same, since his windows are left out of its pictures by their owner. And his event monitor writes into
       # app.log what it is told of every click and key: when, its kind, whether it went to another app, which key, where the
-      # CGEvent says it was, where the pointer is, and whether it is his own.
-      - name: Let the drop and the ring be filmed, and his event monitor say what it is told
+      # CGEvent says it was, where the pointer is, and whether it is his own. The third: what the system says of his access to the
+      # clipboard, before he reads it and after.
+      - name: Let the drop and the ring be filmed, and him say what the system tells him of events and the clipboard
         run: |
           cd Sources/TishkaKit/Hands
           test "$(grep -c 'sharingType = \.none' DropCursor.swift)" = 1
@@ -35,10 +36,16 @@ jobs:
           sed -i '' '/func saw(_ event: NSEvent, elsewhere: Bool) {/a\
           if event.type != .mouseMoved { FileHandle.standardError.write(Data((["saw", Date().timeIntervalSince1970, event.type.rawValue, elsewhere, [.keyDown, .flagsChanged].contains(event.type) ? event.keyCode : 0, event.cgEvent?.location as Any, NSEvent.mouseLocation, event.cgEvent?.getIntegerValueField(.eventSourceUserData) == NativeInput.tag ? "his own" : ""] as [Any]).map { String(describing: $0) }.joined(separator: " ").utf8) + [10]) }
           ' UserMonitor.swift
+          test "$(grep -c 'static func clipboard(_ board: NSPasteboard, reading: Bool) async -> HandsClipboard {' MacDesktop.swift)" = 1
+          sed -i '' '/static func clipboard(_ board: NSPasteboard, reading: Bool) async -> HandsClipboard {/a\
+          func tell(_ when: String) { if #available(macOS 15.4, *) { FileHandle.standardError.write(Data((["clipboard", Date().timeIntervalSince1970, when, "reading", reading, "accessBehavior", board.accessBehavior.rawValue] as [Any]).map { String(describing: $0) }.joined(separator: " ").utf8) + [10]) } }; tell("before"); defer { tell("after") }
+          ' MacDesktop.swift
           git diff -- .
-          test "$(git diff --numstat -- . | wc -l)" -eq 2
+          test "$(git diff --numstat -- . | wc -l)" -eq 3
       - run: scripts/build-app.sh
+      - run: xcrun vtool -show-build "$LIVE_APP/Contents/MacOS/tishka" || true   # which SDK: the system may treat him by it
       - name: Tools
+        id: tools
         run: |
           for tool in user monitor focus; do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift; done
           /tmp/live/user modes
@@ -50,6 +57,7 @@ jobs:
           chrome="/Applications/Google Chrome.app"
           xattr -p com.apple.quarantine "$chrome" || true
           xattr -d com.apple.quarantine "$chrome" || sudo xattr -d com.apple.quarantine "$chrome" || true
+          /tmp/live/user trusted | tee /dev/stderr | grep -q '^true'   # with no Accessibility nothing here can be tried
       - name: Probes
         continue-on-error: true
         timeout-minutes: 15
@@ -58,7 +66,7 @@ jobs:
         timeout-minutes: 30
         run: python3 live/run.py
       - name: Films
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         timeout-minutes: 16
         run: python3 live/film.py
       - run: cp ~/Library/Logs/DiagnosticReports/tishka* "$LIVE_OUT/" 2>/dev/null || true
