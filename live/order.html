@@ -19,7 +19,7 @@
 <script>
   document.forms[0].onsubmit = e => {
     e.preventDefault()
-    fetch("/said", { method: "POST", body: "ordered for " + document.getElementById("name").value })
+    fetch("/said", { method: "POST", body: "ordered for " + document.getElementById("name").value + ": " + document.getElementById("order").value })
     document.querySelector("main").innerHTML = "<h1>Thank you</h1><p>Your order is on its way.</p>"
   }
 </script>
