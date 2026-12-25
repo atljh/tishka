@@ -23,7 +23,7 @@ extension HandsEngine {
 
     // MARK: - Permissions
 
-    /// Waits, for two minutes at most, until the Mac lets him act (and look, when the task needs it).
+    /// Waits, for four minutes at most, until the Mac lets him act (and look, when the task needs it).
     func setup(_ run: HandsRun, needScreen: Bool) async throws {
         // For an instant command nothing else follows the checklist, so it leaves by itself.
         var shown = false
@@ -42,7 +42,7 @@ extension HandsEngine {
                              setup: state))
         }
         show()
-        let deadline = clock.now.addingTimeInterval(HandsLimits.answerSeconds)
+        let deadline = clock.now.addingTimeInterval(HandsLimits.setupSeconds)
         while !ready() {
             try checkpoint(run)
             guard clock.now < deadline else {
@@ -50,8 +50,7 @@ extension HandsEngine {
                 throw HandsError(state.accessibility
                     ? tr("Screen Recording is still off. If you just allowed it, quit and reopen \(AppInfo.name), then ask again.",
                          "Запись экрана всё ещё выключена. Если вы только что её разрешили, закройте и снова откройте \(AppInfo.name), а потом попросите ещё раз.")
-                    : tr("I still need Accessibility permission (System Settings → Privacy & Security → Accessibility).",
-                         "Мне всё ещё нужно разрешение «Универсальный доступ» (Системные настройки → Конфиденциальность и безопасность → Универсальный доступ)."))
+                    : tr("I still can't use your Mac.", "Я всё ещё не могу управлять вашим Mac.") + " " + Permission.accessibility.allowIt)
             }
             // ponytail: polled, only while this checklist is up; macOS has no public notification for a grant.
             try await pause(HandsLimits.permissionPoll)
@@ -61,6 +60,7 @@ extension HandsEngine {
                 if !ready() { show() }
             }
         }
+        run.deadline = clock.now.addingTimeInterval(HandsLimits.taskSeconds)   // what the user did for him is not the task's time
         if !run.own { post(IslandEvent(session: SessionID.hands, mood: .working, text: tr("All set, on it", "Всё готово, приступаю"), setup: state)) }
     }
 
@@ -279,8 +279,7 @@ extension HandsEngine {
     /// Asks the system for Screen Recording, and says so.
     func cannotSee() -> HandsError {
         desktop.requestPermissions(SetupState(accessibility: true, screen: false))
-        return HandsError(tr("I can't see your screen: allow Screen Recording for \(AppInfo.name) (System Settings → Privacy & Security → Screen Recording).",
-                             "Я не вижу экран: разрешите \(AppInfo.name) запись экрана (Системные настройки → Конфиденциальность и безопасность → Запись экрана)."))
+        return HandsError(tr("I can't see your screen.", "Я не вижу экран.") + " " + Permission.screen.allowIt)
     }
 }
 

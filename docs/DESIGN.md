@@ -481,6 +481,12 @@ them, those in the background included, by their names.
   announced once that has gone. A question of another session waits in its line, because its card would unfold under a
   pointer that is about to press; one of his own hands does not wait.
 
+  He begins only once he may use the whole Mac. Since macOS 27.3 an app can also be allowed to use some apps only:
+  `AXIsProcessTrusted()` says yes from the first of them, and a click anywhere else goes nowhere without an error, so he
+  asks for every application. There is no prompt and no switch for that any more, but a list with a "+" and a button that
+  the system calls by another name in every language; the card and the menu quote it from System Settings itself. What the
+  user does there takes a while: he waits four minutes, and they are not taken off the task's five.
+
   The gate's rule: an action is judged by what it lands on at that moment, never by what he remembers of the steps
   before, and where a key can run something nothing is free. The lists say what is free, and what is on none of them asks
   or goes to the fast model: a list of what is dangerous is never long enough.

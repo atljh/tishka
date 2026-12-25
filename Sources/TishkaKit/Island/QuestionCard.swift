@@ -101,7 +101,13 @@ struct QuestionCard: View {
             }
         case .setup(let state):
             VStack(alignment: .leading, spacing: 6) {
-                check(state.accessibility, tr("Accessibility: mouse and keyboard", "Универсальный доступ: мышь и клавиатура"))
+                check(state.accessibility, tr("Use your Mac: mouse and keyboard", "Управление Mac: мышь и клавиатура"))
+                if !state.accessibility, let button = state.wholeMac {
+                    Text(verbatim: tr("In System Settings press +, choose Tishka, then “\(button)”.", "В настройках нажмите +, выберите Tishka, затем «\(button)»."))
+                        .font(.island(12)).foregroundStyle(ink.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, 24)   // under the words of the line above
+                }
                 check(state.screen, tr("Screen Recording: seeing the screen", "Запись экрана: видеть экран"))
             }
             .padding(.top, 10)

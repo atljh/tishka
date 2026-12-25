@@ -242,7 +242,7 @@ import Testing
     @Test func whatTheDesktopReportsAboutThisMac() async {
         let desktop = MacDesktop(input: sink.input())
         #expect(desktop.screenSize.width > 0 && desktop.screenSize == CGDisplayBounds(CGMainDisplayID()).size)
-        #expect(desktop.permissions() == SetupState(accessibility: AXIsProcessTrusted(), screen: CGPreflightScreenCaptureAccess()))
+        #expect(desktop.permissions() == Permissions.setup())
         #expect(desktop.runningApps().contains { $0.bundleID == "com.apple.finder" })
         #expect(await desktop.locateApp("Finder") == "/System/Library/CoreServices/Finder.app")
         #expect(await desktop.locateApp("settings")?.hasSuffix("/System Settings.app") == true)
