@@ -46,9 +46,10 @@ public enum HandsLimits {
     /// Screenshots are squares of this many pixels a side, with the screen at the top left; the model's coordinates live in
     /// that space. Many models name a place in thousandths of the picture's sides, whatever they are told: here that is a pixel.
     public static let screenshotSide = 1000
-    public static let replyTokens = 2048
-    /// Roomy on purpose: the fast model may think first, and a cut-off verdict only means one more question.
-    public static let quickCheckTokens = 600
+    /// Both roomy on purpose: what a model thinks before it answers counts as well, Claude's cannot be told not to, and only
+    /// what is used costs anything. A step cut off runs nothing, and a verdict cut off is one more question.
+    public static let replyTokens = 8192
+    public static let quickCheckTokens = 2000
     public static let historyLines = 15
     public static let riskLines = 5
     public static let noteCharacters = 160

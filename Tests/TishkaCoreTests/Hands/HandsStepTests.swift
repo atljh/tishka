@@ -39,7 +39,7 @@ import Testing
 
         let first = rig.llm.requests[0], second = rig.llm.requests[1]
         #expect(first.messages.count == 1 && second.messages.count == 1, "no earlier turn is ever sent again")
-        #expect(first.tier == .strong && first.maxTokens == 2048 && first.cacheSystem && first.system == HandsTools.system)
+        #expect(first.tier == .strong && first.maxTokens == 8192 && first.cacheSystem && first.system == HandsTools.system)
         #expect(first.tools == HandsTools.all && first.toolChoice == .auto)
         #expect(first.effort == .medium && second.effort == .low, "more thought until there is a plan")
         #expect(rig.llm.images(1) == 1 && rig.llm.images(2) == 0)

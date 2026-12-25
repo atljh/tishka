@@ -150,11 +150,6 @@ enum ClaudeWire {
                 block["type"]?.string != "text" || block["text"]?.string?.contains { !$0.isWhitespace } == true
             }
             let stop = self.stop.map(ClaudeWire.stop) ?? .other("")
-            if case .other("schema_enforcement_failed") = stop {
-                // ponytail: reported, not re-asked. Asking again can succeed; add one retry here if this shows up in practice.
-                throw LLMError(kind: .other, provider: .claude, message: tr(
-                    "The reply came out in the wrong shape. Try me again.", "Ответ пришёл не в том виде. Попробуйте ещё раз."))
-            }
             // Calls are handed over only when the model stopped to make them: a call cut short by
             // the token limit or by a refusal has half an input and must not run.
             var calls: [LLMToolCall] = []

@@ -95,6 +95,11 @@ extension LLMError {
     static func cutOff(_ provider: LLMProviderID) -> LLMError {
         LLMError(kind: .other, provider: provider, message: tr("The reply was cut off. Try me again.", "Ответ оборвался. Попробуйте ещё раз."))
     }
+
+    /// The reply never took the shape its tools ask for.
+    static func misshapen(_ provider: LLMProviderID) -> LLMError {
+        LLMError(kind: .other, provider: provider, message: tr("The reply came out in the wrong shape. Try me again.", "Ответ пришёл не в том виде. Попробуйте ещё раз."))
+    }
 }
 
 extension LLMError {

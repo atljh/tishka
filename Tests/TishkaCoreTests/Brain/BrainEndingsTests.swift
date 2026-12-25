@@ -30,6 +30,13 @@ import Testing
         #expect(chat.llm.requests.last?.messages == [.user(chat.turn("hello"))])
     }
 
+    /// The provider says so itself: what came is not what the tools ask for.
+    @Test func aMisshapenReplyIsSaidToBeOne() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.says("", stop: .other("schema_enforcement_failed"))]))
+        #expect(await chat.say("hello") == 1)
+        #expect(chat.screen.reply == "The reply came out in the wrong shape. Try me again." && ended(chat))
+    }
+
     @Test func ofARefusedTurnOnlyWhatHisHandsDidIsRemembered() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("send the draft")), .says("Here is how", stop: .refusal), .says("I did.")]))
         chat.hands?.outcomes = [HandsOutcome(state: .done, actions: ["Opening Mail", "Pressing Send"])]

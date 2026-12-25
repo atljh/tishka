@@ -29,11 +29,7 @@ import Testing
             #expect(said(504) == "Слишком долго жду ответа от Claude.")
             #expect(said(500) == "Что-то сломалось на стороне Claude (500).")
 
-            var reply = ClaudeWire.Reply()
-            _ = try reply.take(try json(#"{"type":"message_delta","delta":{"stop_reason":"schema_enforcement_failed"}}"#))
-            _ = try reply.take(try json(#"{"type":"message_stop"}"#))
-            let misshapen = LLMError(kind: .other, provider: .claude, message: "Ответ пришёл не в том виде. Попробуйте ещё раз.")
-            #expect(throws: misshapen) { try reply.finished() }
+            #expect(LLMError.misshapen(.claude).message == "Ответ пришёл не в том виде. Попробуйте ещё раз.")
         }
     }
 

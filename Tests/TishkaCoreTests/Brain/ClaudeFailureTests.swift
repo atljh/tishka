@@ -39,11 +39,17 @@ import Testing
         }
     }
 
-    @Test func aReplyThatMissedItsSchemaIsAFailure() throws {
+    /// The call may look whole and is not what the tool asked for: it must not run.
+    @Test func aReplyThatMissedItsSchemaBringsNoCalls() throws {
         var reply = ClaudeWire.Reply()
-        _ = try reply.take(try json(#"{"type":"message_delta","delta":{"stop_reason":"schema_enforcement_failed"}}"#))
-        _ = try reply.take(try json(#"{"type":"message_stop"}"#))
-        #expect(throws: LLMError.self) { _ = try reply.finished() }
+        for event in [#"{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t","name":"press_element","input":{}}}"#,
+                      #"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"element\": 1}"}}"#,
+                      #"{"type":"content_block_stop","index":0}"#, #"{"type":"message_delta","delta":{"stop_reason":"schema_enforcement_failed"}}"#,
+                      #"{"type":"message_stop"}"#] {
+            _ = try reply.take(try json(event))
+        }
+        let finished = try reply.finished()
+        #expect(finished.stop == .other("schema_enforcement_failed") && finished.turn.toolCalls.isEmpty)
     }
 
     @Test func aMissingKeyIsSaidBeforeAnythingIsSent() async throws {
