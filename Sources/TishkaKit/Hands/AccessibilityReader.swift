@@ -31,10 +31,18 @@ final class AccessibilityReader: @unchecked Sendable {
     func elements(of app: HandsApp, toShow: Bool, display: CGRect) async -> HandsScreen {
         await onQueue {
             let element = Self.app(app.pid)
+            var list: CFTypeRef?
+            let answer = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &list)
+            if answer == .cannotComplete {   // given up on at once: each further question would take a second
+                (self.nodes, self.sights, self.places) = ([], [], [])
+                var screen = HandsScreen()
+                screen.silent = true
+                return screen
+            }
             if Self.copy(element, Self.wake) as? Bool != true, AXUIElementSetAttributeValue(element, Self.wake as CFString, kCFBooleanTrue) == .success {
                 self.woken.insert(app.pid)
             }
-            var windows = Self.copy(element, kAXWindowsAttribute) as? [AXUIElement] ?? []
+            var windows = list as? [AXUIElement] ?? []
             if let front = Self.element(Self.copy(element, kAXFocusedWindowAttribute) ?? Self.copy(element, kAXMainWindowAttribute)) {
                 windows.removeAll { CFEqual($0, front) }
                 windows.insert(front, at: 0)
@@ -50,9 +58,10 @@ final class AccessibilityReader: @unchecked Sendable {
                 let values = Self.values(bar, Self.windowAttributes, silent: &silent)
                 described.insert(AccessibilityWalk.Window(root: bar, title: "", frame: Self.frame(values[1], values[2]), menuBar: true), at: 0)
             }
-            let (screen, nodes, sights) = AccessibilityWalk.list(windows: described, app: app.name, display: display, inSight: toShow) { node in
+            var (screen, nodes, sights) = AccessibilityWalk.list(windows: described, app: app.name, display: display, inSight: toShow) { node in
                 silent ? AccessibilityInfo() : Self.read(node, silent: &silent)
             }
+            screen.windowless = answer == .success && windows.isEmpty
             (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame))
             return screen
         }

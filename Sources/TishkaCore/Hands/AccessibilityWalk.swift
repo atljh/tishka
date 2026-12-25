@@ -77,14 +77,15 @@ public enum AccessibilityWalk {
             while let (node, sight) = stack.popLast(), count < cap.elements, visited < nodeLimit {
                 visited += 1
                 let info = read(node)
-                // A password field is not listed, and neither is anything inside it.
-                if info.subrole == secureField { continue }
+                // A password field is not listed, and neither is anything inside it. A table's columns hold what its rows have shown.
+                if info.subrole == secureField || info.role == "AXColumn" { continue }
                 // A menu that is closed has all its items, and no size.
                 if info.role == "AXMenu", let size = info.frame?.size, size.width < 4 || size.height < 4 { continue }
                 if let role = tidy(info.role), let frame = info.frame.flatMap({ visible($0, on: sight) }), frame.width >= 4, frame.height >= 4 {
                     let name = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
-                    let value = RiskRules.mayBeSecret(HandsTarget(role: role, name: ownName(info))) ? nil : tidy(info.value)
+                    let target = HandsTarget(role: role, name: ownName(info))
+                    let value = RiskRules.mayBeSecret(target) ? nil : RiskRules.isText(target) ? lines(info.value) : tidy(info.value)
                     // A link's own text, said again by the label inside it.
                     let echo = value != nil && value == screen.elements.last?.name
                     let label = role == "AXStaticText" && value != nil && !echo && labels < cap.labels
@@ -168,6 +169,13 @@ public enum AccessibilityWalk {
 
     /// The same for the list the model reads: at most 60 characters.
     static func tidy(_ text: String?) -> String? { line(text).map { String($0.prefix(textLimit)) } }
+
+    /// And of what stands in a field, with its lines, the empty ones too: they decide how the next line gets into a list.
+    private static func lines(_ text: String?) -> String? {
+        guard let start = text?.prefix(1000), line(String(start)) != nil else { return nil }   // a document can be a book
+        let lines = start.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { String($0).oneLine }
+        return String(lines.joined(separator: "\n").prefix(textLimit))
+    }
 }
 
 /// Apps whose windows are never read and never described: password managers and the keychain.

@@ -25,6 +25,9 @@ struct WorkView: View {
             ProgressLine(step: work.step, still: ctx.now != nil, reduceMotion: ctx.settings.reducesMotion(system: reduceMotion))
                 .padding(.top, 10)
         }
+        // The second line of a longer title is there at once, so the lines under it make room at once: they would slide through it.
+        .transaction { $0.animation = nil }
+        .geometryGroup()
         .padding(.horizontal, Dim.pad)
         .accessibilityElement(children: .contain)
     }

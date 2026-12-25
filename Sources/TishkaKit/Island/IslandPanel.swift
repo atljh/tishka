@@ -47,12 +47,19 @@ class IslandPanel: NSPanel {
         case .leftMouseDown where event.modifierFlags.contains(.control):
             onSecondaryClick?()
             return
-        case .leftMouseDown where wantsKeyboard && !isKeyWindow:
+        case .leftMouseDown where wantsKeyboard && !isKeyWindow && isOnField(event.locationInWindow):
             makeKey()
         default:
             break
         }
         super.sendEvent(event)
+    }
+
+    /// On the chat's text field, or on the capsule round it. Anywhere else a click presses a button, "Allow" for one: the
+    /// keyboard stays in the app the user writes in, and where his hands are at work.
+    private func isOnField(_ point: CGPoint) -> Bool {
+        guard let field = initialFirstResponder, field.window === self else { return false }
+        return field.convert(field.bounds, to: nil).insetBy(dx: -12, dy: -8).contains(point)
     }
 
     /// It is key for the text field alone. Leaving the screen, the only way for a key window to hand the keyboard back, takes
@@ -108,7 +115,9 @@ final class HoverView: NSView {
     override func mouseExited(with event: NSEvent) { onHover?(false) }
 }
 
-/// Hosts the island's SwiftUI. A click reaches a button even though the panel is not key and the app not in front.
+/// Hosts the island's SwiftUI. A click reaches a button even though the panel is not key and the app not in front, and
+/// does not make it key: SwiftUI asks for the keyboard wherever it is clicked.
 final class StageHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var needsPanelToBecomeKey: Bool { false }
 }

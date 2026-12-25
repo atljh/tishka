@@ -293,6 +293,17 @@ import Testing
         #expect(rig.questions == ["You are in Mail now. Go back to TextEdit and carry on?"])
     }
 
+    /// An alert of macOS stands under the name of a helper that nobody knows.
+    @Test func anAlertOfTheSystemIsCalledThat() async {
+        let alert = HandsApp(name: "UserNotificationCenter", bundleID: "com.apple.UserNotificationCenter", pid: 77)
+        rig.desktop.running = [rig.desktop.front!, alert]
+        rig.answers = [true]
+        rig.llm.then(.calls(Tool.type("a")), .calls(Tool.type("b")))
+        rig.llm.before { [rig] n in await MainActor.run { if n == 2 { rig.desktop.front = alert } } }
+        _ = await rig.engine.run(task: "write")
+        #expect(rig.questions == ["macOS is asking you something. Go back to TextEdit and carry on?"])
+    }
+
     /// The user clicked, so whatever is in front now is theirs, even right after something he pressed.
     @Test func aSwitchByTheUsersOwnHandIsNeverFollowed() async {
         rig.desktop.running = [rig.desktop.front!, mail]

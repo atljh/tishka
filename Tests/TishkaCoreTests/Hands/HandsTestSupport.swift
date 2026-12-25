@@ -48,8 +48,8 @@ final class HandsScriptedLLM: LLMClient, @unchecked Sendable {
     /// The quick-check requests so far (fast tier).
     var quickChecks: [LLMRequest] { lock.withLock { checks } }
     func then(_ steps: Step...) { lock.withLock { script += steps } }
-    func can(images: Bool = true, tools: Bool = true, problem: String? = nil) {
-        lock.withLock { caps = LLMCapabilities(provider: .apple, images: images, tools: tools, problem: problem) }
+    func can(_ provider: LLMProviderID = .apple, images: Bool = true, tools: Bool = true, problem: String? = nil) {
+        lock.withLock { caps = LLMCapabilities(provider: provider, images: images, tools: tools, problem: problem) }
     }
     /// What the quick check answers from now on.
     func quickCheck(_ step: Step) { lock.withLock { check = step } }

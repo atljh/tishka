@@ -212,16 +212,27 @@ final class StandInPanel: IslandPanel {
         #expect(menus == 2)
     }
 
-    /// Another app has taken the keyboard while the chat was open: a click on the island asks for it again, and the first counts.
-    @Test func aClickOnTheOpenChatTakesTheKeyboardBack() throws {
-        panel.wantsKeyboard = true
-        panel.sendEvent(try click(.leftMouseDown))
-        #expect(panel.log == ["key"])
-        #expect(StageHostingView(rootView: EmptyView()).acceptsFirstMouse(for: nil))
+    /// Another app has taken the keyboard while the chat was open: a click into its text field asks for it again, and the
+    /// first counts. A click on "Allow" does not: the user is writing elsewhere, and his hands would have to give it back.
+    @Test func onlyAClickIntoTheFieldTakesTheKeyboardBack() async throws {
+        controller.show()
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        #expect(await eventually { panel.initialFirstResponder?.window === panel })
+        let field = try #require(panel.initialFirstResponder)
+        controller.releaseKeyboard()
+        let log = panel.log, there = field.convert(field.bounds, to: nil)
+        for beside in [CGPoint(x: there.midX, y: there.maxY + 20), CGPoint(x: there.minX - 30, y: there.midY)] {
+            panel.sendEvent(try click(.leftMouseDown, at: beside))
+            #expect(panel.log == log)
+        }
+        panel.sendEvent(try click(.leftMouseDown, at: CGPoint(x: there.minX - 6, y: there.midY)))
+        #expect(panel.log == log + ["key"], "on the capsule round it")
+        let stage = StageHostingView(rootView: EmptyView())
+        #expect(stage.acceptsFirstMouse(for: nil) && !stage.needsPanelToBecomeKey, "SwiftUI would take it wherever it is clicked")
     }
 
-    private func click(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
-        try #require(NSEvent.mouseEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+    private func click(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags = [], at point: CGPoint = .zero) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                         windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
 

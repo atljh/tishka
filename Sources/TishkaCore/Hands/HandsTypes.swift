@@ -147,6 +147,8 @@ public struct HandsScreen: Sendable, Equatable {
     public var windows: [HandsWindow]
     /// How many more of its windows stand on another display, where he sees nothing.
     public var unseen = 0
+    /// Why nothing is listed, where the app says so: it does not answer at all, or it has no window open.
+    public var silent = false, windowless = false
     public init(elements: [HandsElement] = [], windows: [HandsWindow] = []) { self.elements = elements; self.windows = windows }
 }
 

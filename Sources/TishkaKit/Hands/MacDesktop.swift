@@ -188,6 +188,8 @@ import UniformTypeIdentifiers
         let kinds = board.pasteboardItems?.flatMap(\.types) ?? []
         let isText = kinds.contains(.string) && !kinds.contains { [.fileURL, .tiff, .png].contains($0) }
         let clip = HandsClipboard(change: board.changeCount, isText: isText), name = board.name
+        // Where macOS would first ask the user whether he may read it, its question would come up right before his.
+        if #available(macOS 15.4, *), board.accessBehavior != .alwaysAllow { return clip }
         guard reading, isText else { return clip }
         // The app it was copied in may be asked for it only now, and be slow or hang.
         let text = await withLimit(1) { await offMain { NSPasteboard(name: name).string(forType: .string) } }
@@ -212,8 +214,8 @@ import UniformTypeIdentifiers
     func openMenu() async -> HandsTarget? {
         guard let menu = othersWindows().first(where: { $0.layer == Int(CGWindowLevelForKey(.popUpMenuWindow)) }) else { return nil }
         let there = await inspect(at: CGPoint(x: menu.frame.midX, y: menu.frame.midY))
-        // Other things can float as high as a menu. One that does not say what it is, is taken for one.
-        return there?.role?.hasPrefix("AXMenu") == false ? nil : HandsTarget(role: "AXMenuItem", app: there?.app, appID: there?.appID)
+        // Other things can float as high as a menu. One that does not say what it is, is taken for one, but has no `element`.
+        return there?.role?.hasPrefix("AXMenu") == false ? nil : HandsTarget(role: "AXMenuItem", app: there?.app, appID: there?.appID, element: there?.element)
     }
 
     func inspect(element id: Int) async -> HandsTarget? { await reader.inspect(id) }
