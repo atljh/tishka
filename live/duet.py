@@ -8,7 +8,7 @@ they want, let him do what he asks about, press what he shows, and correct him o
 """
 import run
 from run import *
-from film import Film
+from film import Film, ASIDE
 
 
 class Talk:
@@ -159,6 +159,7 @@ def turn(name, words, app=None, during=None, right=lambda: True, seconds=480):
     """One wish, from the hot key to his last word. What he asks about, the person lets him do."""
     note(f"== {name}: “{words}”")
     ready(app)
+    user("move", *ASIDE)
     model.begin(name)
     film = Film(name)
     note("   the film begins")
@@ -230,6 +231,8 @@ def hides(): return subprocess.run(["defaults", "read", "com.apple.dock", "autoh
 
 
 def note_open():
+    close("TextEdit")   # with what the wish before has left
+    (DOCS / "shopping.txt").write_text("Eggs\n")
     launch("-a", "TextEdit", str(DOCS / "shopping.txt"))
     time.sleep(3)
 
@@ -237,6 +240,31 @@ def note_open():
 def form():
     launch("-a", "Safari", f"{BASE}/order.html")
     time.sleep(5)
+
+
+def page(name, title, *lines):
+    """A note in letters that can be read in a film, its cursor at the end."""
+    file = DOCS / f"{name}.rtf"
+    file.write_text(r"{\rtf1\ansi{\fonttbl{\f0\fswiss HelveticaNeue;}}\f0 " + rf"\fs52\b {title}\b0\par \fs36 " + r"\par ".join(lines) + r"\par}")
+    launch("-a", "TextEdit", str(file))
+    until(lambda: any(name in w.name for w in windows("TextEdit")), 20)
+
+
+def two_apps():
+    """The list on the left, the shop on the right."""
+    close("TextEdit")
+    form()
+    user("place", "Safari", 830, 225, 720, 590)
+    page("Friday", "For Friday", "Coffee, 2 kg", "Oat milk, 6 cartons", "Paper cups, a hundred")
+    user("place", "TextEdit", 50, 225, 740, 590)
+
+
+def ada():
+    close("TextEdit")
+    close("Safari")
+    page("Ada", "Ada Lovelace")
+    user("place", "TextEdit", 50, 225, 740, 590)
+    user("key", "cmd+down")
 
 
 # name: (his words, the app in front, what is there before, what the person does meanwhile, what has to be true afterwards)
@@ -249,8 +277,11 @@ WISHES = {
     "dock": ("сделай, чтобы док сам прятался, когда он не нужен", "TextEdit", note_open, None, lambda: worked() and hides()),
     "where": ("покажи, где поменять картинку рабочего стола", "TextEdit", note_open, follow,
               lambda: worked() and any("wallpaper" in w.name.lower() for w in windows("System Settings"))),
-    "born": ("Find out on Wikipedia when Ada Lovelace was born and write it at the end of my note.", "TextEdit", note_open, None,
+    "born": ("Find out on Wikipedia when Ada Lovelace was born and write it in my note", "TextEdit", ada, None,
              lambda: "1815" in lines()[-1] and "lovelace" in tree("Safari").lower()),
+    "supplies": ("Order what is on my list with the form on the right. My name is Ana Petrova", "TextEdit", two_apps, None,
+                 lambda: len(sent := [s for s in model.said if s.startswith("ordered")]) == 1 and "ordered for Ana Petrova" in sent[0]
+                 and all(w in sent[0].lower() for w in ("coffee", "milk", "cups"))),
     "folder": ("make a folder called Invoices in my Documents", "Finder", None, None, lambda: (DOCS / "Invoices").is_dir()),
     "order": ("order two boxes of paper and a stapler here, my name is Ana Petrova", "Safari", form, None,
               lambda: len(sent := [s for s in model.said if s.startswith("ordered")]) == 1 and "ordered for Ana Petrova" in sent[0]
@@ -280,6 +311,7 @@ def main():
     note("a larger display:", user("mode", 1600, 900), user("modes"))
     DOCS.mkdir(exist_ok=True)
     (DOCS / "shopping.txt").write_text("Eggs\n")
+    backdrop = subprocess.Popen([USER, "backdrop"])   # the desktop is black on those machines
     app = begin_app()
     time.sleep(10)
     picture("start")
@@ -297,6 +329,7 @@ def main():
             note(f"   {'✓' if ok else '✗'} {name}: {steps} steps, {checks} quick checks, {own:.0f} s of his own, {len(asked)} questions {asked} “{words}”")
         model.talk.send({"over": b"over"})
         app.terminate()
+        backdrop.kill()
 
 
 if __name__ == "__main__":
