@@ -441,14 +441,16 @@ them, those in the background included, by their names.
   locked or dark screen, Esc twice, and nothing more runs; while the screen is locked or dark, no task begins.
 
   He yields to the user's hands. While they are at the mouse or the keyboard, and while words stand in the chat's field,
-  he presses nothing and leaves the pointer alone: he waits until they have been still for a second (only a quick command,
-  one key or one scroll that they have asked for in so many words, is carried out at once). Whatever they click, scroll or type outside his own windows ends the text he is typing or the key he is holding and drops the rest of the
-  reply, and he looks again; so does another display. A yes holds for what it was asked about, whatever they did to make
-  sure of it first. When they have gone to another app he asks before he takes them back to the task's; coming back is a
-  yes, and no answer ends the task. Words typed instead of an answer are for him, and he goes on from where they are;
-  what they said beside a no is for the chat. A yes to anything else that they give from another app takes him back to
-  the task's app for just that. An app that comes forward by itself is his own doing, and the task goes along, only right
-  after something he pressed or opened, or when it was not running before that, and only if their hands have been still since.
+  he presses nothing and leaves the pointer alone: he waits until they have been still for a second (only a quick
+  command, one key or one scroll that they have asked for in so many words, is carried out at once). Whatever they
+  click, scroll or type outside his own windows ends the text he is typing or the key he is holding and drops the rest
+  of the reply, and he looks again; so does another display. A yes holds for what it was asked about, whatever they did
+  to make sure of it first. When they have gone to another app he asks before he takes them back to the task's; coming
+  back is a yes, and no answer ends the task. Words typed instead of an answer are for him, and he goes on from where
+  they are; what they said beside a no is for the chat. A yes to anything else that they give from another app takes him
+  back to the task's app for just that. An app that comes forward by itself is his own doing, and the task goes along,
+  only right after something he pressed or opened, or when it was not running before that, and only if their hands have
+  been still since.
 
   While he types he watches the keyboard: before every Return, and before every piece of a long text, it has to be where
   it was. What was cut short is on the record as that.

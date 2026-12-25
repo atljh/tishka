@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// "Where is it?": he puts a ring round the control, and the user presses it.
-@MainActor @Suite struct HandsShowTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsShowTests {
     private let rig = Rig()
 
     init() { rig.show(fiveLinks) }
@@ -380,7 +380,7 @@ import Testing
 }
 
 /// While he points at something the island keeps out of the way.
-@MainActor @Suite struct HandsPointingTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsPointingTests {
     private let rig = Rig()
 
     @Test func theChatFoldsForTheRingAndComesBackForHisWords() async {

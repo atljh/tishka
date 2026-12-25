@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// The user's own hands come first.
-@MainActor @Suite struct HandsYieldTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsYieldTests {
     private let rig = Rig()
     private let ask = "You are in Mail now. Go back to TextEdit and carry on?"
 

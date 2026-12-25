@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// What one step sends to the model, and what it keeps of the reply.
-@MainActor @Suite struct HandsStepTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsStepTests {
     let rig = Rig()
 
     @Test func everyStepIsOneFreshMessageWithTheSixParagraphs() async {

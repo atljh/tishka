@@ -146,6 +146,7 @@ import Testing
                 for window in [drop.insetBy(dx: 4, dy: 4), bubble] {
                     #expect(!RingGeometry.flip(window, screenHeight: 982).intersects(next) && visible.contains(window), "\(x) \(size) \(window)")
                 }
+                #expect(x < 300 || bubble.maxX <= item.minX, "with room beside the menu it lies over none of its items either")
             }
         }
     }

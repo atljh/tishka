@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// What the user says while he works, and their Stop: they come first, whatever he is at.
-@MainActor @Suite struct HandsSteeringTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsSteeringTests {
     @Test func whatIsSaidWhileTheModelThinksCountsFromTheNextStep() async {
         let rig = Rig()
         rig.show(fiveLinks)

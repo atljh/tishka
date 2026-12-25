@@ -19,6 +19,7 @@ concurrency:
 jobs:
   app:
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
