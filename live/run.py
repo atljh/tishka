@@ -4,7 +4,7 @@
 It plays both ends. As the model it answers the app's requests by a scenario, from the very element list the app sends.
 As the person at the Mac it presses the hot keys, types into the chat, answers questions and gets in the way.
 """
-import http.server, json, os, pathlib, re, subprocess, sys, threading, time, traceback
+import http.server, json, os, pathlib, re, signal, subprocess, sys, threading, time, traceback
 
 if os.environ.get("CI") != "true":
     sys.exit("This takes over the mouse and the keyboard: it runs only on a machine that nobody uses.")
@@ -42,7 +42,8 @@ class View:
 
     def read(self, text, picture):
         self.text, self.picture = text, picture
-        self.front = re.search(r"^Front app: (.*)\. Screen: (\d+)x(\d+) pixels\.$", text, re.M).group(1)
+        front = re.search(r"^Front app: (.*)\. Screen: (\d+)x(\d+) pixels\.$", text, re.M)
+        self.front, self.width = front[1], int(front[2])
         self.done = text.split("Done so far:\n", 1)[1].split("\n\nFront app:", 1)[0]
         self.elements, window = [], ""
         for line in text.split("Windows and their elements:\n", 1)[1].split("\n"):
@@ -53,10 +54,10 @@ class View:
                 self.elements.append(Element(int(m[1]), m[2], say(m[3]), say(m[4]), int(m[5]), int(m[6]), window))
 
     def find(self, role, *names, last=False):
-        for name in names or [None]:
-            hits = [e for e in self.elements if (role is None or e.role in role.split("|")) and (name is None or (e.name or "").strip().lower() == name.lower())]
-            if not hits and name:
-                hits = [e for e in self.elements if (role is None or e.role in role.split("|")) and name.lower() in (e.name or "").lower()]
+        called = lambda e: (e.name or (e.value if e.role == "statictext" else "") or "").strip().lower()   # plain text has no name, only a value
+        for name in names or [""]:
+            fits = [e for e in self.elements if role is None or e.role in role.split("|")]
+            hits = [e for e in fits if not name or called(e) == name.lower()] or [e for e in fits if name.lower() in called(e)]
             if hits:
                 return hits[-1 if last else 0]
         return None
@@ -221,6 +222,11 @@ def until(what, seconds=20):
     return None
 
 
+def width():
+    """The display's, in points."""
+    return int(re.search(r"(\d+)x\d+", next(w for w in user("windows").splitlines() if "Menubar" in w or w.startswith("Window Server")).split("\t")[2])[1])
+
+
 def question(): return user("find", "tishka", "AXButton", "Allow", quiet=True)
 def island(): return user("tree", "tishka", 14, quiet=True) or ""
 
@@ -237,17 +243,27 @@ def answer(yes, by="key"):
 
 def ask(words):
     """⌥⇧Space, the words, Return."""
-    for _ in range(3):
+    if "AXText" in (user("focus", "tishka", quiet=True) or ""):   # it has the keyboard already: one writes on
+        user("type", words)
+        time.sleep(0.2)
+        return user("key", "return")
+    for n in range(3):
+        before = (user("focus", "tishka", quiet=True), (user("windows", "tishka") or "").replace("\n", " / "), user("front"))
+        began = time.time()
         user("key", "alt+shift+space")
         if until(lambda: "AXText" in (user("focus", "tishka", quiet=True) or ""), 3):
             break
-    note("   the chat's field:", user("focus", "tishka", quiet=True))
+        note(f"   press {n + 1} brought no field. Before:", *before)
+        note("      after:", user("focus", "tishka", quiet=True), (user("windows", "tishka") or "").replace("\n", " / "), user("front"))
+        note("      the island:\n" + "\n".join(island().splitlines()[:22]))
+    note(f"   the chat's field after {time.time() - began:.2f} s, press {n + 1}:", user("focus", "tishka", quiet=True))
+    presses.append(n + 1)
     user("type", words)
     time.sleep(0.2)
     user("key", "return")
 
 
-results = []
+results, presses = [], []
 
 
 def check(name, ok, detail=""):
@@ -326,6 +342,12 @@ def address(v):
     return "Forty-two." if any("Forty-two" in (e.name or "") + (e.value or "") for e in v.elements) else f"No answer there: {v.elements}"
 
 
+def where(v):
+    yield [plan("Open the Apple menu", "Choose System Settings"), show(v.need("menubaritem", "Apple"), "Open this menu")]
+    yield [show(v.need("menuitem", "System Settings"), "Choose this", last=True)]
+    return "There it is."
+
+
 def waits(v):
     yield [plan("Wait", "Write"), call("wait", seconds=4)]
     yield [write("after the user. ")]
@@ -391,11 +413,48 @@ def main():
     scenario("address", address, "go to the second page")
     check("address: it was opened", "/second.html" in model.pages)
 
+    # "Where is it?": he shows, the person presses.
+    def follow():
+        points = lambda e: (e.x * width() / model.view.width, e.y * width() / model.view.width)
+        for step, (role, name) in enumerate([("menubaritem", "Apple"), ("menuitem", "System Settings")]):
+            if not until(lambda: model.steps > step and model.view.find(role, name), 15):
+                return check(f"where: step {step + 1} came", False)
+            time.sleep(1.5)
+            picture(f"ring{step + 1}")
+            note("   his windows:\n" + (user("windows", "tishka") or ""))
+            user("click", *points(model.view.find(role, name)))
+    subprocess.run(["open", "-a", "TextEdit"])
+    time.sleep(1)
+    scenario("where", where, "where are the system settings", follow, tool="show_on_screen")
+    check("where: System Settings came", until(lambda: user("front") == "System Settings", 10), user("front"))
+    time.sleep(2)
+    picture("where-after")
+    subprocess.run(["killall", "System Settings"])
+
+    # The menu under a right click: he goes on while it is open.
+    note("== menu")
+    if spot := user("find", "tishka", "*", "Tishka"):
+        user("click", *spot.split("\t")[0].split(" "), "right")
+        opened = until(lambda: [w for w in (user("windows", "tishka") or "").splitlines() if "\t101\t" in w], 5)
+        check("menu: it opened", opened, opened)
+        before = island()
+        subprocess.run([f"{APP}/Contents/MacOS/tishka", "fire", "done"], env=dict(os.environ, TISHKA_HOME=str(OUT / "home")), capture_output=True)
+        time.sleep(1.5)
+        picture("menu")
+        check("menu: he goes on while it is open", island() != before)
+        user("key", "escape")
+        time.sleep(0.5)
+
     # Somebody else's hands.
     subprocess.run(["open", "-a", "TextEdit"])
     time.sleep(1)
     before = user("value", "TextEdit")
-    scenario("yields", waits, "write it down", lambda: (time.sleep(3), user("wiggle", 3)))
+    def moves():
+        time.sleep(3)
+        steps = model.steps
+        user("wiggle", 3)
+        check("yields: he keeps still while the pointer moves", model.steps == steps, f"{steps} -> {model.steps}")
+    scenario("yields", waits, "write it down", moves)
     check("yields: written all the same", (user("value", "TextEdit") or "").count("after the user.") == 1)
 
     def elsewhere():
@@ -421,11 +480,17 @@ def main():
     check("stop: nothing written after Esc twice", (user("value", "TextEdit") or "").count("after the user.") == count)
     picture("stopped")
 
+    note("presses of the hot key:", presses)
+    check("hot key: the first press opens the chat", all(n == 1 for n in presses), presses)
     gaps = sorted(model.gaps)
     if gaps:
         note(f"his own time between a reply and the next request, {len(gaps)} steps: median {gaps[len(gaps) // 2]:.2f} s, longest {gaps[-1]:.2f} s")
     note("app still runs:", app.poll() is None)
-    film.terminate()
+    film.send_signal(signal.SIGINT)
+    try:
+        film.wait(30)
+    except subprocess.TimeoutExpired:
+        film.kill()
     app.terminate()
     time.sleep(1)
     note("== the result")

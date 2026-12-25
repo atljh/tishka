@@ -18,14 +18,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - run: sw_vers; csrutil status || true; mkdir -p "$LIVE_OUT"
-      - run: |
-          swiftc -swift-version 5 -o "$RUNNER_TEMP/probe" live/probe.swift && "$RUNNER_TEMP/probe" | tee "$LIVE_OUT/probe.log"
-          screencapture -x "$LIVE_OUT/before.png" || true
+      - run: sw_vers; mkdir -p "$LIVE_OUT"
       - run: scripts/build-app.sh
       - run: |
           swiftc -swift-version 5 -O -o "$RUNNER_TEMP/user" live/user.swift
+          defaults write com.apple.universalaccess reduceMotion -bool false || true
           killall TextEdit || true
+          "$RUNNER_TEMP/user" modes
           LIVE_APP="$PWD/dist/Tishka.app" LIVE_USER="$RUNNER_TEMP/user" python3 live/run.py
       - run: cp ~/Library/Logs/DiagnosticReports/tishka* "$LIVE_OUT/" 2>/dev/null || true
         if: ${{ !cancelled() }}

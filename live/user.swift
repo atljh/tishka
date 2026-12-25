@@ -111,6 +111,17 @@ func find(_ root: AXUIElement, _ role: String, _ name: String) -> AXUIElement? {
 
 switch arg(0) {
 case "trusted": print(AXIsProcessTrusted(), CGPreflightScreenCaptureAccess())
+case "modes":
+    let all = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode] ?? []
+    print(Set(all.map { "\($0.width)x\($0.height)@\($0.pixelWidth / max(1, $0.width))" }).sorted().joined(separator: " "))
+    print("motion reduced:", NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+case "mode":
+    let all = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary) as? [CGDisplayMode] ?? []
+    guard let mode = all.filter({ $0.width == Int(arg(1)) && $0.height == Int(arg(2)) }).max(by: { $0.pixelWidth < $1.pixelWidth }) else { fail("no such mode") }
+    var change: CGDisplayConfigRef?
+    CGBeginDisplayConfiguration(&change)
+    CGConfigureDisplayWithDisplayMode(change, CGMainDisplayID(), mode, nil)
+    print(CGCompleteDisplayConfiguration(change, .permanently) == .success)
 case "front": print(NSWorkspace.shared.frontmostApplication?.localizedName ?? "none")
 case "key": args.dropFirst().forEach { press($0); pause(0.05) }
 case "type": type(arg(1))
