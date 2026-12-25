@@ -65,12 +65,23 @@ class Far(Model):
     def __init__(self):
         super().__init__()
         self.talk, self.count, self.away, self.spoken = Talk(), 0, 0, ""
+        self.pending, self.last = 0, 0   # requests nobody has answered yet, and when the last one was
 
     def begin(self, name, *rest, **more):
         super().begin(name, None)
         self.away, self.spoken = 0, ""
 
     def relay(self, body):
+        with self.lock: self.pending += 1
+        try: return self.pass_on(body)
+        finally:
+            with self.lock: self.pending, self.last = self.pending - 1, time.time()
+
+    def quiet(self):
+        """He says his last word only once he has looked it over, with a request or two of its own."""
+        return self.pending == 0 and time.time() - self.last > 3
+
+    def pass_on(self, body):
         names = [t["function"]["name"] for t in body.get("tools", [])]
         messages = body["messages"]
         system = messages[0]["content"] if messages[0]["role"] == "system" else ""
@@ -163,11 +174,12 @@ def turn(name, words, app=None, during=None, right=lambda: True, seconds=480):
             picture(f"{name}-asks-{len(questions.since(model.task.began))}")
             answer(True)
         time.sleep(0.2)
-    model.task.ended = time.time()
+    model.task.ended, away = time.time(), model.away
     if not model.over.is_set():
         note("   it did not end; Esc twice")
         user("key", "escape", "escape")
         model.over.wait(60)
+    if not until(model.quiet, 200): note("   he is still at it")
     time.sleep(3)
     film.end()
     picture(name)
@@ -176,7 +188,7 @@ def turn(name, words, app=None, during=None, right=lambda: True, seconds=480):
     try: ok = bool(right())
     except Exception: ok = f"{traceback.format_exc()}"
     check(f"{name}: it is done", ok is True, model.spoken)
-    own = model.task.ended - model.task.began - model.away
+    own = model.task.ended - model.task.began - away
     turns.append((name, model.task.steps, model.task.checks, [q[2] for q in came], own, ok is True, model.spoken))
 
 
@@ -249,7 +261,7 @@ def main():
         sys.exit(0 if answer else "nobody answers")
     threading.Thread(target=model.talk.tell, daemon=True).start()
     signal.signal(signal.SIGALRM, lambda *_: sys.exit("out of time"))
-    signal.alarm(56 * 60)
+    signal.alarm(115 * 60)
     for name in ("TextEdit", "Safari", "Calculator", "System Settings"):
         close(name)
     note("a larger display:", user("mode", 1600, 900), user("modes"))

@@ -16,7 +16,7 @@ jobs:
       matrix:
         machine: [macos-latest, xcode-27, macos-26-intel]
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 80
+    timeout-minutes: 140
     env:
       DUET: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.machine }}
       LIVE_OUT: ${{ github.workspace }}/out
@@ -41,7 +41,7 @@ jobs:
           swiftc -swift-version 5 -O -o /tmp/live/user live/user.swift
           defaults write com.apple.universalaccess reduceMotion -bool false || true
           defaults write -g ApplePersistenceIgnoreState -bool true
-      - run: python3 live/duet.py sum list dark where born
+      - run: python3 live/duet.py list dark where born sum folder order reminder corrected screen
       - run: cp ~/Library/Logs/DiagnosticReports/tishka* "$LIVE_OUT/" 2>/dev/null || true
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v7
