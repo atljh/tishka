@@ -181,7 +181,7 @@ def main():
 
         if "where" not in wanted: return
         if scene("film-where", "Show where dark mode is", dark, "Where do I switch to dark mode?", follow, tool="show_on_screen", says="Here it is."):
-            check("film-where: he knew each press for one", model.view.done.count("the user pressed it") == 3, model.view.done)
+            check("film-where: he knew each press for one", model.view.done.count("the user clicked it") == 3, model.view.done)
         else:   # as far as the way is known to go
             close("System Settings")
             scene("film-where-short", "Show where the settings are", where, "Where are the system settings?", follow, tool="show_on_screen", says="Here they are.")

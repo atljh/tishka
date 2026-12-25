@@ -11,7 +11,11 @@ permissions:
 
 jobs:
   run:
-    runs-on: xcode-27   # macOS 27; macos-latest is macOS 26
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [xcode-27, macos-latest]   # macOS 27 and macOS 26
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 75
     env:
       LIVE_OUT: ${{ github.workspace }}/out
@@ -22,12 +26,13 @@ jobs:
         with:
           fetch-depth: 0
       - run: sw_vers; swift --version; uname -m; mkdir -p "$LIVE_OUT" /tmp/live
-      # Four changes to the app, and they are made here only. His drop, his ring and their words can be filmed: what the model gets
+      # Five changes to the app, and they are made here only. His drop, his ring and their words can be filmed: what the model gets
       # to see stays the same, since his windows are left out of its pictures by their owner. And his event monitor writes into
       # app.log what it is told of every click and key: when, its kind, whether it went to another app, which key, where the
       # CGEvent says it was, where the pointer is, and whether it is his own. The third: what the system says of his access to the
       # clipboard, before he reads it and after. The fourth: he has the script judge what he is about to do, as he has a model of
-      # Claude's. The script comes to him as a model on the user's own Mac, and there he asks the person every time.
+      # Claude's. The script comes to him as a model on the user's own Mac, and there he asks the person every time. The fifth:
+      # what AppKit answers when he frees the keyboard on macOS 27, 0 if it was stuck and 1010 if it was not.
       - name: Let the drop and the ring be filmed, him say what the system tells him of events and the clipboard, and the script judge
         run: |
           cd Sources/TishkaKit/Hands
@@ -44,8 +49,11 @@ jobs:
           cd ../../TishkaCore/Hands
           test "$(grep -c 'run\.checks = can\.provider != \.local' HandsEngine+Task.swift)" = 1
           sed -i '' 's/run\.checks = can\.provider != \.local/run.checks = true/' HandsEngine+Task.swift
+          cd ../../TishkaKit/Island
+          test "$(grep -c '_ = unsafeBitCast(method(for: Self.release), to: Release.self)(self, Self.release)' IslandPanel.swift)" = 1
+          sed -i '' 's/_ = unsafeBitCast(method(for: Self.release), to: Release.self)(self, Self.release)/FileHandle.standardError.write(Data("freed \\(Date().timeIntervalSince1970) \\(unsafeBitCast(method(for: Self.release), to: Release.self)(self, Self.release))\\n".utf8))/' IslandPanel.swift
           git diff -- ../..
-          test "$(git diff --numstat | wc -l)" -eq 4
+          test "$(git diff --numstat | wc -l)" -eq 5
       - run: scripts/build-app.sh
       - run: xcrun vtool -show-build "$LIVE_APP/Contents/MacOS/tishka" || true   # which SDK: the system may treat him by it
       - name: Tools
@@ -78,7 +86,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: live
+          name: live-${{ matrix.machine }}
           path: |
             out
             !out/**/*.sock

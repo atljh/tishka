@@ -9,7 +9,8 @@ import ScreenCaptureKit
 //   user front | key cmd+a | type "text" [seconds a letter] | click x y [right] | down x y [right] | up x y [right] | move x y | glide x y [seconds]
 //   user wiggle seconds | crawl points | drag x y x y | scroll x y lines | held
 //   user windows [owner] | tree app [depth] | value app | focus app | keyboard | find app role name | press app role name | at x y [press]
-//   user watch app | trusted | modes | mode width height | display | backdrop | place app x y width height | film file | frames folder
+//   user watch app | selected app | trusted | modes | mode width height | display | backdrop | cover x y width height | place app x y width height
+//   user film file | frames folder
 
 setvbuf(stdout, nil, _IONBF, 0)
 let args = Array(CommandLine.arguments.dropFirst())
@@ -230,6 +231,32 @@ case "backdrop":   // the desktop is black on those machines: something quiet be
     window.contentView = view
     window.orderFrontRegardless()
     me.run()
+case "cover":   // something of another app's that lies over the others, until it is killed
+    let me = NSApplication.shared, height = NSScreen.screens[0].frame.height
+    me.setActivationPolicy(.accessory)
+    let window = NSPanel(contentRect: NSRect(x: number(1), y: height - number(2) - number(4), width: number(3), height: number(4)), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    window.level = .floating
+    window.backgroundColor = .systemOrange
+    window.orderFrontRegardless()
+    me.run()
+case "selected":   // what is selected in the front window of an app, each by its name; in a sidebar too
+    guard let window = copy(app(arg(1)).0, kAXMainWindowAttribute) else { fail("\(arg(1)) has no window") }
+    var chosen: [String] = []
+    func add(_ e: AXUIElement) {
+        var name = string(e, kAXTitleAttribute).flatMap { $0.isEmpty ? nil : $0 }
+        if name == nil {   // a row has none: the first text in it
+            _ = walk(e, 0, 6) { inner, _ in
+                if ["AXTextField", "AXStaticText"].contains(string(inner, kAXRoleAttribute)) { name = string(inner, kAXValueAttribute) }
+                return name != nil
+            }
+        }
+        if let name, !chosen.contains(name) { chosen.append(name) }
+    }
+    _ = walk(window as! AXUIElement, 0, 14) { e, _ in
+        for a in [kAXSelectedRowsAttribute, kAXSelectedChildrenAttribute] { (copy(e, a) as? [AXUIElement] ?? []).forEach(add) }
+        return false
+    }
+    chosen.forEach { print($0) }
 case "place":
     guard let window = copy(app(arg(1)).0, kAXMainWindowAttribute) else { fail("\(arg(1)) has no window") }
     var at = CGPoint(x: number(2), y: number(3)), size = CGSize(width: number(4), height: number(5))

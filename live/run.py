@@ -61,7 +61,7 @@ class View:
     def last(self): return self.done.splitlines()[-1] if self.done else ""
 
     def find(self, role, *names, last=False):
-        called = lambda e: (e.name or (e.value if e.role == "statictext" else "") or "").strip().lower()   # plain text has no name, only a value
+        called = lambda e: (e.name or (e.value if e.role in ("statictext", "textfield") else "") or "").strip().lower()   # plain text has no name, only a value
         for name in names or [""]:
             fits = [e for e in self.elements if role is None or e.role in role.split("|")]
             hits = [e for e in fits if not name or called(e) == name.lower()] or [e for e in fits if name.lower() in called(e)]
@@ -124,7 +124,7 @@ class Model:
         self.script = self.running = None
         self.tool, self.words = "use_computer", "That is what I did."
         self.over = threading.Event()
-        self.careful = lambda action: False
+        self.careful, self.checked = lambda action: False, []   # what he asks the script to judge, in his words
         self.said, self.arrivals, self.pages, self.holds = [], [], [], [0]
         self.talk, self.heard = [], []   # plain answers of the chat to come: (what he says, after how many seconds); and what it was asked
 
@@ -151,6 +151,7 @@ class Model:
                 action = text.split("\n", 1)[0]
                 answer = bool(self.careful(action))
                 self.task.checks += 1
+                self.checked.append(action)
                 note("   check:", action, "->", "ask" if answer else "fine")
                 return json.dumps({"consequential": answer}), 0
             if '"claim"' in system:
@@ -760,6 +761,7 @@ def basics():
             answer(True)
     scenario("page", page, "fill in the page", allow, seconds=60, asks=1)
     check("page: sent once", model.said.count("submitted Ana Petrova") == 1, model.said)
+    check("page: the quick check hears that the field has several lines", any("“Notes”" in c or '"Notes"' in c for c in model.checked if "a field of several lines" in c), model.checked)
 
     # The question answered with the mouse.
     def allow_by_click():
@@ -809,7 +811,7 @@ def whereabouts():
             user("click", *points[-1])
             model.person = time.time()
     scenario("where", where, "where are the system settings", follow, app="TextEdit", tool="show_on_screen", asks=0)
-    check("where: he knows that they pressed what he showed", "the user pressed it" in model.view.done, model.view.done)
+    check("where: he knows that they pressed what he showed", "the user clicked it" in model.view.done, model.view.done)
     late = time.time() - model.person   # that long the driver was busy with other things
     came = comes("System Settings", 40)
     check("where: System Settings came", "front" in came, f"{came}, counted from {late:.1f} s after the click; menus {menus()}, in front {user('front')}")
@@ -1052,6 +1054,13 @@ def field(v):
     return "There it is."
 
 
+def shows(v):
+    yield [plan("Show it", "Show it again"), show(v.need("button", "Accept"), "Accept it here")]
+    yield [wait(3)]   # their menu closes meanwhile
+    yield [show(v.need("button", "Accept"), "Accept it here")]
+    return "There it is."
+
+
 def closes(v):
     yield [plan("Close it"), call("quit_app", app="Calculator")]
     return "It is closed."
@@ -1093,6 +1102,20 @@ def newest():
         note(f"   the next step came {time.time() - model.person:.1f} s after the last letter; the field holds", user("find", "Safari", "AXTextField", "Your name"))
         check("field: he knows that they wrote there", "the user wrote there" in model.view.done, model.view.done)
     scenario("field", field, "where do I put my name", writes, app="Safari", tool="show_on_screen", asks=0)
+
+    def otherwise():
+        for step in (1, 3):
+            if not check(f"other ways: the ring of step {step} came", until(lambda: model.ring and model.ring[0] == step, 20)): return
+            nap(1.5)
+            at = [n * width() / model.view.width for n in (model.ring[1].x, model.ring[1].y)]
+            user(*(("click", *at, "right") if step == 1 else ("scroll", *at, -3)))
+            model.person = time.time()
+            if step == 1:
+                nap(1)
+                user("key", "escape")
+    scenario("other ways", shows, "where do I accept it", otherwise, app="Safari", tool="show_on_screen", asks=0)
+    check("other ways: a right click is told as one", "the user right-clicked it" in model.view.done, model.view.done)
+    check("other ways: a scroll is told as one, and nothing as a click", "the user scrolled" in model.view.done and "the user clicked it" not in model.view.done, model.view.done)
 
     # Whose is the keyboard after a click on Allow? Before it, it was with their note.
     subprocess.run(["open", "-a", "Calculator"])
@@ -1190,13 +1213,54 @@ def silent(v):
     return "TextEdit does not answer."
 
 
-def browses(v):
-    yield [plan("Look round", "Make a folder"), *(key(f"cmd+{n}") for n in range(1, 5))]
-    yield [key("cmd+t"), key("cmd+w"), key("cmd+n"), key("cmd+w")]
-    yield [key("cmd+Up"), key("cmd+["), key("cmd+]"), key("cmd+[")]
-    yield [key("cmd+shift+n")]
-    yield [key("cmd+Delete")]
-    return "There is a new folder."
+def browses(seen):
+    """Through the Finder: its views, a file among icons, one in a list, one with something over it, and a new folder.
+    `seen`: his record and what is selected after each of these."""
+    def script(v):
+        told = lambda name: seen.update({name: (v.done.splitlines()[-1:], (user("selected", "Finder") or "").splitlines())})
+        yield [plan("Look round", "Make a folder"), *(key(f"cmd+{n}") for n in range(1, 5))]
+        yield [key("cmd+t"), key("cmd+w"), key("cmd+n"), key("cmd+w")]
+        yield [key("cmd+Up"), key("cmd+["), key("cmd+]"), key("cmd+[")]
+        yield [key("cmd+1")]
+        (OUT / "finder-icons.txt").write_text(v.text)
+        one = v.need("file", "one.txt")
+        yield [press(one)]
+        told("icon")
+        picture("finder-icon-pressed")
+        yield [click(one.x, one.y, count=2)]   # refused
+        told("twice")
+        yield [key("cmd+2")]
+        (OUT / "finder-list.txt").write_text(v.text)
+        yield [press(v.need("textfield|statictext", "two.txt"))]
+        told("row")
+        picture("finder-row-pressed")
+        under, scale = v.need("textfield|statictext", "one.txt"), width() / v.width
+        over = subprocess.Popen([USER, "cover", str(under.x * scale - 60), str(under.y * scale - 10), "120", "20"])
+        try:
+            time.sleep(2)
+            picture("finder-covered")
+            yield [press(under)]
+            told("covered")
+        finally:
+            over.kill()
+        yield [key("cmd+shift+n")]
+        seen["new"] = [repr(e) for e in v.elements]
+        yield [write("Invoices"), key("Return")]
+        told("named")
+        yield [key("cmd+Delete")]              # refused
+        return "There is a new folder."
+    return script
+
+
+def turns(v):
+    yield [plan("Open the settings", "Choose Appearance"), call("open", target="System Settings")]
+    for n in range(15):
+        if v.front == "System Settings" and v.find("button|statictext", "Appearance"):
+            break
+        yield [wait(1 + n / 10)]
+    yield [press(v.need("button|statictext", "Appearance"))]
+    yield [wait(1)]
+    return "It is open."
 
 
 def since_then():
@@ -1230,46 +1294,93 @@ def since_then():
         picture("waits-its-turn-gone")
     model.talk = []
 
-    # A menu of theirs while the chat has the keyboard and he does nothing at all: on macOS 27 every letter was lost after one, his as well as theirs.
+    # Something else takes the keyboard from the chat for a moment, and he does nothing at all. On macOS 27 every letter was lost
+    # after that, his as well as theirs. Now a click elsewhere lets it go, and so does a chat that closes.
+    def in_the_chat():
+        for _ in range(3):
+            user("type", "a")
+            there = until(lambda: field().endswith("a"), 1.5)
+            user("key", "delete")   # or else it went into the app in front
+            if there: return True
+            user("key", "alt+shift+space")
+            nap(1)
+    def into_the_note(name, word):
+        was = text().count(word)
+        user("type", word)
+        nap(1)
+        check(name, text().count(word) == was + 1, f"the chat's field holds {field()!r}, the note ends with {text()[-20:]!r}, the keyboard is with {user('keyboard', quiet=True)}")
+
     note("== a menu and no task")
     ready("TextEdit")
-    if not field():
-        if "AXText" not in (user("focus", "tishka", quiet=True) or ""): user("key", "alt+shift+space")
-        until(lambda: "AXText" in (user("focus", "tishka", quiet=True) or ""), 5)
-    user("type", "abc")
-    if check("a menu, no task: the chat has the keyboard", until(lambda: field().endswith("abc"), 3), repr(field())):
-        was = text()
+    if check("a menu, no task: the chat has the keyboard", in_the_chat()):
         user("click", *spot("TextEdit", "AXMenuBarItem", "Edit"))
         check("a menu, no task: it opened", until(menus, 3))
         nap(1)
         user("key", "escape")
         until(lambda: not menus(), 3)
         nap(1)
-        user("type", "then")
-        nap(1)
-        check("a menu, no task: what they type after it stands somewhere", field().endswith("then") or text() != was, f"the chat's field holds {field()!r}, the note ends with {text()[-20:]!r}, the keyboard is with {user('keyboard', quiet=True)}")
+        into_the_note("a menu, no task: what they type after it goes into their note", "then")
         picture("a-menu-and-no-task")
-        user("key", *["delete"] * 7)
 
-    # The Finder: a new folder and another view ask nothing, everything else does.
-    folder = DOCS / "live-folder"
+    note("== Spotlight and no task")
+    ready("TextEdit")
+    if check("Spotlight, no task: the chat has the keyboard", in_the_chat()):
+        user("key", "cmd+space")
+        nap(2)
+        picture("spotlight")
+        note("   the keyboard is with", user("keyboard", quiet=True))
+        user("key", "escape")
+        nap(1)
+        user("type", "q")
+        check("Spotlight, no task: they go on in the chat after it", until(lambda: field().endswith("q"), 1.5), field())
+        user("key", "delete")
+        user("key", "alt+shift+space")   # and that closes it
+        nap(1)
+        into_the_note("Spotlight, no task: what they type once the chat is closed goes into their note", "later")
+
+    # The Finder: a new folder and another view ask nothing, opening a file and deleting do. A file and a row are clicked.
+    folder, seen = DOCS / "live-folder", {}
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()
     (folder / "one.txt").write_text("1")
+    (folder / "two.txt").write_text("2")
+    (pathlib.Path.home() / "Desktop" / "on the desktop.txt").write_text("3")
     subprocess.run(["open", str(folder)])
     until(lambda: any(folder.name in w.name for w in windows("Finder")), 20)
+    asked = []
     def refuses():
-        if check("finder: ⌘⌫ asks", until(lambda: questions.up, 60)):
-            check("finder: all the keys before it asked nothing", model.task.steps == 5, f"{questions.up[2]!r} at step {model.task.steps}: {model.view.done}")
-            picture("finder-asks")
+        while until(lambda: questions.up or model.over.is_set(), 60) and questions.up:
+            asked.append((model.task.steps, questions.up[2]))
+            picture(f"finder-asks-{len(asked)}")
             answer(False)
-    scenario("finder", browses, "make a folder there", refuses, app="Finder", asks=1)
+    scenario("finder", browses(seen), "make a folder there", refuses, app="Finder", asks=2)
     note("   his record:\n" + model.view.done)
-    check("finder: every key before it went through", not [line for line in model.view.done.splitlines() if "failed" in line and "cmd+Delete" not in line], model.view.done)
+    note("   what was selected:", json.dumps(seen, ensure_ascii=False)[:3000])
+    check("finder: only opening a file and deleting ask", len(asked) == 2 and "one.txt" in asked[0][1] and "×2" in asked[0][1], asked)
+    check("finder: every key went through", not [line for line in model.view.done.splitlines() if "failed" in line and '"keys"' in line and "cmd+Delete" not in line], model.view.done)
+    icons = (OUT / "finder-icons.txt").read_text() if (OUT / "finder-icons.txt").exists() else ""
+    check("finder: files among icons are on the list", all(f'file "{name}"' in icons for name in ("one.txt", "two.txt")), icons[-1500:])
+    note("   a file on the desktop is on that list:", 'file "on the desktop.txt"' in icons)
+    line, chosen = seen.get("icon", ([], []))
+    check("finder: a file among icons is clicked", 'clicked file "one.txt"' in str(line), line)
+    check("finder: and it is selected", "one.txt" in chosen and "two.txt" not in chosen, chosen or "accessibility does not say: finder-icon-pressed.png")
+    line, chosen = seen.get("row", ([], []))
+    check("finder: the name of a row is clicked", "clicked" in str(line) and "two.txt" in str(line), line)
+    check("finder: and the row is selected", "two.txt" in chosen and "one.txt" not in chosen, chosen)
+    line, chosen = seen.get("covered", ([], []))
+    check("finder: a row with something over it is not clicked, and he says why", "failed" in str(line) and "something else lies there" in str(line) and "one.txt" not in chosen, (line, chosen))
+    check("finder: after ⌘⇧N there is a list", seen.get("new"), seen.get("new"))
     there = sorted(f.name for f in folder.iterdir() if f.name[0] != ".")
-    check("finder: there is a new folder, and nothing is gone", there == ["one.txt", "untitled folder"], there)
+    check("finder: the new folder has its name, and nothing is gone", there == ["Invoices", "one.txt", "two.txt"], there)
     user("key", "escape")
     user("key", "alt+cmd+w")
+
+    # A label among the settings: on macOS 26 their sidebar is made of such, on 27 of buttons.
+    scenario("a label", turns, "open the settings for how it looks", app="TextEdit", asks=0)
+    note("   his record:\n" + model.view.done)
+    check("a label: it was pressed or clicked", re.search(r'(clicked statictext|pressed button) "Appearance"', model.view.done), model.view.done)
+    check("a label: its page is open", 'System Settings · "Appearance"' in model.view.text, re.findall(r"^== .*", model.view.text, re.M))
+    close("System Settings")
 
     # An app that hangs.
     hung = int((subprocess.run(["pgrep", "-x", "TextEdit"], capture_output=True, text=True).stdout.split() or ["0"])[0])
