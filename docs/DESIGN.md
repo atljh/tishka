@@ -462,6 +462,8 @@ them, those in the background included, by their names.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.
+  Every step is a request of its own: the task, his plan, what he has done, and the screen as it is now. The model keeps
+  nothing else, so what it will need from a screen it leaves goes into the plan.
   One gate for every action: he points, looks
   afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
   rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
@@ -565,9 +567,9 @@ them, those in the background included, by their names.
     about the user; a shortcut or a button he does not know; letters in an app that does not say what has the keyboard; a
     web address that he opens, or that a Return or a click may open; a link that another app opens (`shortcuts:` runs
     what it names); a row or a label named like a file that is no plain document. It hears the kind of action, the name
-    of what it lands on, the app, the task and what kind the last steps were; never what stands in a field, only how long
-    that is, whether it has several lines (there a Return begins a new one, but in a chat it sends), and of an address only
-    the site and the length. That a document is saved is no reason to ask where the user's own words want it saved. It
+    of what it lands on, the app, the window's title (which tells a form from a chat), the task and what kind the last steps
+    were; never what stands in a field, only how long that is, whether it has several lines (there a Return begins a new
+    one, but in a chat it sends), and of an address only the site and the length. That a document is saved is no reason to ask where the user's own words want it saved. It
     answers yes or no and nothing more: others wrote what it reads, so no sentence of its own gets into a question. A model
     on the user's own machine is not asked, they are: the ones that fit there let a "Send" or a "Publish" pass now and then.
   - *Free everywhere*: looking, scrolling, pointing and waiting; opening a folder or a plain document (a list of

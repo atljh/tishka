@@ -384,7 +384,7 @@ import Testing
     // MARK: - Return outside a terminal: the quick check
 
     @Test func returnGoesToTheQuickCheckWhichSeesOnlyFixedLines() async {
-        rig.show([fiveLinks[0], field(2, "To", value: "")] + fiveLinks.dropFirst(2))
+        rig.show([fiveLinks[0], field(2, "To", value: "")] + fiveLinks.dropFirst(2), windows: [HandsWindow(app: "TextEdit", title: "Letter to Ana", front: true)])
         rig.llm.quickCheck(.says("```json\n{\"consequential\": true, \"question\": \"Send the message to Ana?\"}\n```"))
         rig.answers = [true, false]
         rig.llm.then(.reply(.calls([Tool.press(1), Tool.typeInto(2, "ana@example.com, my secret plan"), Tool.ask("Is the wording private enough?"), Tool.key("Return")],
@@ -400,7 +400,7 @@ import Testing
 
         The user's own words: "write to Ana"
         Task: write to Ana
-        Front app: TextEdit
+        Front app: TextEdit, in the window "Letter to Ana"
         Recent actions:
         1. press_element #1: ok
         1. type_into #2 (31 characters): ok
