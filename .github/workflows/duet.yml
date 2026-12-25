@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-latest, xcode-27, macos-26-intel]
+        machine: [macos-latest, xcode-27]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 140
     env:
@@ -25,7 +25,14 @@ jobs:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      - run: sw_vers; mkdir -p "$LIVE_OUT" /tmp/live
+        with:
+          fetch-depth: 0
+      # A Mac can take half an hour to come: the newest app and the newest driver play.
+      - run: |
+          git -c user.name=duet -c user.email=duet@example.com merge -q --no-edit origin/duet
+          git -c user.name=duet -c user.email=duet@example.com merge -q --no-edit origin/worktree-v0.1
+          git log --oneline -3; git log --oneline -1 origin/worktree-v0.1
+          sw_vers; mkdir -p "$LIVE_OUT" /tmp/live
       - name: Is anybody there?
         run: python3 live/duet.py ping
       # Two changes to the app, made here only: his drop and his ring can be filmed, and his quick check waits as long as two
@@ -41,7 +48,7 @@ jobs:
           swiftc -swift-version 5 -O -o /tmp/live/user live/user.swift
           defaults write com.apple.universalaccess reduceMotion -bool false || true
           defaults write -g ApplePersistenceIgnoreState -bool true
-      - run: python3 live/duet.py list where dock dark sum
+      - run: python3 live/duet.py $(cat live/wishes)
       - run: cp ~/Library/Logs/DiagnosticReports/tishka* "$LIVE_OUT/" 2>/dev/null || true
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v7
