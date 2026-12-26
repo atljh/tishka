@@ -362,6 +362,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     func locateApp(_ name: String) async -> String? {
         AppMatch.pick(name.hasSuffix(".app") ? String(name.dropLast(4)) : name, among: installed.map { ($0.key, $0.value) })
     }
+    func isBrowser(_ app: HandsApp) async -> Bool { ["Safari", "Google Chrome"].contains(app.name) }
     func runningApps() -> [HandsApp] { running.isEmpty ? seen.filter { !quitted.contains($0.name) } : running }
     func quit(_ app: HandsApp) -> Bool {
         if asksFirst { return true }

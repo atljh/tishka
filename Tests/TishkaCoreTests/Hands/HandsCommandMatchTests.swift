@@ -3,6 +3,7 @@ import Testing
 @testable import TishkaCore
 
 private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(text)) }
+private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCombo.parse(text)) }
 
 /// Which sentences are commands carried out at once, and which are left to a model.
 @Suite struct HandsCommandMatchTests {
@@ -15,7 +16,7 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("scroll down", .scroll(.down, amount: 6)), ("scroll down a bit", .scroll(.down, amount: 2)), ("Scroll Up a little!", .scroll(.up, amount: 2)),
         ("scroll down a lot", .scroll(.down, amount: 20)),
         ("next tab", key("ctrl+tab")), ("Previous tab.", key("ctrl+shift+tab")), ("close this tab", key("cmd+w")), ("open a new tab", key("cmd+t")),
-        ("reopen the last closed tab", key("cmd+shift+t")), ("new window", key("cmd+n")), ("go back", key("cmd+[")), ("reload the page", key("cmd+r")),
+        ("reopen the last closed tab", key("cmd+shift+t")), ("new window", key("cmd+n")), ("go back", key("cmd+[")), ("reload the page", inBrowser("cmd+r")),
         ("Copy that.", key("cmd+c")), ("paste", key("cmd+v")), ("undo", key("cmd+z")), ("save the file", key("cmd+s")), ("select all", key("cmd+a")),
         ("scroll to the top", key("home")), ("page down", key("pagedown")),
         ("close window", .window("AXCloseButton")), ("minimize", .window("AXMinimizeButton")), ("go full screen", .window("AXFullScreenButton")),
@@ -34,7 +35,7 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("прокрути вниз", .scroll(.down, amount: 6)), ("пролистай немного вверх", .scroll(.up, amount: 2)), ("листай вниз чуть-чуть", .scroll(.down, amount: 2)),
         ("вниз", .scroll(.down, amount: 6)), ("ещё ниже", .scroll(.down, amount: 6)), ("листай сильно вверх", .scroll(.up, amount: 20)),
         ("следующая вкладка", key("ctrl+tab")), ("на предыдущую вкладку", key("ctrl+shift+tab")), ("закрой вкладку", key("cmd+w")), ("новая вкладка", key("cmd+t")),
-        ("назад", key("cmd+[")), ("вперёд", key("cmd+]")), ("обнови страницу", key("cmd+r")), ("скопируй это", key("cmd+c")), ("вставь", key("cmd+v")),
+        ("назад", key("cmd+[")), ("вперёд", key("cmd+]")), ("обнови страницу", inBrowser("cmd+r")), ("скопируй это", key("cmd+c")), ("вставь", key("cmd+v")),
         ("отмени последнее действие", key("cmd+z")), ("сохрани", key("cmd+s")), ("выдели всё", key("cmd+a")), ("в самое начало", key("home")),
         ("закрой это окно", .window("AXCloseButton")), ("сверни", .window("AXMinimizeButton")), ("на весь экран", .window("AXFullScreenButton")), ("полный экран", .window("AXFullScreenButton")),
         ("нажми cmd+t", key("cmd+t")), ("нажми энтер", key("return")), ("нажми на ввод", key("return")), ("нажми пробел", key("space")),
@@ -43,14 +44,14 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("напечатай Привет, мир.", .type("Привет, мир", into: nil)), ("введи в поле поиска коты", nil), ("в поле поиск введи коты", .type("коты", into: "поиск")),
         ("введи Ана в поле имя", .type("Ана", into: "имя")), ("напечатай «сам текст.»", .type("сам текст.", into: nil)),
         ("write \"as it is\"", .type("as it is", into: nil)), ("напиши «как есть»", .type("как есть", into: nil)), ("напиши слово привет", .type("привет", into: nil)),
-        ("enter", key("return")), ("Энтер.", key("return")), ("escape", key("escape")), ("пробел", key("space")), ("refresh", key("cmd+r")), ("обнови", key("cmd+r")),
+        ("enter", key("return")), ("Энтер.", key("return")), ("escape", key("escape")), ("пробел", key("space")), ("refresh", inBrowser("cmd+r")), ("обнови", inBrowser("cmd+r")),
         ("zoom in", key("cmd+plus")), ("увеличь масштаб", key("cmd+plus")), ("отдали", key("cmd+minus")), ("take a screenshot", key("cmd+shift+3")), ("сделай скриншот", key("cmd+shift+3")),
         ("сними экран", key("cmd+shift+3")), ("scroll to top", key("home")), ("go to the bottom", key("end")), ("листай до конца", key("end")),
         ("scroll", .scroll(.down, amount: 6)), ("scroll down more", .scroll(.down, amount: 6)), ("Keep scrolling.", .scroll(.down, amount: 6)), ("scroll a bit", .scroll(.down, amount: 2)),
         ("scroll the page up a little", .scroll(.up, amount: 2)), ("down", .scroll(.down, amount: 6)), ("up a lot", .scroll(.up, amount: 20)),
         ("прокрути", .scroll(.down, amount: 6)), ("листай дальше", .scroll(.down, amount: 6)), ("прокрути страницу вверх", .scroll(.up, amount: 6)), ("полистай ещё немного", .scroll(.down, amount: 2)),
-        ("second tab", key("cmd+2")), ("go to tab 3", key("cmd+3")), ("switch to the 4th tab", key("cmd+4")), ("tab number five", key("cmd+5")), ("the last tab", key("cmd+9")),
-        ("вторая вкладка", key("cmd+2")), ("перейди на третью вкладку", key("cmd+3")), ("открой вкладку 4", key("cmd+4")), ("вкладка номер пять", key("cmd+5")), ("на последнюю вкладку", key("cmd+9")),
+        ("second tab", inBrowser("cmd+2")), ("go to tab 3", inBrowser("cmd+3")), ("switch to the 4th tab", inBrowser("cmd+4")), ("tab number five", inBrowser("cmd+5")), ("the last tab", inBrowser("cmd+9")),
+        ("вторая вкладка", inBrowser("cmd+2")), ("перейди на третью вкладку", inBrowser("cmd+3")), ("открой вкладку 4", inBrowser("cmd+4")), ("вкладка номер пять", inBrowser("cmd+5")), ("на последнюю вкладку", inBrowser("cmd+9")),
         ("tab 12", nil), ("this tab", nil), ("tab with the news", nil), ("вкладка с почтой", nil), ("вкладка пятница", nil), ("lastfm tab", nil), ("вкладка вторник", nil),
         ("make it full screen", .window("AXFullScreenButton")), ("выйди из полного экрана", .window("AXFullScreenButton")), ("окно на весь экран", .window("AXFullScreenButton")),
         ("mission control", .open("Mission Control")), ("show all windows", .open("Mission Control")), ("покажи все окна", .open("Mission Control")),
@@ -66,9 +67,19 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("press Tab three times", Array(repeating: key("tab"), count: 3)), ("Press the down arrow twice.", [key("down"), key("down")]), ("press Next 2 times", [.press("Next"), .press("Next")]),
         ("нажми таб три раза", Array(repeating: key("tab"), count: 3)), ("нажми энтер дважды", [key("return"), key("return")]), ("прокрути вниз 2 раза", [.scroll(.down, amount: 6), .scroll(.down, amount: 6)]),
         ("press Tab 20 times", Array(repeating: key("tab"), count: 20)), ("type ha 3 times", [.type("ha 3 times", into: nil)]), ("press Tab 100 times", nil), ("press Tab many times", nil),
-        ("Search this page for cats and dogs.", [key("cmd+f"), .type("cats and dogs", into: nil)]), ("find the word price on this page", [key("cmd+f"), .type("price", into: nil)]),
-        ("найди на странице слово цена", [key("cmd+f"), .type("цена", into: nil)]), ("найди «Итого» в этом документе и нажми энтер", [key("cmd+f"), .type("Итого", into: nil), key("return")]),
+        ("Search this page for cats and dogs.", [key("cmd+f"), .seek("cats and dogs")]), ("find the word price on this page", [key("cmd+f"), .seek("price")]),
+        ("найди на странице слово цена", [key("cmd+f"), .seek("цена")]), ("найди «Итого» в этом документе и нажми энтер", [key("cmd+f"), .seek("Итого"), key("return")]),
+        ("search this page for copy and paste", [key("cmd+f"), .seek("copy and paste")]), ("find the phrase terms of use in this document", [key("cmd+f"), .seek("terms of use")]),
         ("find the cheapest one on this page", nil), ("search this page for my name", nil), ("найди на странице цену", nil), ("search the page", nil),
+        // What is meant and not how it is written; and what more there is to be done with it.
+        ("search this page for typos", nil), ("search the document for all the dates", nil), ("search this page for what he said about taxes", nil), ("search this text for spelling mistakes", nil),
+        ("find the word count in this document", nil), ("find the words I misspelled in this document", nil), ("find the phrase about refunds in this text", nil), ("найди в тексте фразу про возврат денег", nil),
+        ("search this document for price and replace it with cost", nil), ("search this page for errors and fix them", nil), ("найди в этом документе слово цена и замени на стоимость", nil),
+        ("search this page for unsubscribe and click it", nil),
+        // Before it can be pasted it has to be on the clipboard. Saved it is without a word.
+        ("take a screenshot and paste it", [key("cmd+ctrl+shift+3"), key("cmd+v")]), ("take a screenshot, open Notes and paste it", [key("cmd+ctrl+shift+3"), .open("Notes"), key("cmd+v")]),
+        ("take a screenshot and copy it", [key("cmd+ctrl+shift+3")]), ("Сделай скриншот и сохрани.", [key("cmd+shift+3")]),
+        ("сделай скриншот, открой Заметки и вставь", [key("cmd+ctrl+shift+3"), .open("Заметки"), key("cmd+v")]), ("take a screenshot and open Notes", [key("cmd+shift+3"), .open("Notes")]),
         ("next song and volume 30", [.mac(.music(.next)), .mac(.sound(.level(30)))]), ("открой Заметки и сделай потише", [.open("Заметки"), .mac(.sound(.quieter))]),
         ("Safari on the left and Notes on the right", [.open("Safari"), .mac(.place(.left)), .open("Notes"), .mac(.place(.right))]),
         ("поставь Сафари слева, а Заметки справа", [.open("Сафари"), .mac(.place(.left)), .open("Заметки"), .mac(.place(.right))]),
@@ -97,6 +108,16 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         "search for cats", "find the cheapest flight on Google", "google it", "google this error", "загугли это слово",
         // Text without an end that goes on with something to do.
         "type hello and send it to Ana", "напечатай привет и отправь", "type hello, then submit", "search YouTube for jazz and play the first video",
+        // What is quoted is not all there is to it.
+        "write \"I'm late\" to Ana", "open Messages, write \"I'm late\" to Ana and press enter", "напиши «я опоздаю» Ане", "type \"hello\" to Ana", "Can you write \"good morning\" in Japanese?",
+        "напиши слова поддержки Ане", "write the phrase of the day", "write the word hello to Ana",
+        "google the address and email it to Ana", "google who won the match and let me know", "google the ISBN and check the price", "google what I copied", "Google Chrome keeps crashing",
+        "загугли курс доллара и сообщи", "google the article and turn it into a list", "загугли рецепт и перескажи", "загугли адрес и построй маршрут",
+        // Only somebody knows it who sees the screen, or knows them.
+        "google the selected text", "google the error on the screen", "google what this error means", "google my flight number", "google him", "open YouTube and find me something funny",
+        "загугли выделенное", "загугли что у меня в буфере", "загугли название этой песни", "загугли адрес из последнего письма", "загугли моё имя", "найди в сети принтер",
+        "Google is down", "Google released a new phone today", "Google won't open", "google me a recipe",
+        "open YouTube and close this tab",
         "загугли рецепт борща и сохрани в заметки", "google hotels in Sofia, then book the cheapest", "открой ютуб, найди котов и включи первое видео", "open YouTube and find it", "найди письмо от Ани", "найди в почте счёт", "youtube",
     ])
     func whatIsLeftToAModel(said: String) {
@@ -125,6 +146,16 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("Открой Сафари, новая вкладка, напечатай погода в Москве, затем нажми ввод.", [.open("Сафари"), key("cmd+t"), .type("погода в Москве", into: nil), key("return")]),
         ("выдели всё и скопируй", [key("cmd+a"), key("cmd+c")]),
         ("напечатай раз, два и три", [.type("раз, два и три", into: nil)]),
+        // A command that is a word like any other is a part of the text, unless quotation marks end it.
+        ("type sales went up and down", [.type("sales went up and down", into: nil)]), ("type please sign and return", [.type("please sign and return", into: nil)]),
+        ("type please clear the cache and refresh", [.type("please clear the cache and refresh", into: nil)]), ("type walk in and back", [.type("walk in and back", into: nil)]),
+        ("type look closer and zoom in", [.type("look closer and zoom in", into: nil)]), ("type there and back", [.type("there and back", into: nil)]),
+        ("напечатай купи молоко и сделай заметку", [.type("купи молоко и сделай заметку", into: nil)]), ("напечатай цены идут вверх и вниз", [.type("цены идут вверх и вниз", into: nil)]),
+        ("type \"cats\", tab and type \"dogs\"", [.type("cats", into: nil), key("tab"), .type("dogs", into: nil)]), ("напечатай привет и энтер", [.type("привет", into: nil), key("return")]),
+        ("type Ana into the name field, tab, type Berlin", [.type("Ana", into: "name"), key("tab"), .type("Berlin", into: nil)]),
+        ("write the word \"hello\"", [.type("hello", into: nil)]), ("напечатай слово «привет» и нажми энтер", [.type("привет", into: nil), key("return")]),
+        ("type wait, breathe and scroll", [.type("wait, breathe and scroll", into: nil)]), ("type hello and scroll down", [.type("hello", into: nil), .scroll(.down, amount: 6)]),
+        ("press up and down", [.press("up and down")]), ("scroll down and up", [.scroll(.down, amount: 6), .scroll(.up, amount: 6)]),
         // Somebody who goes on where the last sentence ended.
         ("And then press command N.", [key("cmd+n")]), ("и нажми ввод", [key("return")]), ("А теперь вниз", [.scroll(.down, amount: 6)]),
         ("then open Notes and scroll down", [.open("Notes"), .scroll(.down, amount: 6)]),
@@ -144,6 +175,8 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("открой ютуб и найди там ёж", "https://www.youtube.com/results?search_query=%D1%91%D0%B6"), ("зайди в гугл, поищи ёж", "https://www.google.com/search?q=%D1%91%D0%B6"),
         // One word after it is no command here.
         ("google copy and paste", "https://www.google.com/search?q=copy%20and%20paste"), ("Google Maps", "Google Maps"),
+        ("google things to do this weekend", "https://www.google.com/search?q=things%20to%20do%20this%20weekend"), ("google is it safe to eat", "https://www.google.com/search?q=is%20it%20safe%20to%20eat"),
+        ("загугли этапы ёж", "https://www.google.com/search?q=%D1%8D%D1%82%D0%B0%D0%BF%D1%8B%20%D1%91%D0%B6"), ("search YouTube for My Way", "https://www.youtube.com/results?search_query=My%20Way"),
     ]) func whatIsSearchedForOnTheWeb(said: String, address: String) {
         #expect(InstantCommand.steps(said) == [.open(address)])
     }
