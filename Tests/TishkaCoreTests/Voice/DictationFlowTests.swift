@@ -22,6 +22,7 @@ import Testing
         rig.quiet(0.3)
         rig.speech(1)
         #expect(rig.levels.last == 1)
+        #expect(rig.partial == nil)             // "Open Notes and …" is for Mail: nobody looks at it for something to open
         rig.flow.keyUp(at: 101.6)
         #expect(rig.dictating == [true, false]) // "Dictating" ends with the key, not with the typing
         await rig.settle()

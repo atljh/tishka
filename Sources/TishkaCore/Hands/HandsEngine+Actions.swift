@@ -44,19 +44,23 @@ extension HandsEngine {
                 self.note(call.say, run)
             }
             if case .done(let result) = call.action {
-                if let latest, try await !shows(latest.action, since: latest.before) {
-                    note(Did(line: "done: not yet (the screen does not show what you did last: look at it first)", failed: true), "done: failed")
-                } else { run.result = result }
+                var shown = !ran   // of what he has asked or waited for in this reply the model has seen nothing yet
+                if let latest { shown = try await shows(latest.action, since: latest.before) }
+                var not = shown ? nil : "the screen does not show what you did last: look at it first"
+                // That took up to a second. Another app in front is no reason: a link may have brought it there.
+                if run.added.count > run.known || desktop.user.acts != run.acts { not = "the user said or did something: look again first" }
+                if let not { note(Did(line: "done: not yet (\(not))", failed: true), "done: failed") } else { run.result = result }
                 break
             }
             if let last { try await settle(after: last, before: call.action, run) }
             ran = true
             // What it looked like matters only for the last thing before "done".
-            let closes = !call.action.isLook && calls.dropFirst(index + 1).first { !HandsTools.looks.contains($0.name) }?.name == "done"
-            let before = closes ? await sight() : nil
+            run.closes = !call.action.isLook && calls.dropFirst(index + 1).first { !HandsTools.looks.contains($0.name) }?.name == "done"
+            run.sight = nil   // the gate takes it as it looks
+            if run.closes, last != nil { try await pause(pauses.settle) }   // what the one before did is not to pass for its doing
             let did = try await perform(call, run)
             last = did.changed ? did.action : nil
-            if let last { latest = (last, before) }
+            if !call.action.isLook { latest = (did.action ?? call.action, did.changed ? run.sight : nil) }
             // The answer to the model's own question is not for the quick check: its yes would speak for whatever comes next.
             if case .ask = call.action { note(did, nil) } else {
                 note(did, HandsStepText.riskLine(tool: call.tool, action: call.action, failed: did.failed))
@@ -71,7 +75,7 @@ extension HandsEngine {
     func perform(_ call: HandsCall, _ run: HandsRun) async throws -> Did {
         let element = element(of: call.action, run)
         var action = call.action
-        doing(HandsDoing.phrase(action, element: element), run)
+        doing(phrase(action, run), run)
         var did = Did(line: "\(call.label): ok")
         do {
             action = try await reachable(action, run)
@@ -103,12 +107,15 @@ extension HandsEngine {
                 if action.bringsForward { run.push = push }
                 if let before {
                     var after = before
+                    let picture = action.combo?.normalized == RiskRules.pictureKey
                     // It is copied, whoever stops him now.
-                    try? await until(pauses.settle) {
+                    try? await until(picture ? HandsLimits.coming : pauses.settle) {
                         after = await self.desktop.clipboard(reading: false).change
                         return after != before
                     }
-                    if after != before { run.copied = after }
+                    if after != before { run.copied = after } else if picture {
+                        throw HandsError("no picture of the screen came onto the clipboard")   // and what is on it is something else
+                    }
                 }
             }
             if did.changed { acted(action, run) }
@@ -162,12 +169,12 @@ extension HandsEngine {
         }
     }
 
-    /// How the screen looks right now, told as cheaply as can be.
-    private func sight() async -> HandsSight {
-        let app = desktop.frontApp()
-        guard let app, !NeverRead.matches(app) else { return HandsSight(app: app) }
+    /// How the screen looks right now, told as cheaply as can be. nil: nobody can tell.
+    func sight() async -> HandsSight? {
+        guard let app = desktop.frontApp() else { return HandsSight() }
+        if NeverRead.matches(app) { return nil }
         let screen = await desktop.elements(of: app, .again)
-        return HandsSight(app: app, windows: screen.windows, elements: screen.elements)
+        return screen.silent ? nil : HandsSight(app: app, windows: screen.windows, elements: screen.elements)
     }
 
     /// Whether the last thing he did can be seen by now. Only then is a task over that the model has called done without
@@ -176,9 +183,9 @@ extension HandsEngine {
     private func shows(_ last: HandsAction, since before: HandsSight?) async throws -> Bool {
         guard let before else { return false }
         for _ in 0...Int(HandsLimits.showing / HandsLimits.comingPoll) {
-            let there = if case .quitApp(let name) = last { running(name) == nil } else { await sight() != before }
+            let there = if case .quitApp(let name) = last { running(name) == nil } else { await sight().map { $0 != before } == true }
             if there {
-                if last.text != nil { return true }
+                if last.text != nil, !last.pressesReturn { return true }
                 try await pause(pauses.settle)   // a question takes a moment to come up
                 return await desktop.defaultButton() == nil
             }
@@ -190,7 +197,7 @@ extension HandsEngine {
     /// For the record of what he did, which is all that he and the chat know of it afterwards. So it says that he asked, or
     /// he confesses to having sent something without a word.
     private func acted(_ action: HandsAction, _ run: HandsRun, partly: Bool = false) {
-        run.acted.append(HandsDoing.phrase(action, element: element(of: action, run)) + (run.hit.map { " " + $0.clipped(40).named } ?? "")
+        run.acted.append(phrase(action, run) + (run.hit.map { " " + $0.clipped(40).named } ?? "")
             + (run.allowed ? tr(" (asked first: the user said yes)", " (сначала спросил: пользователь ответил «да»)") : "") + (partly ? tr(" (cut short)", " (не до конца)") : ""))
     }
 
@@ -248,6 +255,12 @@ extension HandsEngine {
             try checkpoint(run)
             throw HandsError("\(astray(run, since: acts) ?? "the user came in between"), so it was cut short; look again first", partly: !action.isLook)
         }
+    }
+
+    /// What he does, as the user reads of it.
+    func phrase(_ action: HandsAction, _ run: HandsRun) -> String {
+        let element = element(of: action, run), windows = run.list.windows
+        return HandsDoing.phrase(action, element: element, window: element.flatMap { windows.indices.contains($0.window) ? windows[$0.window].title : nil } ?? "")
     }
 
     /// The element of the list an action names.

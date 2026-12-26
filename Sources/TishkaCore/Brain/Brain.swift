@@ -144,7 +144,7 @@ public final class Brain: ChatPort {
             memory.remember(user: turn.user, words: words, said: reply.said.isEmpty ? unsaid : reply.said, lines: turn.lines)
         }
         do {
-            if let hands, !tools.isEmpty, abilities.provider != .local, InstantCommand.isForHands(words, me: files.me) {
+            if let hands, !tools.isEmpty, abilities.provider != .local, await isForHands(words, me: files.me, hands) {
                 if let next = try await straight(to: hands, turn, llm, reply) { await answer(next, reply) }
                 return
             }
@@ -176,6 +176,13 @@ public final class Brain: ChatPort {
         }
     }
 
+    /// Whatever is not beyond doubt is for the chat's model to tell.
+    private func isForHands(_ words: String, me: String, _ hands: any HandsPort) async -> Bool {
+        if InstantCommand.isForChat(words, me: me) { return false }
+        if InstantCommand.isForHands(words) { return true }
+        return await hands.opens(words)
+    }
+
     /// What is for his hands beyond doubt goes to them as it was said, and what they say in the end is the answer. The chat's
     /// model would only pass on both, and the user would wait for it twice.
     /// - Returns: what the user said beside a no that ended it. Nobody has answered that.
@@ -192,11 +199,18 @@ public final class Brain: ChatPort {
         declined = false
         let next = ran.outcome.flatMap { $0.unheard ? $0.added.last : nil }
         if let error = ran.error { reply.tell(error) } else if next == nil {
-            let last = ran.outcome?.notes.last ?? tr("Done.", "Готово.")
-            reply.say(try await isDoubtful(last, turn, llm) ? ClaimsCheck.doubt(last, steps: turn.steps) : last)
+            if let outcome = ran.outcome, outcome.added.isEmpty, let last = outcome.notes.last { try await answer(with: last, turn, llm, reply) } else {
+                if case .text(let report)? = ran.result.parts.first { turn.report = report }   // what was said meanwhile may have been meant for him, and not for his hands
+                try await converse(turn, llm, reply)
+            }
         }
         memory.remember(user: turn.user, words: turn.words, said: ran.error != nil ? "(that failed)" : next != nil ? "(stopped)" : reply.said, lines: turn.lines)
         return next
+    }
+
+    /// What his hands said last is the answer.
+    private func answer(with last: String, _ turn: Turn, _ llm: any LLMClient, _ reply: Reply) async throws {
+        reply.say(try await isDoubtful(last, turn, llm) ? ClaimsCheck.doubt(last, steps: turn.steps) : last, after: " ")
     }
 
     /// Whether he says he has done what he has not. What streams is on the screen before anybody could look.
@@ -209,12 +223,12 @@ public final class Brain: ChatPort {
 
     /// The rounds of one turn: ask, run what the model asks for, ask again.
     private func converse(_ turn: Turn, _ llm: any LLMClient, _ reply: Reply) async throws {
-        var messages = memory.history + [.user(turn.user)]
+        var messages = memory.history + [.user(turn.user + (turn.report.map(ChatTools.done) ?? ""))]
         var failed = ""   // the latest tool's error, if it failed
         var unsaid = ""   // the newest words written beside a later tool call
         var looked = false
         for round in 1...Brain.rounds {
-            var request = LLMRequest(tier: .fast, system: turn.system, messages: messages, tools: turn.tools, maxTokens: 4000)
+            var request = LLMRequest(tier: .fast, system: turn.system, messages: messages, tools: turn.report == nil ? turn.tools : [], maxTokens: 4000)
             request.toolChoice = round < Brain.rounds ? .auto : .none
             request.oneToolAtATime = true
             request.cacheSystem = true
@@ -278,6 +292,11 @@ public final class Brain: ChatPort {
                 failed = ran.error ?? ""
                 // Not only this task: neither the next call nor another one the model would make now.
                 if ran.halted { throw Halted() }
+                // The model would only say once more how it ended, and the user would wait for that as long as for a step.
+                if calls.count == 1, ChatTools.isAll(call, of: turn.words), let outcome = ran.outcome, outcome.state == .done, outcome.added.isEmpty,
+                   let last = outcome.notes.last {
+                    return try await self.answer(with: last, turn, llm, reply)
+                }
             }
             try Task.checkCancellation()
             messages += [.assistant(answer.turn), .toolResults(results)]
@@ -329,6 +348,8 @@ private final class Turn {
     var lines: [String] = []
     /// What his hands did this turn.
     var steps: [String] = []
+    /// What they say of it, where the chat's model is asked only after them.
+    var report: String?
 
     init(words: String, now: String, system: String, tools: [LLMTool], streams: Bool) {
         self.words = words; self.now = now; self.system = system; self.tools = tools; self.streams = streams

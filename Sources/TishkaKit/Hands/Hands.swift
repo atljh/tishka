@@ -39,6 +39,13 @@ import TishkaCore
         await engine.instant(text)
     }
 
+    /// The beginning of a sentence that is still being said.
+    public func ahead(_ text: String) {
+        Task { await engine.ahead(text) }
+    }
+
+    public func opens(_ text: String) async -> Bool { await engine.opens(text) }
+
     public func run(task: String, asked: String, before: String = "") async -> HandsOutcome {
         await engine.run(task: task, asked: asked, before: before)
     }

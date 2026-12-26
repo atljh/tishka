@@ -83,7 +83,7 @@ final class AccessibilityReader: @unchecked Sendable {
             screen.woken = pages == 0 && !described.isEmpty && first.duration(to: .now) < .seconds(HandsLimits.coming)
                 && (bare > 0 || browser != nil || self.woken[app.pid] != nil)
             screen.windowless = answer == .success && windows.isEmpty
-            screen.silent = silent && screen.elements.isEmpty
+            screen.silent = silent && (screen.elements.isEmpty || look == .again)   // half a list is no change
             if look != .again { (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame)) }
             return screen
         }
@@ -114,7 +114,7 @@ final class AccessibilityReader: @unchecked Sendable {
     }
 
     /// By what it is made of: there are many of Chrome's kind. nil: it is no browser that he knows.
-    private static func browser(_ pid: pid_t) -> String? {
+    static func browser(_ pid: pid_t) -> String? {
         let kind = NSRunningApplication(processIdentifier: pid)?.bundleURL.flatMap(Bundle.init(url:))?.object(forInfoDictionaryKey: "NSPrincipalClass") as? String
         return kind.flatMap { [chrome, "BrowserApplication", "GeckoNSApplication"].contains($0) ? $0 : nil }   // Safari, Firefox
     }
@@ -330,6 +330,9 @@ final class AccessibilityReader: @unchecked Sendable {
         // A page that is written in as a whole, such as the letter in Mail, is a text of several lines. One that is read is none.
         var writable = DarwinBoolean(false)
         if role == "AXWebArea", AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &writable) == .success, writable.boolValue { role = "AXTextArea" }
+        // What knows of no text calls itself a field all the same: the time of a reminder on macOS 27. It takes the keyboard and
+        // no letter, and the field comes up once it is pressed.
+        if role == "AXTextField", isUnsupported(values[5]) { role = "AXButton" }
         if value == nil, let number = values[5] as? NSNumber, stateful.contains(role ?? "") { value = number.stringValue }
         return AccessibilityInfo(role: role, subrole: values[1] as? String, title: values[2] as? String, description: values[3] as? String,
                                  placeholder: values[4] as? String, value: value, frame: frame(values[6], values[7]),
@@ -343,6 +346,27 @@ final class AccessibilityReader: @unchecked Sendable {
         if error == .cannotComplete { silent = true }
         guard error == .success, let values = result as? [Any], values.count == count else { return Array(repeating: NSNull(), count: count) }
         return values
+    }
+
+    /// Puts the window in front of an app in its place on the screen that has most of it. false: there is none, or it does not move.
+    static func put(_ place: WindowPlace, windowOf pid: pid_t, on screens: [CGRect]) -> Bool {
+        let app = app(pid)
+        guard let window = element(copy(app, kAXFocusedWindowAttribute) ?? copy(app, kAXMainWindowAttribute)) else { return false }
+        // While an app is told that somebody reads its screen, its windows glide, and take no second word on the way.
+        let read = "AXEnhancedUserInterface" as CFString, isRead = copy(app, read as String) as? Bool == true
+        if isRead { AXUIElementSetAttributeValue(app, read, kCFBooleanFalse) }
+        defer { if isRead { AXUIElementSetAttributeValue(app, read, kCFBooleanTrue) } }
+        func now() -> CGRect? { copy(window, kAXPositionAttribute).flatMap { position in copy(window, kAXSizeAttribute).flatMap { frame(position, $0) } } }
+        func shared(_ screen: CGRect, _ frame: CGRect) -> CGFloat { let part = screen.intersection(frame); return part.width * part.height }
+        guard let was = now(), let screen = screens.max(by: { shared($0, was) < shared($1, was) }) else { return false }
+        var goal = place.frame(of: was, in: screen)
+        func size() { if let value = AXValueCreate(.cgSize, &goal.size) { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value) } }
+        size()
+        // Some keep a least size of their own: then it stands at the edge it was meant for, and not beyond it.
+        var origin = CGPoint(x: max(screen.minX, min(goal.minX, screen.maxX - (now()?.width ?? 0))), y: max(screen.minY, min(goal.minY, screen.maxY - (now()?.height ?? 0))))
+        guard let value = AXValueCreate(.cgPoint, &origin), AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success else { return false }
+        size()   // where it stood there may not have been room for it
+        return true
     }
 
     private static func app(_ pid: pid_t) -> AXUIElement {
@@ -388,6 +412,12 @@ final class AccessibilityReader: @unchecked Sendable {
         guard let position = axValue(position, .cgPoint), let size = axValue(size, .cgSize),
               AXValueGetValue(position, .cgPoint, &origin), AXValueGetValue(size, .cgSize, &extent) else { return nil }
         return CGRect(origin: origin, size: extent)
+    }
+
+    /// An attribute that the element does not have at all. An empty field has one, and that is "".
+    private static func isUnsupported(_ value: Any) -> Bool {
+        var error = AXError.success
+        return axValue(value, .axError).map { AXValueGetValue($0, .axError, &error) } == true && error == .attributeUnsupported
     }
 
     private static func axValue(_ value: Any, _ type: AXValueType) -> AXValue? {

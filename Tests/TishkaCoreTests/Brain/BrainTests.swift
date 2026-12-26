@@ -141,6 +141,21 @@ import Testing
         ])
     }
 
+    /// Of what the model has passed on as it was said nothing is left to do: it would only say once more how it ended.
+    @Test func whatTheHandsSayLastIsTheAnswer() async throws {
+        let both = LLMReply(turn: LLMAssistantTurn(text: "", toolCalls: [useComputer("send my draft", id: "a"), lookAtScreen(id: "b")]), stop: .toolUse)
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("Send my draft")), .calls("", useComputer("send my draft")), .says("Not sent."),
+                                                  .reply(both, pieces: []), .says("Both.")]))
+        chat.hands?.outcomes = [mailDone, HandsOutcome(state: .refused, notes: ["You said no."]), mailDone]
+        await chat.say("Tishka, send my draft, please.")
+        #expect(chat.screen.reply == "Opening Mail. The message is sent." && chat.llm.requests.count == 1)
+        #expect(chat.brain.memory.history.last == .assistant("Opening Mail. The message is sent."))
+        await chat.say("send my draft")
+        #expect(chat.screen.reply == "Not sent." && chat.llm.requests.count == 3, "that there was a no is for the model to put into words")
+        await chat.say("send my draft")
+        #expect(chat.screen.reply == "Looking at the screen…\nBoth." && chat.hands?.looks == 1)
+    }
+
     @Test func lookingAtTheScreenSendsThePictureBack() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("", lookAtScreen()), .says("A terminal.")]))
         await chat.say("what's on my screen?")

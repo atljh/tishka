@@ -119,9 +119,14 @@ enum RiskRules {
         let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question, own) }
         let field: Verdict = bar && target.value?.isEmpty != (typed != nil) ? .ask(question)
             : (bar || own && target.role != "AXTextArea") && target.value != nil && !opens.contains(nil) ? .allow
+            : (own || typed != nil) && target.role == "AXTextArea" && documents.contains(target.appID ?? "") ? .allow
             : .decide(description: "\(doing) \(described(target))", fallback: question)
         return opens.compactMap { $0 }.reduce(field) { $0.or($1) }.or(button ?? .allow)
     }
+
+    /// What is written in several lines there is a document, and a Return in it begins a new line and does nothing else.
+    // ponytail: the best known ones, by bundle id. Any other is checked like a chat, which costs a request.
+    private static let documents: Set = ["com.apple.TextEdit", "com.apple.Notes", "com.apple.Stickies", "com.apple.iWork.Pages", "com.apple.Pages", "com.apple.iWork.Keynote", "com.apple.Keynote", "com.microsoft.Word"]
 
     /// For the quick check: a text with line breaks, each of which presses Return. In a chat the first of them sends it off.
     private static func typing(_ text: String) -> String {
@@ -203,7 +208,9 @@ enum RiskRules {
         action.combo.map { $0.normalized == "cmd+v" } ?? ["paste", "вставить"].contains(target.name?.lowercased() ?? "")
     }
     private static let pasteKey = HandsPattern(#"^(cmd|ctrl)\+(\w+\+)*v$"#), pasteTitle = HandsPattern(#"^(paste|вставить)\b"#)
-    private static let copyKey = HandsPattern(#"^cmd\+[cx]$"#), copyTitle = HandsPattern(#"^(copy|cut|копировать|скопировать|вырезать)\b"#)
+    /// It puts a picture of the screen on the clipboard.
+    static let pictureKey = "cmd+ctrl+shift+3"
+    private static let copyKey = HandsPattern(#"^cmd\+([cx]|ctrl\+shift\+[34])$"#), copyTitle = HandsPattern(#"^(copy|cut|копировать|скопировать|вырезать)\b"#)
 
     // MARK: - Clicks and presses
 
@@ -277,6 +284,7 @@ enum RiskRules {
         return isOne(lists) ? .lists : isOne(runners) ? .runner : isOne(dialogs) ? .system : nil
     }
 
+    static func isTerminal(_ app: HandsApp) -> Bool { place(HandsTarget(app: app.name, appID: app.bundleID)) == .terminal }
     private static let terminalName = HandsPattern(#"^(terminal (input|\d+)|терминал \d+|console prompt)\b"#)
     private static let terminals = HandsPattern(
         #"term(inal|ius|2?\b)|shell\b|\bssh\b|panic\.prompt|ghostty|\bwarp\b|kitty|alacritty|\bhyper\b|\btabby\b|\brio\b|xquartz|securecrt"#)

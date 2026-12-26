@@ -12,15 +12,22 @@ public enum AppMatch {
     ///   "close the note" is not Notes, and nothing asks before what the user said himself is done.
     public static func pick<T>(_ said: String, among candidates: [(name: String, value: T)], whole: Bool = false) -> T? {
         // As it was said first: Apple's apps go by their Russian names on a Mac in Russian, and by the English ones elsewhere.
-        var want: String? = flat(said)
-        while let name = want {
-            if let app = find(name, candidates, whole) { return app }
+        var want: String? = flat(said), heard = false, tried: Set<String> = []
+        while let name = want, tried.insert(name).inserted {   // there are Cyrillic letters that no transform spells, and they come back as they were
+            if let app = find(name, candidates, whole, heard) { return app }
             want = spoken[name]
+            if want == nil { (want, heard) = (latin(name), true) }
         }
         return nil
     }
 
-    private static func find<T>(_ want: String, _ candidates: [(name: String, value: T)], _ whole: Bool) -> T? {
+    /// Whether the app at `path` is called that, and not only something like it.
+    static func isCalled(_ said: String, _ path: String) -> Bool {
+        pick(said, among: [(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent, ())], whole: true) != nil
+    }
+
+    /// - Parameter heard: spelled by its sound, so that a part of a name says nothing: «логи» is not Logi Options, nor «диск» Disk Utility.
+    private static func find<T>(_ want: String, _ candidates: [(name: String, value: T)], _ whole: Bool, _ heard: Bool) -> T? {
         guard !want.isEmpty, !pointing.contains(want) else { return nil }
         let all = candidates.map { app in
             let words = words(app.name), end = whole ? words.lastIndex { !$0.allSatisfy(\.isNumber) }.map { $0 + 1 } ?? 0 : words.count
@@ -31,24 +38,33 @@ public enum AppMatch {
                 .min { ($0.element.flat.count, $0.offset) < ($1.element.flat.count, $1.offset) }?.element.value
         }
         return first { $0.flat == want }
-            ?? first { !whole && $0.flat.hasPrefix(want) || ($0.flat.hasSuffix(want) && $0.words.contains(where: want.hasPrefix)) }
-            ?? (whole ? nil : first { $0.words.contains(want) })
+            ?? (heard ? nil : first { !whole && $0.flat.hasPrefix(want) || ($0.flat.hasSuffix(want) && $0.words.contains(where: want.hasPrefix)) })
+            ?? (whole || heard ? nil : first { $0.words.contains(want) })
             ?? (!whole && want.count >= 5 ? first { edits($0.flat, want) <= (want.count >= 8 ? 2 : 1) } : nil)
     }
 
     /// "Close it" points at something that only a model can work out. No app is called that, though iTerm begins with it.
-    private static let pointing: Set<String> = ["it", "this", "that", "them", "these", "those", "all", "everything",
-                                                "это", "этот", "эту", "эти", "все", "его", "ее", "их"]
+    private static let pointing: Set<String> = ["it", "this", "that", "them", "these", "those", "all", "everything", "one",
+                                                "это", "этот", "эту", "эти", "все", "его", "ее", "их", "тот", "ту"]
 
     /// What else a name can be looked for under, one step after the other: "почту" is Почта, and that is Mail.
     static let spoken = [
         "vscode": "visualstudiocode", "settings": "systemsettings", "preferences": "systemsettings", "iterm": "iterm2", "zoom": "zoomus",
-        "настройки": "системныенастройки", "системныенастройки": "systemsettings", "сафари": "safari", "хром": "googlechrome",
+        "настройки": "системныенастройки", "системныенастройки": "systemsettings", "сафари": "safari", "хром": "googlechrome", "гуглхром": "googlechrome",
         "почту": "почта", "почта": "mail", "заметки": "notes", "календарь": "calendar", "калькулятор": "calculator",
         "терминал": "terminal", "музыку": "музыка", "музыка": "music", "сообщения": "messages", "фото": "photos",
         "карты": "maps", "напоминания": "reminders", "файндер": "finder", "контакты": "contacts", "погоду": "погода",
-        "погода": "weather", "часы": "clock", "книги": "books", "диктофон": "voicememos", "телеграм": "telegram",
+        "погода": "weather", "часы": "clock", "книги": "books", "диктофон": "voicememos", "просмотр": "preview", "фейстайм": "facetime",
+        "аппстор": "appstore", "вскод": "vscode", "ворд": "word", "эксель": "excel", "дискорд": "discord", "слак": "slack", "ноушен": "notion",
+        "ватсап": "whatsapp", "вотсап": "whatsapp", "вайбер": "viber", "скайп": "skype", "зум": "zoom", "фотошоп": "photoshop", "файрфокс": "firefox",
+        "эдж": "edge", "клод": "claude", "чатгпт": "chatgpt", "курсор": "cursor", "стим": "steam", "телеграм": "telegram", "варп": "warp", "айтерм": "iterm",
     ]
+
+    /// By its sound: "дискорд" is diskord, and that is a slip away from Discord. nil: it is in Latin letters already.
+    private static func latin(_ name: String) -> String? {
+        guard name.unicodeScalars.contains(where: { (0x400...0x4FF).contains($0.value) }) else { return nil }
+        return name.applyingTransform(.toLatin, reverse: false).map { flat($0.folding(options: .diacriticInsensitive, locale: nil)) }
+    }
 
     static func flat(_ text: String) -> String {
         String(RiskWords.fold(text).filter { $0.isLetter || $0.isNumber })

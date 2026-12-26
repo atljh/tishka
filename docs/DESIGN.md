@@ -448,14 +448,20 @@ them, those in the background included, by their names.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one tool at a
   time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the chat,
   because it is the model that decides on it. The chat's messages have no picture in them, so its rules say that his
-  hands do see the screen: without that, "add tea to this list" was answered with "which list?". What begins like an
-  order for his hands ("open Notes and write a list", "нажми на вторую") is not sent to the chat's model, which would only
-  pass it on: his hands get it as it was said, with the last three turns, for "write that down". The chat's model still
-  gets what is a question, what names something that is written in `me.md` or calls it "my", for his hands do not know
-  that file, and everything where the model is a local one. History: 20 turns, in memory only. The claims check runs for providers that do not stream. Of what a model declined only what his hands did
-  is kept, or it would get the next messages declined too. What is typed stays in the field until he takes it, also
-  across Esc, hiding and a change of language. Sent while he is still answering, it goes by itself when he is done,
-  unless it is written on or he was stopped: after a stop nothing begins by itself.
+  hands do see the screen: without that, "add tea to this list" was answered with "which list?". An order that is for his
+  hands beyond doubt, because it presses, clicks or scrolls, opens or closes a window, an app, a page or the like, or
+  begins with opening what is called just that on this Mac ("нажми на вторую", "open Notes and write a list"), is not
+  sent to the chat's model, which would only pass it on: his hands get it as it was said, with the last three turns of
+  the talk and the last three commands, for "write that down". The chat's model still gets what only sounds like an order
+  ("open up about it", "type up a summary for me"), what is a question or about the coding agents, what names something
+  that is written in `me.md` or calls it "my", for his hands do not know that file, and everything where the model is a
+  local one. Where it passes on all that was said, as it was said, what his hands say last is the answer: it is not asked
+  to say that once more. What the user has said while they worked may have been meant for him and not for them: then it
+  is asked after all, with their report and without tools. History: 20 turns, in memory only. The claims check runs for
+  providers that do not stream. Of what a model declined only what his hands did is kept, or it would get the next
+  messages declined too. What is typed stays in the field until he takes it, also across Esc, hiding and a change of
+  language. Sent while he is still answering, it goes by itself when he is done, unless it is written on or he was
+  stopped: after a stop nothing begins by itself.
 - **Voice.** Apple speech on device, streaming, in the user's language; `AVSpeechSynthesizer` for replies. One
   audio engine and one arbiter: dictation over a question over hands-free. Noise is "no letter or digit in any
   script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.
@@ -477,26 +483,53 @@ them, those in the background included, by their names.
 - **Commands.** "Open Notes", "press Save", "type hello", "press cmd+n", "scroll down", "close the window", and up to
   twelve of them in one sentence, need no model, no key and no picture of the screen: only Accessibility, and
   milliseconds. All of the sentence has to be such commands; one that only begins like that ("open Calendar and move
-  standup to 3") is a model's. What is to be pressed or written in is found by the name they give it, in the windows of
-  the app in front and then in its menus, closed ones too: by the very words; without "the" and "button"; in Russian with
-  other endings; and where several fit, something to press before a mere label, and the window in front before those
-  behind it. Of two that are alike in all of this he takes neither. In a web page the browser searches for him, as far as
-  the page is in sight. What the command before has to bring up first is waited for, two seconds at the most, and so is a
-  page that only begins to describe itself: the browser's own menus have a "History" as well. What is
-  greyed out gets a quarter of a second and is then said to be so: a menu answers that it was pressed all the same.
-  "Delete" is a key as well, if nothing on the screen is called that. Each of them
-  goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find goes to the
-  model, with the record of what is done already; without a model he says what is missing. The permission is asked for
-  before the first of them, and not in the middle.
+  standup to 3") is a model's, and so is a text or a search with something to do behind it ("type hello and send it",
+  "search YouTube for jazz and play the first video"), and a search for what only the screen can tell ("google this
+  error"): to do half of it, or the wrong thing at once, would be worse than to wait. A text without quotation marks
+  goes on until they plainly say what to do: "type sales went up and down" is all text, "type hello and press enter" is
+  not.
+  What is to be pressed or written in is found by the name they give it, in the windows of the app in front and then in
+  its menus, closed ones too: by the very words; without "the" and "button"; in Russian with other endings; and where
+  several fit, something to press before a mere label, and the window in front before those behind it. Of two that are
+  alike in all of this he takes neither. In a web page the browser searches for him, as far as the page is in sight.
+  What the command before has to bring up first is waited for, two seconds at the most and five where he has just opened
+  an app or a page, and so is a page that only begins to describe itself: the browser's own menus have a "History" as
+  well. "The first video" is written on nothing, so nobody waits for that. What is greyed out gets a quarter of a second
+  and is then said to be so: a menu answers that it was pressed all the same. "Delete" is a key as well, if nothing in
+  the windows is called that; what a menu calls so is not meant.
+  A few words can take several of them: "press Tab three times", twenty at the most, or "new note". Where one means
+  something else in the next app, he looks first: "refresh" and "second tab" are for a browser, what is searched for on
+  a page is typed only when a field for it has come up, never into the document, and what is typed after a page was
+  opened goes into the page and not into the address above it. A picture of the screen that is to be pasted goes to the
+  clipboard, and he waits for it, or something old would be pasted.
+  "Google cats" and "open YouTube and search for cats" are one address each, made of the very words, and a link opens in
+  the browser that is in front. What they want open is a page of System Settings if it is called that ("the Sound
+  settings"), else an app, and else a site that everybody calls by it ("YouTube"). Apps are found by their sound too,
+  for people say English names in Russian ("дискорд"), but then by the whole name only.
+  What the Mac does by itself (music, sound, dark mode, the desktop) stands in one row with the rest; what ends his
+  work, asks or has something to tell does not. "Safari on the left and Notes on the right" opens each and puts its
+  window there: half of what the menu bar and the Dock leave of the screen it is on, through Accessibility and at once,
+  with no mouse. "On the left" is a place, and whoever only answers "the window on the left" moves nothing.
+  While a sentence is still being said, the app or folder it begins with is opened as soon as something other than "and"
+  follows its name, if it is called just that: only once, only what may be opened without a yes, and no page, which would
+  get a second tab. At its end the whole of it is carried out as ever.
+  Each of them goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find
+  goes to the model, with the record of what is done already, and nothing is done twice; without a model he says what is
+  missing. The permission is asked for before the first of them, and not in the middle.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.
   Every step is a request of its own: the task, what was said just before it, his plan, what he has done, the time, and the
   screen as it is now. The model keeps nothing else, so what it will need from a screen it leaves goes into the plan.
+  Of the two it goes by the list where they differ: an app says at once what it has changed, and draws it a little later.
   Requests are what takes the time, so there are few of them. What a sentence begins with ("open Notes and …") is open
-  before the model is asked, as a command is. One reply holds every action that can be foreseen, and a plan only where
-  one reply will not do. "Done" comes with the last action: it counts as soon as that shows on the screen, within a
-  second, and no question has come up with it; if not, the model looks once more before anybody is told.
+  before the model is asked, as a command is, if something is called just that: "the photo" is one of the user's, whatever
+  the app Photos is called. One reply holds every action that can be foreseen, and a plan only where one reply will not do.
+  "Done" comes with the last action: it counts as soon as that shows on the screen, within a second, and no question has
+  come up with it; if not, the model looks once more before anybody is told. What had changed before that action, while a
+  question stood, under the pointer or late from the one before, is not its doing. An app that does not answer shows
+  nothing. And of what the user has said or done since, the model did not know when it wrote "done". Where it ends without
+  a word he tells what he did, and never that he was about to do it.
   One gate for every action: he points, looks
   afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
   rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
@@ -547,7 +580,9 @@ them, those in the background included, by their names.
   whether its words go after what stands there, before it or in its place. A text on a web page may take the keyboard and
   not the cursor's place; there he goes to it by ⌘↓, ⌘↑ or ⌘A. A label or the name of a row takes a click and
   knows no press, and those in System Settings say that they were pressed when nothing has happened: so he asks everything
-  whether it knows one, and clicks where it is if not, unless something else lies there.
+  whether it knows one, and clicks where it is if not, unless something else lies there. What calls itself a field and
+  knows of no text, such as the time of a reminder on macOS 27, is listed as the button that it is: it takes the keyboard
+  and no letter, and the field comes up behind it.
 
   A browser describes its pages only once somebody has asked the app itself what it is, so he asks that of every app.
   Chrome and its relatives do it a fifth of a second later, and tell what is where and what it is called, but not what is
@@ -617,7 +652,9 @@ them, those in the background included, by their names.
     without the pointer, in a window behind the front one, unless it goes into what has the keyboard; quitting an app; and
     `open`, but for what is checked or free below.
   - *The fast model checks, and a check that fails asks*: a Return in any other field, a search field too, since a list
-    of commands runs the first one it finds; ↑ and ↓ in a field of one line, where a browser fills in what it has saved
+    of commands runs the first one it finds, but not a line break in what he types into a document in TextEdit, Notes,
+    Stickies, Pages, Keynote or Word, where it is a new line (a Return by itself may be meant for a sheet that is still
+    coming up); ↑ and ↓ in a field of one line, where a browser fills in what it has saved
     about the user; a shortcut or a button he does not know; letters in an app that does not say what has the keyboard; a
     web address that he opens, or that a Return or a click may open; a link that another app opens (`shortcuts:` runs
     what it names); a row or a label named like a file that is no plain document. It hears the kind of action, the name
@@ -686,8 +723,8 @@ the Calculator and a form to fill in (`qwen3-vl` with 4 and 8 billion parameters
   up, with the name of the app it goes into; and what a look at the screen takes. For his hands that is what
   Accessibility reads in the windows of the app they work in, those behind included (never a password field), with a
   picture where that is not enough. A picture leaves out the windows of password managers.
-- The island shows a folder name, a redacted first line of the prompt and short tool lines. No file contents, no
-  command output, no transcripts.
+- The island shows a folder name, a redacted first line of the prompt and short tool lines, and while his hands work the
+  names of what they press, redacted too. No file contents, no command output, no transcripts.
 - On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the
   microphones he has muted with the level of each, the day of the last disk warning, and the two files the user may
   write, `me.md` and `soul.md`. Of the settings he writes only what was changed, over what the file holds, and keeps what

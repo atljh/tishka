@@ -60,6 +60,8 @@ import Foundation
         var session: (any TranscriptSession)?
         /// What the recogniser has read so far.
         var words: [String] = []
+        /// What it opens is on its way.
+        var begun = false
     }
 
     var mic = Mic.closed

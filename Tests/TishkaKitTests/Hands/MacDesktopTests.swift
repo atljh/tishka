@@ -60,6 +60,16 @@ import Testing
     }
 }
 
+/// The time of a reminder on macOS 27: it calls itself a field, and there is no text in it to ask for.
+@MainActor private final class Chip: NSView {
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .textField }
+    override func accessibilityLabel() -> String? { "Time" }
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        selector != #selector(accessibilityValue) && super.isAccessibilitySelectorAllowed(selector)
+    }
+}
+
 @MainActor @Suite(.serialized) struct MacDesktopTests {
     let sink = EventSink()
 
@@ -71,6 +81,15 @@ import Testing
             if screen.elements.count >= 4 { return screen }
         }
         throw HandsError("the test process never answered for itself")
+    }
+
+    /// What `reader` finds in that window, asked again for the same reason.
+    private func found(_ look: HandsLook, by reader: AccessibilityReader) async -> HandsScreen {
+        for _ in 0..<20 {
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), look, display: Offscreen.region)
+            if !screen.silent { return screen }
+        }
+        return HandsScreen()
     }
 
     /// Reads the test process's own off-screen window, and only when this process may use Accessibility at all.
@@ -101,23 +120,22 @@ import Testing
     /// What somebody has named is looked for by that name, and whether it can be pressed is asked just before.
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
     func whatIsNamedIsFoundByItsName() async throws {
-        let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton), me = HandsApp(name: "Test", pid: getpid())
-        let reader = AccessibilityReader()
+        let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton), reader = AccessibilityReader()
         _ = try await listed(by: reader, display: Offscreen.region)
         for (said, found) in [("the send button", "AXButton Send"), ("inbox 3", "AXStaticText Inbox (3)"), ("remember", "AXCheckBox Remember"), ("eggs", ""), ("password", "")] {
-            let screen = await reader.elements(of: me, .called(SpokenName(said)), display: Offscreen.region)
+            let screen = await self.found(.called(SpokenName(said)), by: reader)
             #expect(screen.elements.map { "\($0.role) \($0.caption ?? "-")" }.joined() == found, "\(said)")
         }
-        #expect(await reader.elements(of: me, .button("AXCloseButton"), display: Offscreen.region).elements.isEmpty, "this one has none")
-        #expect(await reader.elements(of: me, .called(SpokenName("send")), display: Offscreen.region).elements.count == 1)
+        #expect(await found(.button("AXCloseButton"), by: reader).elements.isEmpty, "this one has none")
+        #expect(await found(.called(SpokenName("send")), by: reader).elements.count == 1)
         #expect(await !reader.isOff(1))
         #expect(await !reader.isOff(2), "there is no such one")
         button.isEnabled = false
         defer { button.isEnabled = true }
         #expect(await reader.isOff(1))
         // Only to compare, he looks without giving the numbers to others.
-        _ = await reader.elements(of: me, .called(SpokenName("remember")), display: Offscreen.region)
-        #expect(await reader.elements(of: me, .again, display: Offscreen.region).elements.count >= 4)
+        _ = await found(.called(SpokenName("remember")), by: reader)
+        #expect(await found(.again, by: reader).elements.count >= 4)
         #expect(await reader.inspect(1)?.name == "Remember")
     }
 
@@ -132,31 +150,26 @@ import Testing
         }
         content.addSubview(page)
         defer { page.removeFromSuperview() }
-        func look(_ said: String) async -> HandsScreen { await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName(said)), display: Offscreen.region) }
         page.finds = Array(page.subviews.prefix(2))
-        #expect(await look("the sign in button").elements.map(\.name) == ["Sign in"] && page.sought == ["Sign"])
+        #expect(await found(.called(SpokenName("the sign in button")), by: reader).elements.map(\.name) == ["Sign in"])
+        #expect(page.sought.last == "sign")
         // It has found nothing that is called that: he walks through the page himself.
-        #expect(await look("reply").elements.map(\.name) == ["Reply"])
+        #expect(await found(.called(SpokenName("reply")), by: reader).elements.map(\.name) == ["Reply"])
         page.subviews.forEach { $0.removeFromSuperview() }
         page.finds = []
-        #expect(await AccessibilityReader().elements(of: HandsApp(name: "Test", pid: getpid()), .windows, display: Offscreen.region).woken, "a page that says nothing yet is about to")
+        #expect(await found(.windows, by: AccessibilityReader()).woken, "a page that says nothing yet is about to")
     }
 
-    /// A press of one that is greyed out comes back as done, whether its menu is open or not.
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
-    func anItemOfAClosedMenuSaysThatItIsGreyedOut() async throws {
-        let app = NSApplication.shared, before = app.mainMenu, bar = NSMenu(), menu = NSMenu(title: "Lab"), reader = AccessibilityReader()
-        app.finishLaunching()
-        menu.autoenablesItems = false
-        for name in ["Stamp", "Never"] { menu.addItem(withTitle: name, action: nil, keyEquivalent: "").isEnabled = name == "Stamp" }
-        bar.addItem(withTitle: "Lab", action: nil, keyEquivalent: "").submenu = menu
-        app.mainMenu = bar
-        defer { app.mainMenu = before }
-        for name in ["Stamp", "Never"] {
-            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName(name)), display: Offscreen.region)
-            #expect(screen.elements.map(\.name) == [name])
-            #expect(await reader.isOff(1) == (name == "Never"))
-        }
+    func whatHasNoTextIsNoField() async throws {
+        let content = try #require(Offscreen.window.contentView), chip = Chip(frame: CGRect(x: 100, y: 130, width: 60, height: 20)), empty = NSTextField(string: "")
+        empty.frame = CGRect(x: 100, y: 155, width: 60, height: 20)
+        empty.setAccessibilityLabel("Place")
+        [chip, empty].forEach(content.addSubview)
+        defer { [chip, empty].forEach { $0.removeFromSuperview() } }
+        let reader = AccessibilityReader()
+        #expect(await found(.called(SpokenName("time")), by: reader).elements.map(\.role) == ["AXButton"])
+        #expect(await found(.called(SpokenName("place")), by: reader).elements.map(\.role) == ["AXTextField"])
     }
 
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))

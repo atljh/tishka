@@ -2,9 +2,12 @@ import Foundation
 
 /// One action in plain words, for the working view and for the record of what was done.
 public enum HandsDoing {
-    /// - Parameter element: what a `press_element` or `type_into` lands on, when it is in the list.
-    public static func phrase(_ action: HandsAction, element: HandsElement? = nil) -> String {
-        let onto = element.map { $0.label?.oneLine.clipped(60).named ?? HandsStepText.role($0.role) }
+    /// - Parameters:
+    ///   - element: what a `press_element` or `type_into` lands on, when it is in the list.
+    ///   - window: the title of its window. That is what a text without a name is called, and not by the words that it begins with.
+    public static func phrase(_ action: HandsAction, element: HandsElement? = nil, window: String = "") -> String {
+        // What is on a page or in a title may hold a key.
+        let onto = element.map { ($0.name ?? ($0.isField && !window.isEmpty ? window : $0.label)).map { HookText.line($0).clipped(60).named } ?? HandsStepText.role($0.role) }
         switch action {
         case .pressElement:
             return onto.map { tr("Pressing \($0)", "Нажимаю \($0)") } ?? tr("Pressing", "Нажимаю")
@@ -12,7 +15,9 @@ public enum HandsDoing {
             let typing = tr("Typing “\(short(text))”", "Печатаю «\(short(text))»")
             return onto.map { tr("\(typing) into \($0)", "\(typing) в \($0)") } ?? typing
         case .key(let combo, _), .holdKey(let combo, _): return tr("Pressing \(combo.shown)", "Нажимаю \(combo.shown)")
-        case .open(let target): return tr("Opening \(short(target, 60))", "Открываю \(short(target, 60))")
+        case .open(let target):
+            if let words = InstantCommand.sought(target) { return tr("Searching for “\(short(words))”", "Ищу «\(short(words))»") }
+            return tr("Opening \(short(target, 60))", "Открываю \(short(target, 60))")
         case .quitApp(let app): return tr("Quitting \(app)", "Закрываю \(app)")
         case .scroll(_, let direction, _, _):
             switch direction {

@@ -36,9 +36,9 @@ import Testing
     @Test func theyLearnWhatWasSaidLast() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.says("One."), .says("Milk and \"eggs\".")]))
         chat.hands?.commands = ["next tab": "Done."]
-        chat.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Wrote it down."]), HandsOutcome(state: .failed, error: "No.")]
-        for said in ["first", "what do I need?", "next tab", "Open Notes and write that down", "click it again", "open Mail for me"] { await chat.say(said) }
-        #expect(chat.hands?.tasks == ["Open Notes and write that down", "click it again", "open Mail for me"])
+        chat.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Wrote it down."]), HandsOutcome(state: .failed, error: "No."), HandsOutcome(state: .done, notes: ["There."])]
+        for said in ["first", "what do I need?", "next tab", "Open Notes and write that down", "click it again", "scroll down to the end"] { await chat.say(said) }
+        #expect(chat.hands?.tasks == ["Open Notes and write that down", "click it again", "scroll down to the end"])
         #expect(chat.hands?.before[0] == """
             - The user: "first"
             - You: "One."
@@ -53,9 +53,10 @@ import Testing
             - The user: "click it again"
             - You: "(that failed)"
             """) == true)
-        #expect(chat.hands?.before[2].contains("what do I need?") == false, "three turns, and not the whole talk")
+        #expect(chat.hands?.before[2].contains("first") == false && chat.hands?.before[2].contains("eggs") == true, "three turns of the talk, and the commands beside them")
         // A long answer is cut at its beginning, and what the chat's own model asks for says what it means itself.
         let long = try Chat(ScriptedLLM(.claude, [.says(String(repeating: "a", count: 9000)), .calls("", useComputer("write it")), .says("Yes.")]))
+        long.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Wrote it."])]
         for said in ["tell me everything", "open Notes and write it", "and send it to her"] { await long.say(said) }
         #expect(long.hands?.before.map(\.count) == [6000, 0])
     }
@@ -103,6 +104,33 @@ import Testing
         #expect(chat.brain.interject("stop"))
         await chat.until { ends.count > 0 }
         #expect(chat.hands?.stops == 1 && chat.screen.stopped && chat.llm.requests.isEmpty)
+    }
+
+    /// His hands go on with their task when they hear what has nothing to do with it. Then the chat's model says how it ended,
+    /// and answers that. It gets no tools: the task would be done twice.
+    @Test func whatWasAskedMeanwhileIsAnswered() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.says("The list is written, and 7 times 8 is 56.")]))
+        chat.hands?.outcomes = [HandsOutcome(state: .done, actions: ["Typing “milk”"], notes: ["Wrote the list."], added: ["by the way, what is 7 times 8?"])]
+        #expect(await chat.say(list) == 1)
+        #expect(chat.screen.reply == "The list is written, and 7 times 8 is 56." && chat.hands?.tasks == [list])
+        let request = try #require(chat.llm.requests.first)
+        #expect(chat.llm.requests.count == 1 && request.tools.isEmpty && request.messages.count == 1)
+        #expect(request.messages[0].text.contains("Wrote the list.") && request.messages[0].text.contains("by the way, what is 7 times 8?"))
+        #expect(chat.brain.memory.history.first?.text.contains("hands_report") == false)
+        // The same where the chat's model has passed on all of it.
+        let passed = try Chat(ScriptedLLM(.claude, [.calls("", useComputer("write a list in Notes")), .says("It is written, and 56.")]))
+        passed.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Wrote the list."], added: ["what is 7 times 8?"])]
+        await passed.say("write a list in Notes")
+        #expect(passed.screen.reply == "It is written, and 56." && passed.llm.requests.count == 2)
+    }
+
+    /// "Close enough, thanks" is an answer, and no app is called "enough".
+    @Test func whatOnlySoundsLikeAnOrderIsForTheChat() async throws {
+        for said in ["Close enough, thanks", "Open Xyzzy and write a list", "Разверни ответ подробнее", "Open Notes and write down what the agents have finished"] {
+            let chat = try Chat(ScriptedLLM(.claude, [.says("Fine.")]))
+            await chat.say(said)
+            #expect(chat.hands?.tasks == [] && chat.screen.reply == "Fine.", "\(said)")
+        }
     }
 
     /// "No, I'm still writing": the task is over, and somebody has to answer that.

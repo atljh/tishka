@@ -21,7 +21,7 @@ enum OpenRules {
         let lower = t.lowercased()
         // Only these are links. Any other scheme is an odd path or an app nobody has.
         if lower.hasPrefix("http:") || lower.hasPrefix("https:") || lower.hasPrefix("mailto:") { return .url(t) }
-        if lower.hasPrefix("www.") { return .url("https://" + t) }
+        if lower.hasPrefix("www.") || address.matches(t) { return .url("https://" + t) }
         if lower.hasPrefix("file:") {
             if let url = URL(string: t), url.isFileURL, ["", "localhost"].contains(url.host ?? ""), !url.path.isEmpty {
                 return .path(real(url.path, home: home))
@@ -32,6 +32,49 @@ enum OpenRules {
         if t == "~" { return .path(real(home, home: home)) }
         if t.contains("/") { return .path(real(t.hasPrefix("~/") ? home + t.dropFirst() : t, home: home)) }
         return .app(t)
+    }
+
+    /// "github.com", as people say it. Only with endings that are rare in names of files: "readme.md" and "run.sh" could be addresses too.
+    private static let address = HandsPattern(#"^(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+(?:com|org|net|edu|gov|io|ai|dev|tv|me|info|eu|uk|de|fr|es|it|pl|bg|ua|by|kz|ru|su|рф)(?:/\S*)?$"#)
+
+    /// What people call by its name, and what has no app on most Macs. An app of that name comes first.
+    static let sites: [String: String] = [
+        "youtube": "https://www.youtube.com", "ютуб": "https://www.youtube.com", "ютьюб": "https://www.youtube.com", "ютюб": "https://www.youtube.com",
+        "google": "https://www.google.com", "гугл": "https://www.google.com", "gmail": "https://mail.google.com", "джимейл": "https://mail.google.com",
+        "googlemaps": "https://www.google.com/maps", "гуглкарты": "https://www.google.com/maps", "googledrive": "https://drive.google.com", "гуглдиск": "https://drive.google.com",
+        "googledocs": "https://docs.google.com", "гуглдокументы": "https://docs.google.com", "googletranslate": "https://translate.google.com", "переводчик": "https://translate.google.com",
+        "github": "https://github.com", "гитхаб": "https://github.com", "wikipedia": "https://www.wikipedia.org", "википедию": "https://ru.wikipedia.org",
+        "reddit": "https://www.reddit.com", "реддит": "https://www.reddit.com", "twitter": "https://x.com", "твиттер": "https://x.com",
+        "instagram": "https://www.instagram.com", "инстаграм": "https://www.instagram.com", "facebook": "https://www.facebook.com", "фейсбук": "https://www.facebook.com",
+        "linkedin": "https://www.linkedin.com", "netflix": "https://www.netflix.com", "нетфликс": "https://www.netflix.com", "amazon": "https://www.amazon.com",
+        "chatgpt": "https://chatgpt.com", "чатгпт": "https://chatgpt.com", "claude": "https://claude.ai", "клод": "https://claude.ai",
+        "yandex": "https://ya.ru", "яндекс": "https://ya.ru", "вконтакте": "https://vk.com", "вк": "https://vk.com",
+    ]
+
+    /// The page of System Settings that is called that: "sound settings", «настройки звука». Two are asked for by their bare names.
+    static func settings(_ name: String) -> String? {
+        var words = AppMatch.words(name)
+        let all = words.count
+        words.removeAll { ["settings", "preferences", "настройки", "системные"].contains($0) }
+        let page = words.joined()
+        guard words.count < all || ["wifi", "bluetooth", "вайфай", "блютуз"].contains(page) else { return nil }
+        return pages[page].map { settingsPage + $0 }
+    }
+    private static let settingsPage = "x-apple.systempreferences:com.apple."
+    private static let pages: [String: String] = [
+        "Sound-Settings.extension": "sound audio звука звук", "BluetoothSettings": "bluetooth блютуз блютуза", "wifi-settings-extension": "wifi вайфай вайфая",
+        "Network-Settings.extension": "network сети сеть", "Displays-Settings.extension": "display displays monitor screen экрана дисплея монитора",
+        "Battery-Settings.extension": "battery батареи аккумулятора", "Keyboard-Settings.extension": "keyboard клавиатуры", "Mouse-Settings.extension": "mouse мыши мышки",
+        "Trackpad-Settings.extension": "trackpad трекпада тачпада", "Notifications-Settings.extension": "notification notifications уведомлений",
+        "Wallpaper-Settings.extension": "wallpaper обоев", "Appearance-Settings.extension": "appearance оформления темы",
+        "settings.PrivacySecurity.extension": "privacy security privacysecurity конфиденциальности безопасности приватности",
+        "Accessibility-Settings.extension": "accessibility универсальногодоступа", "Desktop-Settings.extension": "dock desktop desktopdock дока рабочегостола",
+        "Lock-Screen-Settings.extension": "lockscreen экранаблокировки", "Focus-Settings.extension": "focus фокусирования", "systempreferences.GeneralSettings": "general основные",
+        "Software-Update-Settings.extension": "softwareupdate update обновления обновлений", "settings.Storage": "storage хранилища",
+        "Date-Time-Settings.extension": "date time datetime даты времени", "Localization-Settings.extension": "language languageregion языка",
+        "Print-Scan-Settings.extension": "printer printers принтера принтеров", "LoginItems-Settings.extension": "loginitems автозапуска",
+    ].reduce(into: [:]) { pages, page in
+        for name in page.value.split(separator: " ") { pages[String(name)] = page.key }
     }
 
     private static let folders = [
@@ -77,9 +120,10 @@ enum OpenRules {
     // MARK: - Whether it needs a yes
 
     /// A link the model wrote. Its address alone can carry off what he has read, so the quick check hears
-    /// where it leads and how long it is. A mailto: link only makes a draft.
+    /// where it leads and how long it is. A mailto: link only makes a draft, a page of the settings only shows itself, and the
+    /// front page of a site in the list above says nothing to anybody.
     static func link(_ url: String) -> Verdict {
-        if url.lowercased().hasPrefix("mailto:") { return .allow }
+        if url.lowercased().hasPrefix("mailto:") || url.hasPrefix(settingsPage) || sites.values.contains(url) { return .allow }
         let host = URL(string: url)?.host.flatMap { hostName.matches($0) ? $0 : nil }
         return .decide(description: "open a web page on \(host ?? "an unreadable host") (the address is \(url.count) characters long)",
                        fallback: tr("Open \(url.named)?", "Открыть \(url.named)?"))

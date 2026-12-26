@@ -36,7 +36,10 @@ public struct SpokenName: Sendable, Equatable {
         "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
         "ноль": "0", "один": "1", "одну": "1", "два": "2", "две": "2", "три": "3", "четыре": "4", "пять": "5", "шесть": "6", "семь": "7", "восемь": "8",
         "девять": "9", "десять": "10",
+        "twenty": "20", "thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70", "eighty": "80", "ninety": "90", "hundred": "100",
+        "двадцать": "20", "тридцать": "30", "сорок": "40", "пятьдесят": "50", "шестьдесят": "60", "семьдесят": "70", "восемьдесят": "80", "девяносто": "90", "сто": "100",
     ]
+    static func number(_ word: String) -> Int? { Int(numbers[word.lowercased()] ?? word) }
 
     /// The same word in another case, gender or number: «корзину» is «корзина», «новую» is «новая». A verb has to be the very
     /// same, for «принять» is not «принято», and so has every word of another language.
@@ -55,7 +58,12 @@ public struct SpokenName: Sendable, Equatable {
 
     /// "It", «эту»: that points at something, and only a model can work out at what.
     var isPointing: Bool { ways.contains(where: Self.pointing.matches) }
-    private static let pointing = HandsPattern(#"^(?:it|this|that|them|these|those|here|there|это|этот|эту|эти|его|е[её]|их|сюда|туда|здесь|там)$"#)
+    private static let pointing = HandsPattern(#"^(?:it|this|that|them|these|those|here|there|это|этот|эту|эти|н?его|н?е[её]|н?их|сюда|туда|здесь|там)$"#)
+    /// "The first video", «самый дешёвый»: that is hardly written on anything.
+    var isRelative: Bool { ways.contains(where: Self.relative.matches) }
+    private static let relative = HandsPattern(
+        #"^(?:first|second|third|last|latest|newest|best|cheapest|closest|nearest|biggest|top)\s+\S|^(?:cheapest|closest|nearest|latest|newest|best|second|third|other)(?:\s+one)?$"#
+            + #"|^(?:перв(?:ый|ая|ое|ую)|втор(?:ой|ая|ое|ую)|трет(?:ий|ья|ье|ью)|последн(?:ий|яя|ее|юю)|верхн(?:ий|яя|ее|юю)|нижн(?:ий|яя|ее|юю)|ближайш\w+|лучш\w+|сам(?:ый|ая|ое|ую))(?:\s|$)"#)
 
     /// The key of that name, as people say it: "cmd+t", "command shift t", "down arrow", «энтер», «стрелку вниз». nil: none.
     var combo: KeyCombo? {

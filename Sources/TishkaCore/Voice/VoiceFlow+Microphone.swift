@@ -153,6 +153,11 @@ extension VoiceFlow {
         guard let current = recording, current.id == id, words != current.words, !NoiseFilter.isNoise(text) else { return }
         recording?.words = words
         recording?.take.endpointer.whole = InstantCommand.isWhole(text)
+        // "Open Notes and …": they are there by the time the rest is said.
+        if !current.begun, !current.asked, !effects.chatBusy(), InstantCommand.opening(text) != nil {
+            recording?.begun = true
+            effects.ahead(text)
+        }
         // As soon as it is read: with a television on, or somebody who talks on, the end of the recording may be a minute away.
         if effects.confirmPending(), VoiceAnswer.isNo(text) {
             recording?.asked = true

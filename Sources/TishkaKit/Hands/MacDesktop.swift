@@ -126,6 +126,7 @@ import UniformTypeIdentifiers
         return await Self.settles(NSWindow.didResignKeyNotification, from: .default, within: 0.5) { NSApplication.shared.keyWindow == nil }
     }
 
+    func isBrowser(_ app: HandsApp) async -> Bool { await offMain { AccessibilityReader.browser(app.pid) != nil } }
     func runningApps() -> [HandsApp] {
         NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != getpid() }
@@ -145,7 +146,11 @@ import UniformTypeIdentifiers
             switch place {
             case .url(let text):
                 guard let url = URL(string: text) else { throw unopened }
-                opened = try await NSWorkspace.shared.open(url, configuration: configuration)
+                // In the browser that they are in, be it the usual one or not: "open Chrome and go to github.com".
+                if url.scheme?.lowercased().hasPrefix("http") == true, let front = NSWorkspace.shared.frontmostApplication, let app = front.bundleURL,
+                   await offMain({ [pid = front.processIdentifier] in AccessibilityReader.browser(pid) }) != nil {
+                    opened = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
+                } else { opened = try await NSWorkspace.shared.open(url, configuration: configuration) }
             case .path(let path):
                 let url = URL(fileURLWithPath: path)
                 opened = try await path.lowercased().hasSuffix(".app")
