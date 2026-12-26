@@ -86,6 +86,25 @@ import Testing
         await #expect(throws: HandsError("no element #999 on screen now")) { try await reader.press(999) }
     }
 
+    /// What somebody has named is looked for by that name, and whether it can be pressed is asked just before.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func whatIsNamedIsFoundByItsName() async throws {
+        let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton), me = HandsApp(name: "Test", pid: getpid())
+        let reader = AccessibilityReader()
+        _ = try await listed(by: reader, display: Offscreen.region)
+        for (said, found) in [("the send button", "AXButton Send"), ("inbox 3", "AXStaticText Inbox (3)"), ("remember", "AXCheckBox Remember"), ("eggs", ""), ("password", "")] {
+            let screen = await reader.elements(of: me, .called(SpokenName(said)), display: Offscreen.region)
+            #expect(screen.elements.map { "\($0.role) \($0.caption ?? "-")" }.joined() == found, "\(said)")
+        }
+        #expect(await reader.elements(of: me, .button("AXCloseButton"), display: Offscreen.region).elements.isEmpty, "this one has none")
+        #expect(await reader.elements(of: me, .called(SpokenName("send")), display: Offscreen.region).elements.count == 1)
+        #expect(await !reader.isOff(1))
+        #expect(await !reader.isOff(2), "there is no such one")
+        button.isEnabled = false
+        defer { button.isEnabled = true }
+        #expect(await reader.isOff(1))
+    }
+
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
     func aListedElementIsReadAgainAsItIsNow() async throws {
         let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton)
