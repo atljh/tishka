@@ -62,15 +62,21 @@ jobs:
         timeout-minutes: 12
         run: |
           (cd live && python3 -m http.server 48211 >/dev/null 2>&1 &)
-          open /tmp/live/Counter.app; sleep 3
-          /tmp/live/ax counter 2>&1 | tee "$LIVE_OUT/ax-counter.log"
-          killall Counter || true
-          open -a Safari http://127.0.0.1:48211/many.html; sleep 6
-          /tmp/live/ax page Safari 2>&1 | tee "$LIVE_OUT/ax-safari.log"
+          open -a Safari http://127.0.0.1:48211/many.html; sleep 3
+          /tmp/live/ax wake Safari look 2>&1 | tee "$LIVE_OUT/ax-safari.log"
+          screencapture -x "$LIVE_OUT/ax-safari.png" || true
           killall Safari || true
-          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir=/tmp/live/chrome --no-first-run --no-default-browser-check --use-mock-keychain --hide-crash-restore-bubble http://127.0.0.1:48211/many.html >/dev/null 2>&1 &
-          sleep 9
-          /tmp/live/ax page "Google Chrome" wake 2>&1 | tee "$LIVE_OUT/ax-chrome.log"
+          n=0
+          for way in look,role role,manual manual,hit hit,enhanced focus,enhanced enhanced; do
+            n=$((n+1))
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir=/tmp/live/chrome$n --no-first-run --no-default-browser-check --use-mock-keychain --hide-crash-restore-bubble http://127.0.0.1:48211/many.html >/dev/null 2>&1 &
+            sleep 3
+            /tmp/live/ax wake "Google Chrome" $way 2>&1 | tee -a "$LIVE_OUT/ax-chrome.log"
+            screencapture -x "$LIVE_OUT/ax-chrome-$n.png" || true
+            killall "Google Chrome" || true; sleep 2
+          done
+          defaults read "/Applications/Google Chrome.app/Contents/Info" CFBundleShortVersionString | tee -a "$LIVE_OUT/ax-chrome.log"
+          for app in /Applications/*.app; do echo "$(basename "$app"): $(defaults read "$app/Contents/Info" NSPrincipalClass 2>/dev/null)"; done | tee "$LIVE_OUT/apps.log"
           screencapture -x "$LIVE_OUT/ax.png" || true
       - name: Probes
         if: env.PARTS == ''

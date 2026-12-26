@@ -108,5 +108,59 @@ func page(_ name: String, wake: Bool) {
     say("asked of the window:"); search(window, "Tick", visible: true)
 }
 
+// How long until a page is there for somebody who only asks: ax wake <app name> <way>. The page has the title "Many".
+func wake(_ name: String, _ way: String) {
+    let (it, e) = app(name)
+    it.activate()
+    func window() -> AXUIElement? { (copy(e, "AXFocusedWindow") ?? copy(e, "AXMainWindow")).map { $0 as! AXUIElement } ?? (copy(e, "AXWindows") as? [AXUIElement])?.first }
+    // Its window says when the page has come; nothing below the window is asked before.
+    let t = Date()
+    while !(window().map { text($0, "AXTitle").contains("Many") } ?? false), Date().timeIntervalSince(t) < 40 { rest(0.2) }
+    say(name, way, "| the page is loaded after", Date().timeIntervalSince(t), "|", window().map { text($0, "AXTitle") } ?? "no window")
+    rest(2)
+    func tick(_ limit: Int = 300) -> (web: AXUIElement?, tick: Bool, nodes: Int) {
+        guard let window = window() else { return (nil, false, 0) }
+        let nodes = all(window, limit)
+        return (nodes.first { text($0, "AXRole") == "AXWebArea" }, nodes.contains { text($0, "AXTitle") == "Tick" }, nodes.count)
+    }
+    func poll(_ what: String, _ seconds: Double) -> Bool {
+        let t = Date(); var web = -1.0, looks = 0
+        while Date().timeIntervalSince(t) < seconds {
+            let now = tick(); looks += 1
+            if now.web != nil, web < 0 { web = Date().timeIntervalSince(t) }
+            if now.tick { say("  \(what): the page after", String(format: "%.3f", web), "s, Tick after", String(format: "%.3f", Date().timeIntervalSince(t)), "s, looks", looks, "nodes", now.nodes); return true }
+            rest(0.03)
+        }
+        say("  \(what): NOT there after \(seconds) s; the page after", web, "nodes", tick().nodes)
+        return false
+    }
+    func ways(_ way: String) -> Bool {
+        switch way {
+        case "look": return poll("only looked at", 6)
+        case "role": say("  role:", text(e, "AXRole")); return poll("the app was asked for its role", 10)
+        case "manual": say("  manual:", set(e, "AXManualAccessibility", true)); return poll("AXManualAccessibility", 6)
+        case "enhanced": say("  enhanced:", set(e, "AXEnhancedUserInterface", true)); return poll("AXEnhancedUserInterface", 10)
+        case "hit":
+            var origin = CGPoint.zero, size = CGSize.zero
+            if let w = window(), let p = copy(w, "AXPosition"), let s = copy(w, "AXSize") { AXValueGetValue(p as! AXValue, .cgPoint, &origin); AXValueGetValue(s as! AXValue, .cgSize, &size) }
+            var hit: AXUIElement?
+            let code = AXUIElementCopyElementAtPosition(e, Float(origin.x + size.width / 2), Float(origin.y + size.height / 2), &hit)
+            say("  hit:", code.rawValue, hit.map(short) ?? "-"); return poll("what lies in the middle was asked for", 6)
+        case "focus": say("  focus:", copy(e, "AXFocusedUIElement").map { short($0 as! AXUIElement) } ?? "-"); return poll("what has the keyboard was asked for", 6)
+        default: return false
+        }
+    }
+    for one in way.split(separator: ",") where ways(String(one)) { break }
+    guard let web = tick(12000).web else { return }
+    let (nodes, ms) = timed { all(web, 12000).count }
+    say("  the whole page:", nodes, "nodes in", ms, "ms")
+    for words in ["Tick", "Entry 7", "Entry 1500", "Tock", "Nowhere"] { search(web, words, visible: false); search(web, words, visible: true) }
+    let (again, sm) = timed { text(web, "AXTitle") }; say("  title again:", again, sm, "ms")
+}
+
 guard AXIsProcessTrusted() else { say("not trusted"); exit(2) }
-if CommandLine.arguments[1] == "counter" { counter() } else { page(CommandLine.arguments[2], wake: CommandLine.arguments.count > 3) }
+switch CommandLine.arguments[1] {
+case "counter": counter()
+case "wake": wake(CommandLine.arguments[2], CommandLine.arguments[3])
+default: page(CommandLine.arguments[2], wake: CommandLine.arguments.count > 3)
+}
