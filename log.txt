@@ -175,3 +175,6 @@ Paper cups, a hundred
 1439.28     42 step: TextEdit, 23 elements | 2. type {"text":"Born 10 December 1815"}: ok
 1447.24     42 -> after 8.0 s: Ada Lovelace was born on 10 December 1815, according to Wikipedia, and I wrote that in your note. 
 1447.27     43 claim: Going on around the user: Local time: Saturday 26 December 2026, 15:41 (GMT, UTC+0) The Mac is running hot: its processor is maxed out. No coding agent has been active in the last 30 minutes.  The user said: Find out on Wikipedia when Ada Lovelace was born and write it in my note  The assistant replied: Ada Lovelace was born on 10 December 1815, according to Wikipedia, and I wrote that in your note.
+1455.26     43 -> after 8.0 s: {"claim": "Wrote Ada Lovelace's birth date in your note", "denied": false} 
+1455.27     44 shown:  "Find out on Wikipedia when Ada Lovelace was born and write it in my note": done. looked at the screen. Steps that ran: Opening https://en.wikipedia.org/wiki/Ada_Lovelace, Opening TextEdit, Pressing cmd+Down, Typing “Born 10 December 1815”  Statement: Ada Lovelace was born on 10 December 1815, according to Wikipedia, and I wrote that in your note. (what it says was done: Wrote Ada Lovelace's birth date in your note)
+1462.02     44 -> after 6.8 s: {"shown": true} 
