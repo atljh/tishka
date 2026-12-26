@@ -42,7 +42,7 @@ extension HandsEngine {
             // "Type hello in Notes" names a place he would have to go to first.
             if let place = Self.lastPlace.group(1, in: text), await desktop.locateApp(place) != nil { return nil }
             return .type(text)
-        case .press, .window, .type, .mac: return nil
+        case .press, .window, .type, .seek, .inBrowser, .mac: return nil
         }
     }
     private static let lastPlace = HandsPattern(#"\s(?:in|into|в|во)\s+(?:the\s+|приложени[ие]\s+)?(\S+(?:\s\S+){0,2})$"#)
@@ -77,7 +77,10 @@ extension HandsEngine {
                 let opened = if case .open? = last { true } else { false }
                 if !opened { run.app = last == nil ? there : nil }   // after a press it is whichever is in front by now
                 try await prepare(run)
-                action = if let known = step.action { known } else { try await find(step.command, run, opened: opened, waits: index > 0) }
+                if let known = step.action { action = known } else if index > 0, step.command == steps[index - 1].command, let last, case .key = last {
+                    action = last   // "press Delete five times": it was a key the first time
+                } else { action = try await find(step.command, run, opened: opened, waits: index > 0) }
+                if opened, case .type = action { try await field(run) }
             }
             // For the model that may have to go on from here.
             let what = action.text.map { "type \($0.clipped(300).jsonQuoted)" } ?? phrase(action, run)
@@ -99,6 +102,16 @@ extension HandsEngine {
             sentence = done(action, did, run)
         }
         return ended(run, .done, steps.count == 1 ? sentence : tr("Done.", "Готово."))
+    }
+
+    /// Waits for something to write in where he has just opened an app or a page. The address above a page is not meant.
+    private func field(_ run: HandsRun) async throws {
+        let page = if case .url? = run.opening { true } else { false }
+        func isThere() async -> Bool { await desktop.inspect(at: nil).map { $0.isText && !(page && RiskRules.isAddress($0)) } == true }
+        try await until(HandsLimits.opening) { await isThere() }
+        guard page, !(await isThere()) else { return }   // what an app gets that says nothing is for the gate to judge
+        run.lost = true
+        throw HandsError(tr("Nothing on that page is ready to be written in.", "На этой странице некуда печатать."))
     }
 
     /// Throws when the task is over, or when the user has begun to do something themselves.
@@ -139,13 +152,31 @@ extension HandsEngine {
     ///   - opened: he has just opened the app he works in. Otherwise it is whichever is in front.
     ///   - waits: what he did before may still have to bring it up.
     private func find(_ command: InstantCommand, _ run: HandsRun, opened: Bool, waits: Bool) async throws -> HandsAction {
+        switch command {
+        case .inBrowser(let combo):
+            if let app = run.app, await desktop.isBrowser(app) || combo.key != "r" && RiskRules.isTerminal(app) { return .key(combo, repeats: 1) }
+            run.lost = true
+            throw HandsError(tr("That is for a browser, and none is in front.", "Это для браузера, а впереди не браузер."))
+        case .seek(let text):
+            // Without one the words would go into the document.
+            var field = false
+            try await until(HandsLimits.coming) {
+                field = await self.desktop.inspect(at: nil).map { $0.isText && $0.role != "AXTextArea" } == true
+                return field
+            }
+            if field { return .type(text) }
+            run.lost = true
+            throw HandsError(tr("No field to search in came up.", "Поле для поиска не открылось."))
+        default: break
+        }
         let begun = clock.now, (what, name): (HandsLook, SpokenName?) = switch command {
         case .window(let button): (.button(button), nil)
         case .press(let said), .type(_, .some(let said)): (.called(SpokenName(said)), SpokenName(said))
         default: (.windows, nil)
         }
-        var waits = waits, why = tr("No app is open.", "Ни одно приложение не открыто.")
-        for _ in 0...Int(HandsLimits.coming / HandsLimits.comingPoll) {
+        let limit = opened ? HandsLimits.opening : HandsLimits.coming, page = if opened, case .url? = run.opening { true } else { false }
+        var waits = waits && name?.isRelative != true, why = tr("No app is open.", "Ни одно приложение не открыто.")
+        for _ in 0...Int(limit / HandsLimits.comingPoll) {
             if !opened { run.app = desktop.frontApp() }
             guard let app = run.app else { break }
             if NeverRead.matches(app) { throw HandsError(RiskRules.passwordManager, refused: true) }
@@ -154,7 +185,7 @@ extension HandsEngine {
             waits = waits || run.list.woken
             let passed = clock.now.timeIntervalSince(begun), (one, several) = pick(command, name)
             // A browser has a menu called History, and the page that is meant may only begin to say what is on it.
-            let early = waits && passed < (run.list.woken ? HandsLimits.coming : HandsLimits.windowsFirst)
+            let early = waits && passed < (page || run.list.woken ? limit : HandsLimits.windowsFirst)
             if let one, !early || !run.list.windows[one.window].menuBar {
                 if case .type(let text, _) = command { return .typeInto(element: one.id, text: text) }
                 return .pressElement(one.id)
@@ -164,8 +195,8 @@ extension HandsEngine {
                 : several ? tr("There are several called \(it ?? "") here, and I can't tell which one you mean.", "Здесь несколько \(it ?? ""), и я не знаю, какой из них вам нужен.")
                 : it.map { tr("I can't find \($0) in \(app.name).", "Не нашёл \($0) в \(app.name).") } ?? tr("\(app.name) has no window to do that with.", "У \(app.name) нет окна, с которым это сделать.")
             // "Delete" is a key as well, if nothing on the screen is called that.
-            if !waits || passed >= HandsLimits.coming, !several, case .press = command, let combo = name?.combo { return .key(combo, repeats: 1) }
-            guard waits, passed < HandsLimits.coming else { break }
+            if !waits || passed >= limit, !several, case .press = command, let combo = name?.combo { return .key(combo, repeats: 1) }
+            guard waits, passed < limit else { break }
             try await pause(HandsLimits.comingPoll)
         }
         run.lost = true
@@ -173,12 +204,13 @@ extension HandsEngine {
     }
 
     /// The one thing on the list that is meant: something to press before a mere label, what is called just that before what
-    /// only sounds like it, and what is further in front. Where two are alike in all of this nobody can tell.
+    /// only sounds like it, and what is further in front. Where two are alike in all of this nobody can tell. A key comes
+    /// before what a menu calls by its name: "press Delete" in a text.
     private func pick(_ command: InstantCommand, _ name: SpokenName?) -> (one: HandsElement?, several: Bool) {
         guard let list = run?.list.elements else { return (nil, false) }
         let writes = if case .type = command { true } else { false }
         var those: [HandsElement] = [], best = Int.max
-        for element in list where element.isField || !writes {
+        for element in list where writes ? element.isField : name?.combo == nil || run?.list.windows[element.window].menuBar != true {
             var rank = element.window + (element.role == "AXStaticText" ? 1000 : 0)
             if let name {
                 guard let distance = name.distance(to: element.caption) else { continue }

@@ -39,12 +39,14 @@ import Testing
         let found = OpenPlace.url("https://www.google.com/search?q=%D1%91%D0%B6")
         #expect(rig.desktop.opened == [.url("https://www.youtube.com"), .path("/Applications/Test YouTube.app"), .url("https://www.google.com"), .url("https://github.com"), found, found])
         #expect(rig.questions.isEmpty && rig.llm.requests.isEmpty)
-        // A model that asks for it is judged by where it leads.
-        rig.desktop.installed = [:]
+        // A model that asks for it is judged by where it leads, and that address says nothing to anybody.
+        rig.desktop.installed = ["draw.io": "/Applications/draw.io.app"]
         rig.llm.quickCheck(.fail(CocoaError(.fileNoSuchFile)))
-        rig.llm.then(.calls(Tool.open("YouTube")), .says("Then not."))
+        rig.llm.then(.calls(Tool.open("YouTube")), .calls(Tool.open("youtube.com/x")), .says("Then not."))
         _ = await rig.engine.run(task: "find me something to watch")
-        #expect(rig.questions == ["Open “https://www.youtube.com”?"])
+        #expect(rig.questions == ["Open “https://youtube.com/x”?"] && rig.desktop.opened.count == 7)
+        // An app can be called like a site.
+        #expect(await rig.tell("open draw.io") == "Opened draw.io." && rig.desktop.opened.last == .path("/Applications/draw.io.app"))
         #expect(AppMatch.pick("ютуб", among: OpenRules.sites.map { ($0.key, $0.value) }) == "https://www.youtube.com")
         #expect(OpenRules.sites.allSatisfy { $0.key == AppMatch.flat($0.key) && URL(string: $0.value)?.scheme == "https" })
     }
@@ -204,8 +206,77 @@ import Testing
                                        .key(KeyCombo(modifiers: [.control, .shift], key: "tab"), repeats: 1),
                                        .key(KeyCombo(modifiers: .command, key: "t"), repeats: 1)])
         #expect(rig.desktop.active?.name == "TextEdit", "the app in front gets the keys, not Tishka")
-        for said in ["take a screenshot", "увеличь масштаб", "zoom out", "refresh"] { #expect(await rig.tell(said) == "Done.") }
-        #expect(rig.desktop.inputs.count == 7 && rig.questions.isEmpty && rig.llm.requests.isEmpty)
+        for said in ["take a screenshot", "увеличь масштаб", "zoom out"] { #expect(await rig.tell(said) == "Done.") }
+        // ⌘R answers a mail, and fills the cells of a table: that one is a browser's. Terminals have tabs with numbers as well.
+        for said in ["refresh", "second tab"] { #expect(await rig.tell(said) == nil) }
+        rig.llm.can(tools: false)
+        #expect(await rig.tell("refresh") == "That is for a browser, and none is in front." && rig.desktop.inputs.count == 6)
+        rig.desktop.front = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid: 20)
+        #expect(await rig.tell("refresh and second tab") == "Done.")
+        rig.desktop.front = HandsApp(name: "Terminal", bundleID: "com.apple.Terminal", pid: 21)
+        #expect(await rig.tell("third tab") == "Done." && rig.desktop.inputs.suffix(3).map(\.combo?.normalized) == ["cmd+r", "cmd+2", "cmd+3"])
+        #expect(await rig.tell("refresh") != "Done." && rig.desktop.inputs.count == 9 && rig.questions.isEmpty && rig.llm.requests.isEmpty)
+    }
+
+    /// What is searched for on a page never lands in the document, and what is pasted is the picture and not what was copied before.
+    @Test func whatOneStepBringsUpIsWaitedFor() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.llm.can(tools: false)
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "", element: 1)
+        #expect(await rig.tell("search this document for price") == "No field to search in came up. Before that I did: Pressing cmd+f.")
+        #expect(rig.desktop.inputs.map(\.combo?.normalized) == ["cmd+f"])
+        rig.desktop.during = { [rig] action in
+            if action.combo?.normalized == "cmd+f" { rig.desktop.focus = HandsTarget(role: "AXTextField", name: "Find", app: "TextEdit", value: "", element: 2) }
+        }
+        #expect(await rig.tell("search this document for price and press enter") == "Done." && rig.desktop.focus?.value == "price")
+
+        rig.desktop.inputs = []
+        #expect(await rig.tell("take a screenshot and paste it") == "That didn't work.")
+        #expect(rig.desktop.inputs.map(\.combo?.normalized) == ["cmd+ctrl+shift+3"])
+        rig.desktop.during = { [rig] action in if action.combo?.normalized == "cmd+ctrl+shift+3" { rig.desktop.clip.change += 1 } }
+        #expect(await rig.tell("take a screenshot and paste it") == "Done." && rig.desktop.inputs.last?.combo?.normalized == "cmd+v")
+    }
+
+    /// A page has to come from its server first, and the address above it is not where the words belong.
+    @Test func whatHeHasJustOpenedIsWaitedFor() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock)
+        rig.llm.can(tools: false)
+        rig.desktop.front = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid: 20)
+        rig.desktop.focus = HandsTarget(role: "AXTextField", name: "Smart Search Field", app: "Safari", appID: "com.apple.Safari", value: "chatgpt.com", element: 1)
+        #expect(await rig.tell("open ChatGPT and type hello and press enter") == "Nothing on that page is ready to be written in. Before that I did: Opening ChatGPT.")
+        #expect(rig.desktop.inputs.isEmpty && (5000..<8000).contains(clock.passed), "\(clock.passed)")
+        // Three seconds later it is there.
+        let begun = clock.passed
+        rig.desktop.whileInspecting = { [rig] in
+            if clock.passed - begun >= 3000, rig.desktop.focus?.element == 1 {
+                rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Message", app: "Safari", appID: "com.apple.Safari", value: "", element: 2)
+            }
+        }
+        #expect(await rig.tell("open ChatGPT and type hello") == "Done." && rig.desktop.focus?.value == "hello" && clock.passed - begun < 4000)
+        // What says that it is the first of something is on no button: a model is asked at once.
+        rig.show([button(1, "Compose")], app: "Safari")
+        rig.llm.can(tools: true)
+        let then = clock.passed
+        #expect(await rig.tell("open YouTube and click the first video") == nil && clock.passed - then < 2000)
+        #expect(await rig.tell("open Gmail and click compose") == "Done.")
+    }
+
+    /// "Delete" may be a button. Once it has turned out to be a key nobody looks for one again.
+    @Test func aNameThatIsAKeyIsLookedForOnce() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock)
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "hello")
+        #expect(await rig.tell("press End and press Delete 5 times") == "Done.")
+        #expect(rig.desktop.inputs.compactMap(\.combo?.plain) == ["end"] + Array(repeating: "delete", count: 5) && clock.passed < 5000, "\(clock.passed)")
+        // A menu has a Delete as well, and there it is not meant.
+        rig.show([HandsElement(id: 1, role: "AXMenuItem", name: "Delete", frame: .zero)], windows: [HandsWindow(app: "TextEdit", front: true, menuBar: true)])
+        #expect(await rig.tell("press Delete") == "Done." && rig.desktop.inputs.count == 7 && rig.questions.isEmpty)
+    }
+
+    /// Not every Cyrillic letter has a Latin one, and a part of a name that only sounds like it says nothing.
+    @Test func namesAreHeardWithCare() {
+        let apps = ["Discord", "Obsidian", "Spotify", "Logi Options+", "Disk Utility", "Google Chrome"].map { ($0, $0) }
+        #expect(["дискорд", "обсидиан", "спотифай", "гугл хром"].map { AppMatch.pick($0, among: apps) } == ["Discord", "Obsidian", "Spotify", "Google Chrome"])
+        for said in ["Җырлар", "ҳисоб", "логи", "диск", "ѣ"] { #expect(AppMatch.pick(said, among: apps) == nil, "\(said)") }
     }
 
     @Test func anInstantKeyPassesTheGateToo() async {
@@ -615,13 +686,24 @@ import Testing
         #expect(clock.passed - before >= 800, "\(clock.passed - before)")
     }
 
-    /// The model of the chat would begin with the whole sentence again, so it gets only one of which nothing is done yet.
+    /// What he could not finish by the names in it goes on with a model, whatever the chat makes of the sentence. Nothing is done twice.
     @Test func whatIsHalfDoneIsNotBegunAgain() async {
-        let rig = Rig(clock: LeapingClock())
+        let rig = Rig(clock: LeapingClock()), said = "press Item 2 and press the gear"
         rig.show(fiveLinks)
         #expect(await rig.tell("press the gear and press Item 2") == nil && rig.desktop.inputs.isEmpty)
-        #expect(await rig.tell("press Item 2 and press the gear") == "I can't find “gear” in TextEdit. Before that I did: Pressing “Item 2”.")
-        #expect(rig.desktop.inputs.count == 1 && rig.llm.requests.isEmpty)
+        #expect(await rig.tell(said) == nil && rig.desktop.inputs.count == 1 && rig.llm.requests.isEmpty)
+        rig.llm.then(.calls(Tool.press(3)), .says("That is the gear."))
+        let outcome = await rig.engine.run(task: "Press the gear, please", asked: said)
+        #expect(outcome.state == .done && outcome.actions == ["Pressing “Item 2”", "Pressing “Item 3”"] && rig.llm.text(1).contains("0. pressed link \"Item 2\""))
+        #expect(rig.desktop.inputs.count == 2)
+        // The next time it is another matter, and so is another sentence.
+        rig.llm.then(.says("Nothing to do."), .says("Nothing to do."))
+        #expect(await rig.engine.run(task: said).actions == ["Pressing “Item 2”"])
+        #expect(await rig.tell(said) == nil)
+        #expect(await rig.engine.run(task: "look around").actions.isEmpty)
+        // Without a model that can go on he says how far he got.
+        rig.llm.can(tools: false)
+        #expect(await rig.tell(said) == "I can't find “gear” in TextEdit. Before that I did: Pressing “Item 2”.")
     }
 
     /// He asked, and clicking Allow was the user's third act: the model is not to take that for somebody at the mouse for ever.

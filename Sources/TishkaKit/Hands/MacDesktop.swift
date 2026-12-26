@@ -126,6 +126,7 @@ import UniformTypeIdentifiers
         return await Self.settles(NSWindow.didResignKeyNotification, from: .default, within: 0.5) { NSApplication.shared.keyWindow == nil }
     }
 
+    func isBrowser(_ app: HandsApp) async -> Bool { await offMain { AccessibilityReader.browser(app.pid) != nil } }
     func runningApps() -> [HandsApp] {
         NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular && !$0.isTerminated && $0.processIdentifier != getpid() }
