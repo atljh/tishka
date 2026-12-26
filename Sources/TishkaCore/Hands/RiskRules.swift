@@ -119,9 +119,14 @@ enum RiskRules {
         let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question, own) }
         let field: Verdict = bar && target.value?.isEmpty != (typed != nil) ? .ask(question)
             : (bar || own && (target.role != "AXTextArea" || searchName.matches(target.name ?? ""))) && target.value != nil && !opens.contains(nil) ? .allow
+            : (own || typed != nil) && target.role == "AXTextArea" && documents.contains(target.appID ?? "") ? .allow
             : .decide(description: "\(doing) \(described(target))", fallback: question)
         return opens.compactMap { $0 }.reduce(field) { $0.or($1) }.or(button ?? .allow)
     }
+
+    /// What is written in several lines there is a document, and a Return in it begins a new line and does nothing else.
+    // ponytail: the best known ones, by bundle id. Any other is checked like a chat, which costs a request.
+    private static let documents: Set = ["com.apple.TextEdit", "com.apple.Notes", "com.apple.Stickies", "com.apple.iWork.Pages", "com.apple.Pages", "com.apple.iWork.Keynote", "com.apple.Keynote", "com.microsoft.Word"]
 
     /// For the quick check: a text with line breaks, each of which presses Return. In a chat the first of them sends it off.
     private static func typing(_ text: String) -> String {

@@ -241,6 +241,19 @@ import Testing
         #expect(enter("Hi", "cmd+a") == .allow)
     }
 
+    @Test func inADocumentAReturnIsANewLine() {
+        let list = HandsAction.typeInto(element: 1, text: "bread\ncheese\n"), text = named(nil, "AXTextArea", app: "TextEdit", id: "com.apple.TextEdit")
+        for action in [list, .type("bread\ncheese\n"), key("Return")] {
+            #expect(check(action, text, own: true) == .allow && (check(action, text) == .allow) == (action.text != nil), "\(action)")
+            #expect(fallback(check(action, named("Search", "AXTextField", app: "Notes", id: "com.apple.Notes"))) ?? question(check(action, named("Search", "AXTextField", app: "Notes", id: "com.apple.Notes"))) != nil, "a field of one line is none")
+            #expect(description(check(action, named("Message", "AXTextArea", app: "Notes", id: "com.example.notes"))) != nil, "by its name any app can be one")
+            #expect(question(check(action, text, button: named("Delete"))) != nil, "and a button that a Return presses is one there as well")
+        }
+        #expect(check(key("cmd+Return"), text) != .allow)
+        // The sheet that cmd+p brings takes half a second, and a Return behind it is meant for that.
+        #expect(description(check(key("Return"), text)) != nil)
+    }
+
     /// What is called "Filter" checks out a branch in GitHub Desktop, "Search the menus" runs what it finds, and "Message #search" sends.
     @Test func aReturnInAnyFieldButAnAddressBarIsForTheQuickCheck() {
         func box(_ name: String?, _ value: String? = "cats") -> HandsTarget { HandsTarget(role: "AXTextField", name: name, value: value) }

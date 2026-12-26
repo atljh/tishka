@@ -39,8 +39,10 @@ import TishkaCore
         await engine.instant(text)
     }
 
-    public func run(task: String, asked: String) async -> HandsOutcome {
-        await engine.run(task: task, asked: asked)
+    public func opens(_ text: String) async -> Bool { await engine.opens(text) }
+
+    public func run(task: String, asked: String, before: String = "") async -> HandsOutcome {
+        await engine.run(task: task, asked: asked, before: before)
     }
 
     public func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome {

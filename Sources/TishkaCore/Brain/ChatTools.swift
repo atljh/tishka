@@ -41,13 +41,16 @@ enum ChatTools {
         var error: String?
         /// The user stopped his hands: see `HandsOutcome.halted`.
         var halted = false
+        /// What the hands themselves say of it.
+        var outcome: HandsOutcome?
     }
 
     /// Carries out one call. Never throws: a failure is a result the model can talk about.
     /// - Parameters:
     ///   - asked: the user's message.
+    ///   - before: what was said last, for a task that nobody has put into words of its own.
     ///   - saying: gets what he shows them, to read it aloud.
-    @MainActor static func run(_ call: LLMToolCall, asked: String, with hands: any HandsPort, saying: @escaping @MainActor (String) -> Void = { _ in }) async -> Ran {
+    @MainActor static func run(_ call: LLMToolCall, asked: String, before: String = "", with hands: any HandsPort, saying: @escaping @MainActor (String) -> Void = { _ in }) async -> Ran {
         switch call.name {
         case lookAtScreen.name:
             guard let picture = await hands.screenshot() else {
@@ -60,7 +63,7 @@ enum ChatTools {
             guard !task.isEmpty else {
                 return failed(call, what: call.name, tr("I did not get what to do.", "Я не понял, что нужно сделать."))
             }
-            let outcome = shows ? await hands.show(task: task, asked: asked, saying: saying) : await hands.run(task: task, asked: asked)
+            let outcome = shows ? await hands.show(task: task, asked: asked, saying: saying) : await hands.run(task: task, asked: asked, before: before)
             let what = "hands, asked \(shows ? "to show" : "for") \"\(ChatMemory.plain(task, 200))\""
                 + outcome.added.suffix(5).map { ", then the user said \"\(ChatMemory.plain($0, 200))\"" }.joined()
             let steps = outcome.actions.suffix(10).map { ChatMemory.plain($0, 160) }
@@ -78,11 +81,22 @@ enum ChatTools {
                            line: "\(what): FAILED \(why.hasSuffix(".") ? String(why.dropLast()) : why). \(ranSteps)", steps: steps, error: error)
             }
             return Ran(result: LLMToolResult(id: call.id, text: report.serialized()),
-                       line: "\(what): \(outcome.state.rawValue). looked at the screen. \(ranSteps)", steps: steps, halted: outcome.halted)
+                       line: "\(what): \(outcome.state.rawValue). looked at the screen. \(ranSteps)", steps: steps, halted: outcome.halted, outcome: outcome)
 
         default:
             return failed(call, what: ChatMemory.plain(call.name, 40), tr("I have no tool called \(call.name).", "У меня нет инструмента \(call.name)."))
         }
+    }
+
+    /// Whether his hands were given all that the user said, as they said it. Of what the model has put into other words
+    /// something may be left to do, or to answer.
+    static func isAll(_ call: LLMToolCall, of words: String) -> Bool {
+        call.name == useComputer.name && MacCommand.bare(call.arguments["task"]?.string ?? "").caseInsensitiveCompare(MacCommand.bare(words)) == .orderedSame
+    }
+
+    /// For a message that went to his hands first, with what came of it.
+    static func done(_ report: String) -> String {
+        "\n\n<hands_report>\n\(report)\n</hands_report>\nYour hands have just worked on this message. Say in a sentence or two what came of it, and answer what the user said meanwhile, if that was not for them."
     }
 
     /// For what is not carried out at all. Only the model hears of it.

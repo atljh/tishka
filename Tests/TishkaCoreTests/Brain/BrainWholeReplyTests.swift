@@ -35,7 +35,7 @@ import Testing
     @Test func aClaimTheRecordShowsIsLeftAlone() async throws {
         let chat = try Chat(ScriptedLLM(.local, [.calls("", useComputer("send the email")), .says("Sent it."), claim, shown]))
         chat.hands?.outcomes = [mailDone]
-        await chat.say("send the email")
+        await chat.say("send her the email")
         #expect(chat.screen.reply == "Sent it.")
         #expect(chat.checks.last?.messages.first?.text.contains(
             "This request:\nhands, asked for \"send the email\": done. looked at the screen. Steps that ran: Opening Mail, Pressing Send\n\nStatement:\nSent it.") == true)
@@ -59,7 +59,7 @@ import Testing
         let chat = try Chat(ScriptedLLM(.local, [.calls("", useComputer("send the email")), .says("Sent it."), claim, shown,
                                                  .says("I sent another one."), claim, notShown]))
         chat.hands?.outcomes = [mailDone]
-        await chat.say("send the email")
+        await chat.say("send her the email")
         await chat.say("and again")
         #expect(chat.checks.last?.messages.first?.text.hasPrefix(
             "Log:\nEarlier:\nhands, asked for \"send the email\": done. looked at the screen. Steps that ran: Opening Mail, Pressing Send\nThis request:\nnothing\n\nStatement:") == true)
@@ -119,7 +119,7 @@ import Testing
             let chat = try Chat(ScriptedLLM(.local, [.calls("", useComputer("send the email")), .says("Sent it."), claim, shown,
                                                      .fail(error), .says("Yes, I sent it."), claim, shown]))
             chat.hands?.outcomes = [mailDone]
-            await chat.say("send the email")
+            await chat.say("send her the email")
             #expect(await chat.say("did you send it?") == 1)
             #expect(chat.screen.reply == "Yes, I sent it.")
             // What was said is left behind, for good. What his hands did is not: he would deny it and do it twice.

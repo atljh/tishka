@@ -60,7 +60,8 @@ enum Persona {
 
 /// The "right now" note that goes in front of the user's words: the time, the Mac, the agents.
 enum NowNote {
-    static func text(at now: Date, mood: AmbientMood, sessions: [SessionActivity], timeZone: TimeZone = .current) -> String {
+    /// "Local time: Thursday 24 December 2026, 14:04 (Europe/Berlin, UTC+1)"
+    static func time(at now: Date, timeZone: TimeZone = .current) -> String {
         let clock = DateFormatter()
         clock.locale = Locale(identifier: "en_US_POSIX")
         clock.timeZone = timeZone
@@ -68,8 +69,11 @@ enum NowNote {
         let offset = timeZone.secondsFromGMT(for: now)
         let minutes = abs(offset) / 60 % 60
         let zone = "UTC\(offset < 0 ? "-" : "+")\(abs(offset) / 3600)" + (minutes == 0 ? "" : String(format: ":%02d", minutes))
-        var lines = ["Local time: \(clock.string(from: now)) (\(timeZone.identifier), \(zone))"]
+        return "Local time: \(clock.string(from: now)) (\(timeZone.identifier), \(zone))"
+    }
 
+    static func text(at now: Date, mood: AmbientMood, sessions: [SessionActivity], timeZone: TimeZone = .current) -> String {
+        var lines = [time(at: now, timeZone: timeZone)]
         switch mood {
         case .idle: break
         case .away: lines.append("The user has been away from the keyboard for a while.")

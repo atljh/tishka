@@ -4,7 +4,8 @@ import Foundation
 /// several of them in one sentence, and the same in Russian.
 public enum InstantCommand: Sendable, Equatable {
     case quit(String)
-    case open(String)
+    /// - whole: only what is called just that: "the message" is not Messages.
+    case open(String, whole: Bool = false)
     case scroll(ScrollDirection, amount: Int)
     case key(KeyCombo)
     /// What is called that in the app in front: in its windows, or in its menus, though they are closed.
@@ -56,7 +57,7 @@ public enum InstantCommand: Sendable, Equatable {
     private static func isOpen(_ said: String, _ last: InstantCommand) -> Bool {
         switch last {
         case .type(_, nil), .seek: !said.contains { "\"“”„«»".contains($0) }
-        case .open(let place): sought(place) != nil
+        case .open(let place, _): sought(place) != nil
         case .key: direction.matches(said)   // "press up and down"
         default: false
         }
@@ -79,6 +80,58 @@ public enum InstantCommand: Sendable, Equatable {
     }
     private static let screenshot = shortcut([.command, .shift], "3"), toClipboard = shortcut([.command, .control, .shift], "3")
 
+    /// What a sentence opens before it goes on with something that takes a model: "open Notes and write a list". Not "open
+    /// the photo and crop it": that is one of their photos, whatever app is called so. An address and a path are what they are.
+    static func opening(_ text: String) -> [InstantCommand]? {
+        let text = MacCommand.asked(text)
+        guard let cut = joint.ranges(in: text).first, let first = match(String(text[..<cut.lowerBound])), case .open(let place, _)? = first.first,
+              sought(place) == nil, place.contains(where: { "./".contains($0) }) || !doneToIt.matches(String(text[cut.upperBound...])) else { return nil }
+        return first
+    }
+    /// "Write it" speaks of something that was said before.
+    private static let doneToIt = HandsPattern(
+        #"^(?:(?:and|then|и|затем|потом)\s+)*(?!write|type|put|note|paste|add|enter|(?:за|на|в)пиши|добавь|вставь|внеси)\S+\s+(?:it|them|его|е[её]|их)\b"#)
+
+    /// Whether a sentence is for his hands beyond doubt, by what it begins with: a press, or something that only a computer has.
+    /// "Close enough" is none, and what is wrongly taken for one gets no answer from the chat.
+    static func isForHands(_ text: String) -> Bool { byHand.matches(MacCommand.asked(text)) }
+    private static let byHand = HandsPattern(
+        #"^(?:(?:press(?!\s+(?:release|conference|on with)\b)|click|(?:double|right|triple)[- ]click|scroll|minimi[sz]e|maximi[sz]e|(?:tap|drag)(?=\s+(?:on|the|this|that|every|all)\b)"#
+            + #"|наж(?:ми|ать)|жми|клик(?:ни|нуть)|щ[её]лкн(?:и|уть)|тапни|ткни|(?:на|в)печата(?:й|ть)|прокрути(?:ть)?|пролиста(?:й|ть)|листай|промота(?:й|ть)|перетащи(?:ть)?)(?:те)?\s"#
+            + #"|(?:open|type)\s+(?:the|this|that|these|those|an?)\s"#
+            + #"|(?:open|launch|close|quit|turn\s+(?:on|off)|enable|disable|введи|ввести"#
+            + #"|(?:откр|закр)(?:ой|ыть)|запуст(?:и|ить)|(?:с|раз)верн(?:и|уть)|(?:включ|выключ|отключ)(?:и|ить))(?:те)?\s+(?:\S+\s+){0,3}?"#
+            + #"(?:windows?|tabs?|apps?|applications?|programs?|pages?|sites?|websites?|links?|files?|folders?|menus?|settings|documents?|fields?|forms?|wi-?fi|bluetooth|airdrop|vpn"#
+            + #"|(?:dark|light|airplane|full ?screen) mode|night shift|do not disturb|пол[ея]|форм[уые]|не беспокоить"#
+            + #"|(?:окн|вкладк|приложени|программ|страниц|сайт|ссылк|файл|папк|меню|настройк|документ|письм|сообщени|ва[йи]-?фа|блютуз|авиарежим|т[её]мн)\w*)\b)"#)
+
+    /// Whether it asks something, or speaks of what only the chat knows or can do: the coding agents, showing the way, and, if
+    /// the file about the user says anything (`me`), what is theirs, their family, and whose name stands in it.
+    static func isForChat(_ text: String, me: String) -> Bool {
+        let text = MacCommand.asked(text)
+        if text.contains("?") || chats.matches(text) { return true }
+        if me.allSatisfy(\.isWhitespace) { return false }
+        // Whatever begins with a capital letter there may be a name. The app that is to be opened is none.
+        func names(_ text: String) -> [String] { text.split { !$0.isLetter }.map(String.init) }
+        let known = names(me).filter { $0.first?.isUppercase == true }.map { $0.lowercased() }.filter { !common.contains($0) }
+        let rest = opening(text) == nil ? nil : joint.ranges(in: text).first.map { String(text[$0.upperBound...]) }
+        return theirs.matches(text) || names(rest ?? text).contains { word in known.contains { isSame($0, word.lowercased()) } }
+    }
+    /// In Russian a name ends differently from case to case.
+    private static func isSame(_ name: String, _ said: String) -> Bool {
+        guard name != said else { return true }
+        guard name.unicodeScalars.contains(where: { (0x400...0x4FF).contains($0.value) }), abs(name.count - said.count) < 3 else { return false }
+        return name.commonPrefix(with: said).count >= max(min(name.count, said.count) - 1, 2)
+    }
+    private static let chats = HandsPattern(#"\b(?:agents?|sessions?|show me (?:where|how)|агент\w*|сесси\w*|покажи,?(?: мне)?,? (?:где|как))\b"#)
+    private static let theirs = HandsPattern(
+        #"\b(?:my|mine|our|home|(?:send|e?mail|forward|text)\s[^.]{0,40}\bto me|(?:e?mail|text|call|message|send) me|mum|mom|mother|dad|father|wife|husband|brother|sister|son|daughter|boss"#
+            + #"|мо(?:й|я|[её]|ю|и|его|ей|ему|им|их)|наш\w*|сво\w+|домой|(?:отправь|пришли|перешли|напиши|позвони)(?:те)?\s(?:\S+\s){0,3}мне|мам\w{1,2}|пап[аеуы]|пап(?:ой|ин\w*)|жен[аеуыо]\w?|муж\w{0,3}|брат\w{0,3}|с[её]стр\w{1,2}|сын\w{0,3}|доч(?:ь|ка|к[еиу]|ери|ерью)|бабушк\w{1,2}|дедушк\w{1,2}|начальник\w{0,2})\b"#)
+    /// What sentences begin with as well.
+    private static let common: Set<String> = ["i", "my", "the", "an", "he", "she", "it", "we", "they", "this", "that", "his", "her", "our", "when", "if", "for", "in", "on", "at", "and", "but",
+                                              "with", "to", "call", "write", "use", "please", "always", "never", "я", "мой", "моя", "моё", "мои", "он", "она", "мы", "это", "если", "когда", "для",
+                                              "на", "в", "по", "и", "но", "а", "не", "у", "с", "меня", "зовут", "пиши", "всегда", "никогда"]
+
     /// Whether what has been said so far is such a sentence already, so that nobody has to wait for more of it. Not where
     /// more of the same may follow, as in a text to type.
     static func isWhole(_ text: String) -> Bool {
@@ -86,7 +139,7 @@ public enum InstantCommand: Sendable, Equatable {
         return !goesOn.matches(MacCommand.bare(text)) && steps(text)?.allSatisfy {
             switch $0 {
             case .type, .seek: false
-            case .open(let place): sought(place) == nil
+            case .open(let place, _): sought(place) == nil
             default: true
             }
         } == true
@@ -144,7 +197,10 @@ public enum InstantCommand: Sendable, Equatable {
         if let what = pressing.group(1, in: t) { return pressed(what) }
         if let menu = menu.groups(t)?.dropFirst().compactMap({ $0 }).first { return .press(menu) }
         if let app = quit.group(1, in: t) ?? quitRU.group(1, in: t), !quitStops.matches(app) { return .quit(app) }
-        if let target = open.group(1, in: t) ?? openRU.group(1, in: t), !openStops.matches(target) { return .open(tail.group(1, in: target) ?? target) }
+        let english = open.groups(t)
+        if let target = english?[2] ?? openRU.group(1, in: t), !openStops.matches(target) {
+            return tail.group(1, in: target).map { .open($0) } ?? .open(target, whole: english?[1] != nil)
+        }
         // «Включи свет» is no app.
         if let what = turnOn.group(1, in: t), OpenRules.sites[AppMatch.flat(what)] != nil || AppMatch.spoken[AppMatch.flat(what)] != nil { return .open(what) }
         return nil
@@ -234,8 +290,8 @@ public enum InstantCommand: Sendable, Equatable {
     private static let quotation = HandsPattern(#"^(?:"([^"]+)"|«([^«»]+)»|“([^“”]+)”|„([^„“”]+)[“”])[.!]?$"#)
     private static let textItself = HandsPattern(#"^(?:the\s+(?:text|words?|phrase):?|(?:text|words?|phrase|текст):|(?:слов[оа]|фразу):?)\s+(.+)$"#)
     private static let described = HandsPattern(
-        #"^(?:my|your|his|her|their|our|this|that|these|those|the|it|them|some|in|into|on|today'?s|current"#
-            + #"|мо[йеёяию]|сво[йеёяию]|наш\w*|ваш\w*|его|е[её]|их|эт\w+|тот|та|то|те|ту|в|во|на|сюда|туда|сегодняшн\w+|текущ\w+|текст"#
+        #"^(?:my|your|his|her|their|our|this|that|these|those|the|it|them|some|in|into|on|today'?s|current|faster"#
+            + #"|меня|мо[йеёяию]|сво[йеёяию]|наш\w*|ваш\w*|его|е[её]|их|эт\w+|тот|та|то|те|ту|в|во|на|сюда|туда|сегодняшн\w+|текущ\w+|текст"#
             + #"|an? (?:\w+ )?(?:letter|e-?mail|message|reply|answer|note|list|summary|text|poem|story|joke|sentence|paragraph)"#
             + #"|(?:\w+(?:ый|ий|ой|ое|ую) )?(?:письмо|сообщение|ответ|список|стих\w*|рассказ|анекдот|пост|заметку|отч[её]т))\b"#
             + #"|^(?:password|passcode|login|code|name|address|email|date|time|пароль|логин|код|имя|фамилию|адрес|почту|дату|время|номер|документ|файл|страницу|письмо)\W*$"#)
@@ -245,9 +301,10 @@ public enum InstantCommand: Sendable, Equatable {
     private static let quit = HandsPattern(#"^(?:close|quit|exit)\s+(?:the\s+)?(.+?)(?:\s+app)?$"#)
     private static let quitRU = HandsPattern(#"^(?:закрой|закрыть|выйди из|выйти из|заверши|завершить)\s+(?:приложение\s+|программу\s+)?(.+)$"#)
     private static let quitStops = HandsPattern(#"\b(and|then|to|in|with|tab|window|и|затем|потом|в|с|на|вкладк[уаи]|окн[оа])\b"#)
-    private static let open = HandsPattern(#"^(?:open|launch|start|(?:switch|go)\s+(?:back\s+)?to)\s+(?:the\s+)?(.+)$"#)
+    /// "The screenshot" is a picture, and no way to Screenshot.
+    private static let open = HandsPattern(#"^(?:open|launch|start|(?:switch|go)\s+(?:back\s+)?to)\s+(the\s+(?!screenshots?$))?(.+?)(?:\s+(?:for me|now))?$"#)
     private static let openRU = HandsPattern(
-        #"^(?:открой|открыть|запусти|запустить|(?:перейди|переключись|вернись|зайди)\s+(?:в|во|на))\s+(?:приложение\s+|программу\s+|папку\s+|сайт\s+)?(.+)$"#)
+        #"^(?:открой|открыть|запусти|запустить|(?:перейди|переключись|вернись|зайди)\s+(?:в|во|на))\s+(?:мне\s+)?(?:приложение\s+|программу\s+|папку\s+|сайт\s+)?(.+)$"#)
     private static let openStops = HandsPattern(#"\b(and|then|to|in|with|и|затем|потом|в|с|на|для)\b"#)
     /// "the Calculator app" is Calculator, "the Downloads folder" is Downloads.
     private static let tail = HandsPattern(#"^(.+?)\s+(?:app|folder)$"#)

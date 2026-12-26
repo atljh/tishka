@@ -259,8 +259,9 @@ elsewhere.</sub>
 
 - Your message with the chat before it, the time, the state of your sessions and of the Mac, and what you wrote in `me.md`
   and `soul.md`.
-- While he does something on the Mac for you, at every step what the windows of that app say, those behind included:
-  titles, buttons, and how each text begins and ends, never a password field.
+- While he does something on the Mac for you, at every step what you asked for with the last three turns of the chat and the
+  last three commands, the time, and what the windows of that app say, those behind included: titles, buttons, and how each
+  text begins and ends, never a password field.
 - When he has to look at the screen, a picture of it, without the windows of password managers. He says so when he does.
 - Dictated text to tidy up, with the name of the app it goes into; this can be switched off.
 

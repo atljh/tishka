@@ -7,25 +7,29 @@ typealias InstantStep = (command: InstantCommand, action: HandsAction?)
 extension HandsEngine {
     /// nil: one of them reads like a command but names nothing he can find ("open Xyzzy", "quit the browser"). That is for a
     /// model to work out, not for an error.
-    func resolve(_ commands: [InstantCommand]) async -> [InstantStep]? {
+    /// - Parameter byName: only an app that is called just that: "open message 5 and reply" is not Messages.
+    func resolve(_ commands: [InstantCommand], byName: Bool = false) async -> [InstantStep]? {
         var steps: [InstantStep] = []
         for command in commands {
-            let action = await resolve(command)
+            let action = await resolve(command, byName)
             guard action != nil || command.looks else { return nil }
             steps.append((command, action))
         }
         return steps
     }
 
-    private func resolve(_ command: InstantCommand) async -> HandsAction? {
+    private func resolve(_ command: InstantCommand, _ byName: Bool) async -> HandsAction? {
         switch command {
         case .quit(let said):
             if let app = running(said) { return .quitApp(app.name) }
             // An app that is installed and not open is answered at once, if that is what they said: "note" is no app.
             guard let path = await desktop.locateApp(said), AppMatch.isCalled(said, path) else { return nil }
             return .quitApp(said)
-        case .open(let said):
-            if case .app(let name) = await offMain({ [home] in OpenRules.target(said, home: home) }), await place(of: name) == nil { return nil }
+        case .open(let said, let whole):
+            if case .app(let name) = await offMain({ [home] in OpenRules.target(said, home: home) }) {
+                guard let there = await place(of: name) else { return nil }
+                if whole || byName, case .path(let path) = there, !AppMatch.isCalled(name, path) { return nil }
+            }
             return .open(said)
         case .scroll(let direction, let amount): return .scroll(at: nil, direction: direction, amount: amount, modifiers: [])
         case .key(let combo): return .key(combo, repeats: 1)
@@ -39,19 +43,20 @@ extension HandsEngine {
     private static let lastPlace = HandsPattern(#"\s(?:in|into|в|во)\s+(?:the\s+|приложени[ие]\s+)?(\S+(?:\s\S+){0,2})$"#)
 
     /// The steps of one sentence, each as soon as the last one shows.
-    func instantly(_ steps: [InstantStep], _ run: HandsRun) async throws -> HandsOutcome {
+    /// - Parameter goesOn: a model takes over behind the last of them.
+    func instantly(_ steps: [InstantStep], _ run: HandsRun, goesOn: Bool = false) async throws -> HandsOutcome {
         // What they said is meant for the app they are in, and the first time they go to System Settings to allow it.
         let there = desktop.frontApp()
         if steps.contains(where: { $0.action?.isForNoApp != true }) { try await setup(run, needScreen: false) }
         run.acts = desktop.user.acts
         // A long text takes a while, and so do several steps: Esc twice stops him, and so does whatever the user does themselves.
         let types = if case .type = steps[0].command { true } else { false }
-        if types || steps.count > 1 { watch(run) }
+        if types || goesOn || steps.count > 1 { watch(run) }
         var last: HandsAction?, sentence = ""
         for (index, step) in steps.enumerated() {
             if let last { try await settle(after: last, before: step.action ?? .pressElement(0), run) }
             try alone(run)
-            run.goesNoFurther = index == steps.count - 1
+            run.goesNoFurther = !goesOn && index == steps.count - 1
             let action: HandsAction
             if let known = step.action, known.isForNoApp {
                 run.app = nil
@@ -66,7 +71,7 @@ extension HandsEngine {
                 if opened, case .type = action { try await field(run) }
             }
             // For the model that may have to go on from here.
-            let what = action.text.map { "type \($0.clipped(300).jsonQuoted)" } ?? HandsDoing.phrase(action, element: element(of: action, run))
+            let what = action.text.map { "type \($0.clipped(300).jsonQuoted)" } ?? phrase(action, run)
             let did = try await perform(HandsCall(tool: "a quick command", action: action, say: "", label: what), run)
             run.history.did(step: 0, did.line, risk: HandsStepText.riskLine(tool: "a quick command", action: action, failed: did.failed))
             if did.declined { return ended(run, .stopped, declined(action)) }

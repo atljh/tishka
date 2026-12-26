@@ -33,7 +33,7 @@ final class AccessibilityReader: @unchecked Sendable {
             var list: CFTypeRef?
             let answer = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &list)
             if answer == .cannotComplete {   // given up on at once: each further question would take a second
-                (self.nodes, self.sights, self.places) = ([], [], [])
+                if look != .again { (self.nodes, self.sights, self.places) = ([], [], []) }
                 var screen = HandsScreen()
                 screen.silent = true
                 return screen
@@ -56,7 +56,7 @@ final class AccessibilityReader: @unchecked Sendable {
             }
             var name: SpokenName?
             switch look {
-            case .windows: break
+            case .windows, .again: break
             case .toShow, .called:
                 if case .called(let said) = look { name = said }
                 guard let bar = Self.element(Self.copy(element, kAXMenuBarAttribute)) else { break }
@@ -83,8 +83,8 @@ final class AccessibilityReader: @unchecked Sendable {
             screen.woken = pages == 0 && !described.isEmpty && first.duration(to: .now) < .seconds(HandsLimits.coming)
                 && (bare > 0 || browser != nil || self.woken[app.pid] != nil)
             screen.windowless = answer == .success && windows.isEmpty
-            screen.silent = silent && screen.elements.isEmpty
-            (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame))
+            screen.silent = silent && (screen.elements.isEmpty || look == .again)   // half a list is no change
+            if look != .again { (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame)) }
             return screen
         }
     }
@@ -330,6 +330,9 @@ final class AccessibilityReader: @unchecked Sendable {
         // A page that is written in as a whole, such as the letter in Mail, is a text of several lines. One that is read is none.
         var writable = DarwinBoolean(false)
         if role == "AXWebArea", AXUIElementIsAttributeSettable(element, kAXValueAttribute as CFString, &writable) == .success, writable.boolValue { role = "AXTextArea" }
+        // What knows of no text calls itself a field all the same: the time of a reminder on macOS 27. It takes the keyboard and
+        // no letter, and the field comes up once it is pressed.
+        if role == "AXTextField", isUnsupported(values[5]) { role = "AXButton" }
         if value == nil, let number = values[5] as? NSNumber, stateful.contains(role ?? "") { value = number.stringValue }
         return AccessibilityInfo(role: role, subrole: values[1] as? String, title: values[2] as? String, description: values[3] as? String,
                                  placeholder: values[4] as? String, value: value, frame: frame(values[6], values[7]),
@@ -388,6 +391,12 @@ final class AccessibilityReader: @unchecked Sendable {
         guard let position = axValue(position, .cgPoint), let size = axValue(size, .cgSize),
               AXValueGetValue(position, .cgPoint, &origin), AXValueGetValue(size, .cgSize, &extent) else { return nil }
         return CGRect(origin: origin, size: extent)
+    }
+
+    /// An attribute that the element does not have at all. An empty field has one, and that is "".
+    private static func isUnsupported(_ value: Any) -> Bool {
+        var error = AXError.success
+        return axValue(value, .axError).map { AXValueGetValue($0, .axError, &error) } == true && error == .attributeUnsupported
     }
 
     private static func axValue(_ value: Any, _ type: AXValueType) -> AXValue? {

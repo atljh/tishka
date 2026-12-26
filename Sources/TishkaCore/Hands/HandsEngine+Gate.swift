@@ -117,6 +117,12 @@ extension HandsEngine {
         }
         if action.usesKeyboard, !(await desktop.freeKeyboard()) { throw keyboardKept }
         try inFront(run)
+        switch action {
+        case .click(let at, _, _, _), .drag(let at, _, _): try await hover(at)
+        default: break
+        }
+        // Behind the hover, the focus and the question, which are not its doing, and before what is judged is looked at.
+        if run.closes { run.sight = await sight() }
 
         switch action {
         case .pressElement(let id), .typeInto(let id, _, _):
@@ -129,10 +135,8 @@ extension HandsEngine {
                 scene.behind = window.app + (window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)")
             }
         case .click(let at, _, _, _):
-            try await hover(at)
             scene.target = await desktop.inspect(at: at) ?? HandsTarget()
         case .drag(let from, let to, _):
-            try await hover(from)
             scene.target = await desktop.inspect(at: to) ?? HandsTarget()
             scene.source = await desktop.inspect(at: from) ?? HandsTarget()
         case .type, .key, .holdKey:
