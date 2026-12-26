@@ -15,9 +15,14 @@ public enum AppMatch {
         var want: String? = flat(said)
         while let name = want {
             if let app = find(name, candidates, whole) { return app }
-            want = spoken[name]
+            want = spoken[name] ?? latin(name)
         }
         return nil
+    }
+
+    /// Whether the app at `path` is called that, and not only something like it.
+    static func isCalled(_ said: String, _ path: String) -> Bool {
+        pick(said, among: [(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent, ())], whole: true) != nil
     }
 
     private static func find<T>(_ want: String, _ candidates: [(name: String, value: T)], _ whole: Bool) -> T? {
@@ -47,8 +52,17 @@ public enum AppMatch {
         "почту": "почта", "почта": "mail", "заметки": "notes", "календарь": "calendar", "калькулятор": "calculator",
         "терминал": "terminal", "музыку": "музыка", "музыка": "music", "сообщения": "messages", "фото": "photos",
         "карты": "maps", "напоминания": "reminders", "файндер": "finder", "контакты": "contacts", "погоду": "погода",
-        "погода": "weather", "часы": "clock", "книги": "books", "диктофон": "voicememos", "телеграм": "telegram",
+        "погода": "weather", "часы": "clock", "книги": "books", "диктофон": "voicememos", "просмотр": "preview", "фейстайм": "facetime",
+        "аппстор": "appstore", "вскод": "vscode", "ворд": "word", "эксель": "excel", "дискорд": "discord", "слак": "slack", "ноушен": "notion",
+        "ватсап": "whatsapp", "вотсап": "whatsapp", "вайбер": "viber", "скайп": "skype", "зум": "zoom", "фотошоп": "photoshop", "файрфокс": "firefox",
+        "эдж": "edge", "клод": "claude", "чатгпт": "chatgpt", "курсор": "cursor", "стим": "steam", "варп": "warp", "айтерм": "iterm",
     ]
+
+    /// By its sound: "дискорд" is diskord, and that is a slip away from Discord. nil: it is in Latin letters already.
+    private static func latin(_ name: String) -> String? {
+        guard name.unicodeScalars.contains(where: { (0x400...0x4FF).contains($0.value) }) else { return nil }
+        return name.applyingTransform(.toLatin, reverse: false).map { flat($0.folding(options: .diacriticInsensitive, locale: nil)) }
+    }
 
     static func flat(_ text: String) -> String {
         String(RiskWords.fold(text).filter { $0.isLetter || $0.isNumber })

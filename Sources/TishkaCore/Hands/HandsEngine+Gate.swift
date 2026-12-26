@@ -209,11 +209,20 @@ extension HandsEngine {
         case .url(let url): return .url(url)
         case .path(let path): return .path(path)
         case .app(let name):
-            guard let path = await desktop.locateApp(name) else {
-                throw HandsError(tr("I couldn't find an app called \(name.clipped(60)).", "Я не нашёл приложение «\(name.clipped(60))»."))
+            switch await place(of: name) {
+            case .path(let path): return .path(await offMain { [home] in OpenRules.real(path, home: home) })
+            case let site?: return site
+            case nil: throw HandsError(tr("I couldn't find an app called \(name.clipped(60)).", "Я не нашёл приложение «\(name.clipped(60))»."))
             }
-            return .path(await offMain { [home] in OpenRules.real(path, home: home) })
         }
+    }
+
+    /// Where the app of that name is, or the site that everybody calls by it. The app comes first only if it is called just
+    /// that: "Google" is not Google Chrome.
+    func place(of name: String) async -> OpenPlace? {
+        let path = await desktop.locateApp(name)
+        if let site = OpenRules.sites[AppMatch.flat(name)], path.map({ AppMatch.isCalled(name, $0) }) != true { return .url(site) }
+        return path.map { .path($0) }
     }
 
     // MARK: - Asking

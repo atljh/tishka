@@ -21,7 +21,7 @@ enum OpenRules {
         let lower = t.lowercased()
         // Only these are links. Any other scheme is an odd path or an app nobody has.
         if lower.hasPrefix("http:") || lower.hasPrefix("https:") || lower.hasPrefix("mailto:") { return .url(t) }
-        if lower.hasPrefix("www.") { return .url("https://" + t) }
+        if lower.hasPrefix("www.") || address.matches(t) { return .url("https://" + t) }
         if lower.hasPrefix("file:") {
             if let url = URL(string: t), url.isFileURL, ["", "localhost"].contains(url.host ?? ""), !url.path.isEmpty {
                 return .path(real(url.path, home: home))
@@ -33,6 +33,23 @@ enum OpenRules {
         if t.contains("/") { return .path(real(t.hasPrefix("~/") ? home + t.dropFirst() : t, home: home)) }
         return .app(t)
     }
+
+    /// "github.com", as people say it. Only with endings that are rare in names of files: "readme.md" and "run.sh" could be addresses too.
+    private static let address = HandsPattern(#"^(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+(?:com|org|net|edu|gov|io|ai|dev|tv|me|info|eu|uk|de|fr|es|it|pl|bg|ua|by|kz|ru|su|рф)(?:/\S*)?$"#)
+
+    /// What people call by its name, and what has no app on most Macs. An app of that name comes first.
+    static let sites: [String: String] = [
+        "youtube": "https://www.youtube.com", "ютуб": "https://www.youtube.com", "ютьюб": "https://www.youtube.com", "ютюб": "https://www.youtube.com",
+        "google": "https://www.google.com", "гугл": "https://www.google.com", "gmail": "https://mail.google.com", "джимейл": "https://mail.google.com",
+        "googlemaps": "https://www.google.com/maps", "гуглкарты": "https://www.google.com/maps", "googledrive": "https://drive.google.com", "гуглдиск": "https://drive.google.com",
+        "googledocs": "https://docs.google.com", "гуглдокументы": "https://docs.google.com", "googletranslate": "https://translate.google.com", "переводчик": "https://translate.google.com",
+        "github": "https://github.com", "гитхаб": "https://github.com", "wikipedia": "https://www.wikipedia.org", "википедию": "https://ru.wikipedia.org",
+        "reddit": "https://www.reddit.com", "реддит": "https://www.reddit.com", "twitter": "https://x.com", "твиттер": "https://x.com",
+        "instagram": "https://www.instagram.com", "инстаграм": "https://www.instagram.com", "facebook": "https://www.facebook.com", "фейсбук": "https://www.facebook.com",
+        "linkedin": "https://www.linkedin.com", "netflix": "https://www.netflix.com", "нетфликс": "https://www.netflix.com", "amazon": "https://www.amazon.com",
+        "chatgpt": "https://chatgpt.com", "чатгпт": "https://chatgpt.com", "claude": "https://claude.ai", "клод": "https://claude.ai",
+        "yandex": "https://ya.ru", "яндекс": "https://ya.ru", "вконтакте": "https://vk.com", "вк": "https://vk.com",
+    ]
 
     private static let folders = [
         "desktop": "Desktop", "documents": "Documents", "downloads": "Downloads", "applications": "Applications",

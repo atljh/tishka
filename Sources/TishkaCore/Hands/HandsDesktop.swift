@@ -102,6 +102,8 @@ public struct HandsShot: Sendable, Equatable {
     /// nil: switch to the other one.
     func setDarkMode(_ on: Bool?) async throws
     func setDesktopIcons(shown: Bool) async throws
+    /// - Returns: how loud it is now, in hundredths; nil where what plays the sound has no volume to set, as many a television.
+    func setSound(_ sound: MacCommand.Sound) async throws -> Int?
     func listeners(on port: Int) async throws -> [PortListener]
     /// Ask a process to stop (SIGTERM).
     func terminate(_ pid: Int32)
