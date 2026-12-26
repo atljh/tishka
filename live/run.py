@@ -232,7 +232,7 @@ class Server(http.server.BaseHTTPRequestHandler):
             return self.send(json.dumps({"object": "list", "data": [{"id": "fast"}, {"id": "strong"}]}))
         if self.path == "/next":
             return self.send(model.arrivals.pop(0) if model.arrivals else "", "text/plain")
-        if self.path in ("/page.html", "/second.html", "/order.html", "/place.html"):
+        if self.path in ("/page.html", "/second.html", "/order.html", "/place.html", "/many.html"):
             model.pages.append(self.path)
             page = "<title>Second page</title><h1>The second page</h1><p>Forty-two.</p>" if self.path == "/second.html" else (HERE / self.path[1:]).read_text()
             return self.send(page, "text/html; charset=utf-8")
@@ -455,7 +455,13 @@ def home(): return OUT / f"home-{pathlib.Path(sys.argv[0]).stem}"
 def tasks_over():
     """How many tasks have come to their end, by his own log: a task that was stopped sends the model nothing more."""
     log = home() / "tishka.log"
-    return re.findall(r"hands: task (\w+) after \d+ steps", log.read_text()) if log.exists() else []
+    return re.findall(r"hands: task (\w+) (?:after \d+ steps|in \d+ ms)", log.read_text()) if log.exists() else []
+
+
+def commands_over():
+    """The same of what he does without a model: how each ended, and in how many ms from the moment the words had reached him."""
+    log = home() / "tishka.log"
+    return re.findall(r"hands: command (\w+) in (\d+) ms", log.read_text()) if log.exists() else []
 
 
 runs = []   # his processes, the newest last
@@ -744,6 +750,7 @@ def main():
         if here():
             runs[-1].terminate()
         table(ORDINARY)
+        if figures: note("== measured\n" + "\n".join(f"      {n:8.0f} {of:<22} {what}" for what, n, of in figures))
         note("== the result")
         for name, ok, detail in results:
             note("PASS" if ok else "FAIL", name, "" if ok else detail[:900])
@@ -752,7 +759,7 @@ def main():
 
 def scenarios():
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
-                 waits_its_turn, keyboard_back, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, quits, guarded):
+                 waits_its_turn, keyboard_back, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -1891,6 +1898,205 @@ def guarded():
     finally:
         app.terminate()
         subprocess.run(["defaults", "delete", "app.tishka.Tishka", "EnablePasteboardPrivacyDeveloperPreview"])   # the films are of him as he is
+
+
+# --- how fast he is, and what he does without a model ------------------------------------------------------------------
+
+COUNTER = pathlib.Path("/tmp/live/counter.log")
+COLOURS = ["Red", "Green", "Blue", "White", "Black", "Grey", "Pink", "Gold", "Brown", "Violet", "Orange", "Silver"]
+OLD = "LIVE_OLD" in os.environ   # an app from before he could do anything without a model
+figures = []   # (what, how many, of what)
+
+
+def figure(what, number, of): figures.append((what, number, of)); note(f"   MEASURED {what}: {number:.0f} {of}")
+
+
+def counter():
+    """The app that writes down when what was pressed, new and in front."""
+    close("Counter")
+    COUNTER.unlink(missing_ok=True)
+    subprocess.run(["open", "/tmp/live/Counter.app"])
+    if not until(lambda: windows("Counter"), 20): raise RuntimeError("the counting app did not come")
+    nap(1)
+
+
+def pressed(since=0):
+    """What the counting app has seen pressed, each with its moment by the Mac's clock."""
+    seen = [line.split(" ", 1) for line in COUNTER.read_text().splitlines()] if COUNTER.exists() else []
+    return [(float(t), what) for t, what in seen if float(t) >= since]
+
+
+def said(since=0):
+    """The same of the page with many links."""
+    seen = [s.split(" ", 1)[1].rsplit(" ", 1) for s in model.said if s.startswith("many ")]
+    return [(float(t), what) for what, t in seen if float(t) >= since]
+
+
+def command(words, seconds=12, during=lambda: None, seen=pressed):
+    """Something he does without a model: when Return went down, how it ended, and what was pressed after it."""
+    model.begin(words, None)   # should it reach a model after all, that one does nothing
+    before = len(commands_over())
+    at = ask(words)
+    during()
+    until(lambda: len(commands_over()) > before, seconds)
+    state, ms = (commands_over()[before:] or [("nothing", "0")])[0]
+    nap(0.4)
+    if state != "done" and model.over.wait(6 * SLOW): nap(1)   # what he has not found is a model's, and the next words wait for its answer
+    did = seen(at)
+    note(f"   “{words}”: {state} in {ms} ms; pressed: " + (", ".join(f"{what} +{(t - at) * 1000:.0f} ms" for t, what in did) or "nothing"), "| a model was asked" if model.task.steps or model.over.is_set() else "")
+    return at, state, int(ms), did
+
+
+def a_minute(did):
+    """So many of them would fit into a minute, by the time between the first and the last."""
+    return 60 * (len(did) - 1) / max(did[-1][0] - did[0][0], 0.001) if len(did) > 1 else 0
+
+
+def speed():
+    """How fast he presses, by the clock of what is pressed. Skydive is said to manage 300 clicks a minute: 200 ms each."""
+    counter()
+    if not OLD:
+        note("== one command, by its name")
+        ready("Counter")
+        waits, ms = [], []
+        for name in COLOURS[:6]:
+            at, state, took, did = command(f"press {name}")
+            check(f"speed: “press {name}” presses that, once", state == "done" and [what for _, what in did] == [name], (state, did))
+            waits += [(t - at) * 1000 for t, _ in did[:1]]
+            ms.append(took)
+        if waits: figure("one command, from Return to the press", sorted(waits)[len(waits) // 2], "ms")
+        figure("one command, by his own log", sorted(ms)[len(ms) // 2], "ms")
+
+        note("== twelve in one sentence")
+        for n in range(3):
+            at, state, took, did = command(", ".join(f"press {name}" for name in COLOURS))
+            check("speed: twelve in one sentence, each once and in that order", state == "done" and [what for _, what in did] == COLOURS, (state, did))
+            figure("twelve in one sentence", a_minute(did), "a minute")
+        check("speed: a sentence of commands is faster than 300 a minute", min(n for w, n, _ in figures if w == "twelve in one sentence") > 300)
+
+    everything = {}
+    def many(v):
+        yield [plan("Press them all"), *(press(v.need("button", name)) for name in COLOURS)]
+        return "All pressed."
+    def places(v):
+        yield [plan("Click them all"), *(click(e.x, e.y) for e in (v.need("button", name) for name in COLOURS))]
+        return "All clicked."
+    def one_by_one(v):
+        yield [plan("Press them one by one"), press(v.need("button", COLOURS[0]))]
+        for name in COLOURS[1:8]: yield [press(v.need("button", name))]
+        return "All pressed."
+    for name, script, words, wanted in (("many presses", many, "press them all", COLOURS), ("many clicks", places, "click them all", COLOURS), ("one by one", one_by_one, "press them one by one", COLOURS[:8])):
+        for n in range(1 if name == "one by one" else 2):
+            scenario(name, script, words, app="Counter", asks=0)
+            did = pressed(model.task.began)
+            everything[name] = did
+            check(f"{name}: each once and in that order", [what for _, what in did] == wanted, did)
+            figure({"many presses": "a model's twelve presses in one reply", "many clicks": "a model's twelve clicks at a place in one reply", "one by one": "a model that answers at once, a press a reply"}[name], a_minute(did), "a minute")
+            if did: figure(f"{name}, from Return to the first", (did[0][0] - model.task.began) * 1000, "ms")
+    if not OLD:
+        for name in ("many presses", "many clicks"): check(f"{name}: faster than 300 a minute", a_minute(everything[name]) > 300, f"{a_minute(everything[name]):.0f}")
+
+
+def by_name():
+    """What he finds by its name, without a model."""
+    counter()
+    note("== by name")
+    ready("Counter")
+    names = lambda did: [what for _, what in did]
+    def one(words, *wanted, state="done", **more):
+        at, ended, ms, did = command(words, **more)
+        check(f"by name: “{words}”", ended == state and names(did) == list(wanted), (ended, did, island()[-700:] if ended != state else ""))
+        return at, ms, did
+
+    one("press Never", state="failed")                     # nobody has opened that menu yet
+    one("press Stamp", "Stamp")
+    one("open the Lab menu and press Stamp", "Stamp")
+    check("by name: the menu is gone after it", until(lambda: not menus(), 3))
+    one("open the Lab menu")
+    check("by name: the menu is open", until(menus, 3))
+    picture("lab-menu")
+    user("key", "escape")
+    until(lambda: not menus(), 3)
+    one("press Never", state="failed")
+    one("press Shy", state="failed")                       # its menu has said so by now
+    one("press Later and press Fresh", "Later", "Fresh")   # that one comes 0.6 s after it
+    one("press Shy", "Shy")                                # it can be chosen since "Later", and its menu does not know
+    one("press Slow and press Slow and press Slow", "Slow", "Slow", "Slow")   # greyed out for 0.15 s after each
+    one("press the Size button and choose Large", "Size Large")
+    one("press the Size button")
+    check("by name: the choice is open", until(menus, 3))
+    user("key", "escape")
+    until(lambda: not menus(), 3)
+    one("press Remember me", "Remember me")
+    one("type Berlin in the City field")
+    city = user("find", "Counter", "AXTextField", "City") or ""
+    check("by name: the word is in its field", "Berlin" in city, city)
+    one("press Shuffle", "Shuffle")
+    for words in ("press Red", "press Xylophone"):         # there are two now of the one, and none of the other
+        one(words, state="failed")
+        check(f"by name: “{words}” is left to a model", model.over.is_set())
+
+    def allow():
+        if check("by name: Send asks", until(lambda: questions.up, 10)): answer(True)
+    one("press Send", "Send", during=allow, seconds=20)
+
+    long = ("all work and no play makes Jack a dull boy " * 14).strip()
+    subprocess.run(["open", "-a", "TextEdit", str(DOCS / "live.txt")])
+    ready("TextEdit")
+    at, state, ms, _ = command(f"type {long}", seconds=30)
+    check("by name: a long text is there whole", state == "done" and long in text(), (state, len(text()), len(long)))
+    if ms: figure("typing", len(long) / (ms / 1000), "characters a second")
+
+
+def on_pages():
+    """The same in browsers, on a page of three thousand links, as they are started by anybody: nothing asks for their tree beforehand."""
+    names = lambda did: [what for _, what in did]
+    for browser in ("Safari", "Chrome"):
+        note(f"== on a page, {browser}")
+        name, start = BROWSERS[browser]
+        close(name)
+        subprocess.Popen([w for w in start if w != "--force-renderer-accessibility"] + [f"{BASE}/many.html"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        until(lambda: windows(name), 40)
+        nap(4)
+        ready(name)
+        for words, wanted in (("press Tick", ["ticked"]), ("press Entry 7", ["link 7"]), ("press Entry 1500", ["link 1500"]), ("press Tock", ["tocked"]), ("press Tick and press Entry 3 and press Tick", ["ticked", "link 3", "ticked"])):
+            at, state, ms, did = command(words, seen=said)
+            check(f"{browser}: “{words}”", state == "done" and names(did) == wanted, (state, did))
+            if state == "done": figure(f"{browser}, “{words}”", ms, "ms")
+        at, state, ms, did = command("press Nowhere", seen=said)
+        figure(f"{browser}, a name that is not there", ms, "ms")
+        picture(f"many-{browser}")
+
+
+def in_a_row():
+    """Sentences of several commands, in the apps that everybody has."""
+    note("== in a row")
+    ready("TextEdit")
+    at, state, ms, _ = command("open Calculator and press 1 and press 2 and press multiply and press 7 and press equals", seconds=25)
+    shown = user("tree", "Calculator", 14, quiet=True) or ""
+    check("in a row: 84 on the calculator", state == "done" and "84" in shown, (state, ms, shown[-600:]))
+    figure("Calculator opened and six keys pressed", ms, "ms")
+    close("Calculator")
+
+    model.pages.clear()
+    subprocess.run(["open", "-a", "Safari"])
+    ready("Safari")
+    at, state, ms, _ = command(f"press cmd+l, type 127.0.0.1:{PORT}/second.html and press Return", seconds=25)
+    check("in a row: the page was opened", state == "done" and until(lambda: "/second.html" in model.pages, 8), (state, ms, model.pages))
+    figure("an address typed and opened", ms, "ms")
+
+    ready("TextEdit")
+    before = len(windows("TextEdit"))
+    at, state, ms, _ = command("new window and type Buy milk")
+    check("in a row: a new window with those words", state == "done" and until(lambda: len(windows("TextEdit")) > before, 5) and "Buy milk" in text(), (state, len(windows("TextEdit")), before, text()[-80:]))
+    at, state, ms, _ = command("press cmd+z and close the window", seconds=20)
+    note("   closed:", state, ms, "windows", len(windows("TextEdit")), "of", before)
+    picture("in-a-row")
+    if spot("TextEdit", "AXButton", "Delete"): user("press", "TextEdit", "AXButton", "Delete")
+
+    at, state, ms, _ = command("quit TextEdit", seconds=25)
+    check("in a row: TextEdit has quit", state == "done" and until(lambda: subprocess.run(["pgrep", "-x", "TextEdit"], capture_output=True).returncode, 8), (state, ms))
+    note_up()
 
 
 def quits():

@@ -15,19 +15,24 @@ jobs:
       fail-fast: false
       matrix:
         machine: [xcode-27, macos-latest]   # macOS 27 and macOS 26
+        # The parts of live/run.py to run, by the names of their functions; with "" it is all of them, the probes and the films as well.
+        # "old": only how fast he was before he could do anything by himself.
+        parts: ["speed by_name on_pages in_a_row", old]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 75
     env:
       LIVE_OUT: ${{ github.workspace }}/out
       LIVE_APP: ${{ github.workspace }}/dist/Tishka.app
       LIVE_USER: /tmp/live/user
-      # The parts of live/run.py to run, by the names of their functions. With none it is all of them, the probes and the films as well.
-      PARTS: "finder often covered_twice yes_under_his_card a_label hangs quits"
+      PARTS: ${{ matrix.parts == 'old' && 'speed' || matrix.parts }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - run: sw_vers; swift --version; uname -m; mkdir -p "$LIVE_OUT" /tmp/live
+      - name: As he was before
+        if: matrix.parts == 'old'
+        run: git checkout 3a15455 -- Sources Package.swift scripts && echo LIVE_OLD=1 >> "$GITHUB_ENV"
       - name: Let the drop and the ring be filmed, him say what the system tells him, and the script judge
         run: live/patch.sh
       - run: scripts/build-app.sh
@@ -35,7 +40,11 @@ jobs:
       - name: Tools
         id: tools
         run: |
-          for tool in user $([ -n "$PARTS" ] || echo monitor focus); do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift; done
+          for tool in user counter $([ -n "$PARTS" ] || echo monitor focus); do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift & done; wait
+          mkdir -p /tmp/live/Counter.app/Contents/MacOS && mv /tmp/live/counter /tmp/live/Counter.app/Contents/MacOS/Counter
+          plutil -create xml1 /tmp/live/Counter.app/Contents/Info.plist
+          for pair in CFBundleExecutable=Counter CFBundleIdentifier=app.tishka.Counter CFBundleName=Counter CFBundlePackageType=APPL; do plutil -insert "${pair%%=*}" -string "${pair#*=}" /tmp/live/Counter.app/Contents/Info.plist; done
+          codesign --force --sign - /tmp/live/Counter.app
           /tmp/live/user modes
           defaults write com.apple.universalaccess reduceMotion -bool false || true
           defaults write -g ApplePersistenceIgnoreState -bool true
@@ -63,7 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: live-${{ matrix.machine }}
+          name: live-${{ matrix.machine }}-${{ strategy.job-index }}
           path: |
             out
             !out/**/*.sock
