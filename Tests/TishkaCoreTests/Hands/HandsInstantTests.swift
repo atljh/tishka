@@ -413,6 +413,18 @@ import Testing
         #expect(rig.desktop.inputs == [.click(at: CGPoint(x: 40, y: 50), button: .left, count: 1, modifiers: [])])
     }
 
+    /// The date of a reminder on macOS 27: the field has a name, and what lies in the middle of it has none.
+    @Test func whatLiesThereWithoutANameIsCalledAsTheyCalledIt() async {
+        rig.show([button(1, "Add Date", role: "AXTextField"), button(2, "Send", role: "AXTextField")])
+        rig.desktop.covered = [1: false, 2: false]
+        rig.desktop.hit = { _ in HandsTarget(role: "AXGroup", app: "Reminders") }
+        #expect(await rig.tell("press add date") == "Pressed “Add Date”.")
+        #expect(rig.questions.isEmpty && rig.desktop.inputs.count == 1)
+        rig.answers = [false]
+        _ = await rig.tell("press send")
+        #expect(rig.questions == ["Click “Send” in Reminders?"] && rig.desktop.inputs.count == 1)
+    }
+
     @Test func aPasswordManagerIsLeftAlone() async {
         rig.desktop.front = HandsApp(name: "Passwords", bundleID: "com.apple.Passwords", pid: 7)
         #expect(await rig.tell("press copy password") == "I don't touch password managers, so you need to do that yourself.")
@@ -596,11 +608,16 @@ import Testing
         #expect(open == 1 && rig.desktop.opened.count == 1 && outcome.actions == ["Opening Notes", "Pressing “Item 2”"] && outcome.notes == ["Written."])
         #expect(rig.llm.text(1).contains("Front app: Notes.") && rig.llm.text(1).contains("Done so far:\n0. opened Notes\n"))
         #expect(rig.last?.icon == nil && rig.desktop.meant == ["Notes"], "a model was at it")
+        // The rest reads like a command as well, and there is no app called "text".
+        rig.desktop.opened = []
+        for task in ["Open Notes and center the text", "open Notes and move text to the left"] { _ = await rig.engine.run(task: task) }
+        #expect(rig.desktop.opened.count == 2 && rig.llm.requests.count == 4)
+        (rig.desktop.opened, rig.desktop.meant) = ([.path("")], [])
         // Of what is no app, and of what opens nothing, only the model can tell.
         for task in ["Open Xyzzy and write a poem", "write a poem and open Notes", "Open note 5 and write a poem", "Open the note and write a poem", "Open the note"] {
             _ = await rig.engine.run(task: task)
         }
-        #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 7, "\(rig.desktop.meant)")
+        #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 9, "\(rig.desktop.meant)")
     }
 
     /// The chat asks this before it hands a sentence over: only what is called just that is beyond doubt.
@@ -715,7 +732,7 @@ import Testing
     // MARK: - Mac commands
 
     @Test func macCommandsComeFirst() async {
-        rig.engine.musicControl = { $0 == "next" ? "Midnight City" : nil }
+        rig.engine.musicControl = { command, _ in command == "next" ? "Midnight City" : nil }
         #expect(await rig.tell("next") == "Now: Midnight City.")
         #expect(await rig.tell("next tab") == "Done.")
         #expect(rig.desktop.inputs.count == 1)
@@ -896,8 +913,8 @@ import Testing
 
     @Test func musicGoesThroughWhateverIsConnected() async {
         #expect(await rig.tell("pause the music") == "I can't control music yet.")
-        rig.engine.musicControl = { [mac = rig.mac] command in
-            mac.calls.append(command)
+        rig.engine.musicControl = { [mac = rig.mac] command, player in
+            mac.calls.append(command + (player?.name ?? ""))
             return command == "previous" ? nil : "Midnight City\nM83"
         }
         #expect(await rig.tell("pause") == "Paused Midnight City M83.")

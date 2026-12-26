@@ -136,6 +136,8 @@ extension HandsEngine {
             }
         case .click(let at, _, _, _):
             scene.target = await desktop.inspect(at: at) ?? HandsTarget()
+            // A nameless part of what was to be pressed (`clickSpot`) goes by the name of the whole.
+            if scene.target.name == nil, let id = run.clicksFor { scene.target.name = await desktop.inspect(element: id)?.name }
         case .drag(let from, let to, _):
             scene.target = await desktop.inspect(at: to) ?? HandsTarget()
             scene.source = await desktop.inspect(at: from) ?? HandsTarget()
