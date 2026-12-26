@@ -30,7 +30,7 @@ import CoreGraphics
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
     /// Not set: he says he cannot control music yet.
-    public var musicControl: (@MainActor (String) async -> String?)?
+    public var musicControl: (@MainActor (String, MusicPlayer?) async -> String?)?
 
     /// - Parameters:
     ///   - work: what he is doing right now, for the island's working view; nil when a task is over.
@@ -128,12 +128,15 @@ import CoreGraphics
         self.half = nil
         return await lifecycle(task, asked: asked, own: false) { run in
             run.before = before
-            let whole = InstantCommand.steps(task)
+            var steps: [InstantStep]?, whole = false
+            if half == nil, let commands = InstantCommand.steps(task) { steps = await self.resolve(commands); whole = steps != nil }
+            // "Open Pages and center the text" only reads like commands, and Pages is there all the same.
+            if half == nil, steps == nil, let commands = InstantCommand.opening(task) { steps = await self.resolve(commands, byName: true) }
             // What is done of it already is not done twice.
-            if let half { (run.history, run.acted) = (half.history, half.acted) } else if let commands = whole ?? InstantCommand.opening(task), let steps = await self.resolve(commands, byName: whole == nil) {
+            if let half { (run.history, run.acted) = (half.history, half.acted) } else if let steps {
                 let can = await self.choose(run)
-                run.instant = whole != nil
-                if whole != nil {
+                run.instant = whole
+                if whole {
                     do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch {}
                 } else if can.hasHands {   // what it begins with is open before a model has read the rest
                     try await self.setup(run, needScreen: true)

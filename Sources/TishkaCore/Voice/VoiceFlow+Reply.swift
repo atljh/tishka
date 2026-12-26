@@ -37,7 +37,7 @@ extension VoiceFlow {
         splitter = SentenceSplitter()
         replying = true
         // A command is done before anybody has said the next one: hands-free listens on.
-        replyDue = InstantCommand.isWhole(text) ? nil : effects.now().addingTimeInterval(Self.replyWait)
+        replyDue = InstantCommand.isCommand(text) ? nil : effects.now().addingTimeInterval(Self.replyWait)
         effects.send(text, { [weak self] in self?.replyText($0, turn: turn) }, { [weak self] in self?.replyEnded(turn: turn) })
         return true
     }

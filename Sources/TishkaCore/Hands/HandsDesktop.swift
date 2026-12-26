@@ -108,6 +108,8 @@ public struct HandsShot: Sendable, Equatable {
     func showDesktop() async throws
     /// false: the app in front has no window, or none that moves.
     func placeWindow(_ place: WindowPlace) async -> Bool
+    /// Tells the window it would move from every other. 0: there is none.
+    func frontWindow() async -> Int
     /// - Returns: how loud it is now, in hundredths; nil where what plays the sound has no volume to set, as many a television.
     func setSound(_ sound: MacCommand.Sound) async throws -> Int?
     func listeners(on port: Int) async throws -> [PortListener]

@@ -431,6 +431,9 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         if windowless < 0 { calls.append("window \(place)") }
         return windowless < 0
     }
+    /// Which window is in front.
+    var window = 1
+    func frontWindow() async -> Int { window }
     func setSound(_ sound: MacCommand.Sound) async throws -> Int? { try note("sound \(sound)"); return volume }
     /// Each call takes the next list; the last one repeats.
     func listeners(on port: Int) async throws -> [PortListener] {

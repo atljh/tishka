@@ -142,8 +142,7 @@ extension HandsEngine {
 
     /// What the last action did has to show before the next is judged: a space goes to the button that Tab has moved to, and
     /// not to the text it left. That takes milliseconds where it can be seen, and a quarter of a second where nobody can tell.
-    /// - Parameter bringsWindow: one is sure to come up, however long it takes.
-    func settle(after last: HandsAction, before next: HandsAction, _ run: HandsRun, bringsWindow: Bool = false) async throws {
+    func settle(after last: HandsAction, before next: HandsAction, _ run: HandsRun) async throws {
         let before = run.keyboard
         switch last {
         case .type(let text), .typeInto(_, let text, _):
@@ -163,7 +162,7 @@ extension HandsEngine {
                 if case .click(let at, _, _, _) = next, at != there { return }
                 return try await pause(pauses.click)
             }
-            try await until(bringsWindow ? HandsLimits.coming : pauses.settle) {
+            try await until(pauses.settle) {
                 guard let now = await self.desktop.inspect(at: nil) else { return false }
                 return now.element != before?.element || now.role != before?.role || now.name != before?.name
             }

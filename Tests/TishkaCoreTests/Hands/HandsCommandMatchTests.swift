@@ -10,7 +10,7 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
     @Test(arguments: [
         ("Open Safari.", InstantCommand.open("Safari")), ("open the Calculator app", .open("Calculator")), ("please open Safari", .open("Safari")),
         ("open https://example.com/a?b=c", .open("https://example.com/a?b=c")), ("open ~/Downloads", .open("~/Downloads")),
-        ("open www.apple.com", .open("www.apple.com")), ("launch Xcode!", .open("Xcode")), ("start Music", .open("Music")),
+        ("open the Music folder", .open("~/Music")), ("open www.apple.com", .open("www.apple.com")), ("launch Xcode!", .open("Xcode")), ("start Music", .open("Music")),
         ("open the Downloads folder", .open("Downloads")), ("open settings?", .open("settings")), ("switch to Mail", .open("Mail")), ("open Mail for me", .open("Mail")), ("open the calendar", .open("calendar", whole: true)), ("открой мне почту", .open("почту")), ("go back to Slack", .open("Slack")),
         ("Close Notion.", .quit("Notion")), ("quit the Music app", .quit("Music")), ("exit Slack", .quit("Slack")),
         ("scroll down", .scroll(.down, amount: 6)), ("scroll down a bit", .scroll(.down, amount: 2)), ("Scroll Up a little!", .scroll(.up, amount: 2)),
@@ -200,6 +200,7 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("google copy and paste", "https://www.google.com/search?q=copy%20and%20paste"), ("Google Maps", "Google Maps"),
         // A side is one of the words there, and no place for a window.
         ("google hotels next to the Eiffel Tower", "https://www.google.com/search?q=hotels%20next%20to%20the%20Eiffel%20Tower"), ("google pain on the left side", "https://www.google.com/search?q=pain%20on%20the%20left%20side"),
+        ("google chat gpt on the web", "https://www.google.com/search?q=chat%20gpt%20on%20the%20web"), ("google keep calm and carry on", "https://www.google.com/search?q=keep%20calm%20and%20carry%20on"),
         ("search YouTube for parking on the right", "https://www.youtube.com/results?search_query=parking%20on%20the%20right"), ("загугли ёж справа", "https://www.google.com/search?q=%D1%91%D0%B6%20%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%B0"),
         ("google things to do this weekend", "https://www.google.com/search?q=things%20to%20do%20this%20weekend"), ("google is it safe to eat", "https://www.google.com/search?q=is%20it%20safe%20to%20eat"),
         ("открой ютуб найди там ёж", "https://www.youtube.com/results?search_query=%D1%91%D0%B6"), ("загугли ёж сделай", "https://www.google.com/search?q=%D1%91%D0%B6%20%D1%81%D0%B4%D0%B5%D0%BB%D0%B0%D0%B9"),
@@ -255,7 +256,13 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         #expect(InstantCommand.opening("Tishka, open example.com then read the news to me") == [.open("example.com")])
         #expect(InstantCommand.opening("open Mail, write a letter to Ana and send it") == [.open("Mail")] && InstantCommand.opening("Open the message and reply") == [.open("message", whole: true)])
         // One of theirs, whatever app is called so.
-        for said in ["Open the photo and rotate it", "Open the screenshot and then crop it", "открой фото и обрежь его", "Photos on the left, but nobody can see them"] { #expect(InstantCommand.opening(said) == nil, "\(said)") }
+        for said in ["Open the photo and rotate it", "Open the screenshot and then crop it", "открой фото и обрежь его", "Photos on the left, but nobody can see them", "Open the photos and send all of them to Ana",
+                     "open the photos and please send them", "открой фото и отправь все из них Анне"] {
+            #expect(InstantCommand.opening(said) == nil, "\(said)")
+            // Nor while it is still being said.
+            let words = said.split(separator: " ")
+            #expect(!words.indices.contains { InstantCommand.begun(words[...$0].joined(separator: " ")) > 0 }, "\(said)")
+        }
         for said in ["open Notes", "press Save and write a list", "find Notes and open it", "write a list, open Notes", "open my email to Ana and answer it", ""] {
             #expect(InstantCommand.opening(said) == nil || InstantCommand.opening(said) == [.open("my email")], "\(said)")
         }
