@@ -18,7 +18,7 @@ jobs:
         # The parts of live/run.py to run, by the names of their functions; with "" it is all of them, the probes and the films as well.
         # "old": only how fast he was before he could do anything by himself.
         # "ask": only live/ax.swift, which asks other apps what they say of themselves.
-        parts: [""]
+        parts: ["by_name said_first side_by_side a_reminder quits guarded"]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 75
     env:

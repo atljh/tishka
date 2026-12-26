@@ -2188,6 +2188,7 @@ def said_first():
         command(words, seconds=5)
         check(f"said first: “{words}” is left to a model", model.over.is_set() and text() == was, (model.over.is_set(), text()[-80:]))
     ready("TextEdit")
+    user("key", "cmd+down")   # a note that has just been opened has its cursor at the top
     _, state, ms, _ = command("type sales went up and down")
     check("said first: a text goes on until they plainly say what to do", state == "done" and until(lambda: text().endswith("sales went up and down"), 5), (state, ms, text()[-80:]))
     _, state, ms, _ = command("press Delete 4 times")
@@ -2195,6 +2196,7 @@ def said_first():
     figure("“press Delete 4 times”", ms, "ms")
     ready("TextEdit")
     went("open YouTube", "Safari", "youtube.com")
+    close("Google Chrome")   # the parts before have left tabs in it
     subprocess.Popen([*CHROME, f"{BASE}/other.html"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     until(lambda: windows("Google Chrome"), 40)
     nap(4)
