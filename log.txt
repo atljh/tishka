@@ -37,3 +37,8 @@ motion reduced: false GPU: Apple Paravirtual device
  272.64     8 -> after 6.9 s: {"shown": true} 
  362.73     nothing more comes from him
  362.73     it did not end; Esc twice
+ 426.50     the film: filmed 199.0 s, 7383930 bytes
+ 426.52     PASS folder: filmed (filmed 199.0 s, 7383930 bytes)
+ 426.88     the text: 'Eggs\nХлеб\nСыр\nяблоки\n' | sent: []
+ 426.88     PASS folder: it is done (I made a folder called Invoices in your Documents.)
+ 432.72  == order: “order two boxes of paper and a stapler here, my name is Ana Petrova”
