@@ -2245,9 +2245,20 @@ def said_first():
     went("open the Sound settings", "System Settings", "title=Sound")
     went("открой настройки клавиатуры", "System Settings", "title=Keyboard")
     ours = lambda: [w for w in windows() if w.layer == "0" and w.owner in ("TextEdit", "Google Chrome", "System Settings", "Safari", "Counter")]
+    def in_sight():   # of each window: how much of it is on the screen, in hundredths
+        sx, sy, sw, sh = map(int, user("visible").split())
+        out = []
+        for w in ours():
+            x, y, ww, wh = map(int, re.match(r"(-?\d+),(-?\d+) (\d+)x(\d+)", w.frame).groups())
+            out.append(100 * max(0, min(x + ww, sx + sw) - max(x, sx)) * max(0, min(y + wh, sy + sh) - max(y, sy)) // max(ww * wh, 1))
+        return out
+    was = in_sight()
     _, state, ms, _ = command("покажи рабочий стол")
-    check("said first: «покажи рабочий стол» leaves no window", state == "done" and until(lambda: not ours(), 8), (state, ms, listed(ours())))
+    check("said first: «покажи рабочий стол» sweeps every window aside", state == "done" and until(lambda: max(in_sight(), default=0) < 20, 8), (state, ms, was, in_sight(), listed(ours())))
+    figure("“покажи рабочий стол”", ms, "ms")
     picture("first-desktop")
+    _, state, ms, _ = command("верни окна")
+    check("said first: «верни окна» brings them back", state == "done" and until(lambda: in_sight() == was, 8), (state, ms, was, in_sight()))
     note("   in front now:", user("front"), "| he says:", says())
     went("open TextEdit", "TextEdit", "lines.txt")
     _, state, ms, _ = command("mission control")
@@ -2259,8 +2270,9 @@ def said_first():
     subprocess.run(["open", "-a", "Notes"])
     until(lambda: windows("Notes"), 20)
     nap(3)
-    for name in ("Continue", "Get Started", "Not Now", "OK"):
-        if user("find", "Notes", "AXButton", name, quiet=True): note("   Notes for the first time:", name, user("press", "Notes", "AXButton", name)); nap(2)
+    for name in ("Continue", "Get Started", "Not Now", "OK", "", "Cancel"):   # with the first note it asks for iCloud
+        if not name: user("key", "cmd+n"); nap(3)
+        elif user("find", "Notes", "AXButton", name, quiet=True): note("   Notes for the first time:", name, user("press", "Notes", "AXButton", name)); nap(2)
     ready("TextEdit")
     went("new note and type milk and honey", "Notes", "milk and honey")
 
@@ -2273,6 +2285,68 @@ def said_first():
         if has: check(f"said first: “{words}”", state == "done" and wanted in now, (state, ms, now))
         else: note(f"   “{words}”:", state, ms, now, "| he says:", island()[-200:].replace("\n", " / "))
     close("Google Chrome")
+
+
+def side_by_side():
+    """Windows where he is told to put them, and what the Mac does by itself in one row with the rest."""
+    note("== windows side by side")
+    x, y, w, h = map(int, user("visible").split())
+    half = round(w / 2)
+    left, right, full, top = (x, y, half, h), (x + half, y, w - half, h), (x, y, w, h), (x, y, w, round(h / 2))
+    note("   the screen without the menu bar and the Dock:", (x, y, w, h))
+    frame = lambda app: next((tuple(map(int, re.match(r"(-?\d+),(-?\d+) (\d+)x(\d+)", v.frame).groups())) for v in windows(app) if v.layer == "0"), None)
+    near = lambda a, b: bool(a) and all(q is None or abs(p - q) <= 3 for p, q in zip(a, b))
+    def put(words, wanted):
+        _, state, ms, _ = command(words, seconds=25)
+        good = until(lambda: all(near(frame(app), to) for app, to in wanted.items()), 4)
+        check(f"windows: “{words}”", state == "done" and good, (state, ms, {app: frame(app) for app in wanted}, wanted))
+        figure(f"windows: “{words}”", ms, "ms")
+    ready("TextEdit")
+    was = frame("TextEdit")
+    put("window left", {"TextEdit": left})
+    put("окно вправо", {"TextEdit": right})
+    put("maximize", {"TextEdit": full})
+    put("top half", {"TextEdit": top})
+    put("поставь окно по центру", {"TextEdit": (x, y + round((h - top[3]) / 2), w, top[3])})
+    subprocess.run(["open", "-g", "-a", "Safari"])
+    until(lambda: windows("Safari"), 30)
+    put("Safari on the left and TextEdit on the right", {"Safari": left, "TextEdit": right})
+    picture("windows-two")
+    put("сафари справа текст эдит слева", {"Safari": right, "TextEdit": left})
+    close("Calculator")
+    put("open Calculator and center the window", {"Calculator": (None, None, None, None)})
+    c = frame("Calculator")
+    check("windows: the calculator that has just come up is in the middle", c and abs(c[0] + c[2] / 2 - (x + w / 2)) <= 3 and abs(c[1] + c[3] / 2 - (y + h / 2)) <= 3, c)
+    put("Calculator on the right", {"Calculator": (x + half, y, None, None)})   # it has one size only
+    # A browser's windows glide while it is told that somebody reads its screen.
+    subprocess.Popen(CHROME + ["about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    until(lambda: windows("Google Chrome"), 60)
+    nap(3)
+    note("   Chrome is told that somebody reads:", user("read", "Google Chrome", "on"))
+    nap(3)
+    put("Google Chrome on the left and TextEdit on the right", {"Google Chrome": left, "TextEdit": right})
+    note("   Chrome still knows it:", user("read", "Google Chrome"))
+    user("read", "Google Chrome", "off")
+    picture("windows-chrome")
+    close("Google Chrome")
+    loud = lambda: subprocess.run(["osascript", "-e", "get volume settings"], capture_output=True, text=True).stdout.strip()
+    dark = lambda: subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"], capture_output=True, text=True).stdout.strip() == "Dark"
+    _, state, ms, _ = command("volume 30, dark mode and open TextEdit")
+    check("windows: “volume 30, dark mode and open TextEdit”", state == "done" and until(dark, 5) and ("volume:30," in loud() or "missing" in loud()) and user("front") == "TextEdit", (state, ms, dark(), loud(), user("front")))
+    figure("“volume 30, dark mode and open TextEdit”", ms, "ms")
+    _, state, ms, _ = command("светлая тема и громкость 50")
+    check("windows: «светлая тема и громкость 50»", state == "done" and until(lambda: not dark(), 5) and ("volume:50," in loud() or "missing" in loud()), (state, ms, dark(), loud()))
+    # What a window that fills a space of its own makes of it.
+    _, state, ms, _ = command("full screen")
+    nap(3)
+    note("   in full screen:", state, frame("TextEdit"))
+    _, state, ms, _ = command("window left")
+    nap(3)
+    note("   “window left” there:", state, ms, frame("TextEdit"), "| he says:", island()[-200:].replace("\n", " / "))
+    picture("windows-full")
+    if (frame("TextEdit") or full)[2] >= width(): user("key", "ctrl+cmd+f"); nap(3)
+    note("   out of it:", frame("TextEdit"))
+    user("place", "TextEdit", *was)
 
 
 def quits():

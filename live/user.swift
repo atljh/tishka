@@ -270,6 +270,13 @@ case "place":
         AXUIElementSetAttributeValue(window as! AXUIElement, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
     }
     print(line(window as! AXUIElement))
+case "visible":   // what the menu bar and the Dock leave of the screen, counted from the top
+    let s = NSScreen.screens[0]
+    print(Int(s.visibleFrame.minX), Int(s.frame.maxY - s.visibleFrame.maxY), Int(s.visibleFrame.width), Int(s.visibleFrame.height))
+case "read":   // whether an app is told that somebody reads its screen
+    let e = app(arg(1)).0
+    if args.count > 2 { AXUIElementSetAttributeValue(e, "AXEnhancedUserInterface" as CFString, arg(2) == "on" ? kCFBooleanTrue : kCFBooleanFalse) }
+    print(copy(e, "AXEnhancedUserInterface").map { "\($0)" } ?? "nil")
 case "film":
     let film = Film()
     signal(SIGINT, SIG_IGN)
