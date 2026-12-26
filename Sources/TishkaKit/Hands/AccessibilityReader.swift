@@ -349,6 +349,10 @@ final class AccessibilityReader: @unchecked Sendable {
     static func put(_ place: WindowPlace, windowOf pid: pid_t, on screens: [CGRect]) -> Bool {
         let app = app(pid)
         guard let window = element(copy(app, kAXFocusedWindowAttribute) ?? copy(app, kAXMainWindowAttribute)) else { return false }
+        // While an app is told that somebody reads its screen, its windows glide, and take no second word on the way.
+        let read = "AXEnhancedUserInterface" as CFString, isRead = copy(app, read as String) as? Bool == true
+        if isRead { AXUIElementSetAttributeValue(app, read, kCFBooleanFalse) }
+        defer { if isRead { AXUIElementSetAttributeValue(app, read, kCFBooleanTrue) } }
         func now() -> CGRect? { copy(window, kAXPositionAttribute).flatMap { position in copy(window, kAXSizeAttribute).flatMap { frame(position, $0) } } }
         func shared(_ screen: CGRect, _ frame: CGRect) -> CGFloat { let part = screen.intersection(frame); return part.width * part.height }
         guard let was = now(), let screen = screens.max(by: { shared($0, was) < shared($1, was) }) else { return false }

@@ -92,8 +92,11 @@ public enum InstantCommand: Sendable, Equatable {
         if newNote.matches(t) { return [.open("Notes"), shortcut(.command, "n")] }
         if let what = onPage.groups(t)?.dropFirst().compactMap({ $0 }).first, let words = typed(what, into: nil) { return [shortcut(.command, "f"), words] }
         if let command = MacCommand.match(text), command.joins { return [.mac(command)] }
-        if let m = aside.groups(t), let what = m[1] ?? m[3], let side = (m[2] ?? m[4]).flatMap(WindowPlace.init(said:)) { return [.open(what), .mac(.place(side))] }
-        if let m = beside.groups(t), let one = m[1] ?? m[3], let other = m[2] ?? m[4] { return [.open(one), .mac(.place(.left)), .open(other), .mac(.place(.right))] }
+        if let m = aside.groups(t)?.dropFirst().compactMap({ $0 }), let side = WindowPlace(said: m[1]) {
+            let first: [InstantCommand] = [.open(m[0]), .mac(.place(side))]
+            return m.count < 3 ? first : match(m[2]).map { first + $0 }   // nobody hears a comma between them
+        }
+        if let m = beside.groups(t)?.dropFirst().compactMap({ $0 }) { return [.open(m[0]), .mac(.place(.left)), .open(m[1]), .mac(.place(.right))] }
         guard let m = again.groups(t), let one = m[1].flatMap(one), one.canRepeat else { return one(text).map { [$0] } }
         let times = m[2].map { SpokenName.number($0) ?? 0 } ?? (m[3] == nil ? 3 : 2)
         return (1...20).contains(times) ? Array(repeating: one, count: times) : nil
@@ -107,12 +110,16 @@ public enum InstantCommand: Sendable, Equatable {
     private static let again = HandsPattern(#"^(.+?)\s+(?:(\S+)\s+(?:times|раза?)|(twice|дважды)|thrice|трижды)$"#)
     private static let newNote = HandsPattern(#"^(?:(?:make |create |start )?(?:a )?new note|(?:make|create|start) a note|нов(?:ая|ую) заметк[ау]|(?:создай|сделай|начни|добавь) (?:новую )?заметку)$"#)
 
-    /// An app and where its window goes. "Press the button on the right" names no app.
+    /// An app and where its window goes. "Press the button on the right" names no app, and "what is on the left" is a question.
     private static let aside = HandsPattern(
-        #"^(?!(?:press|click|tap|hit|choose|select|type|scroll|look|go|turn)\b)(?:(?:put|move|place|snap|tile|open|show) )?(?:the )?(.+?) (?:to|on) the (left|right)(?: (?:half|side))?(?: of the screen)?$"#
-            + #"|^(?!(?:наж|жм|клик|щ[её]лк|тапн|ткн|выб|введ|напеч|прокр|лист|посм|повер)\w+)(?:(?:поставь|перемести|помести|размести|открой|покажи) )?(.+?) (слева|справа|влево|вправо)$"#)
+        #"^\#(named.en)(?:(?:open|show) )?(?:the )?"#
+            + #"(?:(?:put|move|place|snap|tile) (.+?) (?:(?:to|on) the )?|(.+?) (?:to|on) the )(left|right)(?: (?:half|side))?(?: of the screen)?(?:,? (?:and )?(.+))?$"#
+            + #"|^\#(named.ru)(?:(?:поставь|перемести|помести|размести|открой|покажи) )?(.+?) (слева|справа|влево|вправо|налево|направо)(?:,? (?:(?:а|и) )?(.+))?$"#)
     private static let beside = HandsPattern(
-        #"^(?:(?:put|open|show|place|tile|arrange) )?(.+?) and (.+?) side by side$|^(?:(?:открой|поставь|покажи|размести|расположи) )?(.+?) и (.+?) (?:рядом|бок о бок)$"#)
+        #"^\#(named.en)(?:(?:put|open|show|place|tile|arrange) )?(?:(.+?) and (.+?) side by side|(.+?) next to (.+))$|^split (?:the )?screen (?:between |with )?(.+?) and (.+)$"#
+            + #"|^\#(named.ru)(?:(?:открой|поставь|покажи|размести|расположи) )?(?:(.+?) и (.+?) (?:рядом|бок о бок)|рядом (.+?) и (.+))$"#)
+    private static let named = (en: #"(?!(?:press|click|tap|hit|choose|select|type|write|scroll|look|go|turn|align|compare|what|who|which|where|it|is)\b)"#,
+                                ru: #"(?!(?:наж|жм|клик|щ[её]лк|тапн|ткн|выб|введ|напеч|напиш|прокр|лист|посм|повер|срав|ид|что|кто|как|где|это)\w*)"#)
 
     /// Only where words are meant: "find the cheapest one on this page" takes a model.
     private static let onPage = HandsPattern(

@@ -42,8 +42,8 @@ public enum AppMatch {
     }
 
     /// "Close it" points at something that only a model can work out. No app is called that, though iTerm begins with it.
-    private static let pointing: Set<String> = ["it", "this", "that", "them", "these", "those", "all", "everything",
-                                                "это", "этот", "эту", "эти", "все", "его", "ее", "их"]
+    private static let pointing: Set<String> = ["it", "this", "that", "them", "these", "those", "all", "everything", "one",
+                                                "это", "этот", "эту", "эти", "все", "его", "ее", "их", "тот", "ту"]
 
     /// What else a name can be looked for under, one step after the other: "почту" is Почта, and that is Mail.
     static let spoken = [
