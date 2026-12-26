@@ -251,8 +251,8 @@ extension HandsEngine {
             try await mac.setDesktopIcons(shown: true)
             return tr("Desktop icons are back.", "Значки снова на рабочем столе.")
         case .desktop:
-            mac.showDesktop()
-            return tr("There is your desktop.", "Вот рабочий стол.")
+            try await mac.showDesktop()
+            return tr("Done.", "Готово.")   // or the windows are back
         case .music(let what):
             guard let musicControl else { return tr("I can't control music yet.", "Я пока не умею управлять музыкой.") }
             guard let track = await musicControl(what.rawValue)?.oneLine.clipped(80), !track.isEmpty else {

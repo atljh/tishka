@@ -85,9 +85,12 @@ import os
         }
     }
 
-    /// Hidden, as ⌘H does it: a click in the Dock brings an app back, with all of its windows as they were.
-    func showDesktop() {
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular { app.hide() }
+    /// As F11 does it: the windows go to the edges of the screen, and the next time they come back.
+    func showDesktop() async throws {
+        let how = NSWorkspace.OpenConfiguration()
+        how.arguments = ["1"]
+        how.createsNewApplicationInstance = true
+        _ = try await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"), configuration: how)
     }
 
     func setSound(_ sound: MacCommand.Sound) async throws -> Int? {
