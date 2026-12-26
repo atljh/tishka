@@ -452,8 +452,10 @@ them, those in the background included, by their names.
   order for his hands ("open Notes and write a list", "нажми на вторую") is not sent to the chat's model, which would only
   pass it on: his hands get it as it was said, with the last three turns, for "write that down". The chat's model still
   gets what is a question, what names something that is written in `me.md` or calls it "my", for his hands do not know
-  that file, and everything where the model is a local one. History: 20 turns, in memory only. The claims check runs for providers that do not stream. Of what a model declined only what his hands did
-  is kept, or it would get the next messages declined too. What is typed stays in the field until he takes it, also
+  that file, and everything where the model is a local one. Where it passes on all that was said, as it was said, what his
+  hands say last is the answer: it is not asked to say that once more. History: 20 turns, in memory only. The claims check
+  runs for providers that do not stream. Of what a model declined only what his hands did is kept, or it would get the
+  next messages declined too. What is typed stays in the field until he takes it, also
   across Esc, hiding and a change of language. Sent while he is still answering, it goes by itself when he is done,
   unless it is written on or he was stopped: after a stop nothing begins by itself.
 - **Voice.** Apple speech on device, streaming, in the user's language; `AVSpeechSynthesizer` for replies. One

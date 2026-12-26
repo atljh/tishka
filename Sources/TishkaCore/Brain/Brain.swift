@@ -192,11 +192,15 @@ public final class Brain: ChatPort {
         declined = false
         let next = ran.outcome.flatMap { $0.unheard ? $0.added.last : nil }
         if let error = ran.error { reply.tell(error) } else if next == nil {
-            let last = ran.outcome?.notes.last ?? tr("Done.", "Готово.")
-            reply.say(try await isDoubtful(last, turn, llm) ? ClaimsCheck.doubt(last, steps: turn.steps) : last)
+            try await answer(with: ran.outcome?.notes.last ?? tr("Done.", "Готово."), turn, llm, reply)
         }
         memory.remember(user: turn.user, words: turn.words, said: ran.error != nil ? "(that failed)" : next != nil ? "(stopped)" : reply.said, lines: turn.lines)
         return next
+    }
+
+    /// What his hands said last is the answer.
+    private func answer(with last: String, _ turn: Turn, _ llm: any LLMClient, _ reply: Reply) async throws {
+        reply.say(try await isDoubtful(last, turn, llm) ? ClaimsCheck.doubt(last, steps: turn.steps) : last, after: " ")
     }
 
     /// Whether he says he has done what he has not. What streams is on the screen before anybody could look.
@@ -278,6 +282,11 @@ public final class Brain: ChatPort {
                 failed = ran.error ?? ""
                 // Not only this task: neither the next call nor another one the model would make now.
                 if ran.halted { throw Halted() }
+                // The model would only say once more how it ended, and the user would wait for that as long as for a step.
+                if calls.count == 1, ChatTools.isAll(call, of: turn.words), let outcome = ran.outcome, outcome.state == .done, !outcome.unheard,
+                   let last = outcome.notes.last {
+                    return try await self.answer(with: last, turn, llm, reply)
+                }
             }
             try Task.checkCancellation()
             messages += [.assistant(answer.turn), .toolResults(results)]

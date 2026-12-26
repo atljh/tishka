@@ -88,6 +88,12 @@ enum ChatTools {
         }
     }
 
+    /// Whether his hands were given all that the user said, as they said it. Of what the model has put into other words
+    /// something may be left to do, or to answer.
+    static func isAll(_ call: LLMToolCall, of words: String) -> Bool {
+        call.name == useComputer.name && MacCommand.bare(call.arguments["task"]?.string ?? "").caseInsensitiveCompare(MacCommand.bare(words)) == .orderedSame
+    }
+
     /// For what is not carried out at all. Only the model hears of it.
     static func tooMany(_ call: LLMToolCall) -> LLMToolResult { LLMToolResult(id: call.id, text: "Not done: too many calls at once.", isError: true) }
 
