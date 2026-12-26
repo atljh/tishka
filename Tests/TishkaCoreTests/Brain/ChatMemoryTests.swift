@@ -98,9 +98,9 @@ import Testing
     @Test func notBeingAllowedToLookIsAnErrorTheModelCanTalkAbout() async {
         hands.picture = nil
         let ran = await run(lookAtScreen(id: "c1"))
-        #expect(ran.result == LLMToolResult(id: "c1", text: "I am not allowed to look at the screen yet.", isError: true))
-        #expect(ran.line == "look_at_screen: FAILED I am not allowed to look at the screen yet.")
-        #expect(ran.error == "I am not allowed to look at the screen yet.")
+        #expect(ran.result == LLMToolResult(id: "c1", text: "I can't see your screen.", isError: true))
+        #expect(ran.line == "look_at_screen: FAILED I can't see your screen.")
+        #expect(ran.error == "I can't see your screen.")
     }
 
     @Test func aTaskReportsWhatWasDoneAndRecordsOnlyTheSteps() async throws {

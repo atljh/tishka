@@ -68,8 +68,9 @@ import Testing
         return outcomes.isEmpty ? HandsOutcome(state: .done) : outcomes.removeFirst()
     }
 
-    func screenshot() async -> Data? {
+    func screenshot() async throws -> Data {
         looks += 1
+        guard let picture else { throw HandsError("I can't see your screen.") }
         return picture
     }
 

@@ -452,7 +452,8 @@ them, those in the background included, by their names.
   not count: it was given to another program. Provider, model and endpoint are fixed for the length of a turn.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one tool at a
   time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the chat,
-  because it is the model that decides on it. The chat's messages have no picture in them, so its rules say that his
+  because it is the model that decides on it. When he may not look, he asks macOS and opens that page of System Settings.
+  The chat's messages have no picture in them, so its rules say that his
   hands do see the screen: without that, "add tea to this list" was answered with "which list?". An order that is for his
   hands beyond doubt, because it presses, clicks or scrolls, opens or closes a window, an app, a page or the like, or
   begins with opening what is called just that on this Mac ("нажми на вторую", "open Notes and write a list"), is not
@@ -479,7 +480,10 @@ them, those in the background included, by their names.
   stands on the island and is not read out. The rest of a sentence that began before he listened (to
   somebody else while he was thinking, under a dictation, before a change of microphone) is let go by, up to the pause
   of a second that ends one. A microphone that does not open, or opens and gives no sound, is given up after five
-  seconds, and two phrases in a row that could not be read are mentioned.
+  seconds, and two phrases in a row that could not be read are mentioned. The click that needs the microphone or speech
+  recognition asks for them there and then, one after the other, and he listens once he has both; after a refusal it
+  opens System Settings, the only place that can change it. If the chat was closed or the Mac locked meanwhile, nothing
+  starts. The dictation key never asks: without Accessibility, fn held with the arrows looks just like it.
 - **Dictation.** Hold fn (or right ⌥). The front app is read at key-down by bundle id. Paste restores the
   clipboard only if it is still ours, the marker of a copied password included, marks its own item transient, and refuses
   while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one

@@ -5,7 +5,7 @@ import Speech
 import TishkaCore
 
 /// What stands between Tishka and the microphone, the recogniser or the keyboard. It only reads
-/// what was already decided: asking is the shell's, and nothing here ever shows a prompt.
+/// what was already decided: asking is `Permissions`', and nothing here ever shows a prompt.
 enum VoiceAccess {
     // The Info.plist keys voice needs. A process that touches the microphone or the recogniser
     // without its key is killed by the system, so a bare binary is told apart before anything else.

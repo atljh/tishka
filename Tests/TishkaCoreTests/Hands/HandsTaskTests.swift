@@ -653,14 +653,16 @@ import Testing
             }
         }
         let second = await revoked.engine.run(task: "do it")
-        #expect(second.error == "I can't see your screen. Allow it in my menu: Permissions › See your screen.")
+        #expect(second.error == "I can't see your screen. I have opened System Settings: allow \(AppInfo.name) there, then quit and reopen me.")
         #expect(revoked.desktop.requested == [SetupState(accessibility: true, screen: false)])
     }
 
-    @Test func lookingAtTheScreenNeedsPermission() async {
-        #expect(await rig.engine.screenshot() == Data([0xFF, 0xD8, 0xFF, 1]))
+    @Test func lookingAtTheScreenForTheChatAsksForThePermissionItNeeds() async throws {
+        #expect(try await rig.engine.screenshot() == Data([0xFF, 0xD8, 0xFF, 1]))
         #expect(rig.desktop.shots == [nil])
         rig.desktop.granted.screen = false
-        #expect(await rig.engine.screenshot() == nil)
+        let error = await #expect(throws: HandsError.self) { try await rig.engine.screenshot() }
+        #expect(error?.message == "I can't see your screen. I have opened System Settings: allow \(AppInfo.name) there, then quit and reopen me.")
+        #expect(rig.desktop.requested == [SetupState(accessibility: true, screen: false)])
     }
 }

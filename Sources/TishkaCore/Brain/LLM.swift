@@ -216,8 +216,8 @@ public struct HandsReply: Sendable, Equatable {
     func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome
     /// Something the user says while a task runs: it counts from then on. false: none does, so it was not for his hands.
     func hear(_ words: String) -> Bool
-    /// The screen right now, as a JPEG at most 1024 px on its long edge. nil: not allowed to look.
-    func screenshot() async -> Data?
+    /// The screen right now, as a JPEG at most 1024 px on its long edge. Without the permission it is asked for, and the error says so.
+    func screenshot() async throws -> Data
     func stop()
 }
 
