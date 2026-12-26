@@ -47,3 +47,28 @@ TypeError: 'NoneType' object is not subscriptable
   74.39     the chat's field after 0.79 s, press 1
   78.22     7 chat: <now> Local time: Saturday 26 December 2026, 12:05 (GMT, UTC+0) The Mac is running hot: its processor is maxed out. No coding agent has been active in the last 30 minutes. </now>  make a folder called Invoices in my Documents
   85.81     7 -> after 7.6 s: I'll create an Invoices folder in your Documents. use_computer {"task": "make a folder called Invoices in my Documents"}
+  86.64     THAT STEP CANNOT BE READ , in pass_on
+    try: self.view.read(text, False)
+         ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/Users/runner/work/tishka/tishka/live/run.py", line 55, in read
+    self.front, self.width = front[1], int(front[2])
+                             ~~~~~^^^
+TypeError: 'NoneType' object is not subscriptable
+
+  87.19     THAT STEP CANNOT BE READ , in pass_on
+    try: self.view.read(text, False)
+         ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/Users/runner/work/tishka/tishka/live/run.py", line 55, in read
+    self.front, self.width = front[1], int(front[2])
+                             ~~~~~^^^
+TypeError: 'NoneType' object is not subscriptable
+
+  88.29     THAT STEP CANNOT BE READ , in pass_on
+    try: self.view.read(text, False)
+         ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/Users/runner/work/tishka/tishka/live/run.py", line 55, in read
+    self.front, self.width = front[1], int(front[2])
+                             ~~~~~^^^
+TypeError: 'NoneType' object is not subscriptable
+
+  88.34     11 chat: {"state":"failed","actions":[],"notes":[],"app":"Finder","error":"Nothing answers at http://127.0.0.1:48211/v1/. Start your model server, or quit me, set localURL in ~/work/tishka/tishka/out/home-duet/settings.json (LM Studio: http://localhost:1234/v1/) and open me again."}
