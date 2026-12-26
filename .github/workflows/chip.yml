@@ -17,7 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: sw_vers; mkdir -p "$LIVE_OUT" /tmp/live; for tool in user chip; do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift & done; wait
-      - run: perl -e 'alarm 400; exec @ARGV' python3 live/codes.py
+      - run: xattr -d com.apple.quarantine "/Applications/Google Chrome.app" || sudo xattr -rd com.apple.quarantine "/Applications/Google Chrome.app" || true
+      - run: perl -e 'alarm 200; exec @ARGV' python3 live/codes.py
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
