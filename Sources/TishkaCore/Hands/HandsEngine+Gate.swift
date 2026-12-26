@@ -43,9 +43,9 @@ extension HandsEngine {
     func gate(_ action: HandsAction, _ run: HandsRun) async throws -> Bool {
         // The model was offered nothing else. Should that ever change, nothing else gets through here either.
         guard !run.showing || action.isLook else { throw HandsError("here you only show; the user presses") }
-        // He points first. Then a question is about what the drop shows, and nothing lies between the last look and the press.
+        // He points first, so that a question is about what the drop shows. Nothing waits for the drop: it follows his hand.
         let spot = self.spot(of: action, run)
-        if let spot { await desktop.point(at: spot) }
+        if let spot { desktop.point(at: spot) }
         if !action.isLook || spot != nil { try await yield(run) }   // only to move the pointer takes it out of their hand as well
         let scene = try await look(action, run)
         if case .click(_, .left, _, _) = action { run.hit = RiskRules.pressedTitle(scene.target) } else { run.hit = nil }
@@ -76,7 +76,7 @@ extension HandsEngine {
         if case .typeInto(let id, let text, let place) = action {
             // An app can say that it moved the keyboard and not do it, and then the text goes wherever the keyboard was.
             try await desktop.focus(element: id, at: place)
-            try await pause(pauses.settle)
+            try await until(pauses.settle) { await self.desktop.hasKeyboard(element: id) }
             var now = try await look(.type(text), run)
             (now.behind, now.target.element) = (scene.behind, scene.target.element)
             guard await desktop.hasKeyboard(element: id), now == scene else { throw HandsError("the keyboard did not move to #\(id): click it, then use type") }
@@ -117,6 +117,12 @@ extension HandsEngine {
         }
         if action.usesKeyboard, !(await desktop.freeKeyboard()) { throw keyboardKept }
         try inFront(run)
+        switch action {
+        case .click(let at, _, _, _), .drag(let at, _, _): try await hover(at)
+        default: break
+        }
+        // Behind the hover, the focus and the question, which are not its doing, and before what is judged is looked at.
+        if run.closes { run.sight = await sight() }
 
         switch action {
         case .pressElement(let id), .typeInto(let id, _, _):
@@ -124,20 +130,18 @@ extension HandsEngine {
             scene.target = now
             // He may not see a window behind the front one at all, so a question names it. What has the keyboard is in none of
             // those: a name that is being changed in the Finder is a window of its own.
-            if let element = element(of: action, run), run.list.windows.indices.contains(element.window), !run.list.windows[element.window].front,
-               !(await desktop.hasKeyboard(element: id)) {
-                let window = run.list.windows[element.window]
+            if let element = element(of: action, run), run.list.windows.indices.contains(element.window), case let window = run.list.windows[element.window],
+               !window.front, !window.menuBar, !(await desktop.hasKeyboard(element: id)) {
                 scene.behind = window.app + (window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)")
             }
         case .click(let at, _, _, _):
-            try await hover(at)
             scene.target = await desktop.inspect(at: at) ?? HandsTarget()
         case .drag(let from, let to, _):
-            try await hover(from)
             scene.target = await desktop.inspect(at: to) ?? HandsTarget()
             scene.source = await desktop.inspect(at: from) ?? HandsTarget()
         case .type, .key, .holdKey:
             if let menu = await desktop.openMenu() { scene.target = menu } else { scene.target = await desktop.inspect(at: nil) ?? HandsTarget() }
+            run.keyboard = scene.target
         default:
             return scene
         }
@@ -145,6 +149,7 @@ extension HandsEngine {
         if !action.usesKeyboard, scene.source == nil {
             // A paste and a menu item act on what has the keyboard, and a click may open the address that stands there.
             scene.focus = await desktop.inspect(at: nil) ?? HandsTarget()
+            run.keyboard = scene.focus
             if !pastes, scene.target.role != "AXMenuItem", !RiskRules.mayOpen(scene) { scene.focus = nil }
         }
         // In a box of several lines, or in a menu, a Return is not the window's business.
@@ -165,8 +170,7 @@ extension HandsEngine {
 
     /// The pointer goes there before he looks: a row that shows its buttons only then has "Delete" under it by the time of the click.
     private func hover(_ at: CGPoint) async throws {
-        desktop.hover(at: at)
-        try await pause(pauses.hover)
+        if desktop.hover(at: at) { try await pause(pauses.hover) }
     }
 
     /// Throws when the task is over, or when the user has gone to another app than the one this step was thought out for,
@@ -181,7 +185,7 @@ extension HandsEngine {
         switch action {
         case .click(let at, _, _, _), .move(let at), .drag(let at, _, _): return at
         case .scroll(let at, _, _, _): return at
-        default: return element(of: action, run)?.center
+        default: return element(of: action, run).flatMap { $0.frame == .zero ? nil : $0.center }   // in a menu that is closed
         }
     }
 
@@ -204,16 +208,30 @@ extension HandsEngine {
 
     /// Where an `open` really leads: a link, or a path with nothing left to resolve. The place that
     /// is judged is the place that is opened.
-    private func locate(_ text: String) async throws -> OpenPlace {
+    func locate(_ text: String) async throws -> OpenPlace {
+        func real(_ path: String) async -> OpenPlace { .path(await offMain { [home] in OpenRules.real(path, home: home) }) }
         switch await offMain({ [home] in OpenRules.target(text, home: home) }) {
-        case .url(let url): return .url(url)
+        case .url(let url):
+            // Somebody has an app called "draw.io".
+            if !text.contains("/"), let path = await desktop.locateApp(text), AppMatch.isCalled(text, path) { return await real(path) }
+            return .url(url)
         case .path(let path): return .path(path)
         case .app(let name):
-            guard let path = await desktop.locateApp(name) else {
-                throw HandsError(tr("I couldn't find an app called \(name.clipped(60)).", "Я не нашёл приложение «\(name.clipped(60))»."))
+            switch await place(of: name) {
+            case .path(let path): return await real(path)
+            case let site?: return site
+            case nil: throw HandsError(tr("I couldn't find an app called \(name.clipped(60)).", "Я не нашёл приложение «\(name.clipped(60))»."))
             }
-            return .path(await offMain { [home] in OpenRules.real(path, home: home) })
         }
+    }
+
+    /// Where the app of that name is, or the page of System Settings, or the site that everybody calls by it. The app comes
+    /// before a site only if it is called just that: "Google" is not Google Chrome.
+    func place(of name: String) async -> OpenPlace? {
+        if let page = OpenRules.settings(name) { return .url(page) }
+        let path = await desktop.locateApp(name)
+        if let site = OpenRules.sites[AppMatch.flat(name)], path.map({ AppMatch.isCalled(name, $0) }) != true { return .url(site) }
+        return path.map { .path($0) }
     }
 
     // MARK: - Asking

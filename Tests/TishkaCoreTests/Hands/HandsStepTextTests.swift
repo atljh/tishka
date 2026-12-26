@@ -39,7 +39,7 @@ import Testing
             Task: Book a table
 
             Your plan:
-            (none yet: make one this step)
+            (none yet)
 
             Done so far:
             (nothing yet)
@@ -120,8 +120,14 @@ import Testing
         #expect(HandsDoing.phrase(.pressElement(2), element: field) == "Pressing textfield")
         #expect(HandsDoing.phrase(.pressElement(9)) == "Pressing")
         #expect(HandsDoing.phrase(.typeInto(element: 2, text: "hello"), element: field) == "Typing “hello” into textfield")
-        #expect(HandsDoing.phrase(.typeInto(element: 1, text: "hello"), element: send) == "Typing “hello” into “Send”")
+        #expect(HandsDoing.phrase(.typeInto(element: 1, text: "hello"), element: send, window: "Mail") == "Typing “hello” into “Send”")
+        let list = HandsElement(id: 3, window: 0, role: "AXTextArea", value: "Eggs", frame: .zero)
+        #expect(HandsDoing.phrase(.typeInto(element: 3, text: "milk"), element: list) == "Typing “milk” into “Eggs”")
+        #expect(HandsDoing.phrase(.typeInto(element: 3, text: "milk"), element: list, window: "shopping.txt") == "Typing “milk” into “shopping.txt”")
         #expect(HandsDoing.phrase(.typeInto(element: 9, text: "hello")) == "Typing “hello”")
+        // It stands on the island for whoever looks at the screen.
+        let key = "sk-ant-api03-" + String(repeating: "Ab1", count: 20), secret = HandsElement(id: 4, window: 0, role: "AXStaticText", name: "Key \(key)", frame: .zero)
+        #expect(!HandsDoing.phrase(.pressElement(4), element: secret).contains("Ab1Ab1") && !HandsDoing.phrase(.typeInto(element: 3, text: "milk"), element: list, window: key).contains("Ab1Ab1"))
         #expect(HandsDoing.phrase(.type(String(repeating: "a", count: 30))) == "Typing “\(String(repeating: "a", count: 30))”")
         #expect(HandsDoing.phrase(.type(String(repeating: "a", count: 31) + "\nb")) == "Typing “\(String(repeating: "a", count: 29))…”")
         #expect(HandsDoing.phrase(.type("eggs\nbrown  bread\r\n")) == "Typing “eggs ⏎ brown bread ⏎”", "each on a line of its own, and Return at the end")
@@ -339,6 +345,78 @@ import Testing
         #expect(table.hasPrefix("== Menu bar: Mail\n") && table.contains("\n== Front window: Mail"), "\(table)")
         // An app that shows no window still has a menu bar.
         #expect(AccessibilityWalk.list(windows: [bars], app: "Mail", display: display, read: tree.read).screen.windows == [HandsWindow(app: "Mail", front: false, menuBar: true)])
+    }
+
+    // MARK: - Only what is called by a name
+
+    /// What is called that, as "window: role name".
+    private func called(_ said: String, _ windows: [AccessibilityWalk.Window<Int>], _ tree: Tree) -> [String] {
+        let (screen, nodes, sights) = AccessibilityWalk.list(windows: windows, app: "Mail", display: display, called: SpokenName(said), read: tree.read)
+        #expect(nodes.count == screen.elements.count && sights.count == nodes.count && screen.elements.map(\.id) == Array(nodes.indices.map { $0 + 1 }))
+        return screen.elements.map { "\($0.window): \($0.role) \($0.caption ?? "-")" }
+    }
+
+    @Test func onlyWhatIsCalledThatIsListed() {
+        let tree = Tree()
+        let root = tree.add("AXWindow", "Archive")
+        tree.add("AXButton", "Archive", under: root)
+        tree.add("AXButton", description: "archive…", frame: CGRect(x: 10, y: 50, width: 50, height: 20), under: root)
+        tree.add("AXStaticText", value: "Archive", frame: CGRect(x: 10, y: 90, width: 50, height: 20), under: root)
+        tree.add("AXPopUpButton", value: "Archive", frame: CGRect(x: 10, y: 130, width: 50, height: 20), under: root)
+        tree.add("AXTextField", "Name", value: "Archive", frame: CGRect(x: 10, y: 170, width: 50, height: 20), under: root)
+        tree.add("AXTextField", "Archive", subrole: "AXSecureTextField", frame: CGRect(x: 10, y: 210, width: 50, height: 20), under: root)
+        tree.add("AXButton", "Archive all", frame: CGRect(x: 10, y: 250, width: 50, height: 20), under: root)
+        #expect(called("archive", [tree.window(root)], tree) == ["0: AXButton Archive", "0: AXButton archive…", "0: AXStaticText Archive", "0: AXPopUpButton Archive"])
+        #expect(called("the archive button", [tree.window(root)], tree).count == 4 && called("send", [tree.window(root)], tree).isEmpty)
+        #expect(called("name", [tree.window(root)], tree) == ["0: AXTextField Name"], "what stands in a field is not what it is called")
+    }
+
+    /// The link and the text in it, a tab and the button in that: one thing, and it is the outer one.
+    @Test func whatIsInsideItIsAPartOfIt() {
+        let tree = Tree()
+        let root = tree.add("AXWindow")
+        let link = tree.add("AXLink", "News", frame: CGRect(x: 10, y: 10, width: 90, height: 20), under: root)
+        tree.add("AXStaticText", value: "News", frame: CGRect(x: 12, y: 12, width: 40, height: 16), under: link)
+        let tab = tree.add("AXRadioButton", "News", subrole: "AXTabButton", frame: CGRect(x: 10, y: 60, width: 90, height: 20), under: root)
+        tree.add("AXButton", "News", frame: CGRect(x: 80, y: 62, width: 16, height: 16), under: tab)
+        #expect(called("news", [tree.window(root)], tree) == ["0: AXLink News", "0: AXRadioButton News"])
+    }
+
+    /// The window in front comes first, and one behind it is asked only if nothing there can be pressed.
+    @Test func theFirstWindowThatHasItIsTheLastOneAsked() {
+        let tree = Tree()
+        let front = tree.add("AXWindow"), behind = tree.add("AXWindow"), last = tree.add("AXWindow")
+        tree.add("AXStaticText", value: "Send", under: front)
+        for window in [behind, last] { tree.add("AXButton", "Send", under: window) }
+        #expect(called("send", [tree.window(front), tree.window(behind), tree.window(last)], tree) == ["0: AXStaticText Send", "1: AXButton Send"])
+        tree.add("AXButton", "Send", frame: CGRect(x: 10, y: 50, width: 50, height: 20), under: front)
+        #expect(called("send", [tree.window(front), tree.window(behind), tree.window(last)], tree) == ["0: AXStaticText Send", "0: AXButton Send"])
+    }
+
+    /// Every command of an app is in its menus, whether they are open or not, and none of them has a place then.
+    @Test func theMenusComeLastAndNeedNotBeOpen() {
+        let tree = Tree()
+        let bar = tree.add("AXMenuBar", frame: CGRect(x: 0, y: 0, width: 1440, height: 24)), file = tree.add("AXMenuBarItem", "File", under: bar)
+        let menu = tree.add("AXMenu", frame: CGRect(x: 0, y: 900, width: 0, height: 0), under: file)
+        // An item that turns into another one while ⌥ is held follows it, and only its dots are missing.
+        for title in ["Save", nil, "Close", "Close All", "Remove…", "Remove", "Find…", "Find Next", "Delete"] { tree.add("AXMenuItem", title, frame: .zero, under: menu) }
+        let bars = AccessibilityWalk.Window(root: bar, title: "", frame: CGRect(x: 0, y: 0, width: 1440, height: 24), menuBar: true)
+        let windows = (1...6).map { tree.window(tree.add("AXWindow", "Window \($0)")) }
+        #expect(called("save", windows + [bars], tree) == ["4: AXMenuItem Save"], "behind however many windows")
+        #expect(called("close", windows + [bars], tree) == ["4: AXMenuItem Close"] && called("file", [bars], tree) == ["0: AXMenuBarItem File"])
+        #expect(called("remove", [bars], tree) == ["0: AXMenuItem Remove…"], "the one that asks, not the one that does not")
+        #expect(called("delete", [bars], tree) == [], "that is a key, and nobody walks through hundreds of items for it")
+        #expect(called("find next", [bars], tree) == ["0: AXMenuItem Find Next"])
+        // What stands in the window is meant before what is in the menus.
+        let root = tree.add("AXWindow")
+        tree.add("AXButton", "Save", under: root)
+        #expect(called("save", [tree.window(root), bars], tree) == ["0: AXButton Save"])
+        // In full screen the bar is above the display.
+        let away = AccessibilityWalk.Window(root: bar, title: "", frame: CGRect(x: 0, y: -24, width: 1440, height: 24), menuBar: true)
+        #expect(called("save", [away], tree) == ["0: AXMenuItem Save"])
+        // The model's own list knows nothing of closed menus.
+        #expect(AccessibilityWalk.list(windows: [bars], app: "Mail", display: display, read: tree.read).screen.elements.map(\.name) == ["File"])
+        #expect(AccessibilityWalk.list(windows: [away], app: "Mail", display: display, read: tree.read).screen.windows.isEmpty)
     }
 
     @Test func aLinksOwnTextIsNotSaidTwiceAndLongTextIsCut() {

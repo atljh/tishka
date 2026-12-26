@@ -85,6 +85,35 @@ import os
         }
     }
 
+    /// As F11 does it: the windows go to the edges of the screen, and the next time they come back.
+    func showDesktop() async throws {
+        let how = NSWorkspace.OpenConfiguration()
+        how.arguments = ["1"]
+        how.createsNewApplicationInstance = true
+        _ = try await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: "/System/Applications/Mission Control.app"), configuration: how)
+    }
+
+    func placeWindow(_ place: WindowPlace) async -> Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication, let top = NSScreen.screens.first?.frame.maxY else { return false }
+        // What the menu bar and the Dock leave of each screen, counted from the top as Accessibility does.
+        let screens = NSScreen.screens.map { CGRect(x: $0.visibleFrame.minX, y: top - $0.visibleFrame.maxY, width: $0.visibleFrame.width, height: $0.visibleFrame.height) }
+        return await offMain { [pid = app.processIdentifier] in AccessibilityReader.put(place, windowOf: pid, on: screens) }
+    }
+
+    func setSound(_ sound: MacCommand.Sound) async throws -> Int? {
+        func ask(_ lines: String...) async throws -> Int? {
+            Int(try await Self.run("/usr/bin/osascript", (lines + ["output volume of (get volume settings)"]).flatMap { ["-e", $0] }).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        guard let now = try await ask() else { return nil }   // it says "missing value"
+        return switch sound {
+        case .louder: try await ask("set volume output volume \(min(now + 12, 100)) without output muted")
+        case .quieter: try await ask("set volume output volume \(max(now - 12, 0)) without output muted")
+        case .level(let level): try await ask("set volume output volume \(level) without output muted")
+        case .off: try await ask("set volume with output muted")
+        case .on: try await ask("set volume without output muted")
+        }
+    }
+
     func listeners(on port: Int) async throws -> [PortListener] {
         // lsof ends with 1 when nobody listens there.
         PortListener.parse(try await Self.run("/usr/sbin/lsof", ["-nP", "-iTCP:\(port)", "-sTCP:LISTEN", "-FpcL"], fine: [0, 1]))

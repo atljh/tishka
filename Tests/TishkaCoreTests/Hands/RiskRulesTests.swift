@@ -154,6 +154,64 @@ import Testing
         for written in ["y", "Delete"] { #expect(check(key(written), named(nil, "AXWindow", app: "kitty"), own: true) == .allow, "\(written) in a terminal that shares nothing") }
     }
 
+    /// They have said what to press, and it is called that. A voice may be anybody's, so what cannot be taken back asks.
+    @Test func theUsersOwnPressAsksOnlyAboutWhatCannotBeTakenBack() {
+        let press = HandsAction.pressElement(1)
+        for name in ["Frobnicate", "OK", "Continue", "Next", "Join", "Options…", "New Message", "Далее", "Присоединиться", "Ок"] {
+            for role in ["AXButton", "AXMenuItem", "AXLink", "AXStaticText", "AXTab"] {
+                #expect(check(press, named(name, role, app: "Safari"), own: true) == .allow, "\(name), \(role)")
+                #expect(check(click(), named(name, role, app: "Safari"), own: true) == .allow, "\(name), \(role): by a click")
+            }
+        }
+        for name in ["Send", "Delete", "Pay now", "Buy", "Post", "Publish", "Erase All Content", "Empty Trash", "setup.command", "Удалить", "Отправить", "Оплатить", "Опубликовать"] {
+            for role in ["AXButton", "AXMenuItem"] {
+                #expect(question(check(press, named(name, role, app: "Safari"), own: true)) != nil, "\(name), \(role)")
+            }
+        }
+        // Nothing says what this is, or it leads out of the browser.
+        #expect(question(check(press, named(nil, app: "Safari"), own: true)) != nil)
+        #expect(question(check(press, HandsTarget(role: "AXLink", name: "Join", app: "Safari", scheme: "zoommtg"), own: true)) != nil)
+        // They may not see a window behind the one in front.
+        var hidden = HandsScene(target: named("Next", app: "Safari"))
+        hidden.behind = "Safari · \"Bank\""
+        #expect(question(RiskRules.check(press, hidden, own: true)) != nil)
+    }
+
+    /// Where a button runs something its harmless words are none, and in the system's own dialogs everything asks.
+    @Test func theUsersOwnPressAsksMoreWhereAButtonRunsSomething() {
+        let press = HandsAction.pressElement(1)
+        for (app, id) in [("Terminal", "com.apple.Terminal"), ("Code", "com.microsoft.VSCode"), ("Script Editor", "com.apple.ScriptEditor2"), ("Shortcuts", "com.apple.shortcuts")] {
+            for name in ["Run", "OK", "Allow", "Restart", "Send"] { #expect(question(check(press, named(name, app: app, id: id), own: true)) != nil, "\(name) in \(app)") }
+            for name in ["Explorer", "New Tab", "Close", "Cancel"] { #expect(check(press, named(name, app: app, id: id), own: true) == .allow, "\(name) in \(app)") }
+        }
+        for id in ["com.apple.SecurityAgent", "com.apple.UserNotificationCenter", "com.apple.installer"] {
+            for name in ["OK", "Cancel", "Frobnicate"] { #expect(question(check(press, named(name, app: "Dialog", id: id), own: true)) != nil, "\(name) in \(id)") }
+        }
+        for (app, id) in [("Finder", "com.apple.finder"), ("System Settings", "com.apple.systempreferences")] {
+            for name in ["Wi-Fi", "Downloads", "OK"] { #expect(check(press, named(name, "AXStaticText", app: app, id: id), own: true) == .allow, "\(name) in \(app)") }
+            #expect(question(check(press, named("Move to Trash", "AXMenuItem", app: app, id: id), own: true)) != nil)
+        }
+    }
+
+    /// The three at the corner of every window have no names. A window that has something to lose asks by itself.
+    @Test func aWindowsOwnButtonsAreFree() {
+        for kind in ["AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton"] {
+            let corner = HandsTarget(role: "AXButton", subrole: kind, app: "Safari")
+            #expect(check(.pressElement(1), corner) == .allow && check(.pressElement(1), corner, own: true) == .allow, "\(kind)")
+            // Where nothing is free, neither are they.
+            #expect(question(check(.pressElement(1), HandsTarget(role: "AXButton", subrole: kind, app: "Terminal", appID: "com.apple.Terminal"))) != nil, "\(kind)")
+        }
+        #expect(description(check(.pressElement(1), HandsTarget(role: "AXButton", app: "Safari"))) == "press a button that does not say what it does")
+    }
+
+    /// After these the keyboard is still in the text, so that nothing has to be waited for before the next key.
+    @Test func afterWhichKeysATextStillHasTheKeyboard() throws {
+        for (written, stays) in [("a", true), ("shift+A", true), ("Down", true), ("shift+alt+Left", true), ("Delete", true), ("cmd+a", true), ("cmd+c", true), ("cmd+shift+z", true),
+                                 ("Tab", false), ("Return", false), ("Escape", false), ("cmd+n", false), ("cmd+t", false), ("cmd+shift+a", false), ("F5", false), ("cmd+space", false)] {
+            #expect(RiskRules.stays(try KeyCombo.parse(written)) == stays, "\(written)")
+        }
+    }
+
     @Test func theSystemsOwnDialogsAskAndNothingIsTypedThere() {
         for id in ["com.apple.SecurityAgent", "com.apple.authorizationhost", "com.apple.UserNotificationCenter", "com.apple.tcc.AuthorizationPromptService", "com.apple.coreservices.uiagent",
                    "com.apple.LocalAuthentication.UIAgent", "com.apple.LocalAuthenticationRemoteService", "com.apple.appkit.xpc.TrustedUIService", "com.apple.accessibility.universalAccessAuthWarn",
@@ -183,12 +241,30 @@ import Testing
         #expect(enter("Hi", "cmd+a") == .allow)
     }
 
+    @Test func inADocumentAReturnIsANewLine() {
+        let list = HandsAction.typeInto(element: 1, text: "bread\ncheese\n"), text = named(nil, "AXTextArea", app: "TextEdit", id: "com.apple.TextEdit")
+        for action in [list, .type("bread\ncheese\n"), key("Return")] {
+            #expect(check(action, text, own: true) == .allow && (check(action, text) == .allow) == (action.text != nil), "\(action)")
+            #expect(fallback(check(action, named("Search", "AXTextField", app: "Notes", id: "com.apple.Notes"))) ?? question(check(action, named("Search", "AXTextField", app: "Notes", id: "com.apple.Notes"))) != nil, "a field of one line is none")
+            #expect(description(check(action, named("Message", "AXTextArea", app: "Notes", id: "com.example.notes"))) != nil, "by its name any app can be one")
+            #expect(question(check(action, text, button: named("Delete"))) != nil, "and a button that a Return presses is one there as well")
+        }
+        #expect(check(key("cmd+Return"), text) != .allow)
+        // The sheet that cmd+p brings takes half a second, and a Return behind it is meant for that.
+        #expect(description(check(key("Return"), text)) != nil)
+    }
+
     /// What is called "Filter" checks out a branch in GitHub Desktop, "Search the menus" runs what it finds, and "Message #search" sends.
     @Test func aReturnInAnyFieldButAnAddressBarIsForTheQuickCheck() {
         func box(_ name: String?, _ value: String? = "cats") -> HandsTarget { HandsTarget(role: "AXTextField", name: name, value: value) }
         for name in ["Search Mail", "Find", "Filter", "Поиск", "Search the menus", "Message #search", "Email address", "Адрес доставки", "Website URL", "Type a command or search…"] {
             #expect(description(check(key("Return"), box(name))) == "press Return in \(name.jsonQuoted), which holds 4 characters", "\(name)")
             #expect(check(key("Return"), box(name), own: true) == .allow, "\(name): the user's own word")
+        }
+        // In several lines it is a chat, unless it is there to search: Google's own field is one of those.
+        for (name, free) in [("Search", true), ("Найти", true), ("Enter your search here", true), ("Message #search", false), ("Сообщение", false), (nil, false)] {
+            let lines = HandsTarget(role: "AXTextArea", name: name, app: "Chrome", value: "cats")
+            #expect((check(key("Return"), lines, own: true) == .allow) == free && check(key("Return"), lines) != .allow, "\(name ?? "-")")
         }
         #expect(QuickCheck.system.contains("takes the first thing it finds"))
         #expect(description(check(key("cmd+Return"), named("Search", "AXTextField"))) != nil, "with a key held it may do anything")
@@ -209,6 +285,10 @@ import Testing
                     "evil.example\\@good.example", "4711@evil.example", "16909060/4711", "16909060?4711", "4711@16909060", "evil\t.example",
                     "javascript:alert(document.cookie)", "data:text/html,x", "file:///etc/hosts", "chrome://settings/reset", "good.example\nevil.example"] {
             #expect(enter(odd) == .ask("Press Return in “Address and search bar” in Chrome? It says \(odd.jsonQuoted)."), "\(odd)")
+            #expect(question(check(key("Return"), bar(odd), own: true)) != nil, "\(odd): the user's own word")
+        }
+        for address in ["https://example.com", "example.com/a?b=c", "127.0.0.1:8080/x.html"] {
+            #expect(check(key("Return"), bar(address), own: true) == .allow, "\(address): the user's own word opens it, as \"open \(address)\" does")
         }
         #expect(question(enter("")) != nil && question(enter(nil))?.contains("I can't read what stands there") == true)
         // Typed with its line break: judged the same way in an empty bar. In any other, nobody knows what becomes of what stands there.

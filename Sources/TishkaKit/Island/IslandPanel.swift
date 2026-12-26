@@ -43,6 +43,9 @@ class IslandPanel: NSPanel {
         isExcludedFromWindowsMenu = true
         animationBehavior = .none
         appearance = NSAppearance(named: .darkAqua)
+        // Round a field that has got the keyboard AppKit looks for a login, a moment later, and on macOS 26 that has ended the
+        // app: by then the field was in no window on the screen. It reads this once, at the first field of the process.
+        UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicsEnabled": false])
     }
 
     override var canBecomeKey: Bool { wantsKeyboard }
@@ -135,10 +138,13 @@ extension NSApplication {
     /// menu, Spotlight or another app's panel (macOS 15, 26 and 27). AppKit says that it has, but the window server goes on sending
     /// every key to this process, and there is no window for it: the user's keys are lost, and his. Of all that was tried only
     /// this frees them without a trace on the screen. It is private, so it is looked up by name; without it things are as they were.
+    /// It takes one for each of those that came in between: it answers 0 for as long as there was something to free.
     func freeKeys() {
         guard responds(to: Self.release) else { return }
         typealias Release = @convention(c) (AnyObject, Selector) -> Int32
-        _ = unsafeBitCast(method(for: Self.release), to: Release.self)(self, Self.release)
+        let release = unsafeBitCast(method(for: Self.release), to: Release.self)
+        var most = 100
+        while release(self, Self.release) == 0, most > 0 { most -= 1 }
     }
 }
 

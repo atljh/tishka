@@ -135,6 +135,21 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     var waits: [TimeInterval] { lock.withLock { sleepers.values.map { $0.deadline.timeIntervalSince(time) }.sorted() } }
 }
 
+/// A short wait is over at once, and the clock shows that it went by. What waits for longer, like the limit of a task, waits for good.
+final class LeapingClock: HandsClock, @unchecked Sendable {
+    private let lock = NSLock()
+    private var time = Date(timeIntervalSince1970: 1_800_000_000)
+    var now: Date { lock.withLock { time } }
+    func sleep(until deadline: Date) async throws {
+        try Task.checkCancellation()
+        if deadline.timeIntervalSince(now) > 60 { try await Task.sleep(for: .seconds(86_400)) }
+        lock.withLock { time = max(time, deadline) }
+        await Task.yield()
+    }
+    /// How long all of it has taken so far, in milliseconds.
+    var passed: Int { Int((now.timeIntervalSince1970 - 1_800_000_000) * 1000 + 0.5) }
+}
+
 // MARK: - A Mac that only writes down what was asked of it
 
 @MainActor final class FakeDesktop: HandsDesktop {
@@ -195,6 +210,8 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     /// Paths that exist on no Mac, so that nothing here depends on the one the tests run on.
     var installed: [String: String] = ["Safari": "/Applications/Test Safari.app", "Notes": "/System/Applications/Test Notes.app"]
     var quitted: [String] = []
+    /// What is asked to quit asks back whether to save.
+    var asksFirst = false
     var clip = HandsClipboard()
     /// How often its text was read, which the system tells the user about.
     var clipReads = 0
@@ -221,10 +238,38 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         front = app
         return true
     }
-    func elements(of app: HandsApp, toShow: Bool) async -> HandsScreen {
-        reads.append(toShow ? "\(app.name) and its menus" : app.name)
+    func elements(of app: HandsApp, _ look: HandsLook) async -> HandsScreen {
+        if look == .again {
+            compared.append(app.name)
+            whileReading()
+            return lists[app.name] ?? HandsScreen()
+        }
         listed = lists[app.name] ?? HandsScreen()
+        switch look {
+        case .windows, .again: reads.append(app.name)
+        case .toShow: reads.append("\(app.name) and its menus")
+        case .called(let name):
+            reads.append("\(app.name): \(name.said)")
+            keep { name.distance(to: $0.caption) != nil }
+            // Up to the first window with something to press in it, as the real one goes.
+            if let last = listed.elements.first(where: { $0.role != "AXStaticText" })?.window { keep { $0.window <= last } }
+        case .button(let kind):
+            reads.append("\(app.name): \(kind)")
+            keep { $0.subrole == kind }
+        }
+        whileReading()
         return listed
+    }
+    /// Runs when he has read a list.
+    var whileReading: () -> Void = {}
+    /// The apps he only looked at to compare.
+    var compared: [String] = []
+    private func keep(_ these: (HandsElement) -> Bool) {
+        listed.elements = listed.elements.filter(these).enumerated().map { index, element in
+            var element = element
+            element.id = index + 1
+            return element
+        }
     }
     /// The list he goes by: the one he read last.
     private(set) var listed = HandsScreen()
@@ -241,7 +286,12 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         if covered { throw HandsError("something else lies there") }
         return await frame(of: element).map { CGPoint(x: $0.midX, y: $0.midY) }
     }
-    func defaultButton() async -> HandsTarget? { button }
+    func defaultButton() async -> HandsTarget? {
+        whileAsked()
+        return button
+    }
+    /// Runs while he asks what Return would press.
+    var whileAsked: () -> Void = {}
     func openMenu() async -> HandsTarget? { menu }
     func inspect(element id: Int) async -> HandsTarget? {
         if let now = became[id] { return now }
@@ -303,6 +353,7 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         }
     }
     func open(_ place: OpenPlace) async throws -> HandsApp? {
+        if let why = refuse(.open("")) { throw HandsError(why) }
         opened.append(place)
         if let opens, opensAtOnce { front = opens }
         whileOpening()
@@ -311,8 +362,10 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     func locateApp(_ name: String) async -> String? {
         AppMatch.pick(name.hasSuffix(".app") ? String(name.dropLast(4)) : name, among: installed.map { ($0.key, $0.value) })
     }
+    func isBrowser(_ app: HandsApp) async -> Bool { ["Safari", "Google Chrome"].contains(app.name) }
     func runningApps() -> [HandsApp] { running.isEmpty ? seen.filter { !quitted.contains($0.name) } : running }
     func quit(_ app: HandsApp) -> Bool {
+        if asksFirst { return true }
         quitted.append(app.name)
         running.removeAll { $0.isSame(as: app) }
         if front?.isSame(as: app) == true { front = running.first }
@@ -323,11 +376,12 @@ final class ManualClock: HandsClock, @unchecked Sendable {
         if reading { clipReads += 1 }
         return HandsClipboard(change: clip.change, isText: clip.isText, text: reading ? clip.text : nil)
     }
-    func hover(at point: CGPoint) {
-        hovered.append(point)
+    func hover(at point: CGPoint) -> Bool {
+        defer { hovered.append(point) }
         whileHovering()
+        return hovered.last != point
     }
-    func point(at point: CGPoint) async {
+    func point(at point: CGPoint) {
         pointed.append(point)
         whilePointing()
     }
@@ -365,6 +419,19 @@ final class ManualClock: HandsClock, @unchecked Sendable {
     func ejectAll() async throws -> Int { try note("eject"); return disks }
     func setDarkMode(_ on: Bool?) async throws { try note("dark \(on.map(String.init) ?? "toggle")") }
     func setDesktopIcons(shown: Bool) async throws { try note("icons \(shown)") }
+    var volume: Int? = 40
+    func showDesktop() { calls.append("desktop") }
+    /// How often there is no window yet.
+    var windowless = 0
+    /// Runs each time a window is to be put somewhere.
+    var whilePlacing: (WindowPlace) -> Void = { _ in }
+    func placeWindow(_ place: WindowPlace) async -> Bool {
+        whilePlacing(place)
+        windowless -= 1
+        if windowless < 0 { calls.append("window \(place)") }
+        return windowless < 0
+    }
+    func setSound(_ sound: MacCommand.Sound) async throws -> Int? { try note("sound \(sound)"); return volume }
     /// Each call takes the next list; the last one repeats.
     func listeners(on port: Int) async throws -> [PortListener] {
         try note("port \(port)")
@@ -376,7 +443,7 @@ final class ManualClock: HandsClock, @unchecked Sendable {
 // MARK: - Everything wired together
 
 extension HandsPauses {
-    static let none: HandsPauses = { var p = HandsPauses(); p.settle = 0; p.hover = 0; p.afterOpen = 0; p.afterStop = 0; return p }()
+    static let none: HandsPauses = { var p = HandsPauses(); p.settle = 0; p.hover = 0; p.click = 0; p.afterOpen = 0; p.afterStop = 0; return p }()
 }
 
 @MainActor final class Rig {
@@ -399,7 +466,8 @@ extension HandsPauses {
     /// - Parameters:
     ///   - model: a real one, in place of the scripted `llm`.
     ///   - time: a clock that goes by itself, in place of `clock`.
-    init(home: String = "/Users/me", model: (any LLMClient)? = nil, clock time: (any HandsClock)? = nil) {
+    ///   - pauses: none, unless the test is about them.
+    init(home: String = "/Users/me", model: (any LLMClient)? = nil, clock time: (any HandsClock)? = nil, pauses: HandsPauses = .none) {
         onQuestion = { [unowned self] in engine.answer($0.id, approved: false) }
         engine = HandsEngine(llm: model ?? llm, desktop: desktop, mac: mac,
                              work: { [unowned self] in
@@ -408,7 +476,7 @@ extension HandsPauses {
                                  during()
                              },
                              post: { [unowned self] in heard($0) },
-                             clock: time ?? clock, home: home, pauses: .none)
+                             clock: time ?? clock, home: home, pauses: pauses)
     }
 
     /// Wires him to a real island, the way the app does.
@@ -487,6 +555,7 @@ enum Tool {
         ("type_into", ["element": JSONValue(element), "place": .string(place), "text": .string(text), "say": ""])
     }
     static func ask(_ question: String) -> (String, JSONValue) { ("ask_user", ["question": .string(question)]) }
+    static func done(_ result: String) -> (String, JSONValue) { ("done", ["result": .string(result)]) }
     static func open(_ target: String) -> (String, JSONValue) { ("open", ["target": .string(target), "say": ""]) }
     static func quit(_ app: String) -> (String, JSONValue) { ("quit_app", ["app": .string(app), "say": ""]) }
     static func wait(_ seconds: Double) -> (String, JSONValue) { ("wait", ["seconds": JSONValue(seconds), "say": ""]) }

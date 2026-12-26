@@ -43,13 +43,15 @@ public struct VoiceEffects {
     // MARK: The chat
     /// `ChatPort.isBusy`: a turn is running, and another cannot be sent.
     public var chatBusy: @MainActor () -> Bool = { false }
-    /// `ChatPort.send`: `onText` gets the reply in pieces, `onEnd` runs once when the turn is over.
-    /// It shows the message by itself.
+    /// `ChatPort.send`: `onText` gets the reply in pieces, an empty one for what is done and can be seen, and `onEnd` runs
+    /// once when the turn is over. It shows the message by itself.
     public var send: @MainActor (_ text: String, _ onText: @escaping @MainActor (String) -> Void,
                                  _ onEnd: @escaping @MainActor () -> Void) -> Void = { _, _, onEnd in onEnd() }
 
     /// `ChatPort.interject`: something said while a turn runs. false: it was for nobody.
     public var interject: @MainActor (String) -> Bool = { _ in false }
+    /// `HandsEngine.ahead`: the beginning of a sentence that is still being said.
+    public var ahead: @MainActor (String) -> Void = { _ in }
 
     // MARK: The Mac
     /// What stands in the way (a permission, a missing usage string). nil: go ahead.

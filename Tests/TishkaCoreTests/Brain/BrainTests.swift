@@ -33,6 +33,16 @@ import Testing
         #expect(chat.brain.memory.history == [.user("lock the screen\n\n<what_ran>\ncommand \"lock the screen\": Locked.\n</what_ran>"), .assistant("OK.")])
     }
 
+    /// It stands on the island, and the voice only hears that there is nothing to say.
+    @Test func whatIsSeenIsShownAndNotReadOut() async throws {
+        let chat = try Chat(ScriptedLLM())
+        chat.hands?.commands = ["open Notes": "Opened Notes."]
+        chat.hands?.isSeen = true
+        #expect(await chat.say("open Notes") == 1)
+        #expect(chat.screen.reply == "Opened Notes." && chat.spoken.pieces == [""])
+        #expect(chat.brain.memory.history.first == .user("open Notes\n\n<what_ran>\ncommand \"open Notes\": Opened Notes.\n</what_ran>"))
+    }
+
     @Test func aMessageDuringATurnIsRefusedNotQueued() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.hang]))
         let first = chat.begin("first")
@@ -131,6 +141,21 @@ import Testing
         ])
     }
 
+    /// Of what the model has passed on as it was said nothing is left to do: it would only say once more how it ended.
+    @Test func whatTheHandsSayLastIsTheAnswer() async throws {
+        let both = LLMReply(turn: LLMAssistantTurn(text: "", toolCalls: [useComputer("send my draft", id: "a"), lookAtScreen(id: "b")]), stop: .toolUse)
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("Send my draft")), .calls("", useComputer("send my draft")), .says("Not sent."),
+                                                  .reply(both, pieces: []), .says("Both.")]))
+        chat.hands?.outcomes = [mailDone, HandsOutcome(state: .refused, notes: ["You said no."]), mailDone]
+        await chat.say("Tishka, send my draft, please.")
+        #expect(chat.screen.reply == "Opening Mail. The message is sent." && chat.llm.requests.count == 1)
+        #expect(chat.brain.memory.history.last == .assistant("Opening Mail. The message is sent."))
+        await chat.say("send my draft")
+        #expect(chat.screen.reply == "Not sent." && chat.llm.requests.count == 3, "that there was a no is for the model to put into words")
+        await chat.say("send my draft")
+        #expect(chat.screen.reply == "Looking at the screen…\nBoth." && chat.hands?.looks == 1)
+    }
+
     @Test func lookingAtTheScreenSendsThePictureBack() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("", lookAtScreen()), .says("A terminal.")]))
         await chat.say("what's on my screen?")
@@ -192,7 +217,7 @@ import Testing
         let first = ScriptedLLM(.apple, [.calls("", useComputer("open Notes")), .says("Done.")]), other = ScriptedWire([])
         let chat = try Chat(first, through: LLMRouter(settings: settings, keys: try keys(), onDevice: first, transport: other))
         chat.hands?.whileRunning = { settings.update { $0.provider = "local" } }
-        await chat.say("open Notes")
+        await chat.say("I need Notes")
         #expect(chat.hands?.tasks == ["open Notes"] && first.requests.count == 2 && other.requests.isEmpty)
         #expect(chat.screen.reply == "Done.")
     }

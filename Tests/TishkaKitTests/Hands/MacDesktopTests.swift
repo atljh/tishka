@@ -16,6 +16,7 @@ import Testing
 
     static let window: NSWindow = {
         NSApplication.shared.finishLaunching()   // a process answers accessibility requests only once it has launched as an app
+        _ = StandInPanel()   // like the app, it has AppKit look for no logins before there is a field
         let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.title = "Hands test"
         window.isReleasedWhenClosed = false
@@ -48,6 +49,28 @@ import Testing
     }
 }
 
+/// A page as a browser describes it: what it shows, and what it finds when it is asked for a word.
+@MainActor private final class Page: NSView {
+    var finds: [NSView] = [], sought: [String] = []
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { NSAccessibility.Role(rawValue: "AXWebArea") }
+    override func accessibilityParameterizedAttributeNames() -> [NSAccessibility.ParameterizedAttribute] { [.init(rawValue: "AXUIElementsForSearchPredicate")] }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.ParameterizedAttribute, forParameter parameter: Any?) -> Any? {
+        sought.append((parameter as? [String: Any])?["AXSearchText"] as? String ?? "-")
+        return finds.map { NSAccessibility.unignoredDescendant(of: $0) ?? $0 }
+    }
+}
+
+/// The time of a reminder on macOS 27: it calls itself a field, and there is no text in it to ask for.
+@MainActor private final class Chip: NSView {
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .textField }
+    override func accessibilityLabel() -> String? { "Time" }
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        selector != #selector(accessibilityValue) && super.isAccessibilitySelectorAllowed(selector)
+    }
+}
+
 @MainActor @Suite(.serialized) struct MacDesktopTests {
     let sink = EventSink()
 
@@ -55,10 +78,19 @@ import Testing
     /// tests may keep for longer than the reader waits: it is asked again until all four of its controls are there.
     private func listed(by reader: AccessibilityReader, display: CGRect) async throws -> HandsScreen {
         for _ in 0..<20 {
-            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), toShow: false, display: display)
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .windows, display: display)
             if screen.elements.count >= 4 { return screen }
         }
         throw HandsError("the test process never answered for itself")
+    }
+
+    /// What `reader` finds in that window, asked again for the same reason.
+    private func found(_ look: HandsLook, by reader: AccessibilityReader) async -> HandsScreen {
+        for _ in 0..<20 {
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), look, display: Offscreen.region)
+            if !screen.silent { return screen }
+        }
+        return HandsScreen()
     }
 
     /// Reads the test process's own off-screen window, and only when this process may use Accessibility at all.
@@ -81,9 +113,64 @@ import Testing
         #expect(send.map { Offscreen.region.contains($0.frame) } == true, "frames are in screen points from the top left")
 
         // Only what is on the main display is listed: seen from the real one, this window is not there.
-        let real = await reader.elements(of: me, toShow: false, display: CGDisplayBounds(CGMainDisplayID()))
+        let real = await reader.elements(of: me, .windows, display: CGDisplayBounds(CGMainDisplayID()))
         #expect(!real.elements.contains { $0.name == "Send" })
         await #expect(throws: HandsError("no element #999 on screen now")) { try await reader.press(999) }
+    }
+
+    /// What somebody has named is looked for by that name, and whether it can be pressed is asked just before.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func whatIsNamedIsFoundByItsName() async throws {
+        let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton), reader = AccessibilityReader()
+        _ = try await listed(by: reader, display: Offscreen.region)
+        for (said, found) in [("the send button", "AXButton Send"), ("inbox 3", "AXStaticText Inbox (3)"), ("remember", "AXCheckBox Remember"), ("eggs", ""), ("password", "")] {
+            let screen = await self.found(.called(SpokenName(said)), by: reader)
+            #expect(screen.elements.map { "\($0.role) \($0.caption ?? "-")" }.joined() == found, "\(said)")
+        }
+        #expect(await found(.button("AXCloseButton"), by: reader).elements.isEmpty, "this one has none")
+        #expect(await found(.called(SpokenName("send")), by: reader).elements.count == 1)
+        #expect(await !reader.isOff(1))
+        #expect(await !reader.isOff(2), "there is no such one")
+        button.isEnabled = false
+        defer { button.isEnabled = true }
+        #expect(await reader.isOff(1))
+        // Only to compare, he looks without giving the numbers to others.
+        _ = await found(.called(SpokenName("remember")), by: reader)
+        #expect(await found(.again, by: reader).elements.count >= 4)
+        #expect(await reader.inspect(1)?.name == "Remember")
+    }
+
+    /// A page may be far too big to walk through for one button, and the browser knows where it is.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func onAPageTheBrowserSearches() async throws {
+        let content = try #require(Offscreen.window.contentView), reader = AccessibilityReader(), page = Page(frame: CGRect(x: 100, y: 130, width: 110, height: 80))
+        for (row, title) in ["Sign in", "Sign out", "Reply"].enumerated() {
+            let button = NSButton(title: title, target: nil, action: nil)
+            button.frame = CGRect(x: 0, y: 26 * row, width: 100, height: 24)
+            page.addSubview(button)
+        }
+        content.addSubview(page)
+        defer { page.removeFromSuperview() }
+        page.finds = Array(page.subviews.prefix(2))
+        #expect(await found(.called(SpokenName("the sign in button")), by: reader).elements.map(\.name) == ["Sign in"])
+        #expect(page.sought.last == "sign")
+        // It has found nothing that is called that: he walks through the page himself.
+        #expect(await found(.called(SpokenName("reply")), by: reader).elements.map(\.name) == ["Reply"])
+        page.subviews.forEach { $0.removeFromSuperview() }
+        page.finds = []
+        #expect(await found(.windows, by: AccessibilityReader()).woken, "a page that says nothing yet is about to")
+    }
+
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func whatHasNoTextIsNoField() async throws {
+        let content = try #require(Offscreen.window.contentView), chip = Chip(frame: CGRect(x: 100, y: 130, width: 60, height: 20)), empty = NSTextField(string: "")
+        empty.frame = CGRect(x: 100, y: 155, width: 60, height: 20)
+        empty.setAccessibilityLabel("Place")
+        [chip, empty].forEach(content.addSubview)
+        defer { [chip, empty].forEach { $0.removeFromSuperview() } }
+        let reader = AccessibilityReader()
+        #expect(await found(.called(SpokenName("time")), by: reader).elements.map(\.role) == ["AXButton"])
+        #expect(await found(.called(SpokenName("place")), by: reader).elements.map(\.role) == ["AXTextField"])
     }
 
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
@@ -163,7 +250,7 @@ import Testing
     @Test func tishkaNeverReadsOrQuitsHimself() async {
         let desktop = MacDesktop(input: sink.input())
         let me = HandsApp(name: "Tishka", pid: getpid())
-        #expect(await desktop.elements(of: me, toShow: false) == HandsScreen())
+        #expect(await desktop.elements(of: me, .windows) == HandsScreen())
         #expect(!desktop.quit(me))
         #expect(!desktop.runningApps().contains { $0.pid == getpid() })
         #expect(desktop.frontApp()?.pid != getpid())
@@ -227,7 +314,7 @@ import Testing
         sink.after = { _ in seen.append(panel.isVisible) }
         let at = CGPoint(x: panel.frame.midX, y: Offscreen.screenHeight - panel.frame.midY)
         // For the look already, and again for the press: it may be about to come back.
-        desktop.hover(at: at)
+        #expect(desktop.hover(at: at))
         try await desktop.perform(.click(at: at, button: .left, count: 1, modifiers: []), in: nil)
         #expect(sink.types == [.mouseMoved, .mouseMoved, .leftMouseDown, .leftMouseUp] && away == [MacDesktop.aside, MacDesktop.aside])
         try await desktop.perform(.drag(from: at, to: CGPoint(x: at.x + 2000, y: at.y), modifiers: []), in: nil)
@@ -235,7 +322,7 @@ import Testing
         #expect(!seen.contains(true) && away.count == 4 && away[2] > MacDesktop.aside && away[3] >= MacDesktop.aside + 0.5, "\(away)")
         // Nobody has to make way for what is elsewhere, or for what needs no pointer.
         let elsewhere = CGPoint(x: at.x, y: at.y + 2000)
-        desktop.hover(at: elsewhere)
+        #expect(desktop.hover(at: elsewhere))
         try await desktop.perform(.click(at: elsewhere, button: .left, count: 1, modifiers: []), in: nil)
         try await desktop.perform(.key(KeyCombo(modifiers: .command, key: "t"), repeats: 1), in: nil)
         #expect(away.count == 4)

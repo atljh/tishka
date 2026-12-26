@@ -27,9 +27,7 @@ public struct HandsShot: Sendable, Equatable {
     /// Bring it forward so keys reach it. false: it did not come forward, or is not running any more.
     func activate(_ app: HandsApp) async -> Bool
     /// Its windows and what is in them. Element ids are valid until the next call.
-    /// - Parameter toShow: he will put a ring round one of them: its menu bar as well, with what the menu that is open says, and
-    ///   only what is really to be seen.
-    func elements(of app: HandsApp, toShow: Bool) async -> HandsScreen
+    func elements(of app: HandsApp, _ look: HandsLook) async -> HandsScreen
     /// Where element #n of the last list is now, in pt; nil when it is gone.
     func frame(of element: Int) async -> CGRect?
     /// Where a click (pt) does what a press of element #n would, if it knows no press. nil: it knows one. Throws `HandsError`
@@ -48,10 +46,10 @@ public struct HandsShot: Sendable, Equatable {
     /// Takes the keyboard from whichever window of Tishka's own has it, so that keys reach the app in front.
     /// false: a window kept it.
     func freeKeyboard() async -> Bool
-    /// Shows where he is about to act, in pt, and returns once that is shown. The pointer itself stays where it is.
-    func point(at point: CGPoint) async
-    /// Moves the pointer itself there, in pt, for whatever shows only under it.
-    func hover(at point: CGPoint)
+    /// Shows where he is about to act, in pt. Nothing waits for it to get there. The pointer itself stays where it is.
+    func point(at point: CGPoint)
+    /// Moves the pointer itself there, in pt, for whatever shows only under it. false: it was there already.
+    func hover(at point: CGPoint) -> Bool
     /// Puts the ring up with a line beside it, and returns once it is there.
     /// - Parameter stays: he is done with it, and the user may not be: after `end` it is still there, until its own fate, another
     ///   app or five minutes take it away.
@@ -72,6 +70,8 @@ public struct HandsShot: Sendable, Equatable {
     func opener(of path: String) async -> HandsOpener?
     /// The bundle path of the installed app someone called `name`.
     func locateApp(_ name: String) async -> String?
+    /// Whether it shows web pages, in tabs.
+    func isBrowser(_ app: HandsApp) async -> Bool
     /// The apps with a Dock presence.
     func runningApps() -> [HandsApp]
     /// Ask it to quit, the way its own Quit command would. false: it did not take the request.
@@ -104,6 +104,12 @@ public struct HandsShot: Sendable, Equatable {
     /// nil: switch to the other one.
     func setDarkMode(_ on: Bool?) async throws
     func setDesktopIcons(shown: Bool) async throws
+    /// Takes all windows out of the way, and the next time brings them back.
+    func showDesktop() async throws
+    /// false: the app in front has no window, or none that moves.
+    func placeWindow(_ place: WindowPlace) async -> Bool
+    /// - Returns: how loud it is now, in hundredths; nil where what plays the sound has no volume to set, as many a television.
+    func setSound(_ sound: MacCommand.Sound) async throws -> Int?
     func listeners(on port: Int) async throws -> [PortListener]
     /// Ask a process to stop (SIGTERM).
     func terminate(_ pid: Int32)

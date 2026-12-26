@@ -24,6 +24,8 @@ import CoreGraphics
     private var absences: Set<Absence> = []
     /// He was told to stop since the last task was asked for, whatever he was at: the task, or a question of a Mac command.
     var stopped = false
+    /// A sentence of commands that he could not finish by their names. The model that is asked next goes on from there.
+    private var half: HandsRun?
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
@@ -48,17 +50,38 @@ import CoreGraphics
     /// when `text` is not one of them (or names something only a model can work out). The island hears
     /// nothing of it but a question or a permission it takes.
     public func instant(_ text: String) async -> HandsReply? {
+        half = nil
         if let command = MacCommand.match(text) { return await runMac(command, own: true).reply }
-        guard let quick = InstantCommand.match(text), let command = await resolve(quick) else { return nil }
+        guard let commands = InstantCommand.steps(text), let steps = await resolve(commands) else { return nil }
         if let obstacle { return HandsReply(obstacle) }
-        let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), asked: text, own: true) { try await self.instantly(command, $0) }
-        return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."))
+        var run: HandsRun?
+        let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), asked: text, own: true) {
+            run = $0
+            return try await self.instantly(steps, $0)
+        }
+        // A model that sees the screen may know what is meant.
+        if outcome.lost, await hands().hasHands {
+            half = run
+            return nil
+        }
+        return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."), isSeen: outcome.state == .done && !outcome.actions.isEmpty)
+    }
+
+    /// Whether a sentence begins with opening something that is called just that on this Mac. Then it is for his hands,
+    /// whatever comes after.
+    public func opens(_ text: String) async -> Bool {
+        guard let first = InstantCommand.opening(text) else { return false }
+        return await resolve(first, byName: true) != nil
     }
 
     /// Do something on the Mac, step by step, with a model that sees the screen. Never throws:
     /// whatever happens comes back as the outcome, and the island has been told already.
-    /// - Parameter asked: the user's own words. The task is a model's, and a model reads what others wrote.
-    public func run(task: String, asked: String) async -> HandsOutcome { await run(task, asked: asked, saying: nil) }
+    /// - Parameters:
+    ///   - asked: the user's own words. The task is a model's, and a model reads what others wrote.
+    ///   - before: what was said last in the chat, when the task is the user's words too and may speak of it.
+    public func run(task: String, asked: String, before: String = "") async -> HandsOutcome {
+        await run(task, asked: asked, before: before, saying: nil)
+    }
 
     /// Shows the user where something is, or the way to it: a ring round one control at a time, and he waits until they
     /// have pressed it. He presses nothing himself. It ends like a task does.
@@ -67,9 +90,9 @@ import CoreGraphics
         await run(task, asked: asked, saying: saying)
     }
 
-    private func run(_ task: String, asked: String, saying: (@MainActor (String) -> Void)?) async -> HandsOutcome {
+    private func run(_ task: String, asked: String, before: String = "", saying: (@MainActor (String) -> Void)?) async -> HandsOutcome {
         stopped = false
-        var outcome = await attempt(task, asked: asked, saying: saying)
+        var outcome = await attempt(task, asked: asked, before: before, saying: saying)
         outcome.halted = stopped
         return outcome
     }
@@ -89,7 +112,7 @@ import CoreGraphics
         return true
     }
 
-    private func attempt(_ task: String, asked: String, saying: (@MainActor (String) -> Void)?) async -> HandsOutcome {
+    private func attempt(_ task: String, asked: String, before: String, saying: (@MainActor (String) -> Void)?) async -> HandsOutcome {
         let task = String(task.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
         if let obstacle { return HandsOutcome(state: .failed, error: obstacle) }
         guard !task.isEmpty else {
@@ -101,12 +124,24 @@ import CoreGraphics
             let (reply, ok) = await runMac(command, own: false)
             return ok ? HandsOutcome(state: .done, notes: [reply.text]) : HandsOutcome(state: .failed, error: reply.text)
         }
+        let half = half?.asked == asked ? half : nil
+        self.half = nil
         return await lifecycle(task, asked: asked, own: false) { run in
-            if let quick = InstantCommand.match(task), let command = await self.resolve(quick) {
-                run.instant = true
-                return try await self.instantly(command, run)
+            run.before = before
+            let whole = InstantCommand.steps(task)
+            // What is done of it already is not done twice.
+            if let half { (run.history, run.acted) = (half.history, half.acted) } else if let commands = whole ?? InstantCommand.opening(task), let steps = await self.resolve(commands, byName: whole == nil) {
+                let can = await self.choose(run)
+                run.instant = whole != nil
+                if whole != nil {
+                    do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch {}
+                } else if can.hasHands {   // what it begins with is open before a model has read the rest
+                    try await self.setup(run, needScreen: true)
+                    do { _ = try await self.instantly(steps, run, goesOn: true) } catch is HandsError {}
+                }
+                (run.instant, run.lost, run.goesNoFurther) = (false, false, false)
             }
-            return try await self.model(run)
+            return try await self.model(run)   // where the rest is not what it is called, it takes somebody who sees it
         }
     }
 
@@ -142,13 +177,14 @@ import CoreGraphics
     /// ready", the last is that the work is over, on every way out.
     private func lifecycle(_ task: String, asked: String, own: Bool, saying: (@MainActor (String) -> Void)? = nil,
                            _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
-        let run = HandsRun(task: task, asked: asked, own: own, saying: saying, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
+        let begun = clock.now
+        let run = HandsRun(task: task, asked: asked, own: own, saying: saying, deadline: begun.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
         self.run = run
         doing(tr("Getting ready", "Готовлюсь"), run)
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
         let job = Task {
             var outcome = await self.outcome(of: run, body)
-            outcome.added = run.added
+            (outcome.added, outcome.lost, outcome.unheard) = (run.added, run.lost, run.unheard)
             self.desktop.end()
             self.run = nil
             if !own {
@@ -171,7 +207,7 @@ import CoreGraphics
             Task { @MainActor in self.halt(run, .user) }
         }
         timer.cancel()
-        Log.info("hands: task \(outcome.state.rawValue) after \(run.step) steps")
+        Log.info("hands: \(own ? "command" : "task") \(outcome.state.rawValue) in \(milliseconds(since: begun)) ms, \(run.step) steps")
         return outcome
     }
 
@@ -216,6 +252,20 @@ import CoreGraphics
     func pause(_ seconds: TimeInterval) async throws {
         if seconds > 0 { try await clock.sleep(until: clock.now.addingTimeInterval(seconds)) }
     }
+
+    /// Waits until `done`, for `most` seconds at the longest: what he did shows after a few milliseconds nearly everywhere,
+    /// and he goes on as soon as it does.
+    // ponytail: polled, only in the moment between two things he does; Accessibility could tell by itself, app by app and attribute by attribute.
+    func until(_ most: TimeInterval, _ done: @MainActor () async -> Bool) async throws {
+        let end = clock.now.addingTimeInterval(most)
+        // Counted as well as timed: the clock may be set back.
+        for _ in 0...Int((most / HandsLimits.glance).rounded(.up)) {
+            if await done() || clock.now >= end { return }
+            try await pause(HandsLimits.glance)
+        }
+    }
+
+    func milliseconds(since start: Date) -> Int { Int((clock.now.timeIntervalSince(start) * 1000).rounded()) }
 
     /// What takes a while ends with the user's next word: it was begun without it. What his hands are at, a long text or a
     /// held key, ends with whatever theirs do as well.
@@ -291,10 +341,15 @@ import CoreGraphics
     enum Stop { case user, time, away, left }
 
     let task: String
-    /// What the user said, in their own words.
+    /// What the user said, in their own words; and what was said last before that, where the task may speak of it.
     let asked: String
+    var before = ""
+    /// "Done" comes right after the action at hand; and how the screen looked before that.
+    var closes = false, sight: HandsSight?
     /// What they have said since, and how much of it the model knew when it last answered.
     var added: [String] = [], known = 0
+    /// The last of it came beside a no that ended the task, and no model has read it.
+    var unheard = false
     /// Ends what he is at, because the user has said something or, `byHand`, done something.
     var cut: ((_ byHand: Bool) -> Void)?
     /// The user said it himself: the answer goes back to where he asked, and what he asked for in so many words needs no question.
@@ -316,6 +371,10 @@ import CoreGraphics
     var stop: Stop?
     /// A command that takes no model to work out.
     var instant = false
+    /// What he was to press or to write in is not there by that name, or there are several.
+    var lost = false
+    /// He is at the last step of such a command: nothing comes after it that would have to wait for it.
+    var goesNoFurther = false
 
     /// The app the task works in. It changes only when he opens or brings forward another one.
     var app: HandsApp?
@@ -351,12 +410,16 @@ import CoreGraphics
     /// Where the `open` being judged really leads, and which app the `quit_app` means. What was asked about is what happens.
     var opening: OpenPlace?
     var quitting: HandsApp?
+    /// What had the keyboard when he last looked, before he did anything.
+    var keyboard: HandsTarget?
     /// For the record: the title of the control a click landed on, and whether the user was asked about it and said yes.
     var hit: String?, allowed = false
     /// The end of what he typed since he last looked. Empty after a Return, which may have sent it off.
     var typed: String?
     /// The last thing there was to show is on the screen; and how many rings in a row the user has passed by.
     var shown = false, missed = 0
+    /// The last word on the task, once the model has called it done.
+    var result: String?
 
     init(task: String, asked: String, own: Bool, saying: (@MainActor (String) -> Void)?, deadline: Date, llm: any LLMClient) {
         self.task = task; self.asked = asked; self.own = own; self.saying = saying; self.deadline = deadline; self.llm = llm

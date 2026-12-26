@@ -5,22 +5,36 @@ import CoreGraphics
 
 // A task the model carries out: permissions, then one fresh request per step.
 extension HandsEngine {
-    func model(_ run: HandsRun) async throws -> HandsOutcome {
+    /// What the model that is chosen now can do.
+    func hands() async -> LLMCapabilities { await ((llm as? LLMRouter)?.current() ?? llm).capabilities() }
+
+    /// Which model it is from here to the end, and what that one can do.
+    func choose(_ run: HandsRun) async -> LLMCapabilities {
         run.llm = await (llm as? LLMRouter)?.current() ?? llm
         let can = await run.llm.capabilities()
-        if let problem = can.problem { throw HandsError(problem) }
         // The small ones that fit on a Mac of one's own let a "Send" or a "Publish" pass now and then.
         run.checks = can.provider != .local
+        return can
+    }
+
+    func model(_ run: HandsRun) async throws -> HandsOutcome {
+        let can = await choose(run)
+        if let problem = can.problem { throw HandsError(problem) }
         guard can.images, can.tools else {
             throw HandsError(tr("My hands need a model that sees the screen and can use tools: Claude, Gemini, or a local model with vision. Pick one in Settings.",
                                 "Моим рукам нужна модель, которая видит экран и умеет пользоваться инструментами: Claude, Gemini или локальная модель со зрением. Выберите её в настройках."))
         }
         try await setup(run, needScreen: true)
         try await prepare(run)
-        desktop.begin(onStop: { [weak self] in self?.stop() }, onAct: { [weak run] in run?.cut?(true) })
-        run.acts = desktop.user.acts   // it counts anew
+        watch(run)
         status(tr("On it", "Приступаю"))
         return try await loop(run)
+    }
+
+    /// From here on Esc twice stops him, and whatever the user does themselves cuts short what his hands are at.
+    func watch(_ run: HandsRun) {
+        desktop.begin(onStop: { [weak self] in self?.stop() }, onAct: { [weak run] in run?.cut?(true) })
+        (run.acts, run.agreed) = (desktop.user.acts, 0)   // it counts anew
     }
 
     // MARK: - Permissions
@@ -147,7 +161,8 @@ extension HandsEngine {
                 return run.app = desktop.frontApp() ?? front   // typed, as a voice has only a no here: he goes on from where they are
             }
             guard back else {
-                stopped = run.added.count == said   // what they said beside the no is for the chat
+                run.unheard = run.added.count > said   // what they said beside the no is for the chat
+                stopped = !run.unheard
                 halt(run, .left)
                 throw CancellationError()
             }
@@ -166,9 +181,11 @@ extension HandsEngine {
         var zoom: HandsShot?
         var circles = CircleDetector()
         var plans = 0   // steps in a row that wrote a plan and did nothing else
+        var begun = false   // the first look at a task takes more thought than what follows
         for step in 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
+            let start = clock.now
             try await yield(run)
             try await retarget(run)
             try checkpoint(run)
@@ -177,13 +194,17 @@ extension HandsEngine {
             let secretive = run.app.map(NeverRead.matches) == true
             run.list = HandsScreen()
             if let app = run.app, !secretive {
-                run.list = await desktop.elements(of: app, toShow: run.showing)
+                run.list = await desktop.elements(of: app, run.showing ? .toShow : .windows)
+                for _ in 0..<HandsLimits.wakeLooks where run.list.woken {
+                    try await pause(HandsLimits.comingPoll)
+                    run.list = await desktop.elements(of: app, run.showing ? .toShow : .windows)
+                }
                 // Another one than before may only be starting, and this one be busy with what it was just told. A step of the
                 // model's takes longer than waiting for that.
                 let new = seen.map { !$0.isSame(as: app) } ?? false
                 for _ in 0..<(new ? HandsLimits.startLooks : seen == nil ? 0 : HandsLimits.busyLooks) where run.list.silent || new && run.list.windowless {
                     try await pause(HandsLimits.frontPoll)
-                    run.list = await desktop.elements(of: app, toShow: run.showing)
+                    run.list = await desktop.elements(of: app, run.showing ? .toShow : .windows)
                 }
             }
             seen = run.app
@@ -207,8 +228,8 @@ extension HandsEngine {
             }
             run.known = run.added.count
             let table = secretive ? "(none: you never see a password manager, on a screenshot neither)" : HandsStepText.table(run.list, scale: run.scale)
-            let text = HandsStepText.block(task: run.task, asked: run.asked, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
-                                           table: table, screenshot: shot != nil)
+            let text = HandsStepText.block(task: run.task, asked: run.asked, before: run.before, added: run.added, plan: run.plan, history: run.history, app: app,
+                                           screen: run.screen, time: NowNote.time(at: clock.now), table: table, screenshot: shot != nil)
             // The same step on another screen gets somewhere: a long page is read that way.
             // ponytail: a picture as long as the last one is the same picture; a blinking cursor makes it another, and then the steps run out.
             let saw = run.list.elements.count < HandsLimits.fewElements ? "\(shot?.jpeg.count ?? 0) bytes" : table
@@ -221,9 +242,12 @@ extension HandsEngine {
             // Some small models would plan for ever: whoever has written a plan twice running can only act on it.
             var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
                                      tools: plans > 1 ? run.tools.filter { $0.name != "plan" } : run.tools, maxTokens: HandsLimits.replyTokens)
-            request.effort = run.plan.isEmpty ? .medium : .low
+            request.effort = begun ? .low : .medium
             request.cacheSystem = true
+            let looked = clock.now
             guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
+            let thought = clock.now
+            begun = true
 
             let did: [Did]
             switch reply.stop {
@@ -234,15 +258,17 @@ extension HandsEngine {
                 did = [Did(line: "(your reply was cut off before it ended, so nothing ran: write less)", failed: true)]
                 run.history.did(step: step, did[0].line, risk: "a reply was cut off: nothing ran")
             case .end, .toolUse:
-                keep(reply.text.trimmingCharacters(in: .whitespacesAndNewlines), run)
-                if reply.turn.toolCalls.isEmpty { return finish(run) }
+                let said = keep(reply.text.trimmingCharacters(in: .whitespacesAndNewlines), run)
+                if reply.turn.toolCalls.isEmpty { return finish(run, said: said) }
                 did = try await perform(reply.turn.toolCalls, run)
-                if run.shown { return finish(run) }
+                if run.shown { return finish(run, said: true) }
                 if run.missed == HandsLimits.passedBy {
                     return ended(run, .stopped, tr("You went on without me, so I stopped.", "Вы пошли дальше без меня, поэтому я остановился."))
                 }
             }
 
+            Log.info("hands: step \(step): looked \(milliseconds(since: start) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
+            if let result = run.result { return finish(run, said: keep(result, run)) }
             plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.wantShot }
@@ -262,24 +288,29 @@ extension HandsEngine {
         return run.added.count > run.known ? nil : try reply.get()
     }
 
-    /// The model stopped calling tools: what it said last is the result.
-    private func finish(_ run: HandsRun) -> HandsOutcome {
-        if run.notes.isEmpty, run.acted.isEmpty {
+    /// The model stopped calling tools: what it said last is the result. Without a word from it he tells what he did, for the
+    /// words before that are what he was about to do.
+    private func finish(_ run: HandsRun, said: Bool) -> HandsOutcome {
+        if said { return HandsOutcome(state: .done, actions: run.acted.suffix(10), notes: run.notes.suffix(6), app: run.app?.name) }
+        guard !run.acted.isEmpty else {
             return ended(run, .stopped, tr("I didn't do anything on your Mac for that one.", "В этот раз я ничего не сделал на вашем Mac."))
         }
-        return HandsOutcome(state: .done, actions: run.acted.suffix(10), notes: run.notes.suffix(6), app: run.app?.name)
+        let did = run.acted.suffix(5).joined(separator: ", ")
+        return ended(run, .done, tr("What I did: \(did).", "Что я сделал: \(did)."))
     }
 
-    /// Text beside the tool calls: a plan, or a sentence for the status line.
-    private func keep(_ text: String, _ run: HandsRun) {
-        guard !text.isEmpty else { return }
+    /// Text beside the tool calls, or behind the last of them: a plan, or a sentence for the status line.
+    /// - Returns: whether there is one for the user.
+    @discardableResult private func keep(_ text: String, _ run: HandsRun) -> Bool {
+        guard !text.isEmpty else { return false }
         if let (plan, said) = HandsStepText.plan(in: text) {
             run.plan = plan.clipped(2000)
             if !said.isEmpty { note(said, run) }
-        } else {
-            run.history.note(step: run.step, text)
-            note(text, run)
+            return !said.isEmpty
         }
+        run.history.note(step: run.step, text)
+        note(text, run)
+        return true
     }
 
     /// Something the model said for the user: kept as a note, shown as the status.
@@ -322,6 +353,10 @@ struct Did {
     var zoom: HandsShot?
     /// It did something to the Mac (a look, a question or an app that was not open did not).
     var changed = false
+    /// What it was in the end: a press may have become a click.
+    var action: HandsAction?
     /// The user said no to the model's own question: nothing else of this reply runs.
     var endsStep = false
+    /// They said no to the gate's; and what else went wrong.
+    var declined = false, error: HandsError?
 }

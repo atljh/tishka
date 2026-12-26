@@ -36,7 +36,8 @@ extension VoiceFlow {
         voiced = false
         splitter = SentenceSplitter()
         replying = true
-        replyDue = effects.now().addingTimeInterval(Self.replyWait)
+        // A command is done before anybody has said the next one: hands-free listens on.
+        replyDue = InstantCommand.isWhole(text) ? nil : effects.now().addingTimeInterval(Self.replyWait)
         effects.send(text, { [weak self] in self?.replyText($0, turn: turn) }, { [weak self] in self?.replyEnded(turn: turn) })
         return true
     }
@@ -56,8 +57,9 @@ extension VoiceFlow {
     }
 
     private func replyText(_ piece: String, turn: Int) {
-        guard turn == self.turn, spoken, let sentence = splitter.feed(piece) else { return }
-        speak(sentence)
+        guard turn == self.turn, spoken else { return }
+        if piece.isEmpty { voiced = true }   // it is done, and there is nothing to read out about it
+        if let sentence = splitter.feed(piece) { speak(sentence) }
     }
 
     private func replyEnded(turn: Int) {

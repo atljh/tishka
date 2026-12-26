@@ -168,6 +168,15 @@ import Testing
         #expect(rig.opens == 1)
     }
 
+    /// Notes is open, and everybody sees it: there is nothing to read out, and he listens again at once.
+    @Test func whatIsDoneAndSeenIsNotReadOut() async {
+        let rig = await VoiceRig.asked("Open Notes")
+        rig.reply("")
+        await rig.settle()
+        #expect(rig.said.isEmpty && rig.speaking.isEmpty)
+        #expect(rig.listening == [true, false, true] && rig.opens == 2)
+    }
+
     @Test func heDoesNotListenAgainOnceTheChatIsTuckedAway() async {
         let rig = await VoiceRig.asked()
         rig.reply("Yes.")
