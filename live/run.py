@@ -187,7 +187,7 @@ class Model:
         task.steps += 1
         for picture in pictures[:1]:
             (OUT / "seen").mkdir(exist_ok=True)
-            (OUT / "seen" / f"{task.name}-{task.steps}.jpg").write_bytes(base64.b64decode(picture.split(",", 1)[1]))
+            (OUT / "seen" / f"{re.sub(r'[^0-9A-Za-zА-Яа-я ]+', '-', task.name)[:60]}-{task.steps}.jpg").write_bytes(base64.b64decode(picture.split(",", 1)[1]))
         with open(OUT / "steps.log", "a") as f:
             f.write(f"\n===== {time.time() - start:.2f} {task.name}, step {task.steps}, picture {bool(pictures)}\n{text}\n")
         note(f"   step {task.steps}: {self.view.front}, {len(self.view.elements)} elements{', a picture' if pictures else ''} | {self.view.last[:300]}")
@@ -401,12 +401,13 @@ presses = []          # how often the hot key had to be pressed, each time it wa
 account = [False]     # the system's account of who has the keyboard has once named Tishka, so it can be believed
 
 
-def ask(words, pace=0.02):
+def ask(words, pace=0.02, again=True):
     """⌥⇧Space, the words, Return. The moment of the Return. What counts is that a letter gets into the chat's field: the app
     can name that field as the one with the keyboard when it is not."""
     field = lambda: "AXText" in (user("focus", "tishka", quiet=True) or "")
     has = lambda: (user("keyboard", quiet=True) or "").split("\t")[0]
     def takes():
+        if has() == "Tishka" and user("value", "tishka", quiet=True): user("key", "cmd+a"); user("key", "delete")   # cut short the last time
         user("type", words[0])
         if until(lambda: (user("value", "tishka", quiet=True) or "").endswith(words[0]), 1.5):
             return True
@@ -437,6 +438,9 @@ def ask(words, pace=0.02):
     time.sleep(0.2)
     if words not in (there := user("value", "tishka", quiet=True) or ""):
         note("   the chat's field does not hold those words:", repr(there))
+        if again and windows("UserNotificationCenter"):   # an alert of the system's took the keyboard on the way
+            dismiss()
+            return ask(words, pace, False)
     return float(user("key", "return"))
 
 
@@ -2199,12 +2203,16 @@ def said_first():
     went("открой ютуб и найди там котов", "Google Chrome", "youtube.com/results?search_query=")
     went("open wikipedia.org", "Google Chrome", "wikipedia.org")
     # A page has to come first, and then a field in it.
-    model.said.clear()
-    _, state, ms, _ = command(f"open {BASE}/late.html and type hello there and press enter", seconds=25)
+    for _ in range(2):   # an alert of the system's can come up over it, and then no field has the keyboard
+        dismiss()
+        model.said.clear()
+        _, state, ms, _ = command(f"open {BASE}/late.html and type hello there and press enter", seconds=25)
+        if state == "done" or not windows("UserNotificationCenter"): break
     check("said first: a page that has just been opened gets the words when it has a field for them", state == "done" and until(lambda: "late sent hello there" in model.said, 5), (state, ms, model.said[-3:]))
     figure("a page opened, a field waited for (2200 ms) and written in", ms, "ms")
     went("open wikipedia.org and type Berlin and press enter", "Google Chrome", "wikipedia.org/wiki/Berlin")
     went("open Google and type cats and press enter", "Google Chrome", "google.com/search?q=cats", "google.com/sorry")
+    note("   fields there:", [l.strip()[:160] for l in (user("tree", "Google Chrome", 30, quiet=True) or "").splitlines() if re.search("AXTextArea|AXComboBox|AXTextField", l)][:4])
 
     subprocess.Popen(["open", "-a", "Google Chrome", f"{BASE}/other.html"])
     until(lambda: "/other.html" in model.pages, 20)
@@ -2290,9 +2298,9 @@ def said_first():
     ready("TextEdit")
     went("new note and type milk and honey", "Notes", "milk and honey")
     holds = lambda: subprocess.run(["osascript", "-e", "clipboard info"], capture_output=True, text=True).stdout.strip()
-    subprocess.run("printf old | pbcopy", shell=True)
+    subprocess.run("printf zebra | pbcopy", shell=True)
     _, state, ms, _ = command("press enter and take a screenshot and paste it")
-    check("said first: “take a screenshot and paste it” pastes the picture and not what was copied before", state == "done" and ("PNG" in holds() or "TIFF" in holds()) and "old" not in (user("tree", "Notes", 14, quiet=True) or ""), (state, ms, holds()))
+    check("said first: “take a screenshot and paste it” pastes the picture and not what was copied before", state == "done" and ("PNG" in holds() or "TIFF" in holds()) and "zebra" not in (user("tree", "Notes", 14, quiet=True) or ""), (state, ms, holds()))
     figure("“press enter and take a screenshot and paste it”", ms, "ms")
     nap(2)
     picture("first-pasted")
@@ -2317,9 +2325,11 @@ def side_by_side():
     note("   the screen without the menu bar and the Dock:", (x, y, w, h))
     frame = lambda app: next((tuple(map(int, re.match(r"(-?\d+),(-?\d+) (\d+)x(\d+)", v.frame).groups())) for v in windows(app) if v.layer == "0"), None)
     near = lambda a, b: bool(a) and all(q is None or abs(p - q) <= 3 for p, q in zip(a, b))
+    # Safari on macOS 27 is never less than 574 wide: it keeps to the side it was sent to.
+    wide = lambda a, b: bool(a) and None not in b and a[2] > b[2] and near((a[1], a[3]), (b[1], b[3])) and near((a[0] if b[0] == x else a[0] + a[2],), (b[0] if b[0] == x else b[0] + b[2],))
     def put(words, wanted):
         _, state, ms, _ = command(words, seconds=25)
-        good = until(lambda: all(near(frame(app), to) for app, to in wanted.items()), 4)
+        good = until(lambda: all(near(frame(app), to) or app == "Safari" and wide(frame(app), to) for app, to in wanted.items()), 4)
         check(f"windows: “{words}”", state == "done" and good, (state, ms, {app: frame(app) for app in wanted}, wanted))
         figure(f"windows: “{words}”", ms, "ms")
     ready("TextEdit")
