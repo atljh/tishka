@@ -30,3 +30,7 @@ motion reduced: false GPU: Apple Paravirtual device
   95.03     7 chat: <now> Local time: Saturday 26 December 2026, 12:12 (GMT, UTC+0) The Mac is running hot: its processor is maxed out. No coding agent has been active in the last 30 minutes. </now>  make a folder called Invoices in my Documents
  102.38     7 -> after 7.4 s: I'll create an Invoices folder in your Documents. use_computer {"task": "make a folder called Invoices in my Documents"}
  102.65     8 step: Finder, 39 elements | (nothing yet)
+ 114.92     8 -> after 12.3 s:  plan {"steps": "1. Open Documents, press cmd+shift+n, type Invoices and Return.\n2. Check that the folder Invoices is there."}; open {"target": "~/Documents", "say": "Step 1: Opening Documents"}; key {"keys": "cmd+shift+n", "repeat": 1, "say": "Step 1: Making a new folder"}; type {"text": "Invoices\n", "say": "Step 1: Naming it Invoices"}
+ 116.16     HE ASKS: Type "Invoices\n" and press Return in “untitled folder” in Finder?
+ 118.59     answered yes by key, 2.1 s after he asked, press 1
+ 119.79     9 step: Finder, 78 elements | 1. type {"text":"Invoices\n"}: ok (asked first: the user said yes)
