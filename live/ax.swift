@@ -243,11 +243,54 @@ func upgrade(_ name: String) {
     state("at the end")
 }
 
+// What Chrome's quick mode does of what it is asked for: the keyboard for a field, a place in its text, a real click. ax quick <app name>
+func quick(_ name: String) {
+    let (it, e) = app(name)
+    it.activate()
+    func window() -> AXUIElement? { (copy(e, "AXFocusedWindow") ?? copy(e, "AXMainWindow")).map { $0 as! AXUIElement } ?? (copy(e, "AXWindows") as? [AXUIElement])?.first }
+    let t = Date()
+    while !(window().map { text($0, "AXTitle").contains("Form") } ?? false), Date().timeIntervalSince(t) < 30 { rest(0.2) }
+    rest(2)
+    func find(_ role: String, _ title: String) -> AXUIElement? { window().flatMap { all($0, 600).first { text($0, "AXRole") == role && text($0, "AXTitle") == title } } }
+    func keyboard() -> String {
+        let system = AXUIElementCreateSystemWide()
+        return "app: " + (copy(e, "AXFocusedUIElement").map { short($0 as! AXUIElement) } ?? "-") + " system: " + (copy(system, "AXFocusedUIElement").map { short($0 as! AXUIElement) } ?? "-")
+    }
+    func out() -> String { window().map { all($0, 600) }?.map { text($0, "AXValue") }.last { v in ["nothing yet", "bought", "remember ", "read"].contains { v.hasPrefix($0) } } ?? "?" }
+    say("role:", text(e, "AXRole"))
+    let asked = Date()
+    while find("AXButton", "Buy now") == nil, Date().timeIntervalSince(asked) < 3 { rest(0.03) }
+    say("keyboard:", keyboard())
+    for title in ["E-mail", "Note"] {
+        guard let field = find(title == "Note" ? "AXTextArea" : "AXTextField", title) else { say(title, "is not there"); continue }
+        say(title, "| AXFocused said", set(field, "AXFocused", true))
+        for ms in [20, 50, 150, 300] { rest(Double(ms) / 1000); say("   \(ms) ms on:", keyboard(), "| it says it has it:", text(field, "AXFocused")) }
+        var range = CFRange(location: 2, length: 0)
+        say("   AXSelectedTextRange said", AXUIElementSetAttributeValue(field, "AXSelectedTextRange" as CFString, AXValueCreate(.cfRange, &range)!).rawValue)
+        rest(0.2)
+        var now = CFRange()
+        if let v = copy(field, "AXSelectedTextRange") { AXValueGetValue(v as! AXValue, .cfRange, &now) }
+        say("   the cursor is at", now.location, now.length, "of", text(field, "AXNumberOfCharacters"), "| value", text(field, "AXValue"))
+    }
+    for (role, title) in [("AXButton", "Buy now"), ("AXCheckBox", "Remember me"), ("AXLink", "Follow"), ("AXTextField", "E-mail")] {
+        guard let node = find(role, title) else { say(title, "is not there"); continue }
+        var origin = CGPoint.zero, size = CGSize.zero
+        if let p = copy(node, "AXPosition"), let s = copy(node, "AXSize") { AXValueGetValue(p as! AXValue, .cgPoint, &origin); AXValueGetValue(s as! AXValue, .cgSize, &size) }
+        let spot = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+        var hit: AXUIElement?
+        AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(spot.x), Float(spot.y), &hit)
+        say(title, "at", spot, "| what lies there:", hit.map(short) ?? "-", "| the same:", hit.map { CFEqual($0, node) } ?? false)
+        for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] { CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: spot, mouseButton: .left)?.post(tap: .cghidEventTap); rest(0.02) }
+        for ms in [20, 80, 200] { rest(Double(ms) / 1000); say("   \(ms) ms after a click | out:", out(), "| keyboard:", keyboard()) }
+    }
+}
+
 guard AXIsProcessTrusted() else { say("not trusted"); exit(2) }
 switch CommandLine.arguments[1] {
 case "counter": counter()
 case "dump": dump(CommandLine.arguments[2])
 case "upgrade": upgrade(CommandLine.arguments[2])
+case "quick": quick(CommandLine.arguments[2])
 case "wake":
     let words = CommandLine.arguments
     wake(words[2], words[3], words.count > 4 ? words[4] : "Many", words.count > 5 ? words[5] : "Tick")

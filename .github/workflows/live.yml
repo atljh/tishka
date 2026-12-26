@@ -18,7 +18,7 @@ jobs:
         # The parts of live/run.py to run, by the names of their functions; with "" it is all of them, the probes and the films as well.
         # "old": only how fast he was before he could do anything by himself.
         # "ask": only live/ax.swift, which asks other apps what they say of themselves.
-        parts: [ask]
+        parts: ["ask quick", "ask others"]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 75
     env:
@@ -37,7 +37,7 @@ jobs:
       - name: Let the drop and the ring be filmed, him say what the system tells him, and the script judge
         run: live/patch.sh
       - run: scripts/build-app.sh
-        if: matrix.parts != 'ask'
+        if: ${{ !startsWith(matrix.parts, 'ask') }}
       - run: xcrun vtool -show-build "$LIVE_APP/Contents/MacOS/tishka" || true   # which SDK: the system may treat him by it
       - name: Tools
         id: tools
@@ -58,28 +58,39 @@ jobs:
           xattr -d com.apple.quarantine "$chrome" || sudo xattr -d com.apple.quarantine "$chrome" || true
           /tmp/live/user trusted | tee /dev/stderr | grep -q '^true'   # with no Accessibility nothing here can be tried
       - name: Ask
-        if: matrix.parts == 'ask'
+        if: startsWith(matrix.parts, 'ask')
         timeout-minutes: 12
         run: |
           (cd live && python3 -m http.server 48211 --bind 127.0.0.1 >/dev/null 2>&1 &)
           until curl -sf -o /dev/null http://127.0.0.1:48211/form.html; do sleep 0.5; done
-          chrome() {
-            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir=/tmp/live/profile --no-first-run --no-default-browser-check --use-mock-keychain --hide-crash-restore-bubble $2 http://127.0.0.1:48211/form.html >/dev/null 2>&1 &
-            sleep 2; echo "== $1" | tee -a "$LIVE_OUT/upgrade.log"; /tmp/live/ax upgrade "Google Chrome" 2>&1 | tee -a "$LIVE_OUT/upgrade.log"
-            screencapture -x "$LIVE_OUT/upgrade-$1.png" || true
-            killall "Google Chrome" || true; sleep 2; rm -rf /tmp/live/profile
-          }
-          chrome plain ""
-          chrome sonoma --enable-features=SonomaAccessibilityActivationRefinements
-          for app in /Applications/*.app; do echo "$(basename "$app"): $(defaults read "$app/Contents/Info" NSPrincipalClass 2>/dev/null)"; done | tee "$LIVE_OUT/apps.log"
-          screencapture -x "$LIVE_OUT/ax.png" || true
+          within() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          chrome() { "/Applications/$1.app/Contents/MacOS/$1" --user-data-dir=/tmp/live/profile --no-first-run --no-default-browser-check --use-mock-keychain --hide-crash-restore-bubble "http://127.0.0.1:48211/$2" >/dev/null 2>&1 & sleep 2; }
+          over() { screencapture -x "$LIVE_OUT/$2.png" || true; killall "$1" || true; sleep 2; rm -rf /tmp/live/profile; }
+          ask() { echo "== $*" | tee -a "$LIVE_OUT/ax-wake.log"; within 60 /tmp/live/ax wake "$@" 2>&1 | tee -a "$LIVE_OUT/ax-wake.log"; }
+          if [ "${{ matrix.parts }}" = "ask quick" ]; then
+            chrome "Google Chrome" form.html
+            within 90 /tmp/live/ax quick "Google Chrome" 2>&1 | tee "$LIVE_OUT/quick.log"
+            over "Google Chrome" quick
+            chrome "Microsoft Edge" many.html; ask "Microsoft Edge" look,role
+            over "Microsoft Edge" edge
+          else
+            mkdir -p /tmp/live/ff
+            /Applications/Firefox.app/Contents/MacOS/firefox -no-remote -profile /tmp/live/ff http://127.0.0.1:48211/many.html >"$LIVE_OUT/firefox.log" 2>&1 &
+            sleep 8; ask Firefox look,role
+            over firefox firefox
+            mkdir -p /tmp/live/el && cd /tmp/live/el && npm init -y >/dev/null && npm i electron >/dev/null 2>&1
+            echo "const {app,BrowserWindow}=require('electron');app.whenReady().then(()=>new BrowserWindow({width:900,height:600}).loadURL('http://127.0.0.1:48211/many.html'))" > main.js
+            (npx electron main.js >"$LIVE_OUT/electron.log" 2>&1 &)
+            sleep 5; ask Electron look,role,manual,sleep,manual,sleep,manual+
+            screencapture -x "$LIVE_OUT/electron.png" || true
+          fi
       - name: Probes
         if: env.PARTS == ''
         continue-on-error: true
         timeout-minutes: 15
         run: python3 live/probes.py
       - name: Checks
-        if: matrix.parts != 'ask'
+        if: ${{ !startsWith(matrix.parts, 'ask') }}
         timeout-minutes: 30
         run: python3 live/run.py $PARTS
       - name: Films
