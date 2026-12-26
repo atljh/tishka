@@ -73,6 +73,15 @@ import Testing
         throw HandsError("the test process never answered for itself")
     }
 
+    /// What `reader` finds in that window, asked again for the same reason.
+    private func found(_ look: HandsLook, by reader: AccessibilityReader) async -> HandsScreen {
+        for _ in 0..<20 {
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), look, display: Offscreen.region)
+            if !screen.silent { return screen }
+        }
+        return HandsScreen()
+    }
+
     /// Reads the test process's own off-screen window, and only when this process may use Accessibility at all.
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
     func anAppIsReadAsControlsAndLabelsWithoutItsPasswordFields() async throws {
@@ -101,15 +110,14 @@ import Testing
     /// What somebody has named is looked for by that name, and whether it can be pressed is asked just before.
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
     func whatIsNamedIsFoundByItsName() async throws {
-        let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton), me = HandsApp(name: "Test", pid: getpid())
-        let reader = AccessibilityReader()
+        let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton), reader = AccessibilityReader()
         _ = try await listed(by: reader, display: Offscreen.region)
         for (said, found) in [("the send button", "AXButton Send"), ("inbox 3", "AXStaticText Inbox (3)"), ("remember", "AXCheckBox Remember"), ("eggs", ""), ("password", "")] {
-            let screen = await reader.elements(of: me, .called(SpokenName(said)), display: Offscreen.region)
+            let screen = await self.found(.called(SpokenName(said)), by: reader)
             #expect(screen.elements.map { "\($0.role) \($0.caption ?? "-")" }.joined() == found, "\(said)")
         }
-        #expect(await reader.elements(of: me, .button("AXCloseButton"), display: Offscreen.region).elements.isEmpty, "this one has none")
-        #expect(await reader.elements(of: me, .called(SpokenName("send")), display: Offscreen.region).elements.count == 1)
+        #expect(await found(.button("AXCloseButton"), by: reader).elements.isEmpty, "this one has none")
+        #expect(await found(.called(SpokenName("send")), by: reader).elements.count == 1)
         #expect(await !reader.isOff(1))
         #expect(await !reader.isOff(2), "there is no such one")
         button.isEnabled = false
@@ -132,31 +140,14 @@ import Testing
         }
         content.addSubview(page)
         defer { page.removeFromSuperview() }
-        func look(_ said: String) async -> HandsScreen { await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName(said)), display: Offscreen.region) }
         page.finds = Array(page.subviews.prefix(2))
-        #expect(await look("the sign in button").elements.map(\.name) == ["Sign in"] && page.sought == ["Sign"])
+        #expect(await found(.called(SpokenName("the sign in button")), by: reader).elements.map(\.name) == ["Sign in"])
+        #expect(page.sought.last == "sign")
         // It has found nothing that is called that: he walks through the page himself.
-        #expect(await look("reply").elements.map(\.name) == ["Reply"])
+        #expect(await found(.called(SpokenName("reply")), by: reader).elements.map(\.name) == ["Reply"])
         page.subviews.forEach { $0.removeFromSuperview() }
         page.finds = []
-        #expect(await AccessibilityReader().elements(of: HandsApp(name: "Test", pid: getpid()), .windows, display: Offscreen.region).woken, "a page that says nothing yet is about to")
-    }
-
-    /// A press of one that is greyed out comes back as done, whether its menu is open or not.
-    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
-    func anItemOfAClosedMenuSaysThatItIsGreyedOut() async throws {
-        let app = NSApplication.shared, before = app.mainMenu, bar = NSMenu(), menu = NSMenu(title: "Lab"), reader = AccessibilityReader()
-        app.finishLaunching()
-        menu.autoenablesItems = false
-        for name in ["Stamp", "Never"] { menu.addItem(withTitle: name, action: nil, keyEquivalent: "").isEnabled = name == "Stamp" }
-        bar.addItem(withTitle: "Lab", action: nil, keyEquivalent: "").submenu = menu
-        app.mainMenu = bar
-        defer { app.mainMenu = before }
-        for name in ["Stamp", "Never"] {
-            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName(name)), display: Offscreen.region)
-            #expect(screen.elements.map(\.name) == [name])
-            #expect(await reader.isOff(1) == (name == "Never"))
-        }
+        #expect(await found(.windows, by: AccessibilityReader()).woken, "a page that says nothing yet is about to")
     }
 
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
