@@ -50,6 +50,8 @@ public struct VoiceEffects {
 
     /// `ChatPort.interject`: something said while a turn runs. false: it was for nobody.
     public var interject: @MainActor (String) -> Bool = { _ in false }
+    /// `HandsEngine.ahead`: the beginning of a sentence that is still being said.
+    public var ahead: @MainActor (String) -> Void = { _ in }
 
     // MARK: The Mac
     /// What stands in the way (a permission, a missing usage string). nil: go ahead.

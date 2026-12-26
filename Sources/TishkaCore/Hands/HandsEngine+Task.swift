@@ -158,7 +158,8 @@ extension HandsEngine {
                 return run.app = desktop.frontApp() ?? front   // typed, as a voice has only a no here: he goes on from where they are
             }
             guard back else {
-                stopped = run.added.count == said   // what they said beside the no is for the chat
+                run.unheard = run.added.count > said   // what they said beside the no is for the chat
+                stopped = !run.unheard
                 halt(run, .left)
                 throw CancellationError()
             }
@@ -177,10 +178,11 @@ extension HandsEngine {
         var zoom: HandsShot?
         var circles = CircleDetector()
         var plans = 0   // steps in a row that wrote a plan and did nothing else
+        var begun = false   // the first look at a task takes more thought than what follows
         for step in 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
-            let begun = clock.now
+            let start = clock.now
             try await yield(run)
             try await retarget(run)
             try checkpoint(run)
@@ -223,8 +225,8 @@ extension HandsEngine {
             }
             run.known = run.added.count
             let table = secretive ? "(none: you never see a password manager, on a screenshot neither)" : HandsStepText.table(run.list, scale: run.scale)
-            let text = HandsStepText.block(task: run.task, asked: run.asked, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
-                                           table: table, screenshot: shot != nil)
+            let text = HandsStepText.block(task: run.task, asked: run.asked, before: run.before, added: run.added, plan: run.plan, history: run.history, app: app,
+                                           screen: run.screen, time: NowNote.time(at: clock.now), table: table, screenshot: shot != nil)
             // The same step on another screen gets somewhere: a long page is read that way.
             // ponytail: a picture as long as the last one is the same picture; a blinking cursor makes it another, and then the steps run out.
             let saw = run.list.elements.count < HandsLimits.fewElements ? "\(shot?.jpeg.count ?? 0) bytes" : table
@@ -237,11 +239,12 @@ extension HandsEngine {
             // Some small models would plan for ever: whoever has written a plan twice running can only act on it.
             var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
                                      tools: plans > 1 ? run.tools.filter { $0.name != "plan" } : run.tools, maxTokens: HandsLimits.replyTokens)
-            request.effort = run.plan.isEmpty ? .medium : .low
+            request.effort = begun ? .low : .medium
             request.cacheSystem = true
             let looked = clock.now
             guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
             let thought = clock.now
+            begun = true
 
             let did: [Did]
             switch reply.stop {
@@ -261,7 +264,11 @@ extension HandsEngine {
                 }
             }
 
-            Log.info("hands: step \(step): looked \(milliseconds(since: begun) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
+            Log.info("hands: step \(step): looked \(milliseconds(since: start) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
+            if let result = run.result {
+                note(result, run)
+                return finish(run)
+            }
             plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.wantShot }

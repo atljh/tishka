@@ -2,9 +2,11 @@ import Foundation
 
 /// One action in plain words, for the working view and for the record of what was done.
 public enum HandsDoing {
-    /// - Parameter element: what a `press_element` or `type_into` lands on, when it is in the list.
-    public static func phrase(_ action: HandsAction, element: HandsElement? = nil) -> String {
-        let onto = element.map { $0.label?.oneLine.clipped(60).named ?? HandsStepText.role($0.role) }
+    /// - Parameters:
+    ///   - element: what a `press_element` or `type_into` lands on, when it is in the list.
+    ///   - window: the title of its window. That is what a text without a name is called, and not by the words that it begins with.
+    public static func phrase(_ action: HandsAction, element: HandsElement? = nil, window: String = "") -> String {
+        let onto = element.map { ($0.name ?? ($0.isField && !window.isEmpty ? window : $0.label))?.oneLine.clipped(60).named ?? HandsStepText.role($0.role) }
         switch action {
         case .pressElement:
             return onto.map { tr("Pressing \($0)", "Нажимаю \($0)") } ?? tr("Pressing", "Нажимаю")
@@ -29,6 +31,7 @@ public enum HandsDoing {
         case .drag: return tr("Dragging", "Перетаскиваю")
         case .click: return tr("Clicking", "Щёлкаю")
         case .plan: return tr("Planning", "Составляю план")
+        case .done: return tr("Done", "Готово")
         case .move: return tr("Working", "Работаю")
         case .show(_, let text, _): return text
         }

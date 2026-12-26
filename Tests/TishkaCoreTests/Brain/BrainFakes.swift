@@ -21,6 +21,8 @@ import Testing
     private(set) var tasks: [String] = []
     /// The user's words that came with each task, and those that came while one ran.
     private(set) var asked: [String] = [], heard: [String] = []
+    /// What was said before each task, as far as it was passed on.
+    private(set) var before: [String] = []
     private(set) var looks = 0
     private(set) var stops = 0
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -46,12 +48,13 @@ import Testing
     func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome {
         shown.append(task)
         rings.forEach(saying)
-        return await run(task: task, asked: asked)
+        return await run(task: task, asked: asked, before: "")
     }
 
-    func run(task: String, asked: String) async -> HandsOutcome {
+    func run(task: String, asked: String, before: String) async -> HandsOutcome {
         tasks.append(task)
         self.asked.append(asked)
+        self.before.append(before)
         whileRunning()
         await pause()
         if stops > 0, waitsForStop { return HandsOutcome(state: .stopped, actions: ["Opening Mail"]) }

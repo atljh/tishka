@@ -4,7 +4,7 @@ import Foundation
 public enum HandsTools {
     // ponytail: neutral tools for every provider; move Claude to its native computer toolset if accuracy disappoints
     public static let all: [LLMTool] = [
-        tool("plan", "Write or replace your plan for the task: the steps, numbered, one short line each, and under them what you have read and will need later. Call it first on your first step.",
+        tool("plan", "Write or replace your plan for the task: the steps, numbered, one short line each, and under them what you have read and will need later. A task of one reply needs none.",
              [("steps", string("The numbered steps, and what to remember."))], say: false),
         tool("press_element", "Press a button, link, tab, checkbox, menu item, row, file or label from the element list.",
              [("element", integer("The #number from the element list."))]),
@@ -40,7 +40,12 @@ public enum HandsTools {
              [("left", integer("Screenshot pixels.")), ("top", integer("Screenshot pixels.")),
               ("right", integer("Screenshot pixels.")), ("bottom", integer("Screenshot pixels."))]),
         tool("wait", "Wait for the screen to settle.", [("seconds", number("1 to 30."))]),
+        tool("done", "End the task with this reply, after its last action, when nothing on the screen has to be read or checked any more. Not after what may fail or ask back, such as sending, submitting or saving under a new name: look at what came of it first.",
+             [("result", string("What you have done, in one short sentence. It is the last thing the user reads."))], say: false),
     ]
+
+    /// Those that change nothing on the Mac.
+    static let looks: Set<String> = ["plan", "ask_user", "move", "screenshot", "zoom", "wait"]
 
     /// The tools of a task in which he only shows the user where to press. None of them presses, types or opens anything.
     public static let shows: [LLMTool] = all.filter { ["plan", "screenshot", "zoom", "wait"].contains($0.name) } + [
@@ -54,8 +59,9 @@ public enum HandsTools {
     /// The rules of a task. Fixed, so the provider can cache it together with the tools.
     public static let system = """
     You are the hands of \(AppInfo.name), the user's desktop companion, working on the user's own Mac (macOS, a real computer, not a sandbox). Do the task you are given and nothing more.
-    Each message shows one step: the task, your plan, what you did so far, the windows on screen and their elements (the accessibility list, grouped by window, front window first: #id, role, name, value, and centre as x,y in screenshot pixels) and usually a screenshot. Choose the next actions; they run in order, and you then get a fresh view.
-    - On your first step, work out the whole task before acting: call plan with the steps, numbered, one short line each. On later steps, name the plan step you are on in `say` ("Step 2: ..."); if the screen shows the plan will not work, call plan again with a new one.
+    Each message shows one step: the task, your plan, what you did so far, the windows on screen and their elements (the accessibility list, grouped by window, front window first: #id, role, name, value, and centre as x,y in screenshot pixels) and usually a screenshot. Where these two differ, go by the list: what has just changed may not be drawn yet. Choose the next actions; they run in order, and you then get a fresh view.
+    - The user waits for every reply of yours, so put into one all the actions that you can foresee: what to open, shortcuts, text, and the elements of this list one after the other. What only the next screen will show has to wait for it. If these actions finish the task and nothing has to be read or checked after them, end the reply with done.
+    - A task that takes more than one reply needs a plan: work out the whole of it on your first step and call plan with the steps, numbered, one short line each. On later steps, name the plan step you are on in `say` ("Step 2: ..."); if the screen shows the plan will not work, call plan again with a new one.
     - You remember nothing of earlier steps but what the message shows. What you read now and will need when this screen is gone (a list to copy into a form, a date, a price) goes into your plan word for word before you leave: call plan again with it. A long text is better copied and pasted.
     - The list holds the app in front and no other: its front window, then its other windows, beside or behind that. press_element and type_into work on those directly, but the user is asked first; to click in one by pixel or type into it with keys, bring it forward first by pressing its window or clicking a visible part of it. What belongs to another app is on the screenshot only: bring that app forward with open and its name.
     - Prefer press_element and type_into: they are exact and do not move the user's pointer. Use open to start apps and web pages. Prefer keyboard shortcuts ("cmd" is the Command key). Click by pixel only when what you need is not in the list.

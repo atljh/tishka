@@ -10,6 +10,8 @@ public enum HandsAction: Sendable, Equatable {
     case plan(String)
     /// The model's own "may I?", right before something consequential.
     case ask(String)
+    /// The task is over with what came before it in the same reply; the last word on it.
+    case done(String)
     case pressElement(Int)
     case typeInto(element: Int, text: String, place: TextPlace = .end)
     case open(String)
@@ -31,7 +33,7 @@ public enum HandsAction: Sendable, Equatable {
     /// Changes nothing on the Mac, so it is never recorded as something he did.
     public var isLook: Bool {
         switch self {
-        case .plan, .ask, .screenshot, .zoom, .wait, .move, .show: true
+        case .plan, .ask, .done, .screenshot, .zoom, .wait, .move, .show: true
         default: false
         }
     }
@@ -154,6 +156,7 @@ extension HandsAction {
         switch name {
         case "plan": return .plan(try a.text("steps", limit: 2000))
         case "ask_user": return .ask(try a.text("question", limit: HandsLimits.questionScalars).oneLine)
+        case "done": return .done(try a.text("result", limit: 2000))
         case "press_element": return .pressElement(try a.element("element", count: elements))
         case "type_into":
             // Without a word on it nothing that stands there is lost.

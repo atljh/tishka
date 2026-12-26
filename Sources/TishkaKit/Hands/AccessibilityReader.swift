@@ -33,7 +33,7 @@ final class AccessibilityReader: @unchecked Sendable {
             var list: CFTypeRef?
             let answer = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &list)
             if answer == .cannotComplete {   // given up on at once: each further question would take a second
-                (self.nodes, self.sights, self.places) = ([], [], [])
+                if look != .again { (self.nodes, self.sights, self.places) = ([], [], []) }
                 var screen = HandsScreen()
                 screen.silent = true
                 return screen
@@ -56,7 +56,7 @@ final class AccessibilityReader: @unchecked Sendable {
             }
             var name: SpokenName?
             switch look {
-            case .windows: break
+            case .windows, .again: break
             case .toShow, .called:
                 if case .called(let said) = look { name = said }
                 guard let bar = Self.element(Self.copy(element, kAXMenuBarAttribute)) else { break }
@@ -84,7 +84,7 @@ final class AccessibilityReader: @unchecked Sendable {
                 && (bare > 0 || browser != nil || self.woken[app.pid] != nil)
             screen.windowless = answer == .success && windows.isEmpty
             screen.silent = silent && screen.elements.isEmpty
-            (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame))
+            if look != .again { (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame)) }
             return screen
         }
     }
@@ -343,6 +343,27 @@ final class AccessibilityReader: @unchecked Sendable {
         if error == .cannotComplete { silent = true }
         guard error == .success, let values = result as? [Any], values.count == count else { return Array(repeating: NSNull(), count: count) }
         return values
+    }
+
+    /// Puts the window in front of an app in its place on the screen that has most of it. false: there is none, or it does not move.
+    static func put(_ place: WindowPlace, windowOf pid: pid_t, on screens: [CGRect]) -> Bool {
+        let app = app(pid)
+        guard let window = element(copy(app, kAXFocusedWindowAttribute) ?? copy(app, kAXMainWindowAttribute)) else { return false }
+        // While an app is told that somebody reads its screen, its windows glide, and take no second word on the way.
+        let read = "AXEnhancedUserInterface" as CFString, isRead = copy(app, read as String) as? Bool == true
+        if isRead { AXUIElementSetAttributeValue(app, read, kCFBooleanFalse) }
+        defer { if isRead { AXUIElementSetAttributeValue(app, read, kCFBooleanTrue) } }
+        func now() -> CGRect? { copy(window, kAXPositionAttribute).flatMap { position in copy(window, kAXSizeAttribute).flatMap { frame(position, $0) } } }
+        func shared(_ screen: CGRect, _ frame: CGRect) -> CGFloat { let part = screen.intersection(frame); return part.width * part.height }
+        guard let was = now(), let screen = screens.max(by: { shared($0, was) < shared($1, was) }) else { return false }
+        var goal = place.frame(of: was, in: screen)
+        func size() { if let value = AXValueCreate(.cgSize, &goal.size) { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value) } }
+        size()
+        // Some keep a least size of their own: then it stands at the edge it was meant for, and not beyond it.
+        var origin = CGPoint(x: max(screen.minX, min(goal.minX, screen.maxX - (now()?.width ?? 0))), y: max(screen.minY, min(goal.minY, screen.maxY - (now()?.height ?? 0))))
+        guard let value = AXValueCreate(.cgPoint, &origin), AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success else { return false }
+        size()   // where it stood there may not have been room for it
+        return true
     }
 
     private static func app(_ pid: pid_t) -> AXUIElement {

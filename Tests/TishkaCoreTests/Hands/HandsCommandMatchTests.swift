@@ -51,7 +51,7 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("прокрути", .scroll(.down, amount: 6)), ("листай дальше", .scroll(.down, amount: 6)), ("прокрути страницу вверх", .scroll(.up, amount: 6)), ("полистай ещё немного", .scroll(.down, amount: 2)),
         ("second tab", key("cmd+2")), ("go to tab 3", key("cmd+3")), ("switch to the 4th tab", key("cmd+4")), ("tab number five", key("cmd+5")), ("the last tab", key("cmd+9")),
         ("вторая вкладка", key("cmd+2")), ("перейди на третью вкладку", key("cmd+3")), ("открой вкладку 4", key("cmd+4")), ("вкладка номер пять", key("cmd+5")), ("на последнюю вкладку", key("cmd+9")),
-        ("tab 12", nil), ("this tab", nil), ("tab with the news", nil), ("вкладка с почтой", nil),
+        ("tab 12", nil), ("this tab", nil), ("tab with the news", nil), ("вкладка с почтой", nil), ("вкладка пятница", nil), ("lastfm tab", nil), ("вкладка вторник", nil),
         ("make it full screen", .window("AXFullScreenButton")), ("выйди из полного экрана", .window("AXFullScreenButton")), ("окно на весь экран", .window("AXFullScreenButton")),
         ("mission control", .open("Mission Control")), ("show all windows", .open("Mission Control")), ("покажи все окна", .open("Mission Control")),
         ("включи ютуб", .open("ютуб")), ("включи телеграм", .open("телеграм")), ("включи свет", nil), ("включи блютуз", nil),
@@ -69,6 +69,18 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("Search this page for cats and dogs.", [key("cmd+f"), .type("cats and dogs", into: nil)]), ("find the word price on this page", [key("cmd+f"), .type("price", into: nil)]),
         ("найди на странице слово цена", [key("cmd+f"), .type("цена", into: nil)]), ("найди «Итого» в этом документе и нажми энтер", [key("cmd+f"), .type("Итого", into: nil), key("return")]),
         ("find the cheapest one on this page", nil), ("search this page for my name", nil), ("найди на странице цену", nil), ("search the page", nil),
+        ("next song and volume 30", [.mac(.music(.next)), .mac(.sound(.level(30)))]), ("открой Заметки и сделай потише", [.open("Заметки"), .mac(.sound(.quieter))]),
+        ("Safari on the left and Notes on the right", [.open("Safari"), .mac(.place(.left)), .open("Notes"), .mac(.place(.right))]),
+        ("поставь Сафари слева, а Заметки справа", [.open("Сафари"), .mac(.place(.left)), .open("Заметки"), .mac(.place(.right))]),
+        ("Put Safari and Notes side by side.", [.open("Safari"), .mac(.place(.left)), .open("Notes"), .mac(.place(.right))]),
+        ("открой Сафари и Заметки рядом", [.open("Сафари"), .mac(.place(.left)), .open("Заметки"), .mac(.place(.right))]),
+        ("сафари слева заметки справа", [.open("сафари"), .mac(.place(.left)), .open("заметки"), .mac(.place(.right))]),
+        ("put Safari left and Notes right", nil), ("put Safari left and Notes to the right", [.open("Safari"), .mac(.place(.left)), .open("Notes"), .mac(.place(.right))]),
+        ("поставь рядом Сафари и Заметки", [.open("Сафари"), .mac(.place(.left)), .open("Заметки"), .mac(.place(.right))]),
+        ("Safari next to Notes", [.open("Safari"), .mac(.place(.left)), .open("Notes"), .mac(.place(.right))]),
+        ("click the button next to the price", [.press("the button next to the price")]), ("what is on the left", nil), ("кто слева", nil), ("the text on the left is wrong", nil),
+        ("open Safari and maximize it", [.open("Safari"), .mac(.place(.full))]), ("открой Сафари на весь экран", nil),
+        ("next song and lock the screen", nil), ("press the button on the right", [.press("the button on the right")]), ("scroll to the left", nil), ("turn to the left", nil),
         ("new note", [.open("Notes"), key("cmd+n")]), ("Создай заметку", [.open("Notes"), key("cmd+n")]), ("новая заметка и напечатай молоко", [.open("Notes"), key("cmd+n"), .type("молоко", into: nil)]),
     ] as [(String, [InstantCommand]?)])
     func whatTakesSeveral(said: String, steps: [InstantCommand]?) {
@@ -77,11 +89,11 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
 
     @Test(arguments: [
         "quit", "open", "open Calendar and move standup to 3", "open my email to Ana", "send it", "open terminal in this folder", "press fn+f5",
-        "scroll sideways", "what is open", "reopen Safari", "next", "stop", "press it", "click this", "type my address", "type the password", "type it again",
+        "scroll sideways", "what is open", "reopen Safari", "stop", "press it", "click this", "type my address", "type the password", "type it again",
         "type today's date", "close the tab with the news", "copy the first paragraph", "undo the last three changes", "save it as a PDF",
         "открой почту и напиши Ане", "открой файл в редакторе", "ещё", "дальше", "more", "вкладка", "отмена", "нажми её", "нажми сюда", "напечатай мой адрес",
         "введи пароль", "напечатай текст этого письма", "закрой все окна, кроме этого", "скопируй первый абзац", "сохрани это в папку проекта",
-        "write a poem", "write hello", "напиши Ане", "напиши текст для открытки", "увеличь", "take a screenshot and send it to Ana",
+        "write a poem", "write hello", "напиши Ане", "напиши текст для открытки", "type a letter to my landlord", "type a short reply", "напечатай ответ на это письмо", "увеличь", "take a screenshot and send it to Ana",
         "search for cats", "find the cheapest flight on Google", "google it", "google this error", "загугли это слово",
         // Text without an end that goes on with something to do.
         "type hello and send it to Ana", "напечатай привет и отправь", "type hello, then submit", "search YouTube for jazz and play the first video",
@@ -142,6 +154,33 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         #expect(InstantCommand.steps(dictated(14)) == [.type(String(dictated(14).dropFirst(5)), into: nil)])
     }
 
+    /// Beyond doubt: the word it begins with is what one does with a screen, and nothing of it has to be asked about.
+    @Test func whatIsForHisHandsIsToldByItsFirstWord() {
+        for said in ["open Safari and find a flight to Berlin", "Hey Tishka, please open Mail and write to Ana", "click the third link", "type the address into the form",
+                     "close all the windows", "turn off Bluetooth", "scroll down until you see the comments", "Double-click the first file", "quit whatever is slow",
+                     "открой Заметки и напиши список покупок", "Тишка, нажми на третью ссылку", "Включите Bluetooth", "закрой все окна", "перетащи файл отчёт в папку Работа",
+                     "введи в форму адрес", "можешь открыть почту и ответить Ане"] {
+            #expect(InstantCommand.isForHands(said, me: "I like tea."), "\(said)")
+        }
+        for said in ["what should I open", "open the one that is cheaper?", "find a flight to Berlin", "write to Ana", "select a name for the cat", "typewriters are fun",
+                     "open source licences", "type of fish without bones", "press release for the launch", "close friends of Napoleon", "Close to a hundred people came",
+                     "switch to English", "перейди на русский", "выбери имя коту", "выдели главное", "напиши Ане", "открытки к празднику", "нажмите ли вы это?", "hello", ""] {
+            #expect(!InstantCommand.isForHands(said, me: ""), "\(said)")
+        }
+        // What is the user's, and who somebody is, stands in the file about them, which only the chat's model reads.
+        for said in ["type my address", "Open Mail and write to Ana", "введи мой адрес", "открой Почту и напиши Ане", "открой наш сайт"] {
+            #expect(InstantCommand.isForHands(said, me: " \n") && !InstantCommand.isForHands(said, me: "I live in Lisbon. My sister is ana@x.com, Аня."), "\(said)")
+        }
+    }
+
+    @Test func whatASentenceOpensFirst() {
+        #expect(InstantCommand.opening("Open Notes and write a list") == [.open("Notes")] && InstantCommand.opening("открой Сафари, найди билеты в Берлин") == [.open("Сафари")])
+        #expect(InstantCommand.opening("Tishka, open example.com then read the news to me") == [.open("example.com")])
+        for said in ["open Notes", "press Save and write a list", "find Notes and open it", "write a list, open Notes", "open my email to Ana and answer it", ""] {
+            #expect(InstantCommand.opening(said) == nil || InstantCommand.opening(said) == [.open("my email")], "\(said)")
+        }
+    }
+
     /// While somebody still speaks: nobody has to wait for more of a sentence that is whole, and none may be cut in two.
     @Test func aSentenceThatIsWholeIsKnownBeforeItsPause() {
         for whole in ["Open Safari", "next tab", "Нажми Сохранить", "открой Заметки и нажми ввод", "пауза", "lock the screen", "вниз"] {
@@ -181,7 +220,12 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("turn the sound off", .sound(.off)), ("sound off", .sound(.off)), ("sound on", .sound(.on)), ("turn the sound back on", .sound(.on)), ("без звука", .sound(.off)), ("сделай звук потише", .sound(.quieter)), ("volume fifty percent", .sound(.level(50))), ("half volume", .sound(.level(50))),
         ("громкость тридцать", .sound(.level(30))), ("звук на половину", .sound(.level(50))), ("громкость сто", .sound(.level(100))), ("громкость на пять", .sound(.level(5))), ("volume purple", nil),
         ("turn off the music", .music(.pause)), ("выключи музыку", .music(.pause)),
-        ("show the desktop", .desktop), ("minimize everything", .desktop), ("hide all windows", .desktop), ("покажи рабочий стол", .desktop), ("сверни все окна", .desktop), ("сверни всё", .desktop),
+        ("move the window to the left", .place(.left)), ("put it on the right side of the screen", .place(.right)), ("snap left", .place(.left)), ("Top half.", .place(.top)),
+        ("maximize", .place(.full)), ("maximize the window", .place(.full)), ("center the window", .place(.center)), ("window left", .place(.left)),
+        ("окно влево", .place(.left)), ("поставь окно справа", .place(.right)), ("перемести окно в правую половину экрана", .place(.right)), ("левая половина", .place(.left)),
+        ("прижми окно к нижнему краю", .place(.bottom)), ("разверни окно", .place(.full)), ("окно по центру", .place(.center)), ("the window to the left is closed", nil), ("the window on the right", nil), ("it left", nil), ("его слева", nil), ("окно справа", nil), ("в правой половине", nil),
+        ("окно налево", .place(.left)), ("make it fill the screen", .place(.full)), ("left", nil), ("слева", nil),
+        ("bring the windows back", .desktop), ("верни окна", .desktop), ("show the desktop", .desktop), ("minimize everything", .desktop), ("hide all windows", .desktop), ("покажи рабочий стол", .desktop), ("сверни все окна", .desktop), ("сверни всё", .desktop),
         ("убавь громкость", .sound(.quieter)), ("выключи звук", .sound(.off)), ("верни звук", .sound(.on)), ("звук на 30", .sound(.level(30))),
         ("поставь громкость на 50 процентов", .sound(.level(50))), ("громкость на максимум", .sound(.level(100))),
         // Not commands.

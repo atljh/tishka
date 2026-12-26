@@ -123,6 +123,10 @@ import Testing
         button.isEnabled = false
         defer { button.isEnabled = true }
         #expect(await reader.isOff(1))
+        // Only to compare, he looks without giving the numbers to others.
+        _ = await found(.called(SpokenName("remember")), by: reader)
+        #expect(await found(.again, by: reader).elements.count >= 4)
+        #expect(await reader.inspect(1)?.name == "Remember")
     }
 
     /// A page may be far too big to walk through for one button, and the browser knows where it is.

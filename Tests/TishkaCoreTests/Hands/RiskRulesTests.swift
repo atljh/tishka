@@ -241,6 +241,17 @@ import Testing
         #expect(enter("Hi", "cmd+a") == .allow)
     }
 
+    @Test func inADocumentAReturnIsANewLine() {
+        let list = HandsAction.typeInto(element: 1, text: "bread\ncheese\n"), text = named(nil, "AXTextArea", app: "TextEdit", id: "com.apple.TextEdit")
+        for action in [list, .type("bread\ncheese\n"), key("Return")] {
+            #expect(check(action, text) == .allow && check(action, text, own: true) == .allow, "\(action)")
+            #expect(fallback(check(action, named("Search", "AXTextField", app: "Notes", id: "com.apple.Notes"))) ?? question(check(action, named("Search", "AXTextField", app: "Notes", id: "com.apple.Notes"))) != nil, "a field of one line is none")
+            #expect(description(check(action, named("Message", "AXTextArea", app: "Notes", id: "com.example.notes"))) != nil, "by its name any app can be one")
+            #expect(question(check(action, text, button: named("Delete"))) != nil, "and a button that a Return presses is one there as well")
+        }
+        #expect(check(key("cmd+Return"), text) != .allow)
+    }
+
     /// What is called "Filter" checks out a branch in GitHub Desktop, "Search the menus" runs what it finds, and "Message #search" sends.
     @Test func aReturnInAnyFieldButAnAddressBarIsForTheQuickCheck() {
         func box(_ name: String?, _ value: String? = "cats") -> HandsTarget { HandsTarget(role: "AXTextField", name: name, value: value) }

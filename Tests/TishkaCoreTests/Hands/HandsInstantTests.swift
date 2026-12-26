@@ -67,6 +67,45 @@ import Testing
         #expect(OpenRules.target("x-apple.systempreferences:com.apple.Sound-Settings.extension", home: "/Users/me") == .app("x-apple.systempreferences:com.apple.Sound-Settings.extension"))
     }
 
+    /// What the Mac does by itself stands in one row with the rest, and an app just opened has a moment to bring its window up.
+    @Test func windowsGoSideBySide() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.mac.windowless = 2
+        #expect(await rig.tell("Safari on the left, then volume 30") == "Done.")
+        #expect(rig.desktop.opened == [.path("/Applications/Test Safari.app")] && rig.mac.calls == ["window left", "sound level(30)"])
+        rig.mac.windowless = 100
+        #expect(await rig.tell("open Safari and maximize it") == "There is no window here that I can move. Before that I did: Opening Safari.")
+        #expect(await rig.tell("the button on the left") == nil)
+        #expect(await rig.tell("volume 30 and dark mode") == "Done.")
+        rig.mac.windowless = 0
+        rig.desktop.granted.accessibility = false
+        #expect(await rig.tell("window left")?.hasPrefix("I can't move windows yet.") == true)
+        #expect(await rig.tell("volume 20 and light mode") == "Done.", "nothing of that takes a permission")
+    }
+
+    @Test func aWindowIsPutWhereItIsToldTo() {
+        let screen = CGRect(x: 100, y: 30, width: 1001, height: 800), window = CGRect(x: 5, y: 6, width: 400, height: 900)
+        func at(_ place: WindowPlace) -> [CGFloat] { let f = place.frame(of: window, in: screen); return [f.minX, f.minY, f.width, f.height] }
+        #expect(at(.left) == [100, 30, 501, 800])
+        #expect(at(.right) == [601, 30, 500, 800])
+        #expect(at(.top) == [100, 30, 1001, 400])
+        #expect(at(.bottom) == [100, 430, 1001, 400])
+        #expect(at(.full) == [100, 30, 1001, 800])
+        #expect(at(.center) == [401, 30, 400, 800])
+    }
+
+    /// While the rest of the sentence is still being said. At its end all of it is done, the opening included.
+    @Test func whatASentenceBeginsWithIsOpenedAheadOfIt() async {
+        rig.desktop.installed["YouTube"] = nil
+        for text in ["Open Safari and", "Open Xyzzy and look", "open YouTube and look", "open /nowhere/x.command and look", "press Save and look", "What is open and why"] { await rig.engine.ahead(text) }
+        #expect(rig.desktop.opened.isEmpty, "not known yet, not there, a second tab, a question, no opening")
+        await rig.engine.ahead("Open Safari and find")
+        #expect(rig.desktop.opened == [.path("/Applications/Test Safari.app")] && rig.questions.isEmpty && rig.events.isEmpty && !rig.engine.isBusy)
+        rig.engine.absence(.locked, true)
+        await rig.engine.ahead("Open Safari and find")
+        #expect(rig.desktop.opened.count == 1, "nobody is there")
+    }
+
     @Test func openingAProgramAsksExactlyAsTheModelsOpenWould() async {
         rig.desktop.opener = { _ in HandsOpener(name: "Terminal", usual: true) }
         #expect(await rig.tell("open /nowhere/x.command") == "I didn't open /nowhere/x.command.")
@@ -505,6 +544,63 @@ import Testing
         #expect(rig.llm.text(3).contains("0. type \"buy milk and eggs, bread, butter and cheese\": ok"))
     }
 
+    /// What a sentence begins with is there before a model has read the rest.
+    @Test func theAppIsOpenBeforeTheModelIsAsked() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.desktop.opens = HandsApp(name: "Notes", bundleID: "com.apple.Notes", pid: 40)
+        rig.show(fiveLinks, app: "Notes")
+        var open = 0
+        rig.llm.before { [rig] _ in await MainActor.run { open = rig.desktop.opened.count } }
+        rig.llm.then(.calls(Tool.press(2)), .says("Written."))
+        let outcome = await rig.engine.run(task: "Open Notes and write a poem")
+        #expect(open == 1 && rig.desktop.opened.count == 1 && outcome.actions == ["Opening Notes", "Pressing “Item 2”"] && outcome.notes == ["Written."])
+        #expect(rig.llm.text(1).contains("Front app: Notes.") && rig.llm.text(1).contains("Done so far:\n0. opened Notes\n"))
+        #expect(rig.last?.icon == nil && rig.desktop.meant == ["Notes"], "a model was at it")
+        // Of what is no app, and of what opens nothing, only the model can tell.
+        for task in ["Open Xyzzy and write a poem", "write a poem and open Notes"] { _ = await rig.engine.run(task: task) }
+        #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 4)
+    }
+
+    /// Without a model nobody would go on, and he does not begin with half of it.
+    @Test func nothingIsOpenedWhereNobodyGoesOn() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.llm.can(problem: "There is no key.")
+        #expect(await rig.engine.run(task: "Open Notes and write a poem").error == "There is no key." && rig.desktop.opened.isEmpty)
+        rig.llm.can()
+        rig.desktop.granted = SetupState(accessibility: true, screen: false)
+        rig.onQuestion = { _ in }
+        rig.desktop.whileReading = { }
+        #expect(await rig.engine.run(task: "Open Notes and write a poem").error?.hasPrefix("Screen Recording is still off.") == true && rig.desktop.opened.isEmpty)
+    }
+
+    /// What they said no to is no reason to give up the rest, and the model hears of it.
+    @Test func aNoToWhatItBeginsWithIsPassedOn() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.answers = [false]
+        rig.llm.then(.says("Then I leave it."))
+        let outcome = await rig.engine.run(task: "Open ~/Downloads/setup.pkg and set it up")
+        #expect(rig.desktop.opened.isEmpty && rig.questions.count == 1 && outcome.notes.last == "Then I leave it.")
+        #expect(rig.llm.text(1).contains("0. Opening ~/Downloads/setup.pkg: failed (the user said no; do not try it another way)"))
+    }
+
+    /// Neither is an app that does not open.
+    @Test func whatDoesNotOpenIsPassedOnToo() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.desktop.refuse = { _ in "it is damaged" }
+        rig.llm.then(.says("Then I leave it."))
+        #expect(await rig.engine.run(task: "Open Notes and write a poem").notes.last == "Then I leave it.")
+        #expect(rig.llm.text(1).contains("0. Opening Notes: failed (it is damaged)"), "\(rig.llm.text(1))")
+    }
+
+    /// What they say meanwhile is a part of the task, as it is later.
+    @Test func whatIsSaidWhileItOpensIsHeard() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.desktop.whileOpening = { [rig] in #expect(rig.engine.hear("and a short one")) }
+        rig.llm.then(.says("Written."))
+        _ = await rig.engine.run(task: "Open Notes and write a poem")
+        #expect(rig.desktop.opened.count == 1 && rig.llm.text(1).contains("and a short one"))
+    }
+
     /// After the last word of a command nobody looks at what it opened. A model that goes on from there does.
     @Test func whatTheModelOpensLaterIsWaitedFor() async {
         let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
@@ -512,6 +608,11 @@ import Testing
         rig.llm.then(.calls(Tool.open("https://example.com")), .says("It is open."))
         #expect(await rig.engine.run(task: "press the gear").actions == ["Opening https://example.com"])
         #expect(rig.llm.requests.count == 2 && clock.passed >= 800, "\(clock.passed)")
+        // So does one that goes on from what was opened before it was asked.
+        let before = clock.passed
+        rig.llm.then(.says("It says hello."))
+        #expect(await rig.engine.run(task: "open https://example.com and read it to me").actions == ["Opening https://example.com"])
+        #expect(clock.passed - before >= 800, "\(clock.passed - before)")
     }
 
     /// The model of the chat would begin with the whole sentence again, so it gets only one of which nothing is done yet.

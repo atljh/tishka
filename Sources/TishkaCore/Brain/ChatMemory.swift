@@ -13,10 +13,13 @@ struct ChatMemory {
     private(set) var history: [LLMMessage] = []
     /// The last lines of what really ran, across turns: what a claim is checked against.
     private(set) var ran: [String] = []
+    /// The last turns in plain words, for his hands: "now write that down" speaks of them.
+    private(set) var lately: [String] = []
 
     /// Keeps one turn. `lines` is the app's own record of what ran in it; the model reads it
     /// back as `<what_ran>`, the only account of earlier actions it is told to trust.
-    mutating func remember(user: String, said: String, lines: [String]) {
+    /// - Parameter words: what the user said, where `user` has a note in front of it.
+    mutating func remember(user: String, words: String? = nil, said: String, lines: [String]) {
         let record = lines.isEmpty ? "nothing" : lines.joined(separator: "\n")
         // Blank words would be turned down by a provider, and with them every message after.
         let said = said.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -24,6 +27,7 @@ struct ChatMemory {
         history.append(.assistant(said.isEmpty ? "(done)" : said))
         if history.count > ChatMemory.turns * 2 { history.removeFirst(2) }
         ran = Array((ran + lines).suffix(ChatMemory.recordLines))
+        lately = Array((lately + ["- The user: \((words ?? user).jsonQuoted)\n- You: \(said.jsonQuoted)"]).suffix(3))
     }
 
     /// Keeps only what his hands did, for a turn whose words must not stay.

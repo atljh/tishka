@@ -179,6 +179,8 @@ public struct HandsOutcome: Sendable, Equatable {
     public var added: [String]
     /// What he was to press or to write in was not there by that name, or there were several.
     var lost = false
+    /// The last of `added` ended the task, and nobody has answered it.
+    var unheard = false
     public init(state: State, actions: [String] = [], notes: [String] = [], app: String? = nil, error: String? = nil, halted: Bool = false,
                 added: [String] = []) {
         self.state = state; self.actions = actions; self.notes = notes; self.app = app; self.error = error; self.halted = halted; self.added = added
@@ -203,8 +205,10 @@ public struct HandsReply: Sendable, Equatable {
     func instant(_ text: String) async -> HandsReply?
     /// Do something on the Mac. Reports progress to the island itself, asks before anything
     /// consequential, never throws.
-    /// - Parameter asked: the user's own words: the task is a model's.
-    func run(task: String, asked: String) async -> HandsOutcome
+    /// - Parameters:
+    ///   - asked: the user's own words: the task is a model's.
+    ///   - before: what was said last, when the task is their words too and may speak of it.
+    func run(task: String, asked: String, before: String) async -> HandsOutcome
     /// Show the user where something is, or the way to it: they press, his hands only point. Otherwise like `run`.
     /// - Parameter saying: gets the words beside each ring as it comes up, to read them aloud.
     func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome

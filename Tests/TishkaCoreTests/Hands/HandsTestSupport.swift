@@ -210,6 +210,8 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     /// Paths that exist on no Mac, so that nothing here depends on the one the tests run on.
     var installed: [String: String] = ["Safari": "/Applications/Test Safari.app", "Notes": "/System/Applications/Test Notes.app"]
     var quitted: [String] = []
+    /// What is asked to quit asks back whether to save.
+    var asksFirst = false
     var clip = HandsClipboard()
     /// How often its text was read, which the system tells the user about.
     var clipReads = 0
@@ -237,9 +239,14 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         return true
     }
     func elements(of app: HandsApp, _ look: HandsLook) async -> HandsScreen {
+        if look == .again {
+            compared.append(app.name)
+            whileReading()
+            return lists[app.name] ?? HandsScreen()
+        }
         listed = lists[app.name] ?? HandsScreen()
         switch look {
-        case .windows: reads.append(app.name)
+        case .windows, .again: reads.append(app.name)
         case .toShow: reads.append("\(app.name) and its menus")
         case .called(let name):
             reads.append("\(app.name): \(name.said)")
@@ -255,6 +262,8 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     }
     /// Runs when he has read a list.
     var whileReading: () -> Void = {}
+    /// The apps he only looked at to compare.
+    var compared: [String] = []
     private func keep(_ these: (HandsElement) -> Bool) {
         listed.elements = listed.elements.filter(these).enumerated().map { index, element in
             var element = element
@@ -277,7 +286,12 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         if covered { throw HandsError("something else lies there") }
         return await frame(of: element).map { CGPoint(x: $0.midX, y: $0.midY) }
     }
-    func defaultButton() async -> HandsTarget? { button }
+    func defaultButton() async -> HandsTarget? {
+        whileAsked()
+        return button
+    }
+    /// Runs while he asks what Return would press.
+    var whileAsked: () -> Void = {}
     func openMenu() async -> HandsTarget? { menu }
     func inspect(element id: Int) async -> HandsTarget? {
         if let now = became[id] { return now }
@@ -339,6 +353,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         }
     }
     func open(_ place: OpenPlace) async throws -> HandsApp? {
+        if let why = refuse(.open("")) { throw HandsError(why) }
         opened.append(place)
         if let opens, opensAtOnce { front = opens }
         whileOpening()
@@ -349,6 +364,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     }
     func runningApps() -> [HandsApp] { running.isEmpty ? seen.filter { !quitted.contains($0.name) } : running }
     func quit(_ app: HandsApp) -> Bool {
+        if asksFirst { return true }
         quitted.append(app.name)
         running.removeAll { $0.isSame(as: app) }
         if front?.isSame(as: app) == true { front = running.first }
@@ -404,6 +420,13 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     func setDesktopIcons(shown: Bool) async throws { try note("icons \(shown)") }
     var volume: Int? = 40
     func showDesktop() { calls.append("desktop") }
+    /// How often there is no window yet.
+    var windowless = 0
+    func placeWindow(_ place: WindowPlace) async -> Bool {
+        windowless -= 1
+        if windowless < 0 { calls.append("window \(place)") }
+        return windowless < 0
+    }
     func setSound(_ sound: MacCommand.Sound) async throws -> Int? { try note("sound \(sound)"); return volume }
     /// Each call takes the next list; the last one repeats.
     func listeners(on port: Int) async throws -> [PortListener] {
@@ -528,6 +551,7 @@ enum Tool {
         ("type_into", ["element": JSONValue(element), "place": .string(place), "text": .string(text), "say": ""])
     }
     static func ask(_ question: String) -> (String, JSONValue) { ("ask_user", ["question": .string(question)]) }
+    static func done(_ result: String) -> (String, JSONValue) { ("done", ["result": .string(result)]) }
     static func open(_ target: String) -> (String, JSONValue) { ("open", ["target": .string(target), "say": ""]) }
     static func quit(_ app: String) -> (String, JSONValue) { ("quit_app", ["app": .string(app), "say": ""]) }
     static func wait(_ seconds: Double) -> (String, JSONValue) { ("wait", ["seconds": JSONValue(seconds), "say": ""]) }

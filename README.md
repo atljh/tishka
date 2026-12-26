@@ -180,7 +180,7 @@ allow it.
 | | What he does |
 |---|---|
 | **Chat** | Without a key he answers with Apple's on-device model (macOS 26 and later, with Apple Intelligence on), which can only talk. What he should know about you goes into `~/.tishka/me.md`, how he should talk into `soul.md`. |
-| **At once, with no model and no key** | "open Notes", "press Save", "type hello in the Search field", "scroll down", "close the window", and several of them in one sentence: "open Notes, press Command N and type milk". Also "press Tab three times", "second tab", "new note", "google cats in Sofia", "open YouTube", "open the Sound settings", "show the desktop", "volume 30", "dark mode", "next song", "lock the screen", "copy the text on screen", "what's on port 3000?" |
+| **At once, with no model and no key** | "open Notes", "press Save", "type hello in the Search field", "scroll down", "close the window", and several of them in one sentence: "open Notes, press Command N and type milk". Also "press Tab three times", "second tab", "new note", "google cats in Sofia", "open YouTube", "open the Sound settings", "Safari on the left and Notes on the right", "show the desktop", "volume 30", "dark mode", "next song", "lock the screen", "copy the text on screen", "what's on port 3000?" |
 | **Dictation** | Hold <kbd>fn</kbd> and speak: the text goes into any app, tidied up on the way if you like. |
 | **Your day** | The next meeting with its link, the song that is playing, a focus timer, and a word when the battery, the memory or the disk runs low, or it is time for bed. What you do not want can be switched off. |
 | **Awake while they work** | The Mac does not fall asleep by itself in the middle of a session, as long as its lid is open. |
@@ -259,8 +259,9 @@ elsewhere.</sub>
 
 - Your message with the chat before it, the time, the state of your sessions and of the Mac, and what you wrote in `me.md`
   and `soul.md`.
-- While he does something on the Mac for you, at every step what the windows of that app say, those behind included:
-  titles, buttons, and how each text begins and ends, never a password field.
+- While he does something on the Mac for you, at every step what you asked for with the last three turns of the chat, the
+  time, and what the windows of that app say, those behind included: titles, buttons, and how each text begins and ends,
+  never a password field.
 - When he has to look at the screen, a picture of it, without the windows of password managers. He says so when he does.
 - Dictated text to tidy up, with the name of the app it goes into; this can be switched off.
 

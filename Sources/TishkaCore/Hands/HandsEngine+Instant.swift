@@ -5,13 +5,22 @@ typealias InstantStep = (command: InstantCommand, action: HandsAction?)
 
 // Commands carried out at once, with no model: the hands' own ("open Safari", "press Save") and the Mac's ("lock the screen").
 extension HandsEngine {
+    /// Opens the app that a sentence begins with while the rest of it is still being said. Only where that takes no yes, and
+    /// only what may be opened twice: once it is over, all of the sentence is carried out. A page would get a second tab.
+    public func ahead(_ text: String) async {
+        guard obstacle == nil, case .open(let said)? = InstantCommand.opening(text)?.first, case .path(let path)? = try? await locate(said) else { return }
+        let opener = await desktop.opener(of: path)
+        guard await offMain({ [home] in OpenRules.check(path: path, home: home, opener: opener) }) == .allow, obstacle == nil else { return }
+        _ = try? await desktop.open(.path(path))
+    }
+
     /// nil: one of them reads like a command but names nothing he can find ("open Xyzzy", "quit the browser"). That is for a
     /// model to work out, not for an error.
     func resolve(_ commands: [InstantCommand]) async -> [InstantStep]? {
         var steps: [InstantStep] = []
         for command in commands {
             let action = await resolve(command)
-            guard action != nil || command.looks else { return nil }
+            guard action != nil || command.looks || command.byMac != nil else { return nil }
             steps.append((command, action))
         }
         return steps
@@ -33,25 +42,33 @@ extension HandsEngine {
             // "Type hello in Notes" names a place he would have to go to first.
             if let place = Self.lastPlace.group(1, in: text), await desktop.locateApp(place) != nil { return nil }
             return .type(text)
-        case .press, .window, .type: return nil
+        case .press, .window, .type, .mac: return nil
         }
     }
     private static let lastPlace = HandsPattern(#"\s(?:in|into|в|во)\s+(?:the\s+|приложени[ие]\s+)?(\S+(?:\s\S+){0,2})$"#)
 
     /// The steps of one sentence, each as soon as the last one shows.
-    func instantly(_ steps: [InstantStep], _ run: HandsRun) async throws -> HandsOutcome {
+    /// - Parameter goesOn: a model takes over behind the last of them.
+    func instantly(_ steps: [InstantStep], _ run: HandsRun, goesOn: Bool = false) async throws -> HandsOutcome {
         // What they said is meant for the app they are in, and the first time they go to System Settings to allow it.
         let there = desktop.frontApp()
-        if steps.contains(where: { $0.action?.isForNoApp != true }) { try await setup(run, needScreen: false) }
+        if steps.contains(where: { $0.command.byMac == nil && $0.action?.isForNoApp != true }) { try await setup(run, needScreen: false) }
         run.acts = desktop.user.acts
         // A long text takes a while, and so do several steps: Esc twice stops him, and so does whatever the user does themselves.
         let types = if case .type = steps[0].command { true } else { false }
-        if types || steps.count > 1 { watch(run) }
+        if types || goesOn || steps.count > 1 { watch(run) }
         var last: HandsAction?, sentence = ""
         for (index, step) in steps.enumerated() {
             if let last { try await settle(after: last, before: step.action ?? .pressElement(0), run) }
             try alone(run)
-            run.goesNoFurther = index == steps.count - 1
+            if let command = step.command.byMac {
+                var quotes = false
+                sentence = try await carryOut(command, run.own, &quotes)
+                run.acted.append(sentence)
+                run.history.did(step: 0, sentence, risk: nil)
+                continue
+            }
+            run.goesNoFurther = !goesOn && index == steps.count - 1
             let action: HandsAction
             if let known = step.action, known.isForNoApp {
                 run.app = nil
@@ -63,7 +80,7 @@ extension HandsEngine {
                 action = if let known = step.action { known } else { try await find(step.command, run, opened: opened, waits: index > 0) }
             }
             // For the model that may have to go on from here.
-            let what = action.text.map { "type \($0.clipped(300).jsonQuoted)" } ?? HandsDoing.phrase(action, element: element(of: action, run))
+            let what = action.text.map { "type \($0.clipped(300).jsonQuoted)" } ?? phrase(action, run)
             let did = try await perform(HandsCall(tool: "a quick command", action: action, say: "", label: what), run)
             run.history.did(step: 0, did.line, risk: HandsStepText.riskLine(tool: "a quick command", action: action, failed: did.failed))
             if did.declined { return ended(run, .stopped, declined(action)) }
@@ -251,8 +268,18 @@ extension HandsEngine {
             try await mac.setDesktopIcons(shown: true)
             return tr("Desktop icons are back.", "Значки снова на рабочем столе.")
         case .desktop:
-            mac.showDesktop()
-            return tr("There is your desktop.", "Вот рабочий стол.")
+            try await mac.showDesktop()
+            return tr("Done.", "Готово.")   // or the windows are back
+        case .place(let place):
+            guard desktop.permissions().accessibility else {
+                throw HandsError(tr("I can't move windows yet.", "Пока не могу двигать окна.") + " " + Permission.accessibility.allowIt)
+            }
+            // An app that has been opened in the same sentence may still be bringing its window up.
+            for _ in 0...(run == nil ? 0 : Int(HandsLimits.coming / HandsLimits.comingPoll)) {
+                if await mac.placeWindow(place) { return tr("There it is.", "Готово.") }
+                try await pause(HandsLimits.comingPoll)
+            }
+            throw HandsError(tr("There is no window here that I can move.", "Здесь нет окна, которое я могу передвинуть."))
         case .music(let what):
             guard let musicControl else { return tr("I can't control music yet.", "Я пока не умею управлять музыкой.") }
             guard let track = await musicControl(what.rawValue)?.oneLine.clipped(80), !track.isEmpty else {
