@@ -93,3 +93,7 @@ Paper cups, a hundred
  742.34     20 -> after 6.6 s: {"shown": true} 
  832.51     nothing more comes from him
  832.51     it did not end; Esc twice
+ 896.30     the film: filmed 228.0 s, 11044631 bytes
+ 896.30     PASS supplies: filmed (filmed 228.0 s, 11044631 bytes)
+ 896.52     the text: 'For Friday\nCoffee, 2 kg\nOat milk, 6 cartons\nPaper cups, a hundred\n' | sent: ['ordered for Ana Petrova: Two boxes of paper and a stapler', 'ordered for Ana Petrova: Coffee, 2 kg\nOat milk, 6 cartons\nPaper cups, a hundred']
+ 896.52     FAIL supplies: it is done (I sent the order for Ana Petrova (coffee, 2 kg; oat milk, 6 cartons; paper cups, a hundred), and the page says "Thank you. Your order is on its way.")
