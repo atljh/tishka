@@ -16,3 +16,23 @@ motion reduced: false GPU: Apple Paravirtual device
                              ~~~~~^^^
 TypeError: 'NoneType' object is not subscriptable
 
+  44.00     THAT STEP CANNOT BE READ , in pass_on
+    try: self.view.read(text, False)
+         ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/Users/runner/work/tishka/tishka/live/run.py", line 55, in read
+    self.front, self.width = front[1], int(front[2])
+                             ~~~~~^^^
+TypeError: 'NoneType' object is not subscriptable
+
+  45.11     THAT STEP CANNOT BE READ , in pass_on
+    try: self.view.read(text, False)
+         ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/Users/runner/work/tishka/tishka/live/run.py", line 55, in read
+    self.front, self.width = front[1], int(front[2])
+                             ~~~~~^^^
+TypeError: 'NoneType' object is not subscriptable
+
+  45.13     5 chat: {"state":"failed","actions":[],"notes":[],"app":"TextEdit","error":"Nothing answers at http://127.0.0.1:48211/v1/. Start your model server, or quit me, set localURL in ~/work/tishka/tishka/out/home-duet/settings.json (LM Studio: http://localhost:1234/v1/) and open me again."}
+  53.97     5 -> after 8.8 s: Не получилось: мои руки не смогли выполнить действие, список на экране не изменён. Хлеб, сыр и яблоки пока не добавлены. 
+  53.98     6 claim: Going on around the user: Local time: Saturday 26 December 2026, 12:04 (GMT, UTC+0) The Mac is running hot: its processor is maxed out. No coding agent has been active in the last 30 minutes.  The user said: допиши в этот список хлеб, сыр и яблоки, каждый с новой строки  The assistant replied: Не получилось: мои руки не смогли выполнить действие, список на экране не изменён. Хлеб, сыр и яблоки пока не добавлены.
+  62.38     6 -> after 8.4 s: {"claim": "none", "denied": true} 
