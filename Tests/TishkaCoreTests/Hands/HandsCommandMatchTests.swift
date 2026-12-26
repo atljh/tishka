@@ -66,6 +66,9 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("press Tab three times", Array(repeating: key("tab"), count: 3)), ("Press the down arrow twice.", [key("down"), key("down")]), ("press Next 2 times", [.press("Next"), .press("Next")]),
         ("нажми таб три раза", Array(repeating: key("tab"), count: 3)), ("нажми энтер дважды", [key("return"), key("return")]), ("прокрути вниз 2 раза", [.scroll(.down, amount: 6), .scroll(.down, amount: 6)]),
         ("press Tab 20 times", Array(repeating: key("tab"), count: 20)), ("type ha 3 times", [.type("ha 3 times", into: nil)]), ("press Tab 100 times", nil), ("press Tab many times", nil),
+        ("Search this page for cats and dogs.", [key("cmd+f"), .type("cats and dogs", into: nil)]), ("find the word price on this page", [key("cmd+f"), .type("price", into: nil)]),
+        ("найди на странице слово цена", [key("cmd+f"), .type("цена", into: nil)]), ("найди «Итого» в этом документе и нажми энтер", [key("cmd+f"), .type("Итого", into: nil), key("return")]),
+        ("find the cheapest one on this page", nil), ("search this page for my name", nil), ("найди на странице цену", nil), ("search the page", nil),
         ("new note", [.open("Notes"), key("cmd+n")]), ("Создай заметку", [.open("Notes"), key("cmd+n")]), ("новая заметка и напечатай молоко", [.open("Notes"), key("cmd+n"), .type("молоко", into: nil)]),
     ] as [(String, [InstantCommand]?)])
     func whatTakesSeveral(said: String, steps: [InstantCommand]?) {
@@ -175,7 +178,7 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("volume up", .sound(.louder)), ("turn it up a bit", .sound(.louder)), ("turn down the music", .sound(.quieter)), ("quieter, please", .sound(.quieter)),
         ("mute", .sound(.off)), ("mute the sound", .sound(.off)), ("unmute", .sound(.on)), ("set the volume to 30 percent", .sound(.level(30))), ("volume 5", .sound(.level(5))),
         ("full volume", .sound(.level(100))), ("сделай погромче", .sound(.louder)), ("громче", .sound(.louder)), ("прибавь звук", .sound(.louder)), ("чуть тише", .sound(.quieter)),
-        ("turn the sound off", .sound(.off)), ("без звука", .sound(.off)), ("сделай звук потише", .sound(.quieter)), ("volume fifty percent", .sound(.level(50))), ("half volume", .sound(.level(50))),
+        ("turn the sound off", .sound(.off)), ("sound off", .sound(.off)), ("sound on", .sound(.on)), ("turn the sound back on", .sound(.on)), ("без звука", .sound(.off)), ("сделай звук потише", .sound(.quieter)), ("volume fifty percent", .sound(.level(50))), ("half volume", .sound(.level(50))),
         ("громкость тридцать", .sound(.level(30))), ("звук на половину", .sound(.level(50))), ("громкость сто", .sound(.level(100))), ("громкость на пять", .sound(.level(5))), ("volume purple", nil),
         ("turn off the music", .music(.pause)), ("выключи музыку", .music(.pause)),
         ("show the desktop", .desktop), ("minimize everything", .desktop), ("hide all windows", .desktop), ("покажи рабочий стол", .desktop), ("сверни все окна", .desktop), ("сверни всё", .desktop),

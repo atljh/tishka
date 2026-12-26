@@ -61,6 +61,7 @@ public enum InstantCommand: Sendable, Equatable {
     static func match(_ text: String) -> [InstantCommand]? {
         let t = MacCommand.bare(text)
         if newNote.matches(t) { return [.open("Notes"), shortcut(.command, "n")] }
+        if let what = onPage.groups(t)?.dropFirst().compactMap({ $0 }).first, let words = typed(what, into: nil) { return [shortcut(.command, "f"), words] }
         guard let m = again.groups(t), let one = m[1].flatMap(one), one.canRepeat else { return one(text).map { [$0] } }
         let times = m[2].map { SpokenName.number($0) ?? 0 } ?? (m[3] == nil ? 3 : 2)
         return (1...20).contains(times) ? Array(repeating: one, count: times) : nil
@@ -73,6 +74,12 @@ public enum InstantCommand: Sendable, Equatable {
     }
     private static let again = HandsPattern(#"^(.+?)\s+(?:(\S+)\s+(?:times|раза?)|(twice|дважды)|thrice|трижды)$"#)
     private static let newNote = HandsPattern(#"^(?:(?:make |create |start )?(?:a )?new note|(?:make|create|start) a note|нов(?:ая|ую) заметк[ау]|(?:создай|сделай|начни|добавь) (?:новую )?заметку)$"#)
+
+    /// Only where words are meant: "find the cheapest one on this page" takes a model.
+    private static let onPage = HandsPattern(
+        #"^search \#(page.en) for (.+)$|^(?:find|look for|search for) ((?:the )?(?:words?|text|phrase) .+|["“].+["”]) (?:on|in) \#(page.en)$"#
+            + #"|^(?:найди|поищи) (?:на|в) \#(page.ru) (\#(page.words))$|^(?:найди|поищи) (\#(page.words)) (?:на|в) \#(page.ru)$"#)
+    private static let page = (en: "(?:this|the) (?:page|document|text|note|file)", ru: "(?:эт(?:ой|ом) )?(?:странице|документе|тексте|заметке|файле)", words: #"(?:слов[оа]|фразу|текст) .+|[«"“].+[»"”]"#)
 
     /// A sentence that only begins like a command ("open my email to Ana") is left to the model.
     private static func one(_ text: String) -> InstantCommand? {
@@ -216,7 +223,7 @@ public enum InstantCommand: Sendable, Equatable {
         (#"(?:reload|refresh)(?: (?:the |this )?page)?|(?:обнови|обновить)(?: (?:эту )?страницу)?|перезагрузи (?:эту )?страницу"#, shortcut(.command, "r")),
         (#"zoom in|(?:увеличь|увеличить) (?:масштаб|страницу)|приблизь"#, shortcut(.command, "+")),
         (#"zoom out|(?:уменьши|уменьшить) (?:масштаб|страницу)|отдали"#, shortcut(.command, "-")),
-        (#"(?:take )?(?:a )?screen ?shot|(?:сделай )?(?:скриншот|снимок экрана)|сними экран"#, shortcut([.command, .shift], "3")),
+        (#"(?:take )?(?:a )?screen ?shot|(?:сделай )?(?:скрин|скриншот|снимок экрана)|сними экран"#, shortcut([.command, .shift], "3")),
         (#"enter|return|энтер|интер|ввод"#, shortcut([], "return")), (#"escape|эскейп"#, shortcut([], "escape")), (#"space|пробел"#, shortcut([], "space")), (#"tab|таб"#, shortcut([], "tab")),
         (#"copy(?: (?:this|that|it))?|с?копир(?:уй|овать)(?: это)?"#, shortcut(.command, "c")),
         (#"paste(?: (?:this|that|it))?|встав(?:ь|ить)(?: это)?"#, shortcut(.command, "v")),

@@ -77,8 +77,8 @@ public enum MacCommand: Sendable, Equatable {
             + #"|^(?:сделай )?(?:звук |музыку )?(?:немного |чуть(?:-чуть)? )?(?:по)?громче$|^прибавь(?: звук| громкость)?$|^увеличь (?:звук|громкость)$"#), just(.sound(.louder))),
         (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) down|turn down the (?:volume|sound|music)|volume down|(?:make it )?quieter)(?: a (?:bit|little))?$"#
             + #"|^(?:сделай )?(?:звук |музыку )?(?:немного |чуть(?:-чуть)? )?(?:по)?тише$|^убавь(?: звук| громкость)?$|^уменьши (?:звук|громкость)$"#), just(.sound(.quieter))),
-        (HandsPattern(#"^mute(?: the (?:sound|volume|mac|speakers?))?$|^turn (?:off the sound|the sound off)$|^(?:выключи|отключи|убери|без) звука?$"#), just(.sound(.off))),
-        (HandsPattern(#"^unmute(?: the (?:sound|volume|mac|speakers?))?$|^turn (?:on the sound|the sound (?:back )?on)$|^(?:включи|верни) звук$"#), just(.sound(.on))),
+        (HandsPattern(#"^mute(?: the (?:sound|volume|mac|speakers?))?$|^turn off the sound$|^(?:turn )?(?:the )?sound off$|^(?:выключи|отключи|убери|без) звука?$"#), just(.sound(.off))),
+        (HandsPattern(#"^unmute(?: the (?:sound|volume|mac|speakers?))?$|^turn on the sound$|^(?:turn )?(?:the )?sound (?:back )?on$|^(?:включи|верни) звук$"#), just(.sound(.on))),
         (HandsPattern(#"^(?:(?:full|maximum|max) volume|volume to the max(?:imum)?)$|^(?:поставь |сделай )?(?:громкость|звук) на (?:максимум|полную)$"#), just(.sound(.level(100)))),
         (HandsPattern(#"^(half) volume$|^(?:(?:set|turn) )?(?:the )?volume (?:to |at )?([^\s%]+)(?: ?%| percent)?$|^(?:поставь |сделай )?(?:громкость|звук) (?:на )?([^\s%]+)(?: ?%| процент(?:а|ов)?)?$"#),
          { $0.flatMap { ["half", "половину"].contains($0) ? 50 : SpokenName.number($0) }.flatMap { (0...100).contains($0) ? .sound(.level($0)) : nil } }),
