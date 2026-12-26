@@ -65,15 +65,18 @@ open dist/Tishka.app
 <sub>Runs on macOS 14 or later. To build him you need macOS 15.6 or later with Apple's Command Line Tools
 (<code>xcode-select --install</code>), which bring Swift 6.2. Xcode is not needed.</sub>
 
-1. **Give him something to think with.** Menu bar icon → **Brain** → **Add an API key…**, for
-   [Claude](https://platform.claude.com/settings/keys) or [Gemini](https://aistudio.google.com/apikey).
-   [Which one?](#who-does-the-thinking)
-2. **Press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd> and say or type what you want.** For a start:
-   - "work out 17 % of 2,340 in the Calculator"
+1. **Press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd> and say or type what you want.** Plain commands he carries out by
+   himself, at once, with no model and no key:
+   - "open Notes and press Command N"
+   - "press Save"
    - "switch to dark mode"
-   - "where do I make the text on the screen larger?"
-3. **Allow him two things,** the first time he needs them: to use the Mac, and to see the screen. He opens the page and
+2. **Allow him two things,** the first time he needs them: to use the Mac, and to see the screen. He opens the page and
    says what to press.
+3. **Give him something to think with,** for everything that takes some thought. Menu bar icon → **Brain** →
+   **Add an API key…**, for [Claude](https://platform.claude.com/settings/keys) or
+   [Gemini](https://aistudio.google.com/apikey). [Which one?](#who-does-the-thinking)
+   - "work out 17 % of 2,340 in the Calculator"
+   - "where do I make the text on the screen larger?"
 
 > [!IMPORTANT]
 > Since macOS 27.3 the first of the two is called *System & App Protection Override*, and the system warns of it in red:
@@ -177,7 +180,7 @@ allow it.
 | | What he does |
 |---|---|
 | **Chat** | Without a key he answers with Apple's on-device model (macOS 26 and later, with Apple Intelligence on), which can only talk. What he should know about you goes into `~/.tishka/me.md`, how he should talk into `soul.md`. |
-| **At once, with no model and no key** | "open Notes", "dark mode", "next song", "lock the screen", "copy the text on screen", "what's on port 3000?" |
+| **At once, with no model and no key** | "open Notes", "press Save", "type hello in the Search field", "scroll down", "close the window", and several of them in one sentence: "open Notes, press Command N and type milk". Also "dark mode", "next song", "lock the screen", "copy the text on screen", "what's on port 3000?" |
 | **Dictation** | Hold <kbd>fn</kbd> and speak: the text goes into any app, tidied up on the way if you like. |
 | **Your day** | The next meeting with its link, the song that is playing, a focus timer, and a word when the battery, the memory or the disk runs low, or it is time for bed. What you do not want can be switched off. |
 | **Awake while they work** | The Mac does not fall asleep by itself in the middle of a session, as long as its lid is open. |

@@ -413,7 +413,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
 // MARK: - Everything wired together
 
 extension HandsPauses {
-    static let none: HandsPauses = { var p = HandsPauses(); p.settle = 0; p.hover = 0; p.afterOpen = 0; p.afterStop = 0; return p }()
+    static let none: HandsPauses = { var p = HandsPauses(); p.settle = 0; p.hover = 0; p.click = 0; p.afterOpen = 0; p.afterStop = 0; return p }()
 }
 
 @MainActor final class Rig {

@@ -121,11 +121,11 @@ import TishkaCore
         }
         try move(to: point)
         for click in 1...max(1, count) {
+            if click > 1 { try await wait(pace.click) }   // after the last there is nothing to wait for
             let down = try mouse(kind.down, at: point, button: kind.button, click: click, modifiers: modifiers)
             let up = try mouse(kind.up, at: point, button: kind.button, click: click, modifiers: modifiers)
             post(down)
             post(up)
-            try await wait(pace.click)
         }
     }
 

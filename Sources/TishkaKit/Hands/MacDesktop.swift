@@ -233,7 +233,10 @@ import UniformTypeIdentifiers
     }
 
     func inspect(element id: Int) async -> HandsTarget? { await reader.inspect(id) }
-    func hasKeyboard(element id: Int) async -> Bool { await reader.hasKeyboard(id) }
+    func hasKeyboard(element id: Int) async -> Bool {
+        guard NSApplication.shared.keyWindow == nil else { return false }   // the user is writing to him
+        return await reader.hasKeyboard(id)
+    }
     func clickSpot(of element: Int) async throws -> CGPoint? {
         let there = await reader.frame(of: element).flatMap { owner(at: CGPoint(x: $0.midX, y: $0.midY)) }
         return try await reader.clickSpot(of: element, owner: there)

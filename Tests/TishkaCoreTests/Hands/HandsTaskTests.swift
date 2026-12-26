@@ -436,6 +436,23 @@ import Testing
         #expect(rig.desktop.reads.count == 4 && rig.llm.text(3).contains("the app does not answer"))
     }
 
+    /// A browser begins to say what is on its pages when he first asks, and the model's first look must not be the one at the
+    /// toolbar alone. A page that never says anything is only a moment lost.
+    @Test func aPageThatIsOnlyJustDescribedIsLookedAtAgain() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock, pauses: .none)
+        rig.show([button(1, "Reload")])
+        rig.desktop.lists["TextEdit"]?.woken = true
+        rig.desktop.whileReading = { if rig.desktop.reads.count == 2 { rig.show(fiveLinks) } }
+        rig.llm.then(.calls(Tool.press(1)), .says("Done."))
+        _ = await rig.engine.run(task: "do it")
+        #expect(rig.llm.text(1).contains("Item 5") && !rig.llm.text(1).contains("Reload") && clock.passed == 200)
+        #expect(rig.desktop.reads.count == 4)
+        rig.desktop.whileReading = {}
+        rig.desktop.lists["TextEdit"]?.woken = true
+        _ = await rig.engine.run(task: "do it")
+        #expect(rig.desktop.reads.count == 5 + HandsLimits.wakeLooks && clock.passed == 700)
+    }
+
     /// The Finder says nothing for a moment while it makes a new folder.
     @Test func anAppBusyWithWhatHeDidIsAskedAgain() async {
         var silent = HandsScreen()

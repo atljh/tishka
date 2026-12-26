@@ -191,6 +191,11 @@ public enum AccessibilityWalk {
         line(info.title) ?? line(info.description) ?? line(info.placeholder)
     }
 
+    /// What somebody who sees it can call it, as in `HandsElement`.
+    public static func caption<Node>(_ info: AccessibilityInfo<Node>) -> String? {
+        ownName(info) ?? (info.role == "AXStaticText" || info.role == "AXPopUpButton" ? line(info.value) : nil)
+    }
+
     /// Text read from an app: one line, nil when empty.
     private static func line(_ text: String?) -> String? {
         guard let line = text?.oneLine, !line.isEmpty else { return nil }

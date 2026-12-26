@@ -47,6 +47,12 @@ public struct SpokenName: Sendable, Equatable {
         return max(ends.0, ends.1) <= 2 && (stem > 3 || stem == 3 && ends.0 == ends.1)
     }
 
+    /// What to search a page for, to find whatever is called that: its longest word, in Russian without what may end another way.
+    public var clue: String {
+        let word = said.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { Self.numbers[$0.lowercased()] == nil }.max { $0.count < $1.count } ?? said
+        return RiskWords.fold(word).unicodeScalars.allSatisfy { ("а"..."я").contains($0) } ? String(word.prefix(max(3, word.count - 2))) : word
+    }
+
     /// "It", «эту»: that points at something, and only a model can work out at what.
     var isPointing: Bool { ways.contains(where: Self.pointing.matches) }
     private static let pointing = HandsPattern(#"^(?:it|this|that|them|these|those|here|there|это|этот|эту|эти|его|е[её]|их|сюда|туда|здесь|там)$"#)

@@ -190,6 +190,10 @@ extension HandsEngine {
             run.list = HandsScreen()
             if let app = run.app, !secretive {
                 run.list = await desktop.elements(of: app, run.showing ? .toShow : .windows)
+                for _ in 0..<HandsLimits.wakeLooks where run.list.woken {
+                    try await pause(HandsLimits.comingPoll)
+                    run.list = await desktop.elements(of: app, run.showing ? .toShow : .windows)
+                }
                 // Another one than before may only be starting, and this one be busy with what it was just told. A step of the
                 // model's takes longer than waiting for that.
                 let new = seen.map { !$0.isSame(as: app) } ?? false
@@ -335,6 +339,8 @@ struct Did {
     var zoom: HandsShot?
     /// It did something to the Mac (a look, a question or an app that was not open did not).
     var changed = false
+    /// What it was in the end: a press may have become a click.
+    var action: HandsAction?
     /// The user said no to the model's own question: nothing else of this reply runs.
     var endsStep = false
     /// They said no to the gate's; and what else went wrong.
