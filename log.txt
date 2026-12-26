@@ -221,3 +221,5 @@ Paper cups, a hundred
 1754.46     57 -> after 8.0 s: {"claim": "Set reminder to call the dentist tomorrow at 10", "denied": false} 
 1754.47     58 shown: ing “Continue” (asked first: the user said yes), Pressing “Not Now”, Pressing “Add Reminder” (asked first: the user said yes), Typing “Call the dentist”, Typing “12/27/2026 ⏎” into “Add Date”, Clicking “Time”, Typing “10:00 AM ⏎” into “Reminders”  Statement: I set a reminder "Call the dentist" in Reminders for tomorrow, 27 December, at 10:00 AM. (what it says was done: Set reminder to call the dentist tomorrow at 10)
 1761.27     58 -> after 6.8 s: {"shown": true} 
+1851.47     nothing more comes from him
+1851.47     it did not end; Esc twice
