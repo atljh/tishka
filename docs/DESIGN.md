@@ -495,6 +495,7 @@ them, those in the background included, by their names.
   thousandths of the picture's sides whatever they are told, and there both name the same place.
   Every step is a request of its own: the task, what was said just before it, his plan, what he has done, the time, and the
   screen as it is now. The model keeps nothing else, so what it will need from a screen it leaves goes into the plan.
+  Of the two it goes by the list where they differ: an app says at once what it has changed, and draws it a little later.
   Requests are what takes the time, so there are few of them. What a sentence begins with ("open Notes and …") is open
   before the model is asked, as a command is. One reply holds every action that can be foreseen, and a plan only where
   one reply will not do. "Done" comes with the last action: it counts as soon as that shows on the screen, within a
