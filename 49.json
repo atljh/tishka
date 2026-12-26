@@ -1,0 +1,1 @@
+{"text": "", "calls": [{"name": "press_element", "arguments": {"element": 4, "say": "Step 1: skipping iCloud syncing"}}, {"name": "press_element", "arguments": {"element": 22, "say": "Step 2: adding a reminder"}}, {"name": "type", "arguments": {"text": "Call the dentist", "say": "Step 2: typing the title"}}]}
