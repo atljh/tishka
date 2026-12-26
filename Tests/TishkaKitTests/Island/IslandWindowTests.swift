@@ -343,6 +343,7 @@ private extension CGRect {
     }
 
     @Test(arguments: ["stand-in", "real"]) func theChatComesAndGoes(_ kind: String) async throws {
+        if ProcessInfo.processInfo.environment["PROBE_OFF"] != nil { UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicsEnabled": false]) }
         let panel = kind == "real" ? IslandPanel() : StandInPanel()
         let controller = IslandWindowController(island: Island(stateFile: nil), settings: SettingsStore(file: nil), panel: panel) { _, _ in IslandRenderer.metrics(.island) }
         for n in 0..<500 {

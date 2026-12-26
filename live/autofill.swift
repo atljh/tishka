@@ -16,6 +16,7 @@ struct Row: NSViewRepresentable {
     func makeNSView(context: Context) -> Field { field }
     func updateNSView(_ view: Field, context: Context) {}
 }
+if CommandLine.arguments.contains("--off") { UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicsEnabled": false]) }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 app.finishLaunching()
@@ -24,6 +25,7 @@ let shows = CommandLine.arguments.contains("--on-screen")   // on a machine wher
 func turn(_ seconds: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
 var kept: [NSWindow] = []
 for n in 0..<times {
+    if n == times / 2, CommandLine.arguments.contains("--off-late") { print("| off now, asked so far \(asked.count) |", terminator: " "); UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicsEnabled": false]) }
     let window = NSPanel(contentRect: NSRect(x: shows ? 100 : -4000, y: shows ? 100 : -4000, width: 300, height: 200), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: n % 2 == 0)
     window.isReleasedWhenClosed = false
     let field = Field(frame: NSRect(x: 10, y: 10, width: 200, height: 24))

@@ -7,29 +7,34 @@ permissions:
 jobs:
   autofill:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - run: sw_vers; mkdir -p out /tmp/live; swiftc -swift-version 5 -O -o /tmp/live/autofill live/autofill.swift
-      - name: when AppKit throws
+      - name: can it be switched off
         run: |
-          for how in never-plain never-swiftui never-others out-plain out-swiftui out-others close-plain close-swiftui gone-swiftui empty-others later-swiftui later-others slow-later-swiftui kept-never-swiftui kept-out-others; do
-            for round in 1 2 3; do
-              perl -e 'alarm 60; exec @ARGV' /tmp/live/autofill $how 300 --on-screen > out/$how-$round.txt 2>&1; code=$?
-              echo "$how, round $round: exit $code | $(grep -o 'alive after.*' out/$how-$round.txt || (grep -m1 -o 'reason: .*' out/$how-$round.txt; head -1 out/$how-$round.txt | grep -oE '[0-9]+ *$'))" | tr '\n' ' '; echo
-            done
-          done
-      - name: what AppKit asks
-        run: perl -e 'alarm 200; exec @ARGV' lldb -b -s live/autofill.lldb /tmp/live/autofill > out/lldb.txt 2>&1 || true; wc -l out/lldb.txt
-      - run: swift build --build-tests
+          for off in "" --off; do perl -e 'alarm 60; exec @ARGV' /tmp/live/autofill never-swiftui 50 --on-screen $off | tail -1 || echo "exit $?"; done
+      - run: swift build --build-tests 2>&1 | tail -3
       - name: his own chat
         run: |
-          for cure in without with; do
-            if [ $cure = with ]; then python3 live/cure.py && swift build --build-tests; fi
-            for round in 1 2 3 4 5 6 7 8; do
-              perl -e 'alarm 120; exec @ARGV' swift test --skip-build --filter theChatComesAndGoes > out/chat-$cure-$round.txt 2>&1; code=$?
-              echo "$cure the cure, round $round: exit $code | $(grep -aoE "reason: '[^']*'|Test run with .*" out/chat-$cure-$round.txt | tail -1) | $(grep -aoE 'round [a-z-]+ [0-9]+' out/chat-$cure-$round.txt | tail -1)"
+          for round in 1 2 3 4 5 6 7 8 9 10; do
+            for off in "" 1; do
+              code=0
+              if [ -n "$off" ]; then export PROBE_OFF=1; else unset PROBE_OFF; fi
+              perl -e 'alarm 90; exec @ARGV' swift test --skip-build --filter theChatComesAndGoes > "out/chat-$off-$round.txt" 2>&1 || code=$?
+              echo "switched off: ${off:-0}, round $round: exit $code | $(grep -aoE "reason: '[^']*'|Test run with .*" "out/chat-$off-$round.txt" | tail -1) | $(grep -aoE 'round [a-z-]+ [0-9]+' "out/chat-$off-$round.txt" | tail -1)"
             done
+          done
+      - name: when AppKit throws
+        if: ${{ !cancelled() }}
+        run: |
+          try() {
+            code=0
+            perl -e 'alarm 45; exec @ARGV' /tmp/live/autofill $1 60 --on-screen > "out/$1-$2.txt" 2>&1 || code=$?
+            echo "$1, round $2: exit $code | $(grep -o 'alive after.*' "out/$1-$2.txt" || grep -m1 -o 'reason: .*' "out/$1-$2.txt" || tail -c 60 "out/$1-$2.txt" | tr '\n' ' ')"
+          }
+          for how in out-plain out-swiftui out-others close-plain close-swiftui gone-swiftui empty-others later-swiftui later-others slow-later-swiftui kept-never-swiftui kept-out-others; do
+            for round in 1 2 3 4; do try $how $round & done; wait
           done
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
