@@ -403,6 +403,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     func setDarkMode(_ on: Bool?) async throws { try note("dark \(on.map(String.init) ?? "toggle")") }
     func setDesktopIcons(shown: Bool) async throws { try note("icons \(shown)") }
     var volume: Int? = 40
+    func showDesktop() { calls.append("desktop") }
     func setSound(_ sound: MacCommand.Sound) async throws -> Int? { try note("sound \(sound)"); return volume }
     /// Each call takes the next list; the last one repeats.
     func listeners(on port: Int) async throws -> [PortListener] {

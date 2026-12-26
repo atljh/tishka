@@ -45,16 +45,38 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("write \"as it is\"", .type("as it is", into: nil)), ("напиши «как есть»", .type("как есть", into: nil)), ("напиши слово привет", .type("привет", into: nil)),
         ("enter", key("return")), ("Энтер.", key("return")), ("escape", key("escape")), ("пробел", key("space")), ("refresh", key("cmd+r")), ("обнови", key("cmd+r")),
         ("zoom in", key("cmd+plus")), ("увеличь масштаб", key("cmd+plus")), ("отдали", key("cmd+minus")), ("take a screenshot", key("cmd+shift+3")), ("сделай скриншот", key("cmd+shift+3")),
+        ("сними экран", key("cmd+shift+3")), ("scroll to top", key("home")), ("go to the bottom", key("end")), ("листай до конца", key("end")),
+        ("scroll", .scroll(.down, amount: 6)), ("scroll down more", .scroll(.down, amount: 6)), ("Keep scrolling.", .scroll(.down, amount: 6)), ("scroll a bit", .scroll(.down, amount: 2)),
+        ("scroll the page up a little", .scroll(.up, amount: 2)), ("down", .scroll(.down, amount: 6)), ("up a lot", .scroll(.up, amount: 20)),
+        ("прокрути", .scroll(.down, amount: 6)), ("листай дальше", .scroll(.down, amount: 6)), ("прокрути страницу вверх", .scroll(.up, amount: 6)), ("полистай ещё немного", .scroll(.down, amount: 2)),
+        ("second tab", key("cmd+2")), ("go to tab 3", key("cmd+3")), ("switch to the 4th tab", key("cmd+4")), ("tab number five", key("cmd+5")), ("the last tab", key("cmd+9")),
+        ("вторая вкладка", key("cmd+2")), ("перейди на третью вкладку", key("cmd+3")), ("открой вкладку 4", key("cmd+4")), ("вкладка номер пять", key("cmd+5")), ("на последнюю вкладку", key("cmd+9")),
+        ("tab 12", nil), ("this tab", nil), ("tab with the news", nil), ("вкладка с почтой", nil),
+        ("make it full screen", .window("AXFullScreenButton")), ("выйди из полного экрана", .window("AXFullScreenButton")), ("окно на весь экран", .window("AXFullScreenButton")),
+        ("mission control", .open("Mission Control")), ("show all windows", .open("Mission Control")), ("покажи все окна", .open("Mission Control")),
+        ("включи ютуб", .open("ютуб")), ("включи телеграм", .open("телеграм")), ("включи свет", nil), ("включи блютуз", nil),
+        ("open sound settings", .open("sound settings")), ("зайди в настройки блютуз", .open("настройки блютуз")),
     ] as [(String, InstantCommand?)])
     func instantCommands(said: String, command: InstantCommand?) {
-        #expect(InstantCommand.match(said) == command)
+        #expect(InstantCommand.match(said) == command.map { [$0] })
+    }
+
+    /// One thing to say, and several to do.
+    @Test(arguments: [
+        ("press Tab three times", Array(repeating: key("tab"), count: 3)), ("Press the down arrow twice.", [key("down"), key("down")]), ("press Next 2 times", [.press("Next"), .press("Next")]),
+        ("нажми таб три раза", Array(repeating: key("tab"), count: 3)), ("нажми энтер дважды", [key("return"), key("return")]), ("прокрути вниз 2 раза", [.scroll(.down, amount: 6), .scroll(.down, amount: 6)]),
+        ("press Tab 20 times", Array(repeating: key("tab"), count: 20)), ("type ha 3 times", [.type("ha 3 times", into: nil)]), ("press Tab 100 times", nil), ("press Tab many times", nil),
+        ("new note", [.open("Notes"), key("cmd+n")]), ("Создай заметку", [.open("Notes"), key("cmd+n")]), ("новая заметка и напечатай молоко", [.open("Notes"), key("cmd+n"), .type("молоко", into: nil)]),
+    ] as [(String, [InstantCommand]?)])
+    func whatTakesSeveral(said: String, steps: [InstantCommand]?) {
+        #expect(InstantCommand.steps(said) == steps)
     }
 
     @Test(arguments: [
         "quit", "open", "open Calendar and move standup to 3", "open my email to Ana", "send it", "open terminal in this folder", "press fn+f5",
         "scroll sideways", "what is open", "reopen Safari", "next", "stop", "press it", "click this", "type my address", "type the password", "type it again",
         "type today's date", "close the tab with the news", "copy the first paragraph", "undo the last three changes", "save it as a PDF",
-        "открой почту и напиши Ане", "открой файл в редакторе", "прокрути", "вкладка", "отмена", "нажми её", "нажми сюда", "напечатай мой адрес",
+        "открой почту и напиши Ане", "открой файл в редакторе", "ещё", "дальше", "more", "вкладка", "отмена", "нажми её", "нажми сюда", "напечатай мой адрес",
         "введи пароль", "напечатай текст этого письма", "закрой все окна, кроме этого", "скопируй первый абзац", "сохрани это в папку проекта",
         "write a poem", "write hello", "напиши Ане", "напиши текст для открытки", "увеличь", "take a screenshot and send it to Ana",
         "search for cats", "find the cheapest flight on Google", "google it", "google this error", "загугли это слово",
@@ -153,6 +175,10 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("volume up", .sound(.louder)), ("turn it up a bit", .sound(.louder)), ("turn down the music", .sound(.quieter)), ("quieter, please", .sound(.quieter)),
         ("mute", .sound(.off)), ("mute the sound", .sound(.off)), ("unmute", .sound(.on)), ("set the volume to 30 percent", .sound(.level(30))), ("volume 5", .sound(.level(5))),
         ("full volume", .sound(.level(100))), ("сделай погромче", .sound(.louder)), ("громче", .sound(.louder)), ("прибавь звук", .sound(.louder)), ("чуть тише", .sound(.quieter)),
+        ("turn the sound off", .sound(.off)), ("без звука", .sound(.off)), ("сделай звук потише", .sound(.quieter)), ("volume fifty percent", .sound(.level(50))), ("half volume", .sound(.level(50))),
+        ("громкость тридцать", .sound(.level(30))), ("звук на половину", .sound(.level(50))), ("громкость сто", .sound(.level(100))), ("громкость на пять", .sound(.level(5))), ("volume purple", nil),
+        ("turn off the music", .music(.pause)), ("выключи музыку", .music(.pause)),
+        ("show the desktop", .desktop), ("minimize everything", .desktop), ("hide all windows", .desktop), ("покажи рабочий стол", .desktop), ("сверни все окна", .desktop), ("сверни всё", .desktop),
         ("убавь громкость", .sound(.quieter)), ("выключи звук", .sound(.off)), ("верни звук", .sound(.on)), ("звук на 30", .sound(.level(30))),
         ("поставь громкость на 50 процентов", .sound(.level(50))), ("громкость на максимум", .sound(.level(100))),
         // Not commands.

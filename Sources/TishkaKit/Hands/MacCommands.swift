@@ -85,6 +85,11 @@ import os
         }
     }
 
+    /// Hidden, as ⌘H does it: a click in the Dock brings an app back, with all of its windows as they were.
+    func showDesktop() {
+        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular { app.hide() }
+    }
+
     func setSound(_ sound: MacCommand.Sound) async throws -> Int? {
         func ask(_ lines: String...) async throws -> Int? {
             Int(try await Self.run("/usr/bin/osascript", (lines + ["output volume of (get volume settings)"]).flatMap { ["-e", $0] }).trimmingCharacters(in: .whitespacesAndNewlines))
