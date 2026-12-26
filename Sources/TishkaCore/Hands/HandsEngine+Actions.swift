@@ -71,7 +71,7 @@ extension HandsEngine {
     func perform(_ call: HandsCall, _ run: HandsRun) async throws -> Did {
         let element = element(of: call.action, run)
         var action = call.action
-        doing(HandsDoing.phrase(action, element: element), run)
+        doing(phrase(action, run), run)
         var did = Did(line: "\(call.label): ok")
         do {
             action = try await reachable(action, run)
@@ -190,7 +190,7 @@ extension HandsEngine {
     /// For the record of what he did, which is all that he and the chat know of it afterwards. So it says that he asked, or
     /// he confesses to having sent something without a word.
     private func acted(_ action: HandsAction, _ run: HandsRun, partly: Bool = false) {
-        run.acted.append(HandsDoing.phrase(action, element: element(of: action, run)) + (run.hit.map { " " + $0.clipped(40).named } ?? "")
+        run.acted.append(phrase(action, run) + (run.hit.map { " " + $0.clipped(40).named } ?? "")
             + (run.allowed ? tr(" (asked first: the user said yes)", " (сначала спросил: пользователь ответил «да»)") : "") + (partly ? tr(" (cut short)", " (не до конца)") : ""))
     }
 
@@ -248,6 +248,12 @@ extension HandsEngine {
             try checkpoint(run)
             throw HandsError("\(astray(run, since: acts) ?? "the user came in between"), so it was cut short; look again first", partly: !action.isLook)
         }
+    }
+
+    /// What he does, as the user reads of it.
+    func phrase(_ action: HandsAction, _ run: HandsRun) -> String {
+        let element = element(of: action, run), windows = run.list.windows
+        return HandsDoing.phrase(action, element: element, window: element.flatMap { windows.indices.contains($0.window) ? windows[$0.window].title : nil } ?? "")
     }
 
     /// The element of the list an action names.

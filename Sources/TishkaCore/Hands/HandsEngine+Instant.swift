@@ -65,7 +65,7 @@ extension HandsEngine {
                 action = if let known = step.action { known } else { try await find(step.command, run, opened: opened, waits: index > 0) }
             }
             // For the model that may have to go on from here.
-            let what = action.text.map { "type \($0.clipped(300).jsonQuoted)" } ?? HandsDoing.phrase(action, element: element(of: action, run))
+            let what = action.text.map { "type \($0.clipped(300).jsonQuoted)" } ?? phrase(action, run)
             let did = try await perform(HandsCall(tool: "a quick command", action: action, say: "", label: what), run)
             run.history.did(step: 0, did.line, risk: HandsStepText.riskLine(tool: "a quick command", action: action, failed: did.failed))
             if did.declined { return ended(run, .stopped, declined(action)) }
