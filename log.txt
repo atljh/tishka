@@ -2,3 +2,10 @@
    1.24  a larger display: true 1024x576@1 1024x768@1 1280x720@1 1280x960@1 1344x1008@1 1344x756@1 1600x1200@1 1600x900@1 1920x1080@1 640x480@1 800x600@1 960x540@1
 motion reduced: false GPU: Apple Paravirtual device
   17.37  == list: “допиши в этот список хлеб, сыр и яблоки, каждый с новой строки”
+  20.72     before it: in front TextEdit | the keyboard is with None | in his own windows it is in None | his windows
+      Tishka  27  779,-1 42x29  alpha 1  Tishka
+  21.38     the film begins
+  23.56     the chat's field after 0.96 s, press 1
+  28.78     1 chat: <now> Local time: Saturday 26 December 2026, 15:18 (GMT, UTC+0) The Mac is running hot: its processor is maxed out. No coding agent has been active in the last 30 minutes. </now>  допиши в этот список хлеб, сыр и яблоки, каждый с новой строки
+  38.69     1 -> after 9.9 s: Сейчас добавлю в этот список хлеб, сыр и яблоки, каждый с новой строки. use_computer {"task": "допиши в этот список хлеб, сыр и яблоки, каждый с новой строки"}
+  39.67     2 step: TextEdit, 3 elements | (nothing yet)
