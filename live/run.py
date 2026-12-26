@@ -2008,7 +2008,10 @@ def by_name():
         check(f"by name: “{words}”", ended == state and names(did) == list(wanted), (ended, did, island()[-700:] if ended != state else ""))
         return at, ms, did
 
-    one("press Never", state="failed")                     # nobody has opened that menu yet
+    def grey(words):
+        one(words, state="stopped")
+        check(f"by name: “{words}”: he says why", until(lambda: "greyed out" in island(), 3), island()[:900])
+    grey("press Never")                                    # nobody has opened that menu yet
     one("press Stamp", "Stamp")
     one("open the Lab menu and press Stamp", "Stamp")
     check("by name: the menu is gone after it", until(lambda: not menus(), 3))
@@ -2017,8 +2020,8 @@ def by_name():
     picture("lab-menu")
     user("key", "escape")
     until(lambda: not menus(), 3)
-    one("press Never", state="failed")
-    one("press Shy", state="failed")                       # its menu has said so by now
+    grey("press Never")
+    grey("press Shy")                                      # its menu has said so by now
     one("press Later and press Fresh", "Later", "Fresh")   # that one comes 0.6 s after it
     one("press Shy", "Shy")                                # it can be chosen since "Later", and its menu does not know
     one("press Slow and press Slow and press Slow", "Slow", "Slow", "Slow")   # greyed out for 0.15 s after each
@@ -2074,7 +2077,7 @@ def on_pages():
         for words in ("press Twin", "press Entry 1500", "press Tock", "press Nowhere"):   # two of the one, the next two are far below, and there is none of the last
             one(words, state="failed")
             check(f"{browser}: “{words}” is left to a model", model.over.is_set())
-        one("press Grey", state="failed")
+        one("press Grey", state="stopped")
         at, ended, ms, _ = command("type cats in the Search field", seen=said)
         check(f"{browser}: the word is in the field", ended == "done" and until(lambda: "wrote cats" in names(said(at)), 3), (ended, said(at)))
         figure(f"{browser}, a word into the Search field", ms, "ms")

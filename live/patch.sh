@@ -1,12 +1,13 @@
 #!/bin/bash
-# Six changes to the app, and they are made on GitHub's Macs only. His drop, his ring and their words can be filmed: what the model
+# Seven changes to the app, and they are made on GitHub's Macs only. His drop, his ring and their words can be filmed: what the model
 # gets to see stays the same, since his windows are left out of its pictures by their owner. And his event monitor writes into
 # app.log what it is told of every click and key: when, its kind, whether it went to another app, which key, where the CGEvent
 # says it was, where the pointer is, and whether it is his own. The third: what the system says of his access to the clipboard,
 # before he reads it and after. The fourth: he has the script judge what he is about to do, as he has a model of Claude's. The
 # script comes to him as a model on the user's own Mac, and there he asks the person every time. The fifth: what AppKit answers
 # when he frees the keyboard, 0 if it was stuck and 1010 if it was not. The sixth: every question about a place or about the
-# keyboard that his own process has answered, on which thread, and what the answer was: on macOS 27 one of those ended him.
+# keyboard that his own process has answered, on which thread, and what the answer was: on macOS 27 one of those ended him. The
+# seventh: his log says in words why a task has failed, where it otherwise keeps to the kind of it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cd Sources/TishkaKit/Hands
@@ -48,7 +49,10 @@ cd ../../TishkaCore/Hands
 test "$(grep -c 'run\.checks = can\.provider != \.local' HandsEngine+Task.swift)" = 1
 sed -i '' 's/run\.checks = can\.provider != \.local/run.checks = true/' HandsEngine+Task.swift
 cd ../../TishkaKit/Island
-test "$(grep -c '_ = unsafeBitCast(method(for: Self.release), to: Release.self)(self, Self.release)' IslandPanel.swift)" = 1
-sed -i '' 's/_ = unsafeBitCast(method(for: Self.release), to: Release.self)(self, Self.release)/FileHandle.standardError.write(Data("freed \\(Date().timeIntervalSince1970) \\(unsafeBitCast(method(for: Self.release), to: Release.self)(self, Self.release))\\n".utf8))/' IslandPanel.swift
+test "$(grep -c 'let release = unsafeBitCast(method(for: Self.release), to: Release.self)' IslandPanel.swift)" = 1
+sed -i '' 's/let release = unsafeBitCast(method(for: Self.release), to: Release.self)/let asked = unsafeBitCast(method(for: Self.release), to: Release.self); func release(_ app: AnyObject, _ what: Selector) -> Int32 { let answer = asked(app, what); FileHandle.standardError.write(Data("freed \\(Date().timeIntervalSince1970) \\(answer)\\n".utf8)); return answer }/' IslandPanel.swift
+cd ../../TishkaCore/Hands
+test "$(grep -c 'hands: task failed .*String(describing: type(of: error))' HandsEngine.swift)" = 1
+sed -i '' '/hands: task failed/s/String(describing: type(of: error))/String(describing: error)/' HandsEngine.swift
 git diff -- ../..
-test "$(git diff --numstat -- ../../../Sources | wc -l)" -eq 6
+test "$(git diff --numstat -- ../../../Sources | wc -l)" -eq 7
