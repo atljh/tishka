@@ -51,7 +51,7 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("прокрути", .scroll(.down, amount: 6)), ("листай дальше", .scroll(.down, amount: 6)), ("прокрути страницу вверх", .scroll(.up, amount: 6)), ("полистай ещё немного", .scroll(.down, amount: 2)),
         ("second tab", key("cmd+2")), ("go to tab 3", key("cmd+3")), ("switch to the 4th tab", key("cmd+4")), ("tab number five", key("cmd+5")), ("the last tab", key("cmd+9")),
         ("вторая вкладка", key("cmd+2")), ("перейди на третью вкладку", key("cmd+3")), ("открой вкладку 4", key("cmd+4")), ("вкладка номер пять", key("cmd+5")), ("на последнюю вкладку", key("cmd+9")),
-        ("tab 12", nil), ("this tab", nil), ("tab with the news", nil), ("вкладка с почтой", nil),
+        ("tab 12", nil), ("this tab", nil), ("tab with the news", nil), ("вкладка с почтой", nil), ("вкладка пятница", nil), ("lastfm tab", nil), ("вкладка вторник", nil),
         ("make it full screen", .window("AXFullScreenButton")), ("выйди из полного экрана", .window("AXFullScreenButton")), ("окно на весь экран", .window("AXFullScreenButton")),
         ("mission control", .open("Mission Control")), ("show all windows", .open("Mission Control")), ("покажи все окна", .open("Mission Control")),
         ("включи ютуб", .open("ютуб")), ("включи телеграм", .open("телеграм")), ("включи свет", nil), ("включи блютуз", nil),
@@ -81,7 +81,7 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         "type today's date", "close the tab with the news", "copy the first paragraph", "undo the last three changes", "save it as a PDF",
         "открой почту и напиши Ане", "открой файл в редакторе", "ещё", "дальше", "more", "вкладка", "отмена", "нажми её", "нажми сюда", "напечатай мой адрес",
         "введи пароль", "напечатай текст этого письма", "закрой все окна, кроме этого", "скопируй первый абзац", "сохрани это в папку проекта",
-        "write a poem", "write hello", "напиши Ане", "напиши текст для открытки", "увеличь", "take a screenshot and send it to Ana",
+        "write a poem", "write hello", "напиши Ане", "напиши текст для открытки", "type a letter to my landlord", "type a short reply", "напечатай ответ на это письмо", "увеличь", "take a screenshot and send it to Ana",
         "search for cats", "find the cheapest flight on Google", "google it", "google this error", "загугли это слово",
         // Text without an end that goes on with something to do.
         "type hello and send it to Ana", "напечатай привет и отправь", "type hello, then submit", "search YouTube for jazz and play the first video",

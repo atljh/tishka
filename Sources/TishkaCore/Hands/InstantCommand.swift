@@ -151,7 +151,7 @@ public enum InstantCommand: Sendable, Equatable {
 
     // MARK: - Typing
 
-    /// nil: it only says what text is meant ("my address", «этот номер»), and that is for a model to know.
+    /// nil: it only says what text is meant ("my address", «этот номер», "a letter to Ana"), and that is for a model to know or to write.
     private static func typed(_ said: String, into place: String?) -> InstantCommand? {
         var text = said, field = place
         if field == nil, let m = intoField.groups(said), let what = m[1] { (text, field) = (what, m[2] ?? m[3]) }
@@ -171,7 +171,9 @@ public enum InstantCommand: Sendable, Equatable {
     private static let textItself = HandsPattern(#"^(?:the\s+(?:text|words?|phrase):?|(?:text|words?|phrase|текст):|(?:слов[оа]|фразу):?)\s+(.+)$"#)
     private static let described = HandsPattern(
         #"^(?:my|your|his|her|their|our|this|that|these|those|the|it|them|some|in|into|on|today'?s|current"#
-            + #"|мо[йеёяию]|сво[йеёяию]|наш\w*|ваш\w*|его|е[её]|их|эт\w+|тот|та|то|те|ту|в|во|на|сюда|туда|сегодняшн\w+|текущ\w+|текст)\b"#
+            + #"|мо[йеёяию]|сво[йеёяию]|наш\w*|ваш\w*|его|е[её]|их|эт\w+|тот|та|то|те|ту|в|во|на|сюда|туда|сегодняшн\w+|текущ\w+|текст"#
+            + #"|an? (?:\w+ )?(?:letter|e-?mail|message|reply|answer|note|list|summary|text|poem|story|joke|sentence|paragraph)"#
+            + #"|(?:\w+(?:ый|ий|ой|ое|ую) )?(?:письмо|сообщение|ответ|список|стих\w*|рассказ|анекдот|пост|заметку|отч[её]т))\b"#
             + #"|^(?:password|passcode|login|code|name|address|email|date|time|пароль|логин|код|имя|фамилию|адрес|почту|дату|время|номер|документ|файл|страницу|письмо)\W*$"#)
 
     // MARK: - Everything else
@@ -194,12 +196,12 @@ public enum InstantCommand: Sendable, Equatable {
 
     /// The key that brings up a tab: "second", "2nd", «третью», "5". A browser takes the first eight by their number, and the last by 9.
     private static func key(ofTab said: String) -> String? {
-        let word = RiskWords.fold(said)
-        if ["last", "последн"].contains(where: word.hasPrefix) { return "9" }
-        let n = Int(word.prefix(while: \.isNumber)) ?? SpokenName.number(word) ?? ordinals.firstIndex { $0.contains(where: word.hasPrefix) }.map { $0 + 1 }
-        return n.flatMap { (1...8).contains($0) ? "\($0)" : nil }
+        if let n = SpokenName.number(said) { return (1...8).contains(n) ? "\(n)" : nil }
+        return nth.groups(said).map { $0.dropFirst().firstIndex { $0 != nil }.map { "\($0)" } ?? "9" }
     }
-    private static let ordinals = [["first", "перв"], ["second", "втор"], ["third", "трет"], ["fourth", "четв"], ["fifth", "пят"], ["sixth", "шест"], ["seventh", "седьм"], ["eighth", "восьм"]]
+    /// Not «пятница», and not "lastfm".
+    private static let nth = HandsPattern(
+        "^(?:(first|1st|перв..)|(second|2nd|втор..)|(third|3rd|треть.)|(fourth|4th|четв[её]рт..)|(fifth|5th|пят..)|(sixth|6th|шест..)|(seventh|7th|седьм..)|(eighth|8th|восьм..)|last|последн..)$")
     private static let tab = HandsPattern(
         #"^(?:(?:(?:go|switch) to|open|show) )?(?:the )?(?:(\S+) tab|tab (?:number )?(\S+))$"#
             + #"|^(?:(?:(?:перейди|переключись) )?(?:на|в) |открой |покажи )?(?:(\S+) вкладк[ауе]|вкладк[ауе] (?:номер )?(\S+))$"#)
