@@ -4,7 +4,7 @@ name: live
 
 on:
   push:
-    branches: [live-keys]
+    branches: [live-first]
 
 permissions:
   contents: read
@@ -14,11 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-latest]
+        machine: [xcode-27, macos-latest]
         # The parts of live/run.py to run, by the names of their functions; with "" it is all of them, the probes and the films as well.
         # "old": only how fast he was before he could do anything by himself.
         # "ask": only live/ax.swift, which asks other apps what they say of themselves.
-        parts: ["by_hot_key_again keyboard_back", "keyboard_back by_hot_key_again"]
+        parts: ["said_first by_name in_a_row"]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 75
     env:

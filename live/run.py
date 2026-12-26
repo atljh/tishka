@@ -759,7 +759,7 @@ def main():
 
 def scenarios():
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
-                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, quits, guarded):
+                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, said_first, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -2163,6 +2163,63 @@ def in_a_row():
     at, state, ms, _ = command("quit TextEdit", seconds=25)
     check("in a row: TextEdit has quit", state == "done" and until(lambda: subprocess.run(["pgrep", "-x", "TextEdit"], capture_output=True).returncode, 8), (state, ms))
     note_up()
+
+
+def said_first():
+    """What people say before anything else: a site, a search, how big a page is, a picture of the screen, how loud it is."""
+    note("== said first")
+    def went(words, app, *wanted):
+        at, state, ms, _ = command(words, seconds=25)
+        came = until(lambda: user("front") == app, 10)
+        shown = until(lambda: next((w for w in wanted if w in (user("tree", app, 12, quiet=True) or "")), None), 20)
+        check(f"said first: “{words}” in {app}", state == "done" and came and shown, (state, ms, user("front"), shown))
+        figure(f"“{words}”", ms, "ms")
+        picture(f"first-{len(figures)}")
+        note("   he says:", island()[-300:].replace("\n", " / "))
+    ready("TextEdit")
+    was = text()
+    command("type hello and send it", seconds=5)
+    check("said first: a text with something to do behind it is left to a model", model.over.is_set() and text() == was, (model.over.is_set(), text()[-80:]))
+    ready("TextEdit")
+    went("open YouTube", "Safari", "youtube.com")
+    subprocess.Popen([*CHROME, f"{BASE}/other.html"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    until(lambda: windows("Google Chrome"), 40)
+    nap(4)
+    ready("Google Chrome")
+    went("google cats and dogs", "Google Chrome", "google.com/search?q=cats", "google.com/sorry")
+    went("открой ютуб и найди там котов", "Google Chrome", "youtube.com/results?search_query=")
+    went("open wikipedia.org", "Google Chrome", "wikipedia.org")
+
+    subprocess.Popen(["open", "-a", "Google Chrome", f"{BASE}/other.html"])
+    until(lambda: "/other.html" in model.pages, 20)
+    nap(2)
+    ready("Google Chrome")
+    def tall():
+        found = re.search(r"(\d+)x(\d+)", (user("find", "Google Chrome", "AXButton", "Tack") or "").split("\t")[-1])
+        return found and int(found[2])
+    size = tall()
+    _, state, ms, _ = command("zoom in")
+    check("said first: “zoom in”", state == "done" and until(lambda: (tall() or 0) > size, 5), (state, ms, size, tall()))
+    _, state, ms, _ = command("уменьши масштаб")
+    check("said first: «уменьши масштаб»", state == "done" and until(lambda: tall() == size, 5), (state, ms, size, tall()))
+    model.pages.clear()
+    _, state, ms, _ = command("обнови страницу")
+    check("said first: «обнови страницу»", state == "done" and until(lambda: "/other.html" in model.pages, 8), (state, ms, model.pages))
+
+    desk = lambda: {p.name for p in (pathlib.Path.home() / "Desktop").glob("*.png")}
+    before = desk()
+    _, state, ms, _ = command("take a screenshot")
+    check("said first: “take a screenshot” leaves a picture on the desktop", state == "done" and until(lambda: desk() - before, 20), (state, ms, desk() - before))
+
+    loud = lambda: subprocess.run(["osascript", "-e", "get volume settings"], capture_output=True, text=True).stdout.strip()
+    note("   how loud it is:", loud())
+    has = "output volume:missing" not in loud()
+    for words, wanted in (("volume 40", "output volume:40,"), ("louder", "output volume:50,"), ("выключи звук", "output muted:true"), ("sound on", "output muted:false"), ("громкость 20", "output volume:20,")):
+        _, state, ms, _ = command(words)
+        now = loud()
+        if has: check(f"said first: “{words}”", state == "done" and wanted in now, (state, ms, now))
+        else: note(f"   “{words}”:", state, ms, now, "| he says:", island()[-200:].replace("\n", " / "))
+    close("Google Chrome")
 
 
 def quits():
