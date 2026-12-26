@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Late</title>
+<h1>A page that takes its time</h1>
+<p id="here"></p>
+<script>
+  // Its field is there only after a while, and has the keyboard then, as on the pages of an app.
+  setTimeout(() => {
+    here.innerHTML = '<input aria-label="Message">'
+    const field = here.firstChild
+    field.focus()
+    field.oninput = () => fetch("/said", { method: "POST", body: `late has ${field.value}` })
+    field.onkeydown = e => { if (e.key === "Enter") fetch("/said", { method: "POST", body: `late sent ${field.value}` }) }
+  }, 2200)
+</script>
+</html>

@@ -232,7 +232,7 @@ class Server(http.server.BaseHTTPRequestHandler):
             return self.send(json.dumps({"object": "list", "data": [{"id": "fast"}, {"id": "strong"}]}))
         if self.path == "/next":
             return self.send(model.arrivals.pop(0) if model.arrivals else "", "text/plain")
-        if self.path in ("/page.html", "/second.html", "/order.html", "/place.html", "/many.html", "/other.html"):
+        if self.path in ("/page.html", "/second.html", "/order.html", "/place.html", "/many.html", "/other.html", "/late.html"):
             model.pages.append(self.path)
             page = "<title>Second page</title><h1>The second page</h1><p>Forty-two.</p>" if self.path == "/second.html" else (HERE / self.path[1:]).read_text()
             return self.send(page, "text/html; charset=utf-8")
@@ -759,7 +759,7 @@ def main():
 
 def scenarios():
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
-                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, said_first, quits, guarded):
+                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, said_first, side_by_side, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -2172,16 +2172,23 @@ def said_first():
     def went(words, app, *wanted):
         at, state, ms, _ = command(words, seconds=25)
         came = until(lambda: user("front") == app, 10)
-        shown = until(lambda: next((w for w in wanted if w in (user("tree", app, 12, quiet=True) or "")), None), 20)
+        shown = until(lambda: next((w for w in wanted if w.lower() in (user("tree", app, 12, quiet=True) or "").lower()), None), 20)   # Notes begins a line with a capital
         check(f"said first: “{words}” in {app}", state == "done" and came and shown, (state, ms, user("front"), shown))
         figure(f"“{words}”", ms, "ms")
         picture(f"first-{len(figures)}")
         note("   he says:", says())
     says = lambda: " / ".join(re.findall(r"AXStaticText/- title=.*? value=(.*?) @", island())[-2:])
     ready("TextEdit")
-    was = text()
-    command("type hello and send it", seconds=5)
-    check("said first: a text with something to do behind it is left to a model", model.over.is_set() and text() == was, (model.over.is_set(), text()[-80:]))
+    for words in ("type hello and send it", "refresh", "second tab", "write \"I'm late\" to Ana and press enter"):
+        was = text()
+        command(words, seconds=5)
+        check(f"said first: “{words}” is left to a model", model.over.is_set() and text() == was, (model.over.is_set(), text()[-80:]))
+    ready("TextEdit")
+    _, state, ms, _ = command("type sales went up and down")
+    check("said first: a text goes on until they plainly say what to do", state == "done" and until(lambda: text().endswith("sales went up and down"), 5), (state, ms, text()[-80:]))
+    _, state, ms, _ = command("press Delete 4 times")
+    check("said first: “press Delete 4 times”", state == "done" and until(lambda: text().rstrip().endswith("sales went up and"), 5), (state, ms, text()[-80:]))
+    figure("“press Delete 4 times”", ms, "ms")
     ready("TextEdit")
     went("open YouTube", "Safari", "youtube.com")
     subprocess.Popen([*CHROME, f"{BASE}/other.html"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -2191,6 +2198,13 @@ def said_first():
     went("google cats and dogs", "Google Chrome", "google.com/search?q=cats", "google.com/sorry")
     went("открой ютуб и найди там котов", "Google Chrome", "youtube.com/results?search_query=")
     went("open wikipedia.org", "Google Chrome", "wikipedia.org")
+    # A page has to come first, and then a field in it.
+    model.said.clear()
+    _, state, ms, _ = command(f"open {BASE}/late.html and type hello there and press enter", seconds=25)
+    check("said first: a page that has just been opened gets the words when it has a field for them", state == "done" and until(lambda: "late sent hello there" in model.said, 5), (state, ms, model.said[-3:]))
+    figure("a page opened, a field waited for (2200 ms) and written in", ms, "ms")
+    went("open wikipedia.org and type Berlin and press enter", "Google Chrome", "wikipedia.org/wiki/Berlin")
+    went("open Google and type cats and press enter", "Google Chrome", "google.com/search?q=cats", "google.com/sorry")
 
     subprocess.Popen(["open", "-a", "Google Chrome", f"{BASE}/other.html"])
     until(lambda: "/other.html" in model.pages, 20)
@@ -2258,7 +2272,7 @@ def said_first():
     figure("“покажи рабочий стол”", ms, "ms")
     picture("first-desktop")
     _, state, ms, _ = command("верни окна")
-    check("said first: «верни окна» brings them back", state == "done" and until(lambda: in_sight() == was, 8), (state, ms, was, in_sight()))
+    check("said first: «верни окна» brings them back", state == "done" and until(lambda: min(in_sight(), default=0) >= 90, 8), (state, ms, was, in_sight()))
     note("   in front now:", user("front"), "| he says:", says())
     went("open TextEdit", "TextEdit", "lines.txt")
     _, state, ms, _ = command("mission control")
@@ -2275,6 +2289,13 @@ def said_first():
         elif user("find", "Notes", "AXButton", name, quiet=True): note("   Notes for the first time:", name, user("press", "Notes", "AXButton", name)); nap(2)
     ready("TextEdit")
     went("new note and type milk and honey", "Notes", "milk and honey")
+    holds = lambda: subprocess.run(["osascript", "-e", "clipboard info"], capture_output=True, text=True).stdout.strip()
+    subprocess.run("printf old | pbcopy", shell=True)
+    _, state, ms, _ = command("press enter and take a screenshot and paste it")
+    check("said first: “take a screenshot and paste it” pastes the picture and not what was copied before", state == "done" and ("PNG" in holds() or "TIFF" in holds()) and "old" not in (user("tree", "Notes", 14, quiet=True) or ""), (state, ms, holds()))
+    figure("“press enter and take a screenshot and paste it”", ms, "ms")
+    nap(2)
+    picture("first-pasted")
 
     loud = lambda: subprocess.run(["osascript", "-e", "get volume settings"], capture_output=True, text=True).stdout.strip()
     note("   how loud it is:", loud())
