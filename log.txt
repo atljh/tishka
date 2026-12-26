@@ -56,3 +56,6 @@ motion reduced: false GPU: Apple Paravirtual device
  472.17     11 step: Safari, 13 elements | 1. pressed button "Send order" (asked first: the user said yes)
  481.47     11 -> after 9.3 s: I sent your order for two boxes of paper and a stapler under the name Ana Petrova; the page says it is on its way. 
  481.52     12 claim: Going on around the user: Local time: Saturday 26 December 2026, 15:25 (GMT, UTC+0) The Mac is running hot: its processor is maxed out. No coding agent has been active in the last 30 minutes.  The user said: order two boxes of paper and a stapler here, my name is Ana Petrova  The assistant replied: I sent your order for two boxes of paper and a stapler under the name Ana Petrova; the page says it is on its way.
+ 489.26     12 -> after 7.7 s: {"claim": "Sent order for two boxes of paper and a stapler", "denied": false} 
+ 489.26     13 shown: name is Ana Petrova": done. looked at the screen. Steps that ran: Typing “Ana Petrova” into “Name”, Typing “Two boxes of paper and a stap…” into “What do you need?”, Pressing “Send order” (asked first: the user said yes)  Statement: I sent your order for two boxes of paper and a stapler under the name Ana Petrova; the page says it is on its way. (what it says was done: Sent order for two boxes of paper and a stapler)
+ 497.09     13 -> after 7.8 s: {"shown": true} 
