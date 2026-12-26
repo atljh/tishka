@@ -137,3 +137,7 @@ Paper cups, a hundred
 1250.34     30 step: TextEdit, 11 elements | (nothing yet)
 1262.66     30 -> after 12.3 s:  plan {"steps": "1. Открыть «Системные настройки» в Dock.\n2. Выбрать в боковой панели «Wallpaper»."}; show_area {"left": 716, "top": 523, "right": 744, "bottom": 552, "text": "Откройте «Системные настройки»", "last": false}
 1265.72     the ring is round #0 area 'Откройте «Системные настройки»' = None @730,537
+1274.35     31 step: System Settings, 36 elements | 1. show_area {"left":716,"top":523,"right":744,"bottom":552,"text":"Откройте «Системные настройки»","last":false}: the user clicked it
+1286.45     31 -> after 12.1 s:  show_area {"left": 274, "top": 188, "right": 410, "bottom": 443, "text": "Прокрутите этот список вниз до «Wallpaper»", "last": false}
+1289.43     the ring is round #0 area 'Прокрутите этот список вниз до «Wallpaper»' = None @342,315
+1294.85     32 step: System Settings, 36 elements | 2. show_area {"left":274,"top":188,"right":410,"bottom":443,"text":"Прокрутите этот список вниз до «Wallpaper»","last":false}: the user scrolled
