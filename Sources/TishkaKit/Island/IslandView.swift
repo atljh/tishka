@@ -201,7 +201,7 @@ struct IslandView: View {
         }
         let x: CGFloat
         switch m.layout {
-        case .notch, .island: x = -m.notch / 2 - (m.ear + m.face.width) / 2
+        case .notch, .island: x = -m.left - (m.ear + m.face.width) / 2
         case .capsule: x = rect.minX + (place.open ? Dim.pad - 2 : place.trailing ? m.lead : (rect.width - m.face.width) / 2)
         }
         return CGRect(origin: CGPoint(x: x, y: rect.minY + (head - m.face.height) / 2), size: m.face)
@@ -209,7 +209,7 @@ struct IslandView: View {
 
     func trailingX(_ m: IslandMetrics, _ rect: CGRect) -> CGFloat {
         switch m.layout {
-        case .notch, .island: return m.notch / 2 + m.gap
+        case .notch, .island: return m.right + m.gap
         case .capsule:
             let inset = place.open ? Dim.pad - 2 : m.lead
             return rect.minX + inset + (place.faceInCard ? 2 : m.face.width + m.gap)

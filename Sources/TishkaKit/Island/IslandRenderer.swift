@@ -43,7 +43,7 @@ enum IslandRenderer {
 
     @MainActor static func image(_ snapshot: IslandSnapshot, _ layout: IslandMetrics.Layout, scale: Double, backdrop: Bool, options: Options) -> CGImage? {
         var metrics = metrics(layout, aspect: options.settings.look.form.aspect)
-        metrics.close = !IslandLayout.widensSystemsIsland(snapshot)
+        if !IslandLayout.widensSystemsIsland(snapshot) { metrics.island = -metrics.shortest...metrics.shortest }
         var ctx = IslandContext(metrics: metrics)
         ctx.now = options.now
         ctx.level = options.level
@@ -58,7 +58,7 @@ enum IslandRenderer {
             if backdrop { ScreenBackdrop(metrics: metrics).frame(width: canvas.width, height: canvas.height) }
             island
             if backdrop, metrics.layout == .island { SystemIsland(metrics: metrics) }
-            if backdrop, metrics.notch > 0 { CameraLens().offset(y: metrics.top + metrics.bar / 2 - 5) }
+            if backdrop, metrics.housing > 0 { CameraLens().offset(y: metrics.top + metrics.bar / 2 - 5) }
         })
         renderer.scale = scale
         renderer.isOpaque = false
@@ -105,20 +105,19 @@ struct ScreenBackdrop: View {
             .background(Color.white.opacity(0.42))
             if metrics.layout == .notch {
                 // The camera housing itself, which the island's bar goes around.
-                IslandShape(flare: 5, radius: 9).fill(.black).frame(width: metrics.notch + 10, height: metrics.bar)
+                IslandShape(flare: 5, radius: 9).fill(.black).frame(width: metrics.housing + 10, height: metrics.bar)
             }
         }
         .environment(\.colorScheme, .light)
     }
 }
 
-/// macOS' own island, which lies over everything and is in no screenshot: at rest, and at its widest, as it is while the
-/// microphone is on or the screen is looked at.
+/// macOS' own island, which lies over everything: at rest, and as it is while the microphone is on or the screen is looked at.
 private struct SystemIsland: View {
     var metrics: IslandMetrics
 
     var body: some View {
-        let unit = metrics.bar / 34, grown = !metrics.close
+        let unit = metrics.unit, grown = metrics.island == metrics.wide
         Capsule().fill(.black)
             .overlay(alignment: .leading) {
                 if grown { Image(systemName: "mic.circle.fill").font(.system(size: 18 * unit)).foregroundStyle(.white, .orange).padding(.leading, 8 * unit) }

@@ -29,15 +29,17 @@ import TishkaCore
         #expect(metrics.layout.rawValue == screen.layout)
         #expect(metrics.bar == screen.bar)
         #expect(metrics.top == screen.top)
-        #expect(metrics.notch == screen.notch)
+        #expect(metrics.housing == screen.notch)
         #expect(metrics.openWidth == screen.openWidth)
     }
 
     /// For a face as wide as it is high, and for a pair of eyes.
     @Test(arguments: screens, [1, 2]) func everyShapeStaysOnTheStageAndOnWholePoints(_ screen: Screen, _ aspect: Int) {
-        let metrics = screen.metrics(aspect: CGFloat(aspect)), stage = metrics.stage
-        let bounds = CGRect(x: -stage.width / 2, y: 0, width: stage.width, height: stage.height)
-        for trailing in [0, 62, metrics.maxTrailing] {
+        var metrics = screen.metrics(aspect: CGFloat(aspect))
+        let stage = metrics.stage, bounds = CGRect(x: -stage.width / 2, y: 0, width: stage.width, height: stage.height)
+        // Beside a housing twice the same, beside macOS' island as far out as he ever goes, too.
+        for (island, trailing) in [metrics.island, -metrics.farthest...metrics.farthest].flatMap({ island in [0, 62, metrics.maxTrailing].map { (island, $0) } }) {
+            metrics.island = island
             let bar = metrics.closed(trailing: trailing)
             let shapes = [bar, metrics.closed(trailing: max(0, trailing - 0.5)),
                           metrics.open(from: bar, content: metrics.openWidth, header: true) { _ in 300 },
@@ -103,17 +105,16 @@ import TishkaCore
     }
 
     /// macOS' own island lies over every window. So nothing of his is ever where it reaches, and what is black there covers it
-    /// whole. As measured on that Mac: 33 pt high, 30 to a side, up to 66 to the left and 77 to the right while the microphone
-    /// is on, and 4 more all round under the pointer.
-    @MainActor @Test(arguments: [1, 2], [false, true]) func nothingOfHisLiesUnderTheSystemsIsland(_ aspect: Int, _ close: Bool) {
+    /// whole. As measured on that Mac: 33 pt high, 30 to a side, 59 while other apps are controlled, up to 66 to the left and 77 to
+    /// the right while the microphone is on, and 4 more all round under the pointer. The last is what he goes by untold.
+    @MainActor @Test(arguments: [1, 2], [(30.0, 30.0), (59, 59), (66, 77), (128, 30), (30, 128), nil]) func nothingOfHisLiesUnderTheSystemsIsland(_ aspect: Int, _ ends: (Double, Double)?) {
         let screens = Self.screens.filter { $0.layout == "island" }
         #expect(screens.count > 2)
         for screen in screens {
             var metrics = screen.metrics(aspect: CGFloat(aspect))
-            metrics.close = close
-            let unit = screen.safeTop / 40
-            let widest = close ? CGRect(x: -34 * unit, y: 2.5 * unit, width: 68 * unit, height: 41 * unit)
-                : CGRect(x: -70 * unit, y: 2.5 * unit, width: 151 * unit, height: 41 * unit)
+            let unit = screen.safeTop / 40, (left, right) = ends.map { (($0.0 * unit).rounded(), ($0.1 * unit).rounded()) } ?? (66 * unit, 77 * unit)
+            if ends != nil { metrics.island = -left...right }
+            let widest = CGRect(x: -left - 4 * unit, y: 2.5 * unit, width: left + right + 8 * unit, height: 41 * unit)
             #expect(!metrics.reach(metrics.closed(trailing: 0)).intersects(widest), "at rest it is the user's to click: \(screen)")
             for fixture in IslandFixtures.all(.en) {
                 let ctx = IslandContext(metrics: metrics), place = IslandLayout.place(fixture.snapshot, ctx: ctx)
@@ -128,11 +129,11 @@ import TishkaCore
 
     /// Whatever grows round the camera, he stays where he is.
     @MainActor @Test(arguments: screens.filter { $0.layout != "capsule" }, [1, 2]) func besideACameraHeNeverMoves(_ screen: Screen, _ aspect: Int) {
-        for close in [false, true] { heNeverMoves(screen, aspect, close: close) }
+        for island in [-30...30, -59...59, -66...77] as [ClosedRange<CGFloat>] { heNeverMoves(screen, aspect, island) }
     }
-    @MainActor private func heNeverMoves(_ screen: Screen, _ aspect: Int, close: Bool) {
+    @MainActor private func heNeverMoves(_ screen: Screen, _ aspect: Int, _ island: ClosedRange<CGFloat>) {
         var metrics = screen.metrics(aspect: CGFloat(aspect))
-        metrics.close = close
+        metrics.island = island
         let rest = metrics.closed(trailing: 0), line = metrics.closed(trailing: 90)
         let places = [IslandPlacement(rect: rest), IslandPlacement(rect: line, trailing: true),
                       IslandPlacement(rect: metrics.open(from: rest, content: metrics.openWidth, header: true) { _ in 200 }, open: true),

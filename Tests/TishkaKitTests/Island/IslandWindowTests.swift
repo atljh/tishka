@@ -38,6 +38,7 @@ final class StandInPanel: IslandPanel {
     private let controller: IslandWindowController
     private let close = CGRect(x: -72, y: 6, width: 34, height: 34), off = CGRect(x: -118, y: 6, width: 34, height: 34)
     private var place: CGRect { controller.model.place.rect }
+    private var metrics: IslandMetrics { controller.model.ctx.metrics }
 
     init() {
         _ = NSApplication.shared
@@ -52,33 +53,55 @@ final class StandInPanel: IslandPanel {
     }
     private func reaches(_ left: CGFloat, _ right: CGFloat) { Self.reaches(left, right, panel) }
 
-    @Test func heSitsRightBesideItAndGivesWayAsItGrows() {
-        reaches(34, 34)   // at rest, with the pointer on it
+    /// Two apps that control others, as macOS 27.3 tells; the microphone; an activity with something to show on one side only.
+    @Test func heSitsRightBesideItWhereverItEnds() {
         controller.show()
         #expect(place == close)
-        for (left, right) in [(66.0, 77.0), (30, 77), (66, 30)] {
+        for (left, right) in [(59, 59), (66, 77), (100, 30), (30, 120)] as [(CGFloat, CGFloat)] {
             reaches(left, right)
             controller.look()
-            #expect(place == off, "\(left), \(right): at once")
+            #expect(place == close.offsetBy(dx: 30 - left, dy: 0) && metrics.right == right + 8, "at once, and never further off than 8 pt")
             reaches(30, 30)
             controller.look()
             controller.look()
-            #expect(place == off, "it may grow again in a moment")
+            #expect(place.maxX == -left - 8, "it may grow again in a moment")
             controller.look()
-            #expect(place == close)
+            #expect(place == close && metrics.right == 38)
         }
+        reaches(59, 59)
+        controller.show()
+        #expect(place.maxX == -67, "grown before he came")
+    }
+
+    /// Under the pointer it is 4 pt longer at both ends, and shorter again when that has gone.
+    @Test(arguments: [30.0, 59]) func underThePointerItStaysTheSameToHim(_ end: CGFloat) {
+        reaches(end, end)
+        controller.show()
+        for more in [4.0, 0, 4, 0, 0, 0] {
+            reaches(end + more, end + more)
+            controller.look()
+            #expect(place.maxX == -end - 8)
+        }
+    }
+
+    /// The smaller circle macOS gives a second activity, and an app's own thing in the menu bar further off.
+    @Test func whatStandsALittleApartFromItIsItsOwn() {
+        let camera = NSScreen.island("builtin")?.centreX ?? 0
+        panel.windows = { let x = $0.x - camera; return abs(x) <= 59 || -100...(-67) ~= x || 95...130 ~= x ? 1 : 2 }
+        controller.show()
+        #expect(place.maxX == -108 && metrics.right == 67)
     }
 
     @Test func heDoesNotComeBackFromUnderThePointer() throws {
         reaches(66, 77)
         controller.show()
-        #expect(place == off, "grown before he came")
+        let grown = place
         reaches(30, 30)
         let screen = try #require(NSScreen.island("builtin"))
-        panel.place = screen.global(off).center
+        panel.place = screen.global(grown).center
         controller.apply(IslandSnapshot(), animated: true)   // finds the pointer on him
         for _ in 0..<5 { controller.look() }
-        #expect(place.minX <= off.minX)
+        #expect(metrics.left == 74)
         panel.place = CGPoint(x: -10_000, y: -10_000)
         controller.apply(IslandSnapshot(), animated: true)
         for _ in 0..<3 { controller.look() }
@@ -90,8 +113,16 @@ final class StandInPanel: IslandPanel {
         controller.show()
         #expect(place == close)
         controller.apply(try #require(IslandFixtures.named(name, .en)).snapshot, animated: true)
-        #expect(!controller.model.ctx.metrics.close)
+        #expect(metrics.left == 84 && metrics.right == 84)
+        // It takes macOS a moment to put its sign away again, and he goes back once, not bit by bit.
+        reaches(66, 77)
+        controller.look()
         controller.apply(IslandSnapshot(), animated: true)
+        reaches(30, 30)
+        controller.look()
+        controller.look()
+        #expect(metrics.left == 84 && metrics.right == 85)
+        controller.look()
         #expect(place == close)
     }
 
@@ -100,10 +131,10 @@ final class StandInPanel: IslandPanel {
         controller.show()
         controller.apply(try #require(IslandFixtures.named(name, .en)).snapshot, animated: true)
         for _ in 0..<3 { controller.look() }
-        #expect(controller.model.ctx.metrics.close)
+        #expect(metrics.left == 38 && metrics.right == 38)
         reaches(66, 77)
         controller.look()
-        #expect(!controller.model.ctx.metrics.close, "under it that still counts")
+        #expect(metrics.left == 74 && metrics.right == 85, "under it that still counts")
     }
 
     /// The menu bar's window, or a full-screen app's, for the camera and for the places beside it.
@@ -112,6 +143,13 @@ final class StandInPanel: IslandPanel {
         controller.show()
         for _ in 0..<5 { controller.look() }
         #expect(place == off)
+        reaches(59, 59)
+        controller.look()
+        #expect(place.maxX == -67)
+        // Somebody has opened macOS' island: it covers all of him, and he waits.
+        reaches(200, 200)
+        for _ in 0..<5 { controller.look() }
+        #expect(place.maxX == -67)
     }
 }
 
