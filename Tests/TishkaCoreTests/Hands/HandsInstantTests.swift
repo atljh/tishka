@@ -370,13 +370,22 @@ import Testing
         rig.desktop.lists["TextEdit"]?.woken = true
         rig.desktop.whileReading = { if rig.desktop.reads.count == 2 { rig.show([button(1, "Threads")]) } }
         #expect(await rig.tell("press threads") == "Pressed “Threads”." && rig.desktop.reads.count == 3 && clock.passed == 200)
-        // The menus are there all the time, and "History" on the page is another one.
+        // The menus are there all the time, and "History" on the page, which can take a second, is another one.
         let windows = [HandsWindow(app: "TextEdit", front: true), HandsWindow(app: "TextEdit", front: false, menuBar: true)]
         let item = HandsElement(id: 1, window: 1, role: "AXMenuItem", name: "History", frame: .zero)
         rig.show([item], windows: windows)
         rig.desktop.lists["TextEdit"]?.woken = true
-        rig.desktop.whileReading = { if rig.desktop.reads.count == 5 { rig.show([button(1, "History"), item], windows: windows) } }
+        let before = clock.passed
+        rig.desktop.whileReading = { if clock.passed >= before + 1000 { rig.show([button(1, "History"), item], windows: windows) } }
         #expect(await rig.tell("press history") == "Pressed “History”." && rig.desktop.listed.elements[0].role == "AXButton")
+        #expect((1000...1200).contains(clock.passed - before), "\(clock.passed - before)")
+        // A window may have no page in it at all, and then it is the menu's.
+        rig.show([item], windows: windows)
+        rig.desktop.lists["TextEdit"]?.woken = true
+        rig.desktop.whileReading = {}
+        let then = clock.passed
+        #expect(await rig.tell("press history") == "Pressed “History”." && rig.desktop.listed.elements[0].role == "AXMenuItem")
+        #expect((2000...2200).contains(clock.passed - then), "\(clock.passed - then)")
     }
 
     @Test func whoeverTakesOverHasIt() async {
@@ -491,6 +500,38 @@ import Testing
         let outcome = await rig.engine.run(task: "Open ~/Downloads/setup.pkg and set it up")
         #expect(rig.desktop.opened.isEmpty && rig.questions.count == 1 && outcome.notes.last == "Then I leave it.")
         #expect(rig.llm.text(1).contains("0. Opening ~/Downloads/setup.pkg: failed (the user said no; do not try it another way)"))
+    }
+
+    /// Neither is an app that does not open.
+    @Test func whatDoesNotOpenIsPassedOnToo() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.desktop.refuse = { _ in "it is damaged" }
+        rig.llm.then(.says("Then I leave it."))
+        #expect(await rig.engine.run(task: "Open Notes and write a poem").notes.last == "Then I leave it.")
+        #expect(rig.llm.text(1).contains("0. Opening Notes: failed (it is damaged)"), "\(rig.llm.text(1))")
+    }
+
+    /// What they say meanwhile is a part of the task, as it is later.
+    @Test func whatIsSaidWhileItOpensIsHeard() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.desktop.whileOpening = { [rig] in #expect(rig.engine.hear("and a short one")) }
+        rig.llm.then(.says("Written."))
+        _ = await rig.engine.run(task: "Open Notes and write a poem")
+        #expect(rig.desktop.opened.count == 1 && rig.llm.text(1).contains("and a short one"))
+    }
+
+    /// After the last word of a command nobody looks at what it opened. A model that goes on from there does.
+    @Test func whatTheModelOpensLaterIsWaitedFor() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
+        rig.show(fiveLinks)
+        rig.llm.then(.calls(Tool.open("https://example.com")), .says("It is open."))
+        #expect(await rig.engine.run(task: "press the gear").actions == ["Opening https://example.com"])
+        #expect(rig.llm.requests.count == 2 && clock.passed >= 800, "\(clock.passed)")
+        // So does one that goes on from what was opened before it was asked.
+        let before = clock.passed
+        rig.llm.then(.says("It says hello."))
+        #expect(await rig.engine.run(task: "open https://example.com and read it to me").actions == ["Opening https://example.com"])
+        #expect(clock.passed - before >= 800, "\(clock.passed - before)")
     }
 
     /// The model of the chat would begin with the whole sentence again, so it gets only one of which nothing is done yet.

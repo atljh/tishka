@@ -172,6 +172,7 @@ extension HandsEngine {
 
     /// Whether the last thing he did can be seen by now. Only then is a task over that the model has called done without
     /// another look; and not when an app has come up with a question of its own.
+    // ponytail: any change to what the list says will do, a clock in the window too. What has to show only the model knew.
     private func shows(_ last: HandsAction, since before: HandsSight?) async throws -> Bool {
         guard let before else { return false }
         for _ in 0...Int(HandsLimits.showing / HandsLimits.comingPoll) {

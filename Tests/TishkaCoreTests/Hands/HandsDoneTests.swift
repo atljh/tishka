@@ -49,6 +49,13 @@ import Testing
         #expect(looked(await rig.engine.run(task: "look at both")) && rig.desktop.inputs == [.pressElement(5), .pressElement(2)])
     }
 
+    /// And where the last one did nothing, he does not know what it looked like before.
+    @Test func whatHasNothingToBeComparedWithIsLookedAt() async {
+        rig.desktop.during = { [rig, after] _ in rig.show(after) }
+        rig.llm.then(.calls(Tool.press(5), Tool.quit("Nope"), Tool.done("Opened Item 5.")), .says("I looked."))
+        #expect(looked(await rig.engine.run(task: "look at item 5")) && rig.llm.text(2).contains("done: not yet"))
+    }
+
     /// He may wait or look in between, and what cannot be told is looked at.
     @Test(arguments: [Tool.wait(0.5), Tool.screenshot, ("move", ["x": 5, "y": 5, "say": ""])] as [(String, JSONValue)]) func whatComesInBetweenHidesNothing(tool: String, arguments: JSONValue) async {
         rig.llm.then(.calls(Tool.press(5), (tool, arguments), Tool.done("Opened Item 5.")), .says("I looked."))
@@ -115,14 +122,13 @@ import Testing
         #expect(rig.llm.requests.count == 3 && !rig.llm.text(3).contains("done: not yet"))
     }
 
-    /// Of a password manager he sees nothing, so nothing he does there shows.
+    /// One can come to the front while he waits for something to show.
     @Test func aPasswordManagerIsNotRead() async {
-        rig.desktop.during = { [rig, after] _ in
-            rig.show(after, app: "1Password")
-            rig.desktop.front = HandsApp(name: "1Password", bundleID: "com.1password.1password", pid: 77)
+        rig.desktop.whileReading = { [rig] in
+            if rig.desktop.compared.count == 2 { rig.desktop.front = HandsApp(name: "1Password", bundleID: "com.1password.1password", pid: 77) }
         }
-        rig.llm.then(.calls(Tool.press(5), Tool.done("Opened it.")))
+        rig.llm.then(.calls(Tool.press(5), Tool.done("Opened it.")), .says("I looked."))
         _ = await rig.engine.run(task: "look at item 5")
-        #expect(rig.desktop.compared == ["TextEdit"], "another app in front is seen without a look into it")
+        #expect(rig.desktop.compared == ["TextEdit", "TextEdit"], "that it is in front is seen without a look into it")
     }
 }

@@ -117,7 +117,7 @@ import CoreGraphics
                     do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch {}
                 } else if can.hasHands {   // what it begins with is open before a model has read the rest
                     try await self.setup(run, needScreen: true)
-                    do { _ = try await self.instantly(steps, run, goesOn: true) } catch let error as HandsError where !error.refused {}
+                    do { _ = try await self.instantly(steps, run, goesOn: true) } catch is HandsError {}
                 }
                 (run.instant, run.lost, run.goesNoFurther) = (false, false, false)
             }

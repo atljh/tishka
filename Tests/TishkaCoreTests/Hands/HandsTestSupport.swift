@@ -353,6 +353,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         }
     }
     func open(_ place: OpenPlace) async throws -> HandsApp? {
+        if let why = refuse(.open("")) { throw HandsError(why) }
         opened.append(place)
         if let opens, opensAtOnce { front = opens }
         whileOpening()

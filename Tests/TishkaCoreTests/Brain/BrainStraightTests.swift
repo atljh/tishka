@@ -53,6 +53,7 @@ import Testing
             - The user: "click it again"
             - You: "(that failed)"
             """) == true)
+        #expect(chat.hands?.before[2].contains("what do I need?") == false, "three turns, and not the whole talk")
         // A long answer is cut at its beginning, and what the chat's own model asks for says what it means itself.
         let long = try Chat(ScriptedLLM(.claude, [.says(String(repeating: "a", count: 9000)), .calls("", useComputer("write it")), .says("Yes.")]))
         for said in ["tell me everything", "open Notes and write it", "and send it to her"] { await long.say(said) }
