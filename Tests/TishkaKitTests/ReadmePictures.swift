@@ -92,6 +92,30 @@ import Testing
         }
     }
 
+    /// What he looks like at four things he does: stills of one size, for the table at the top of the README.
+    @Test(.enabled(if: env["TISHKA_CARDS"] != nil)) func cards() async throws {
+        try await speaking {
+            let size = CGSize(width: 520, height: 216), metrics = IslandRenderer.metrics(.notch)
+            for (name, state) in [("works", "work-chat"), ("asks", "confirm"), ("talks", "chat-replying"), ("watches", "question")] {
+                var options = IslandRenderer.Options()
+                options.now = IslandFixtures.now
+                var snapshot = try #require(IslandFixtures.named(state)).snapshot
+                if name == "talks" {   // something the chat does know: the sessions, and not the calendar
+                    snapshot.chat?.heard = tr("how is the chat limit coming along?", "как там лимит запросов в чате?")
+                    snapshot.chat?.reply = tr("Claude Code is still on it in api: it edited limiter.ts two minutes ago.",
+                                              "Claude Code ещё работает над ним в api: две минуты назад правил limiter.ts.")
+                }
+                let island = try #require(IslandRenderer.image(snapshot, .notch, scale: 2, backdrop: false, options: options))
+                let renderer = ImageRenderer(content: ZStack(alignment: .top) {
+                    ScreenBackdrop(metrics: metrics).frame(width: 1100, height: size.height)   // the menus stay outside the picture
+                    Image(decorative: island, scale: 2)
+                }.frame(width: size.width, height: size.height, alignment: .top).clipped())
+                renderer.scale = 2
+                try keep(NSBitmapImageRep(cgImage: #require(renderer.cgImage)), name + ".png", in: Self.env["TISHKA_CARDS"]!)
+            }
+        }
+    }
+
     /// The looks side by side through one round of `MascotReel`, 20 frames a second. No words, so one picture serves every language.
     @Test(.enabled(if: env["TISHKA_LOOKS"] != nil)) func looks() throws {
         for index in 0..<Int(MascotReel.seconds * 20) {
