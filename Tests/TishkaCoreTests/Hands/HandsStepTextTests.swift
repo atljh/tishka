@@ -399,12 +399,13 @@ import Testing
         let bar = tree.add("AXMenuBar", frame: CGRect(x: 0, y: 0, width: 1440, height: 24)), file = tree.add("AXMenuBarItem", "File", under: bar)
         let menu = tree.add("AXMenu", frame: CGRect(x: 0, y: 900, width: 0, height: 0), under: file)
         // An item that turns into another one while ⌥ is held follows it, and only its dots are missing.
-        for title in ["Save", nil, "Close", "Close All", "Delete…", "Delete", "Find…", "Find Next"] { tree.add("AXMenuItem", title, frame: .zero, under: menu) }
+        for title in ["Save", nil, "Close", "Close All", "Remove…", "Remove", "Find…", "Find Next", "Delete"] { tree.add("AXMenuItem", title, frame: .zero, under: menu) }
         let bars = AccessibilityWalk.Window(root: bar, title: "", frame: CGRect(x: 0, y: 0, width: 1440, height: 24), menuBar: true)
         let windows = (1...6).map { tree.window(tree.add("AXWindow", "Window \($0)")) }
         #expect(called("save", windows + [bars], tree) == ["4: AXMenuItem Save"], "behind however many windows")
         #expect(called("close", windows + [bars], tree) == ["4: AXMenuItem Close"] && called("file", [bars], tree) == ["0: AXMenuBarItem File"])
-        #expect(called("delete", [bars], tree) == ["0: AXMenuItem Delete…"], "the one that asks, not the one that does not")
+        #expect(called("remove", [bars], tree) == ["0: AXMenuItem Remove…"], "the one that asks, not the one that does not")
+        #expect(called("delete", [bars], tree) == [], "that is a key, and nobody walks through hundreds of items for it")
         #expect(called("find next", [bars], tree) == ["0: AXMenuItem Find Next"])
         // What stands in the window is meant before what is in the menus.
         let root = tree.add("AXWindow")

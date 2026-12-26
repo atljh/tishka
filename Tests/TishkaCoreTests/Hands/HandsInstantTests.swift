@@ -85,6 +85,20 @@ import Testing
         #expect(await rig.tell("volume 20 and light mode") == "Done.", "nothing of that takes a permission")
     }
 
+    /// "Move the text to the left" is about the document, and TextEdit is not called that. Nor is "it" a window, unless they
+    /// have just opened one.
+    @Test func whatIsMovedIsAWindowOnlyWhereItIsCalledThat() async {
+        for name in ["TextEdit", "Image Capture", "Notes", "Google Chrome", "Microsoft Word"] { rig.desktop.installed[name] = "/Applications/\(name).app" }
+        for said in ["move the text to the left", "move the image to the right", "put the note on the right", "text on the left and image on the right",
+                     "put the text and the image side by side", "move it to the top", "center it", "maximize it", "сдвинь его влево"] {
+            #expect(await rig.tell(said) == nil && rig.desktop.opened.isEmpty && rig.mac.calls.isEmpty, "\(said)")
+            rig.desktop.opened = []; rig.mac.calls = []
+        }
+        #expect(await rig.tell("Chrome on the left and Word on the right") == "Done." && rig.mac.calls == ["window left", "window right"])
+        #expect(await rig.tell("open Notes and move it to the left") == "Done." && rig.mac.calls.last == "window left")
+        #expect(await rig.tell("открой Заметки и поставь его справа") == "Done." && rig.mac.calls.last == "window right")
+    }
+
     @Test func aWindowIsPutWhereItIsToldTo() {
         let screen = CGRect(x: 100, y: 30, width: 1001, height: 800), window = CGRect(x: 5, y: 6, width: 400, height: 900)
         func at(_ place: WindowPlace) -> [CGFloat] { let f = place.frame(of: window, in: screen); return [f.minX, f.minY, f.width, f.height] }
@@ -263,13 +277,14 @@ import Testing
 
     /// "Delete" may be a button. Once it has turned out to be a key nobody looks for one again.
     @Test func aNameThatIsAKeyIsLookedForOnce() async {
-        let clock = LeapingClock(), rig = Rig(clock: clock)
+        let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
         rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "hello")
         #expect(await rig.tell("press End and press Delete 5 times") == "Done.")
         #expect(rig.desktop.inputs.compactMap(\.combo?.plain) == ["end"] + Array(repeating: "delete", count: 5) && clock.passed < 5000, "\(clock.passed)")
-        // A menu has a Delete as well, and there it is not meant.
-        rig.show([HandsElement(id: 1, role: "AXMenuItem", name: "Delete", frame: .zero)], windows: [HandsWindow(app: "TextEdit", front: true, menuBar: true)])
-        #expect(await rig.tell("press Delete") == "Done." && rig.desktop.inputs.count == 7 && rig.questions.isEmpty)
+        // Keys come in their order, so in a text none of them waits for the one before.
+        let begun = clock.passed
+        #expect(await rig.tell("press Delete 5 times") == "Done." && rig.desktop.inputs.count == 11 && rig.questions.isEmpty)
+        #expect(clock.passed - begun < 100, "\(clock.passed - begun)")
     }
 
     /// Not every Cyrillic letter has a Latin one, and a part of a name that only sounds like it says nothing.

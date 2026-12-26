@@ -79,13 +79,13 @@ public enum MacCommand: Sendable, Equatable {
         (HandsPattern(#"^toggle dark mode$|^(?:переключи|смени) (?:тему|оформление|темн(?:ую тему|ый режим))$"#), just(.toggleDark)),
         (HandsPattern(#"^(?:hide|clean up) (?:the |my )?desktop(?: icons)?$|^(?:скрой|спрячь|убери) (?:значки|иконки)(?: (?:с|на) рабоче(?:го|м) стол[ае])?$"#), just(.hideIcons)),
         (HandsPattern(#"^show (?:the |my )?desktop icons$|^(?:покажи|верни) (?:значки|иконки)(?: (?:с|на) рабоч(?:его|ем|ий) стола?е?)?$"#), just(.showIcons)),
-        // "The window on the right" only says which one is meant, and "it left" is no command either.
-        (HandsPattern(#"^(?:put|move|place|snap|tile|send|push) (?:it|\#(window.en)) (?:over )?(?:(?:to|on|in|at) the )?\#(side.en)$|^\#(window.en) (?:to the )?\#(side.en)$"#
+        // "The window on the right" only says which one is meant, and "it" is a window only where one has just been opened (InstantCommand).
+        (HandsPattern(#"^(?:put|move|place|snap|tile|send|push) \#(window.en) (?:over )?(?:(?:to|on|in|at) the )?\#(side.en)$|^\#(window.en) (?:to the )?\#(side.en)$"#
             + #"|^(?:snap|tile) (?:to the )?(left|right)$|^(left|right|top|bottom) half(?: of the screen)?$"#
-            + #"|^(?:поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести) (?:\#(window.ru)|его) (?:\#(side.ru)|(слева|справа|сверху|снизу))$|^\#(window.ru) \#(side.ru)$"#
+            + #"|^(?:поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести) \#(window.ru) (?:\#(side.ru)|(слева|справа|сверху|снизу))$|^\#(window.ru) \#(side.ru)$"#
             + #"|^(?:на |в )?((?:лев|прав|верхн|нижн)(?:ая|яя|ую|юю)) половин[ау](?: экрана)?$"#), { $0.flatMap(WindowPlace.init(said:)).map { .place($0) } }),
-        (HandsPattern(#"^maximi[sz]e(?: (?:it|\#(window.en)))?$|^(?:make (?:it|\#(window.en)) )?fill the screen$|^(?:разверни|раскрой)(?: \#(window.ru))?$"#), just(.place(.full))),
-        (HandsPattern(#"^cent(?:er|re)(?: (?:it|\#(window.en)))?$|^(?:put|move|place) (?:it|\#(window.en)) in the (?:middle|cent(?:er|re))(?: of the screen)?$"#
+        (HandsPattern(#"^maximi[sz]e(?: \#(window.en))?$|^(?:make \#(window.en) )?fill the screen$|^(?:разверни|раскрой)(?: \#(window.ru))?$"#), just(.place(.full))),
+        (HandsPattern(#"^cent(?:er|re) \#(window.en)$|^(?:put|move|place) \#(window.en) in the (?:middle|cent(?:er|re))(?: of the screen)?$"#
             + #"|^(?:(?:поставь|перемести|помести) )?\#(window.ru) (?:по центру|в центр|посередине)(?: экрана)?$"#), just(.place(.center))),
         (HandsPattern(#"^show (?:me )?(?:the |my )?desktop$|^(?:minimi[sz]e|hide) (?:everything|all(?: (?:the |my )?(?:windows|apps))?)$"#
             + #"|^(?:bring|get) (?:all )?(?:the |my )?windows back$|^bring back (?:all )?(?:the |my )?windows$"#
