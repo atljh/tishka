@@ -135,7 +135,9 @@ extension HandsEngine {
             try alone(run)
             waits = waits || run.list.woken
             let passed = clock.now.timeIntervalSince(begun), (one, several) = pick(command, name)
-            if let one, !waits || passed >= HandsLimits.windowsFirst || !run.list.windows[one.window].menuBar {
+            // A browser has a menu called History, and the page that is meant may only begin to say what is on it.
+            let early = waits && passed < (run.list.woken ? HandsLimits.coming : HandsLimits.windowsFirst)
+            if let one, !early || !run.list.windows[one.window].menuBar {
                 if case .type(let text, _) = command { return .typeInto(element: one.id, text: text) }
                 return .pressElement(one.id)
             }
@@ -157,11 +159,17 @@ extension HandsEngine {
     private func pick(_ command: InstantCommand, _ name: SpokenName?) -> (one: HandsElement?, several: Bool) {
         guard let list = run?.list.elements else { return (nil, false) }
         let writes = if case .type = command { true } else { false }
-        let ranked = list.filter { $0.isField || !writes }.compactMap { element in
-            (name.map { $0.distance(to: element.caption) } ?? 0).map { (element, rank: (element.role == "AXStaticText" ? 1000 : 0) + $0 * 10 + element.window) }
+        var those: [HandsElement] = [], best = Int.max
+        for element in list where element.isField || !writes {
+            var rank = element.window + (element.role == "AXStaticText" ? 1000 : 0)
+            if let name {
+                guard let distance = name.distance(to: element.caption) else { continue }
+                rank += distance * 10
+            }
+            if rank < best { (best, those) = (rank, []) }
+            if rank == best { those.append(element) }
         }
-        let best = ranked.map(\.rank).min(), those = ranked.filter { $0.rank == best }
-        return (those.count == 1 ? those[0].0 : nil, those.count > 1)
+        return (those.count == 1 ? those[0] : nil, those.count > 1)
     }
 
     // MARK: - Mac commands

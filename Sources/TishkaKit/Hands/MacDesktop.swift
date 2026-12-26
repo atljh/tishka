@@ -239,7 +239,19 @@ import UniformTypeIdentifiers
     }
     func clickSpot(of element: Int) async throws -> CGPoint? {
         let there = await reader.frame(of: element).flatMap { owner(at: CGPoint(x: $0.midX, y: $0.midY)) }
-        return try await reader.clickSpot(of: element, owner: there)
+        guard let spot = try await reader.clickSpot(of: element, owner: there) else { return nil }
+        try await switchedOn(element)
+        return spot
+    }
+
+    /// A page may be about to switch it on: its "Continue" waits for the box that was ticked a moment ago.
+    // ponytail: polled, a quarter of a second at most; that long passed before every press once.
+    private func switchedOn(_ id: Int) async throws {
+        let until = ContinuousClock.now + .milliseconds(250)
+        while await reader.isOff(id) {
+            guard ContinuousClock.now < until else { throw HandsError(tr("That is greyed out right now.", "Сейчас это не нажимается."), refused: true) }
+            try await Task.sleep(for: .milliseconds(10))
+        }
     }
     func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
@@ -335,13 +347,7 @@ import UniformTypeIdentifiers
         case .holdKey(let combo, let seconds):
             try await whileInFront(app) { try await self.input.hold(combo, seconds: seconds) }
         case .pressElement(let id):
-            // A page may be about to switch it on: its "Continue" waits for the box that was ticked a moment ago.
-            // ponytail: polled, a quarter of a second at most; that long passed before every press once.
-            let until = ContinuousClock.now + .milliseconds(250)
-            while await reader.isOff(id) {
-                guard ContinuousClock.now < until else { throw HandsError(tr("That is greyed out right now.", "Сейчас это не нажимается."), refused: true) }
-                try await Task.sleep(for: .milliseconds(10))
-            }
+            try await switchedOn(id)
             try await reader.press(id)
         default: break   // nothing for the pointer, the keyboard or an element
         }
