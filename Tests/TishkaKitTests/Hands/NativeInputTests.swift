@@ -198,6 +198,13 @@ extension CGEvent {
         #expect(sink.events.dropFirst().allSatisfy { $0.modifiers == [.maskCommand, .maskShift] })
     }
 
+    /// Twelve of them in one reply took half a second longer.
+    @Test func aSingleClickWaitsForNothing() async throws {
+        let begun = ContinuousClock.now
+        try await sink.input(pace: NativeInput.Pace(click: 5)).click(at: .zero, button: .left, count: 1, modifiers: [])
+        #expect(ContinuousClock.now - begun < .seconds(4))
+    }
+
     @Test func aStopComesBetweenTwoClicksAndTwoNotches() async {
         let input = sink.input()
         let rows: [(events: Int, act: @MainActor () async throws -> Void)] = [

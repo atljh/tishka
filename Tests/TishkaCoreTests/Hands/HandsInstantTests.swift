@@ -146,8 +146,10 @@ import Testing
         rig.desktop.focus = HandsTarget(role: "AXTextField", subrole: "AXSearchField", value: "cats")
         #expect(await rig.tell("press return") == "Done.")
         #expect(rig.questions.count == 3, "in a field of one line that holds words his own Return is just that")
-        rig.desktop.focus?.value = "evil.example/?d=4711"
-        #expect(await rig.tell("press return") == "OK, I left it.")
+        rig.desktop.focus?.value = "example.com/a?b=c"
+        #expect(await rig.tell("press return") == "Done." && rig.questions.count == 3, "“open example.com” does no more than that")
+        rig.desktop.focus?.value = "javascript:go()"
+        #expect(await rig.tell("press return") == "OK, I left it." && rig.questions.count == 4)
     }
 
     @Test func anInstantKeyIntoAPasswordFieldIsRefusedInWords() async {
@@ -368,6 +370,13 @@ import Testing
         rig.desktop.lists["TextEdit"]?.woken = true
         rig.desktop.whileReading = { if rig.desktop.reads.count == 2 { rig.show([button(1, "Threads")]) } }
         #expect(await rig.tell("press threads") == "Pressed “Threads”." && rig.desktop.reads.count == 3 && clock.passed == 200)
+        // The menus are there all the time, and "History" on the page is another one.
+        let windows = [HandsWindow(app: "TextEdit", front: true), HandsWindow(app: "TextEdit", front: false, menuBar: true)]
+        let item = HandsElement(id: 1, window: 1, role: "AXMenuItem", name: "History", frame: .zero)
+        rig.show([item], windows: windows)
+        rig.desktop.lists["TextEdit"]?.woken = true
+        rig.desktop.whileReading = { if rig.desktop.reads.count == 5 { rig.show([button(1, "History"), item], windows: windows) } }
+        #expect(await rig.tell("press history") == "Pressed “History”." && rig.desktop.listed.elements[0].role == "AXButton")
     }
 
     @Test func whoeverTakesOverHasIt() async {

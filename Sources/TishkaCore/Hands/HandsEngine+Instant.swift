@@ -133,6 +133,7 @@ extension HandsEngine {
             if NeverRead.matches(app) { throw HandsError(RiskRules.passwordManager, refused: true) }
             run.list = await desktop.elements(of: app, what)
             try alone(run)
+            waits = waits || run.list.woken
             let passed = clock.now.timeIntervalSince(begun), (one, several) = pick(command, name)
             if let one, !waits || passed >= HandsLimits.windowsFirst || !run.list.windows[one.window].menuBar {
                 if case .type(let text, _) = command { return .typeInto(element: one.id, text: text) }
@@ -142,7 +143,6 @@ extension HandsEngine {
             why = run.list.silent ? tr("\(app.name) isn't answering.", "\(app.name) не отвечает.")
                 : several ? tr("There are several called \(it ?? "") here, and I can't tell which one you mean.", "Здесь несколько \(it ?? ""), и я не знаю, какой из них вам нужен.")
                 : it.map { tr("I can't find \($0) in \(app.name).", "Не нашёл \($0) в \(app.name).") } ?? tr("\(app.name) has no window to do that with.", "У \(app.name) нет окна, с которым это сделать.")
-            waits = waits || run.list.woken
             // "Delete" is a key as well, if nothing on the screen is called that.
             if !waits || passed >= HandsLimits.coming, !several, case .press = command, let combo = name?.combo { return .key(combo, repeats: 1) }
             guard waits, passed < HandsLimits.coming else { break }

@@ -732,7 +732,10 @@ import Testing
         #expect(await passed(Tool.press(1), Tool.type("x")) == end + 255)
         #expect(await passed(("scroll", ["x": 5, "y": 5, "direction": "down", "amount": 3, "modifiers": "", "say": ""]), Tool.press(1)) == end + 250, "what scrolls is still moving")
         // A pointer that has to go there first gives the row time to show its buttons.
-        #expect(await passed(Tool.click(5, 5), Tool.click(5, 5)) == end + 100, "and none where it is already")
+        #expect(await passed(Tool.click(5, 5), Tool.click(50, 5)) == end + 200)
+        // Where it is already, the first click must have got there: what it takes away would be judged, and the next one hit.
+        #expect(await passed(Tool.click(5, 5), Tool.click(5, 5)) == end + 140)
+        #expect(await passed(Tool.click(5, 5), Tool.press(1)) == end + 140)
     }
 
     /// A text that nobody can read back: he gives it the whole quarter of a second before a Return sends it.

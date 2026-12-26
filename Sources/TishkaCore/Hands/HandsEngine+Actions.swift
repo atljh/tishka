@@ -129,7 +129,12 @@ extension HandsEngine {
         case .key(let combo, _) where before?.isText == true && RiskRules.stays(combo) && next.usesKeyboard && !next.pressesReturn: return
         case .key, .holdKey, .click, .pressElement:
             // An element is asked again, and a click looks for itself. Only a key goes wherever the keyboard is by then.
-            if !last.usesKeyboard, !next.usesKeyboard { return }
+            if !last.usesKeyboard, !next.usesKeyboard {
+                // A click is still on its way: what is judged now may be what it takes away. The pointer needs longer to get elsewhere.
+                guard case .click(let there, _, _, _) = last else { return }
+                if case .click(let at, _, _, _) = next, at != there { return }
+                return try await pause(pauses.click)
+            }
             try await until(pauses.settle) {
                 guard let now = await self.desktop.inspect(at: nil) else { return false }
                 return now.element != before?.element || now.role != before?.role || now.name != before?.name

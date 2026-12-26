@@ -38,6 +38,8 @@ public enum HandsLimits {
     /// How long what is next to press may take to come up, how often he looks for it, and how long only the windows are
     /// asked: a panel is on its way, and "Save" in the menus is another one.
     public static let coming: TimeInterval = 2, comingPoll: TimeInterval = 0.1, windowsFirst: TimeInterval = 0.5
+    /// How many times more he looks, that often, at a page that is only just being described to him, before the model hears of it.
+    public static let wakeLooks = 5
     /// How many times more he looks at an app that has just come up, before the model hears that it has nothing to say.
     public static let startLooks = 6
     /// The same for the app he works in: what he has just told it may keep it busy for a moment.
@@ -79,6 +81,8 @@ public struct HandsPauses: Sendable, Equatable {
     public var settle: TimeInterval = 0.25
     /// Between moving the pointer somewhere and looking what is there now.
     public var hover: TimeInterval = 0.1
+    /// Until a click has got to the app it is meant for. Of a press the app itself says that it is over.
+    public var click: TimeInterval = 0.04
     /// After `open`: at the most for an app or a file, and always for a page, which comes when its server answers.
     public var afterOpen: TimeInterval = 0.8
     /// Before looking again whether a stopped process let go of its port.
@@ -186,7 +190,7 @@ public struct HandsScreen: Sendable, Equatable {
     public var unseen = 0
     /// Why nothing is listed, where the app says so: it does not answer at all, or it has no window open.
     public var silent = false, windowless = false
-    /// It says what is in its windows only when somebody asks, and that has just begun: most of it is still to come.
+    /// It says what is on its pages only when somebody asks, and that has just begun: most of it is still to come.
     public var woken = false
     public init(elements: [HandsElement] = [], windows: [HandsWindow] = []) { self.elements = elements; self.windows = windows }
 }
