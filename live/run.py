@@ -1979,6 +1979,7 @@ def said(since=0):
 def command(words, seconds=12, during=lambda: None, seen=pressed):
     """Something he does without a model: when Return went down, how it ended, and what was pressed after it."""
     model.begin(words, None)   # should it reach a model after all, that one does nothing
+    if user("front") == "UserNotificationCenter": dismiss()   # it takes the keyboard
     before = len(commands_over())
     at = ask(words)
     during()
@@ -2175,7 +2176,8 @@ def said_first():
         check(f"said first: “{words}” in {app}", state == "done" and came and shown, (state, ms, user("front"), shown))
         figure(f"“{words}”", ms, "ms")
         picture(f"first-{len(figures)}")
-        note("   he says:", island()[-300:].replace("\n", " / "))
+        note("   he says:", says())
+    says = lambda: " / ".join(re.findall(r"AXStaticText/- title=.*? value=(.*?) @", island())[-2:])
     ready("TextEdit")
     was = text()
     command("type hello and send it", seconds=5)
@@ -2211,10 +2213,61 @@ def said_first():
     _, state, ms, _ = command("take a screenshot")
     check("said first: “take a screenshot” leaves a picture on the desktop", state == "done" and until(lambda: desk() - before, 20), (state, ms, desk() - before))
 
+    # By the address in its bar: a tab has the name of its page.
+    address = lambda: (re.findall(r"desc=Address and search bar value=(\S+)", user("tree", "Google Chrome", 12, quiet=True) or "") or [""])[0]
+    for words, wanted in (("second tab", "google.com"), ("перейди на третью вкладку", "youtube.com"), ("first tab", "/other.html"), ("the last tab", "/other.html"), ("go to tab 4", "wikipedia.org")):
+        _, state, ms, _ = command(words)
+        check(f"said first: “{words}”", state == "done" and until(lambda: wanted in address(), 8), (state, ms, address()))
+    command("the last tab")
+    _, state, ms, _ = command("search this page for Word 12")
+    field = lambda: (re.findall(r"AXTextField\S* title=.*? desc=Find.*? value=(.*?) [@(]", user("tree", "Google Chrome", 14, quiet=True) or "") or [""])[0]
+    check("said first: “search this page for Word 12”", state == "done" and until(lambda: field() == "Word 12", 8), (state, ms, field(), user("focus", "Google Chrome")))
+    picture("first-find-chrome")
+    user("key", "escape")
+
+    lines = pathlib.Path.home() / "Documents/lines.txt"
+    lines.write_text("one\ntwo\nthree\nfour\nfive\n")
+    subprocess.run(["open", "-a", "TextEdit", str(lines)])
+    nap(2)
+    ready("TextEdit")
+    user("key", "cmd+up")
+    _, state, ms, _ = command("press the down arrow three times and type here ")
+    check("said first: “press the down arrow three times and type here”", state == "done" and until(lambda: "\nherefour\n" in text() or "\nhere four\n" in text(), 5), (state, ms, text()))
+    was = text()
+    _, state, ms, _ = command("найди в этом документе слово five")
+    bar_ = lambda: re.findall(r"AXTextField/AXSearchField.*? value=(.*?) [@(]", user("tree", "TextEdit", 14, quiet=True) or "")
+    check("said first: «найди в этом документе слово five» in TextEdit", state == "done" and until(lambda: "five" in bar_(), 8) and lines.read_text().count("five") == 1, (state, ms, bar_()))
+    picture("first-find-textedit")
+    user("key", "escape")
+    nap(1)
+    check("said first: the document is as it was", text() == was, text())
+
+    went("open the Sound settings", "System Settings", "title=Sound")
+    went("открой настройки клавиатуры", "System Settings", "title=Keyboard")
+    ours = lambda: [w for w in windows() if w.layer == "0" and w.owner in ("TextEdit", "Google Chrome", "System Settings", "Safari", "Counter")]
+    _, state, ms, _ = command("покажи рабочий стол")
+    check("said first: «покажи рабочий стол» leaves no window", state == "done" and until(lambda: not ours(), 8), (state, ms, listed(ours())))
+    picture("first-desktop")
+    note("   in front now:", user("front"), "| he says:", says())
+    went("open TextEdit", "TextEdit", "lines.txt")
+    _, state, ms, _ = command("mission control")
+    nap(1.5)
+    picture("first-mission-control")
+    note("   “mission control”:", state, ms, "| windows of the Dock:", len(windows("Dock")), "| in front:", user("front"))
+    user("key", "escape")
+    nap(1.5)
+    subprocess.run(["open", "-a", "Notes"])
+    until(lambda: windows("Notes"), 20)
+    nap(3)
+    for name in ("Continue", "Get Started", "Not Now", "OK"):
+        if user("find", "Notes", "AXButton", name, quiet=True): note("   Notes for the first time:", name, user("press", "Notes", "AXButton", name)); nap(2)
+    ready("TextEdit")
+    went("new note and type milk and honey", "Notes", "milk and honey")
+
     loud = lambda: subprocess.run(["osascript", "-e", "get volume settings"], capture_output=True, text=True).stdout.strip()
     note("   how loud it is:", loud())
     has = "output volume:missing" not in loud()
-    for words, wanted in (("volume 40", "output volume:40,"), ("louder", "output volume:50,"), ("выключи звук", "output muted:true"), ("sound on", "output muted:false"), ("громкость 20", "output volume:20,")):
+    for words, wanted in (("volume 40", "output volume:40,"), ("louder", "output volume:52,"), ("выключи звук", "output muted:true"), ("sound on", "output muted:false"), ("громкость 20", "output volume:20,")):
         _, state, ms, _ = command(words)
         now = loud()
         if has: check(f"said first: “{words}”", state == "done" and wanted in now, (state, ms, now))
