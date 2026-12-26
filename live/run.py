@@ -759,7 +759,7 @@ def main():
 
 def scenarios():
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
-                 waits_its_turn, keyboard_back, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, quits, guarded):
+                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -1494,6 +1494,50 @@ def into_the_note(name, word):
     picture(name.split(":")[0].replace(", ", "-").replace(" ", "-"))
     subprocess.run(["open", "-a", "Finder"])   # another app in front frees a keyboard that is lost: the next part begins with a sound one
     until(lambda: user("front") == "Finder", 10)
+
+
+def by_hot_key_again():
+    """The chat is open, the person has clicked elsewhere or been in another app, and wants the chat back by the hot key. Where
+    does each letter go? Once in a while, on macOS 26, it did not come into the field."""
+    note("== by the hot key again")
+    ready("TextEdit")
+    if not in_the_chat("by the hot key again"): return
+    lost, slow = [], []
+    for n in range(28):
+        way = ("click", "menu", "apps", "both")[n % 4]
+        if way in ("menu", "both") and (edit := spot("TextEdit", "AXMenuBarItem", "Edit")):
+            user("click", *edit); until(menus, 3); time.sleep(0.6)
+            user("key", "escape"); until(lambda: not menus(), 3)
+        else:
+            user("click", *(spot("TextEdit", "AXTextArea", "") or (300, 300)))
+        time.sleep(0.6)
+        if way in ("apps", "both"):
+            subprocess.run(["open", "-a", "Finder"]); until(lambda: user("front") == "Finder", 10)
+            subprocess.run(["open", "-a", "TextEdit"]); until(lambda: user("front") == "TextEdit", 15)
+            time.sleep((0.2, 1.8)[n % 8 // 4])
+        before = text()
+        note(f"   {n} {way}: the note {before[-12:]!r}, the hot key")
+        pressed = time.time()
+        user("key", "alt+shift+space")
+        time.sleep((1, 0.4)[n % 3 == 2])
+        user("type", "a")
+        typed = time.time()
+        there = until(lambda: drafted().endswith("a"), 1.5)
+        if there: slow.append(time.time() - typed)
+        else:
+            lost.append(f"{n} {way}")
+            note(f"      LOST {typed - pressed:.2f} s after the hot key. The note:", repr(text()[-12:]), "| focus in his:", user("focus", "tishka", quiet=True),
+                 "| the keyboard is with", user("keyboard", quiet=True), "| his windows\n" + listed(windows("tishka")))
+            picture(f"lost-{n}")
+            time.sleep(2)
+            note("      two seconds later:", repr(drafted()), "| the note:", repr(text()[-12:]))
+        user("key", "delete")
+        if not drafted() == "" and there: note("      after delete:", repr(drafted()))
+        if not there:   # begin again with a sound one
+            user("key", "alt+shift+space"); time.sleep(1.5)
+            if (user("value", "tishka", quiet=True)) is None: user("key", "alt+shift+space"); time.sleep(1.5)
+    check("by the hot key again: every letter came into the field", not lost, lost)
+    note("   the slowest letters:", [round(s, 2) for s in sorted(slow)[-5:]])
 
 
 def keyboard_back():

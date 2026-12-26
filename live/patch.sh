@@ -51,6 +51,22 @@ sed -i '' 's/run\.checks = can\.provider != \.local/run.checks = true/' HandsEng
 cd ../../TishkaKit/Island
 test "$(grep -c 'let release = unsafeBitCast(method(for: Self.release), to: Release.self)' IslandPanel.swift)" = 1
 sed -i '' 's/let release = unsafeBitCast(method(for: Self.release), to: Release.self)/let asked = unsafeBitCast(method(for: Self.release), to: Release.self); func release(_ app: AnyObject, _ what: Selector) -> Int32 { let answer = asked(app, what); FileHandle.standardError.write(Data("freed \\(Date().timeIntervalSince1970) \\(answer)\\n".utf8)); return answer }/' IslandPanel.swift
+# What his window hears of the keyboard: when it gets it and loses it, each key, and who in it has it then.
+python3 - <<'PY'
+import re
+p = "IslandPanel.swift"; s = open(p).read()
+tell = 'FileHandle.standardError.write(Data("panel \\(Date().timeIntervalSince1970) %s first \\(firstResponder.map { String(describing: type(of: $0)) } ?? "-") key \\(isKeyWindow) holds \\(holdsKeyboard) wants \\(wantsKeyboard)\\n".utf8))'
+one = "        super.becomeKey()\n"
+assert s.count(one) == 1
+s = s.replace(one, one + "        defer { " + tell % "became key" + " }\n")
+two = "    func freeKeys() { NSApplication.shared.freeKeys() }\n"
+assert s.count(two) == 1
+s = s.replace(two, two + "    override func resignKey() { super.resignKey(); " + tell % "resigned" + " }\n    override func makeKey() { " + tell % "make key" + "; super.makeKey() }\n")
+three = "    override func sendEvent(_ event: NSEvent) {\n"
+assert s.count(three) == 1
+s = s.replace(three, three + "        if event.type == .keyDown { " + tell % "key \\(event.keyCode)" + " }\n")
+open(p, "w").write(s)
+PY
 cd ../../TishkaCore/Hands
 test "$(grep -c 'hands: task failed .*String(describing: type(of: error))' HandsEngine.swift)" = 1
 sed -i '' '/hands: task failed/s/String(describing: type(of: error))/String(describing: error)/' HandsEngine.swift
