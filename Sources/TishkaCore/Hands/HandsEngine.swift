@@ -24,6 +24,8 @@ import CoreGraphics
     private var absences: Set<Absence> = []
     /// He was told to stop since the last task was asked for, whatever he was at: the task, or a question of a Mac command.
     var stopped = false
+    /// A sentence of commands that he could not finish by their names. The model that is asked next goes on from there.
+    private var half: HandsRun?
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
@@ -48,12 +50,20 @@ import CoreGraphics
     /// when `text` is not one of them (or names something only a model can work out). The island hears
     /// nothing of it but a question or a permission it takes.
     public func instant(_ text: String) async -> HandsReply? {
+        half = nil
         if let command = MacCommand.match(text) { return await runMac(command, own: true).reply }
         guard let commands = InstantCommand.steps(text), let steps = await resolve(commands) else { return nil }
         if let obstacle { return HandsReply(obstacle) }
-        let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), asked: text, own: true) { try await self.instantly(steps, $0) }
-        // Nothing has happened yet, and a model that sees the screen may know what is meant.
-        if outcome.lost, outcome.actions.isEmpty, await ((llm as? LLMRouter)?.current() ?? llm).capabilities().hasHands { return nil }
+        var run: HandsRun?
+        let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), asked: text, own: true) {
+            run = $0
+            return try await self.instantly(steps, $0)
+        }
+        // A model that sees the screen may know what is meant.
+        if outcome.lost, await ((llm as? LLMRouter)?.current() ?? llm).capabilities().hasHands {
+            half = run
+            return nil
+        }
         return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."), isSeen: outcome.state == .done && !outcome.actions.isEmpty)
     }
 
@@ -103,8 +113,11 @@ import CoreGraphics
             let (reply, ok) = await runMac(command, own: false)
             return ok ? HandsOutcome(state: .done, notes: [reply.text]) : HandsOutcome(state: .failed, error: reply.text)
         }
+        let half = half?.asked == asked ? half : nil
+        self.half = nil
         return await lifecycle(task, asked: asked, own: false) { run in
-            if let commands = InstantCommand.steps(task), let steps = await self.resolve(commands) {
+            // What is done of it already is not done twice.
+            if let half { (run.history, run.acted) = (half.history, half.acted) } else if let commands = InstantCommand.steps(task), let steps = await self.resolve(commands) {
                 let can = await self.choose(run)
                 run.instant = true
                 do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch { (run.instant, run.lost, run.goesNoFurther) = (false, false, false) }

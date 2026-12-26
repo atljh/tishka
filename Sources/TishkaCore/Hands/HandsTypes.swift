@@ -38,6 +38,8 @@ public enum HandsLimits {
     /// How long what is next to press may take to come up, how often he looks for it, and how long only the windows are
     /// asked: a panel is on its way, and "Save" in the menus is another one.
     public static let coming: TimeInterval = 2, comingPoll: TimeInterval = 0.1, windowsFirst: TimeInterval = 0.5
+    /// The same for what he has just opened: an app has to start, and a page has to come from its server.
+    public static let opening: TimeInterval = 5
     /// How many times more he looks, that often, at a page that is only just being described to him, before the model hears of it.
     public static let wakeLooks = 5
     /// How many times more he looks at an app that has just come up, before the model hears that it has nothing to say.

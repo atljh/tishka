@@ -180,7 +180,7 @@ allow it.
 | | What he does |
 |---|---|
 | **Chat** | Without a key he answers with Apple's on-device model (macOS 26 and later, with Apple Intelligence on), which can only talk. What he should know about you goes into `~/.tishka/me.md`, how he should talk into `soul.md`. |
-| **At once, with no model and no key** | "open Notes", "press Save", "type hello in the Search field", "scroll down", "close the window", and several of them in one sentence: "open Notes, press Command N and type milk". Also "dark mode", "next song", "lock the screen", "copy the text on screen", "what's on port 3000?" |
+| **At once, with no model and no key** | "open Notes", "press Save", "type hello in the Search field", "scroll down", "close the window", and several of them in one sentence: "open Notes, press Command N and type milk". Also "press Tab three times", "second tab", "new note", "google cats in Sofia", "open YouTube", "open the Sound settings", "show the desktop", "volume 30", "dark mode", "next song", "lock the screen", "copy the text on screen", "what's on port 3000?" |
 | **Dictation** | Hold <kbd>fn</kbd> and speak: the text goes into any app, tidied up on the way if you like. |
 | **Your day** | The next meeting with its link, the song that is playing, a focus timer, and a word when the battery, the memory or the disk runs low, or it is time for bed. What you do not want can be switched off. |
 | **Awake while they work** | The Mac does not fall asleep by itself in the middle of a session, as long as its lid is open. |
