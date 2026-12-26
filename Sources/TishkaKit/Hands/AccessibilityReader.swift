@@ -205,13 +205,10 @@ final class AccessibilityReader: @unchecked Sendable {
         return line
     }
 
-    /// Whether element #n says that it does nothing for now. An item of a menu that is closed says what was true when the menu
-    /// was open last.
+    /// Whether element #n says that it does nothing for now. An item of a menu knows that while the menu is closed, too, and
+    /// would say all the same that it was pressed.
     func isOff(_ id: Int) async -> Bool {
-        await onQueue {
-            guard self.nodes.indices.contains(id - 1), case let node = self.nodes[id - 1] else { return false }
-            return Self.copy(node, kAXEnabledAttribute) as? Bool == false && Self.copy(node, kAXRoleAttribute) as? String != kAXMenuItemRole
-        }
+        await onQueue { self.nodes.indices.contains(id - 1) && Self.copy(self.nodes[id - 1], kAXEnabledAttribute) as? Bool == false }
     }
 
     /// The accessibility "press" on element #n. The pointer stays where it is.
@@ -312,8 +309,14 @@ final class AccessibilityReader: @unchecked Sendable {
         return system
     }
 
-    /// What has the keyboard, in whichever app.
-    private static func focused() -> AXUIElement? { element(copy(system(), kAXFocusedUIElementAttribute)) }
+    /// What has the keyboard, in whichever app. Where that is Tishka, the app in front says it: what he does is about that one,
+    /// and macOS goes on naming him after he has given the keyboard back, if a menu of another app had it in between.
+    private static func focused() -> AXUIElement? {
+        let it = element(copy(system(), kAXFocusedUIElementAttribute))
+        guard let it, pid(it) == getpid() else { return it }
+        guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier, front != getpid() else { return nil }
+        return element(copy(app(front), kAXFocusedUIElementAttribute))
+    }
 
     private static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         var value: CFTypeRef?

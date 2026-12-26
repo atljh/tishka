@@ -105,6 +105,23 @@ import Testing
         #expect(await reader.isOff(1))
     }
 
+    /// A press of one that is greyed out comes back as done, whether its menu is open or not.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func anItemOfAClosedMenuSaysThatItIsGreyedOut() async throws {
+        let app = NSApplication.shared, before = app.mainMenu, bar = NSMenu(), menu = NSMenu(title: "Lab"), reader = AccessibilityReader()
+        app.finishLaunching()
+        menu.autoenablesItems = false
+        for name in ["Stamp", "Never"] { menu.addItem(withTitle: name, action: nil, keyEquivalent: "").isEnabled = name == "Stamp" }
+        bar.addItem(withTitle: "Lab", action: nil, keyEquivalent: "").submenu = menu
+        app.mainMenu = bar
+        defer { app.mainMenu = before }
+        for name in ["Stamp", "Never"] {
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName(name)), display: Offscreen.region)
+            #expect(screen.elements.map(\.name) == [name])
+            #expect(await reader.isOff(1) == (name == "Never"))
+        }
+    }
+
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
     func aListedElementIsReadAgainAsItIsNow() async throws {
         let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton)
