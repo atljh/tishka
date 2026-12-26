@@ -134,7 +134,9 @@ extension HandsEngine {
     /// A press as it reaches what it is meant for. What offers none gets a click: a label, the name of a row, a file, a page in
     /// Chrome. Some of them say that they were pressed when nothing has happened.
     func reachable(_ action: HandsAction, _ run: HandsRun) async throws -> HandsAction {
+        run.clicksFor = nil
         guard case .pressElement(let id) = action, element(of: action, run)?.takesClicks == true, let at = try await desktop.clickSpot(of: id) else { return action }
+        run.clicksFor = id
         return .click(at: at, button: .left, count: 1, modifiers: [])
     }
 

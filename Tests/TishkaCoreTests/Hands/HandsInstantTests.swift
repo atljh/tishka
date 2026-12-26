@@ -413,6 +413,18 @@ import Testing
         #expect(rig.desktop.inputs == [.click(at: CGPoint(x: 40, y: 50), button: .left, count: 1, modifiers: [])])
     }
 
+    /// The date of a reminder on macOS 27: the field has a name, and what lies in the middle of it has none.
+    @Test func whatLiesThereWithoutANameIsCalledAsTheyCalledIt() async {
+        rig.show([button(1, "Add Date", role: "AXTextField"), button(2, "Send", role: "AXTextField")])
+        rig.desktop.covered = [1: false, 2: false]
+        rig.desktop.hit = { _ in HandsTarget(role: "AXGroup", app: "Reminders") }
+        #expect(await rig.tell("press add date") == "Pressed “Add Date”.")
+        #expect(rig.questions.isEmpty && rig.desktop.inputs.count == 1)
+        rig.answers = [false]
+        _ = await rig.tell("press send")
+        #expect(rig.questions == ["Click “Send” in Reminders?"] && rig.desktop.inputs.count == 1)
+    }
+
     @Test func aPasswordManagerIsLeftAlone() async {
         rig.desktop.front = HandsApp(name: "Passwords", bundleID: "com.apple.Passwords", pid: 7)
         #expect(await rig.tell("press copy password") == "I don't touch password managers, so you need to do that yourself.")

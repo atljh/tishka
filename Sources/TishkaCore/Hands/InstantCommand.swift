@@ -48,7 +48,9 @@ public enum InstantCommand: Sendable, Equatable {
                 // Behind something else "play" and "next" are for the app that is in front by then: "open Keynote and play".
                 guard let rest = after[last + 1], first == 0 || !alone.matches(MacCommand.bare(said)), let these = match(said) else { continue }
                 // "Google copy and paste", "type go up and down": a text that nothing ends goes on, unless they plainly say what to do.
-                if last + 1 < ends.count, isOpen(said, these[these.count - 1]), !plainly.matches(String(text[starts[last + 1]..<ends[last + 1]])) { continue }
+                // And where nothing at all stands between the two, only a press ends it: «напечатай Саше открой дверь» is one text.
+                if last + 1 < ends.count, isOpen(said, these[these.count - 1]),
+                   !(text[ends[last]..<starts[last + 1]].allSatisfy(\.isWhitespace) ? presses : plainly).matches(String(text[starts[last + 1]..<ends[last + 1]])) { continue }
                 after[first] = these + rest
             }
         }
@@ -74,6 +76,8 @@ public enum InstantCommand: Sendable, Equatable {
         #"^(?:(?:please|now|пожалуйста|теперь),?\s+)*(?:(?:save|undo|redo|сохрани|энтер|интер)\b|(?:press|click|tap|hit|choose|select|open|launch|switch|go to|close|quit|exit|scroll"#
             + #"|type|search|google|наж(?:ми|ать|имай)|жми|кликни|щ[её]лкни|тапни|ткни|выбери|открой|запусти|перейди|переключись|вернись|зайди|закрой|выйди"#
             + #"|прокрути|пролистай|листай|введи|(?:на|в)печатай|найди|загугли|отмени)\s+\S)"#)
+
+    private static let presses = HandsPattern(#"^(?:нажми|жми|кликни|щ[её]лкни|тапни|ткни)\s+\S"#)
 
     /// A picture of the screen is saved to the desktop. One that is to be copied or pasted has to be on the clipboard, or
     /// what lay there before gets pasted.
@@ -217,15 +221,15 @@ public enum InstantCommand: Sendable, Equatable {
     /// "the word on the left" is one of the things on the screen.
     private static let aside = HandsPattern(
         #"^\#(named.en)(?!(?:(?:open|show) )?the\b)(?:(?:open|show) )?"#
-            + #"(?:(?:put|move|place|snap|tile|send|push) (?:the )?(.+?) (?:(?:to|on|at) the )?|(.+?) (?:to|on|at) the )(left|right|top|bottom)(?: (?:half|side))?(?: of the screen)?(?:,? (?:and )?(.+))?$"#
-            + #"|^\#(named.ru)(?:(?:поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести|размести|открой|покажи) )?(.+?) (слева|справа|сверху|снизу|влево|вправо|налево|направо)(?:,? (?:(?:а|и) )?(.+))?$"#)
+            + #"(?:(?:put|move|place|snap|tile|send|push) (?:the )?(.+?) (?:(?:to|on|at) the )?|(.+?) (?:to|on|at) the )(left|right|top|bottom)(?: (?:half|side))?(?: of the screen)?(?:,? (?:(?:and|end) )?(.+))?$"#
+            + #"|^\#(named.ru)(?:(?:поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести|размести|открой|покажи) )?(.+?) (слева|справа|сверху|снизу|влево|вправо|налево|направо)(?:,? (?:(?:а|и) )?(.+))?$"#)   // she says "and", and he hears "end"
     private static let beside = HandsPattern(
         #"^\#(named.en)(?:(?:put|open|show|place|tile|arrange) )?(?:(.+?) and (.+?) side by side|(.+?) next to (.+))$|^split (?:the )?screen (?:between |with )?(.+?) and (.+)$"#
             + #"|^\#(named.ru)(?:(?:открой|поставь|покажи|размести|расположи) )?(?:(.+?) и (.+?) (?:рядом|бок о бок)|рядом (.+?) и (.+))$"#)
     /// "Move it to the left" may be about a picture in a document. Behind "open Notes" it is the window.
     private static let itsWindow = HandsPattern(
         #"^(.+?),? (?:(?:and|then) )+((?:put|move|place|snap|tile|send|push|make)|maximi[sz]e|cent(?:er|re)) it(| .+)$"#
-            + #"|^(.+?),? (?:(?:и|потом|затем) )+(поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести|разверни|раскрой) (?:его|е[её]|их)(| .+)$"#)
+            + #"|^(.+?),? (?:(?:и|потом|затем) )*(поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести|разверни|раскрой) (?:его|е[её]|их)(| .+)$"#)
     private static let named = (en: #"(?!(?:press|click|tap|hit|choose|select|type|write|scroll|look|go|turn|align|compare|what|who|which|where|it|is)\b)"#,
                                 ru: #"(?!(?:наж|жм|клик|щ[её]лк|тапн|ткн|выб|введ|напеч|напиш|прокр|лист|посм|повер|срав|ид|что|кто|как|где|это)\w*)"#)
 
@@ -291,7 +295,7 @@ public enum InstantCommand: Sendable, Equatable {
     private static let there = "(?:(youtube|ютубе?|ютьюбе?|ютюбе?)|google|гугле?|интернете|the web|the internet)"
     private static let placeFirst = HandsPattern(
         #"^(?:google|(?:за|по|на)гугли|search \#(there) for|(?:найди|поищи)(?: мне)? (?:в|на) \#(there)"#
-            + #"|(?:open|go to|открой|зайди (?:в|на)|перейди (?:в|на)) \#(there)(?:,| and| и),?(?: then| потом)? (?:search for|look up|find|найди|поищи)(?: мне)?(?: там)?)\s+(.+)$"#)
+            + #"|(?:open|go to|открой|зайди (?:в|на)|перейди (?:в|на)) \#(there)(?:,| and| и)?,?(?: then| потом)? (?:search for|look up|find|найди|поищи)(?: мне)?(?: там)?)\s+(.+)$"#)
     private static let placeLast = HandsPattern(#"^(?:(?:найди|поищи)(?: мне)?|search for|look up) (.+) (?:в|на|on) \#(there)$"#)
     /// What only somebody knows who sees the screen. "This weekend" is one that everybody knows.
     private static let points = HandsPattern(
@@ -348,7 +352,7 @@ public enum InstantCommand: Sendable, Equatable {
         return text.isEmpty ? nil : .type(text, into: field)
     }
     private static let typing = HandsPattern(
-        #"^(?:(?:in(?:to)?\s+(?:the\s+)?|в\s+(?:поле|строку|графу)\s+)(.+?)(?:\s+(?:field|box))?,?\s+(?:type|введи|напечатай|впечатай)(?::\s*|\s+)(.+)"#
+        #"(?s)^(?:(?:in(?:to)?\s+(?:the\s+)?|в\s+(?:поле|строку|графу)\s+)(.+?)(?:\s+(?:field|box))?,?\s+(?:type|введи|напечатай|впечатай)(?::\s*|\s+)(.+)"#
             // To write is to compose, unless the very words are there.
             + #"|(?:type(?:\s+in(?!\s+(?:the|my|this)\b))?|введи|напечатай|печатай|впечатай|(?:write|напиши)(?=:?\s+(?:["“„«]|(?:the word|слово)\s+\S+$)))(?::\s*|\s+)(.+))$"#)
     private static let intoField = HandsPattern(#"^(.+?)\s+(?:in(?:to)?\s+(?:the\s+)?(.+?)\s+(?:field|box)|в\s+(?:поле|строку|графу)\s+(.+?))[.!]?$"#)
@@ -370,7 +374,7 @@ public enum InstantCommand: Sendable, Equatable {
     private static let open = HandsPattern(#"^(?:open|launch|start|(?:switch|go)\s+(?:back\s+)?to)\s+(the\s+(?!screenshots?$))?(.+?)(?:\s+(?:for me|now))?$"#)
     private static let openRU = HandsPattern(
         #"^(?:открой|открыть|запусти|запустить|(?:перейди|переключись|вернись|зайди)\s+(?:в|во|на))\s+(?:мне\s+)?(?:приложение\s+|программу\s+|папку\s+|сайт\s+)?(.+)$"#)
-    private static let openStops = HandsPattern(#"\b(and|then|to|in|with|и|затем|потом|в|с|на|для)\b"#)
+    private static let openStops = HandsPattern(#"\b(and|then|to|in|with|и|затем|потом|в|с|на|для)\b|"# + next)
     /// "the Calculator app" is Calculator, "the Downloads folder" is Downloads.
     private static let tail = HandsPattern(#"^(.+?)\s+(?:app|folder)$"#)
     private static let turnOn = HandsPattern(#"^(?:включи|включить)\s+(.+)$"#)
@@ -412,7 +416,7 @@ public enum InstantCommand: Sendable, Equatable {
         (#"zoom in|(?:увеличь|увеличить) (?:масштаб|страницу)|приблизь"#, shortcut(.command, "+")),
         (#"zoom out|(?:уменьши|уменьшить) (?:масштаб|страницу)|отдали"#, shortcut(.command, "-")),
         (#"(?:take )?(?:a )?screen ?shot|(?:сделай )?(?:скрин|скриншот|снимок экрана)|сними экран"#, screenshot),
-        (#"enter|return|энтер|интер|ввод"#, shortcut([], "return")), (#"escape|эскейп"#, shortcut([], "escape")), (#"space|пробел"#, shortcut([], "space")), (#"tab|таб"#, shortcut([], "tab")),
+        (#"enter|return|энтер|интер|эндер|ввод"#, shortcut([], "return")), (#"escape|эскейп"#, shortcut([], "escape")), (#"space|пробел"#, shortcut([], "space")), (#"tab|таб"#, shortcut([], "tab")),
         (#"copy(?: (?:this|that|it))?|с?копир(?:уй|овать)(?: это)?"#, shortcut(.command, "c")),
         (#"paste(?: (?:this|that|it))?|встав(?:ь|ить)(?: это)?"#, shortcut(.command, "v")),
         (#"cut(?: (?:this|that|it))?|вырежи(?: это)?|вырезать(?: это)?"#, shortcut(.command, "x")),
@@ -433,8 +437,10 @@ public enum InstantCommand: Sendable, Equatable {
 
     private static func shortcut(_ modifiers: KeyModifiers, _ key: String) -> InstantCommand { .key(KeyCombo(modifiers: modifiers, key: key)) }
 
-    /// Between one command and the next: a comma, a full stop, "and", "then", or some of them.
+    /// Between one command and the next: a comma, a full stop, "and", "then", or some of them. In Russian the recogniser writes no
+    /// commas, so there a verb that tells him to do something is enough.
     private static let joint = HandsPattern(
         #"\s*[,;]\s+(?:(?:and|и|а)\s+)?(?:(?:then|after that|затем|потом|после этого)\s+)?|\s*[.!]\s+(?:(?:then|затем|потом)\s+)?"#
-            + #"|\s+(?:(?:and|и|а)\s+)?(?:then|after that|затем|потом|после этого)\s+|\s+(?:and|и)\s+"#)
+            + #"|\s+(?:(?:and|и|а)\s+)?(?:then|after that|затем|потом|после этого)\s+|\s+(?:and|и)\s+|"# + next)
+    private static let next = #"\s+(?=(?:"# + MacCommand.orders.values.sorted().joined(separator: "|") + #")\b)"#
 }

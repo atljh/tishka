@@ -35,12 +35,26 @@ public enum MacCommand: Sendable, Equatable {
         return nil
     }
 
-    /// What he was asked, without his name and "please" before it, nor the "and then" of somebody who goes on.
+    /// What he was asked, without his name and "please" before it, nor the "and then" of somebody who goes on. «Можешь закрыть»
+    /// is «закрой», and the recogniser writes the one for the other as well.
     static func asked(_ text: String) -> String {
         var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         while let hello = lead.group(0, in: t), !hello.isEmpty { t.removeFirst(hello.count) }
+        let verb = t.prefix { $0.isLetter }
+        if let order = orders[verb.lowercased()] { t.replaceSubrange(verb.startIndex..<verb.endIndex, with: order) }
         return t
     }
+    /// What people tell him to do in Russian, and the same as a dictionary has it.
+    static let orders = [
+        "нажать": "нажми", "кликнуть": "кликни", "щёлкнуть": "щёлкни", "щелкнуть": "щелкни", "тапнуть": "тапни", "ткнуть": "ткни", "выбрать": "выбери", "открыть": "открой", "запустить": "запусти",
+        "перейти": "перейди", "переключиться": "переключись", "вернуться": "вернись", "зайти": "зайди", "закрыть": "закрой", "выйти": "выйди", "прокрутить": "прокрути", "пролистать": "пролистай",
+        "ввести": "введи", "напечатать": "напечатай", "впечатать": "впечатай", "написать": "напиши", "записать": "запиши", "найти": "найди", "поискать": "поищи", "загуглить": "загугли",
+        "создать": "создай", "сделать": "сделай", "поставить": "поставь", "включить": "включи", "выключить": "выключи", "отключить": "отключи", "сохранить": "сохрани", "скопировать": "скопируй",
+        "вставить": "вставь", "вырезать": "вырежи", "выделить": "выдели", "удалить": "удали", "отправить": "отправь", "отменить": "отмени", "обновить": "обнови", "показать": "покажи",
+        "скрыть": "скрой", "спрятать": "спрячь", "убрать": "убери", "свернуть": "сверни", "развернуть": "разверни", "переместить": "перемести", "передвинуть": "передвинь", "сдвинуть": "сдвинь",
+        "увеличить": "увеличь", "уменьшить": "уменьши", "прибавить": "прибавь", "убавить": "убавь", "добавить": "добавь", "остановить": "останови", "пропустить": "пропусти",
+        "заблокировать": "заблокируй", "очистить": "очисти",
+    ]
 
     /// Nor "please" and a full stop behind it.
     static func bare(_ text: String) -> String {
@@ -94,8 +108,8 @@ public enum MacCommand: Sendable, Equatable {
             + #"|^(?:пауза|поставь на паузу|(?:останови|приостанови|выключи|отключи) (?:музыку|песню|трек))$"#), just(.music(.pause))),
         (HandsPattern(#"^(?:play|resume)(?: the)?(?: music| song| spotify)?$|^(?:играй|включи музыку|продолжи(?: музыку| песню)?|воспроизведи(?: музыку)?)$"#), just(.music(.play))),
         (HandsPattern(#"^(?:next|skip)(?: (?:song|track))?$|^skip (?:this )?(?:song|track)$"#
-            + #"|^следующ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^пропусти(?: (?:эту )?песню| (?:этот )?трек)?$"#), just(.music(.next))),
-        (HandsPattern(#"^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$|^предыдущ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^(?:вернись )?на (?:песню|трек) назад$"#), just(.music(.previous))),
+            + #"|^(?:включи |поставь )?следующ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^пропусти(?: (?:эту )?песню| (?:этот )?трек)?$"#), just(.music(.next))),
+        (HandsPattern(#"^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$|^(?:включи |поставь )?предыдущ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^(?:вернись )?на (?:песню|трек) назад$"#), just(.music(.previous))),
         (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) up|turn up the (?:volume|sound|music)|volume up|(?:make it )?louder)(?: a (?:bit|little))?$"#
             + #"|^(?:сделай )?(?:звук |музыку )?(?:немного |чуть(?:-чуть)? )?(?:по)?громче$|^прибавь(?: звук| громкость)?$|^увеличь (?:звук|громкость)$"#), just(.sound(.louder))),
         (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) down|turn down the (?:volume|sound|music)|volume down|(?:make it )?quieter)(?: a (?:bit|little))?$"#

@@ -412,6 +412,8 @@ import CoreGraphics
     var quitting: HandsApp?
     /// What had the keyboard when he last looked, before he did anything.
     var keyboard: HandsTarget?
+    /// The element whose press the click stands in for.
+    var clicksFor: Int?
     /// For the record: the title of the control a click landed on, and whether the user was asked about it and said yes.
     var hit: String?, allowed = false
     /// The end of what he typed since he last looked. Empty after a Return, which may have sent it off.

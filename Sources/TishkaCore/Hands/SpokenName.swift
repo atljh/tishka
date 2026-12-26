@@ -58,7 +58,7 @@ public struct SpokenName: Sendable, Equatable {
 
     /// "It", «эту»: that points at something, and only a model can work out at what.
     var isPointing: Bool { ways.contains(where: Self.pointing.matches) }
-    private static let pointing = HandsPattern(#"^(?:it|this|that|them|these|those|here|there|это|этот|эту|эти|н?его|н?е[её]|н?их|сюда|туда|здесь|там)$"#)
+    private static let pointing = HandsPattern(#"^(?:it|this|that|them|these|those|here|there|это|этот|эту|эти|н?его|н?е[её]|н?их|сюда|туда|здесь|там|на|кнопку|ссылку|клавишу|пункт|значок|иконку)$"#)
     /// "The first video", «самый дешёвый»: that is hardly written on anything.
     var isRelative: Bool { ways.contains(where: Self.relative.matches) }
     private static let relative = HandsPattern(
@@ -70,7 +70,9 @@ public struct SpokenName: Sendable, Equatable {
         for way in ways {
             if way == "+" { return KeyCombo(key: way) }
             let parts = way.lowercased().split { $0 == "+" || $0.isWhitespace }.map { Self.keys[String($0)] ?? String($0) }.filter { !["arrow", "bar"].contains($0) }
-            let keys = parts.joined(separator: "+").replacingOccurrences(of: "page+", with: "page").split(separator: "+").map(String.init)
+            var keys = parts.joined(separator: "+").replacingOccurrences(of: "page+", with: "page").split(separator: "+").map(String.init)
+            let held = keys.prefix { KeyCombo.modifierNames[$0] != nil }.count, last = keys[held...].joined(separator: " ")
+            if held > 0, let letter = Self.letters[last] { keys[held...] = [letter] } else if last.count == 1, last.unicodeScalars.contains(where: { $0.value > 0x7F }) { continue }
             // "Next" is a key as well, to those who write programs, and Fn makes other keys of them all.
             guard let key = keys.last, !["next", "prior"].contains(key), KeyCombo.modifierNames[key] == nil,
                   keys.dropLast().allSatisfy({ $0 != "fn" && KeyCombo.modifierNames[$0] != nil }) else { continue }
@@ -79,8 +81,24 @@ public struct SpokenName: Sendable, Equatable {
         return nil
     }
     private static let keys = [
-        "энтер": "return", "интер": "return", "ввод": "return", "пробел": "space", "эскейп": "escape", "таб": "tab", "бэкспейс": "backspace",
+        "энтер": "return", "интер": "return", "эндер": "return", "ender": "return", "ввод": "return", "пробел": "space", "эскейп": "escape", "таб": "tab", "бэкспейс": "backspace",
         "стрелка": "arrow", "стрелку": "arrow", "вверх": "up", "вниз": "down", "влево": "left", "вправо": "right", "плюс": "plus", "минус": "minus", "равно": "equals",
-        "команд": "cmd", "команда": "cmd", "команду": "cmd", "контрол": "ctrl", "шифт": "shift", "альт": "alt", "опшен": "alt",
+        "команд": "cmd", "команда": "cmd", "команду": "cmd", "команды": "cmd", "команде": "cmd", "контрол": "ctrl", "контроль": "ctrl", "шифт": "shift", "альт": "alt", "опшен": "alt",
+        "commandee": "cmd+e", "commando": "cmd+o",
     ]
+    /// The letter behind "command", by its name in either language, or as the recogniser writes that down: "command see", «команды Ц».
+    /// Not «с», which is an S to the ear and a C to the eye, nor "end", which is a key.
+    private static let letters: [String: String] = {
+        let names = ["a": "ay эй а", "b": "be bee би бэ бе б", "c": "see sea си цэ це ц", "d": "dee ди дэ де д", "e": "е", "f": "ef эф ф", "g": "gee джи гэ", "h": "aitch эйч аш", "i": "eye ай",
+                     "j": "jay джей йот", "k": "kay кей ка к", "l": "al el ell эл эль л", "m": "em эм м", "n": "en in эн н", "o": "oh оу о", "p": "pee pea пи пэ пе п", "q": "cue queue кью ку",
+                     "r": "ar are ар эр", "s": "es ess эс", "t": "tee tea ти тэ те т", "u": "you ю", "v": "vee ви вэ ве в", "w": "double_u double_you дабл_ю дабл_вэ", "x": "ex икс", "y": "why уай игрек",
+                     "z": "zee zed зет зэт з"]
+        return Dictionary(uniqueKeysWithValues: names.flatMap { letter, names in names.split(separator: " ").map { ($0.replacingOccurrences(of: "_", with: " "), letter) } })
+    }()
+    /// What the recogniser is told to listen for. In Russian it makes «команды» of «команд си» otherwise; English it hears well,
+    /// and hints only confuse it there: "Quit Chrome" became "Quick Chrome".
+    public static func hints(in language: String) -> [String] {
+        guard language.hasPrefix("ru") else { return [] }
+        return ["эй", "си", "ви", "икс", "зет", "эс", "эн", "ти", "дабл ю", "кью", "эф", "ар", "пи", "о", "эл", "кей", "цэ", "вэ", "тэ"].map { "команд \($0)" } + ["энтер", "нажми энтер", "нажми на энтер", "и нажми энтер"]
+    }
 }
