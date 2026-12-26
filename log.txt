@@ -2,3 +2,17 @@
    1.65  a larger display: true 1024x576@1 1024x768@1 1280x720@1 1280x960@1 1344x1008@1 1344x756@1 1600x1200@1 1600x900@1 1920x1080@1 640x480@1 800x600@1 960x540@1
 motion reduced: false GPU: Apple Paravirtual device
   20.15  == list: “допиши в этот список хлеб, сыр и яблоки, каждый с новой строки”
+  23.75     before it: in front TextEdit | the keyboard is with None | in his own windows it is in None | his windows
+      Tishka  27  779,-1 42x29  alpha 1  Tishka
+  24.27     the film begins
+  26.34     the chat's field after 0.88 s, press 1
+  32.68     1 chat: <now> Local time: Saturday 26 December 2026, 12:04 (GMT, UTC+0) The Mac is running hot: its processor is maxed out. No coding agent has been active in the last 30 minutes. </now>  допиши в этот список хлеб, сыр и яблоки, каждый с новой строки
+  42.37     1 -> after 9.7 s: Сейчас допишу хлеб, сыр и яблоки в список на экране. use_computer {"task": "допиши в этот список хлеб, сыр и яблоки, каждый с новой строки"}
+  43.41     THAT STEP CANNOT BE READ , in pass_on
+    try: self.view.read(text, False)
+         ~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/Users/runner/work/tishka/tishka/live/run.py", line 55, in read
+    self.front, self.width = front[1], int(front[2])
+                             ~~~~~^^^
+TypeError: 'NoneType' object is not subscriptable
+
