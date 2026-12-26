@@ -448,16 +448,20 @@ them, those in the background included, by their names.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one tool at a
   time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the chat,
   because it is the model that decides on it. The chat's messages have no picture in them, so its rules say that his
-  hands do see the screen: without that, "add tea to this list" was answered with "which list?". What begins like an
-  order for his hands ("open Notes and write a list", "нажми на вторую") is not sent to the chat's model, which would only
-  pass it on: his hands get it as it was said, with the last three turns, for "write that down". The chat's model still
-  gets what is a question, what names something that is written in `me.md` or calls it "my", for his hands do not know
-  that file, and everything where the model is a local one. Where it passes on all that was said, as it was said, what his
-  hands say last is the answer: it is not asked to say that once more. History: 20 turns, in memory only. The claims check
-  runs for providers that do not stream. Of what a model declined only what his hands did is kept, or it would get the
-  next messages declined too. What is typed stays in the field until he takes it, also
-  across Esc, hiding and a change of language. Sent while he is still answering, it goes by itself when he is done,
-  unless it is written on or he was stopped: after a stop nothing begins by itself.
+  hands do see the screen: without that, "add tea to this list" was answered with "which list?". An order that is for his
+  hands beyond doubt, because it presses, clicks or scrolls, opens or closes a window, an app, a page or the like, or
+  begins with opening what is called just that on this Mac ("нажми на вторую", "open Notes and write a list"), is not
+  sent to the chat's model, which would only pass it on: his hands get it as it was said, with the last three turns of
+  the talk and the last three commands, for "write that down". The chat's model still gets what only sounds like an order
+  ("open up about it", "type up a summary for me"), what is a question or about the coding agents, what names something
+  that is written in `me.md` or calls it "my", for his hands do not know that file, and everything where the model is a
+  local one. Where it passes on all that was said, as it was said, what his hands say last is the answer: it is not asked
+  to say that once more. What the user has said while they worked may have been meant for him and not for them: then it
+  is asked after all, with their report and without tools. History: 20 turns, in memory only. The claims check runs for
+  providers that do not stream. Of what a model declined only what his hands did is kept, or it would get the next
+  messages declined too. What is typed stays in the field until he takes it, also across Esc, hiding and a change of
+  language. Sent while he is still answering, it goes by itself when he is done, unless it is written on or he was
+  stopped: after a stop nothing begins by itself.
 - **Voice.** Apple speech on device, streaming, in the user's language; `AVSpeechSynthesizer` for replies. One
   audio engine and one arbiter: dictation over a question over hands-free. Noise is "no letter or digit in any
   script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.
@@ -512,9 +516,13 @@ them, those in the background included, by their names.
   screen as it is now. The model keeps nothing else, so what it will need from a screen it leaves goes into the plan.
   Of the two it goes by the list where they differ: an app says at once what it has changed, and draws it a little later.
   Requests are what takes the time, so there are few of them. What a sentence begins with ("open Notes and …") is open
-  before the model is asked, as a command is. One reply holds every action that can be foreseen, and a plan only where
-  one reply will not do. "Done" comes with the last action: it counts as soon as that shows on the screen, within a
-  second, and no question has come up with it; if not, the model looks once more before anybody is told.
+  before the model is asked, as a command is, if something is called just that: "the photo" is one of the user's, whatever
+  the app Photos is called. One reply holds every action that can be foreseen, and a plan only where one reply will not do.
+  "Done" comes with the last action: it counts as soon as that shows on the screen, within a second, and no question has
+  come up with it; if not, the model looks once more before anybody is told. What had changed before that action, while a
+  question stood, under the pointer or late from the one before, is not its doing. An app that does not answer shows
+  nothing. And of what the user has said or done since, the model did not know when it wrote "done". Where it ends without
+  a word he tells what he did, and never that he was about to do it.
   One gate for every action: he points, looks
   afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
   rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
@@ -705,8 +713,8 @@ the Calculator and a form to fill in (`qwen3-vl` with 4 and 8 billion parameters
   up, with the name of the app it goes into; and what a look at the screen takes. For his hands that is what
   Accessibility reads in the windows of the app they work in, those behind included (never a password field), with a
   picture where that is not enough. A picture leaves out the windows of password managers.
-- The island shows a folder name, a redacted first line of the prompt and short tool lines. No file contents, no
-  command output, no transcripts.
+- The island shows a folder name, a redacted first line of the prompt and short tool lines, and while his hands work the
+  names of what they press, redacted too. No file contents, no command output, no transcripts.
 - On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the
   microphones he has muted with the level of each, the day of the last disk warning, and the two files the user may
   write, `me.md` and `soul.md`. Of the settings he writes only what was changed, over what the file holds, and keeps what

@@ -6,7 +6,8 @@ public enum HandsDoing {
     ///   - element: what a `press_element` or `type_into` lands on, when it is in the list.
     ///   - window: the title of its window. That is what a text without a name is called, and not by the words that it begins with.
     public static func phrase(_ action: HandsAction, element: HandsElement? = nil, window: String = "") -> String {
-        let onto = element.map { ($0.name ?? ($0.isField && !window.isEmpty ? window : $0.label))?.oneLine.clipped(60).named ?? HandsStepText.role($0.role) }
+        // What is on a page or in a title may hold a key.
+        let onto = element.map { ($0.name ?? ($0.isField && !window.isEmpty ? window : $0.label)).map { HookText.line($0).clipped(60).named } ?? HandsStepText.role($0.role) }
         switch action {
         case .pressElement:
             return onto.map { tr("Pressing \($0)", "Нажимаю \($0)") } ?? tr("Pressing", "Нажимаю")

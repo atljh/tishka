@@ -83,7 +83,7 @@ final class AccessibilityReader: @unchecked Sendable {
             screen.woken = pages == 0 && !described.isEmpty && first.duration(to: .now) < .seconds(HandsLimits.coming)
                 && (bare > 0 || browser != nil || self.woken[app.pid] != nil)
             screen.windowless = answer == .success && windows.isEmpty
-            screen.silent = silent && screen.elements.isEmpty
+            screen.silent = silent && (screen.elements.isEmpty || look == .again)   // half a list is no change
             if look != .again { (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame)) }
             return screen
         }

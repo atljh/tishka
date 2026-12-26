@@ -7,25 +7,29 @@ typealias InstantStep = (command: InstantCommand, action: HandsAction?)
 extension HandsEngine {
     /// nil: one of them reads like a command but names nothing he can find ("open Xyzzy", "quit the browser"). That is for a
     /// model to work out, not for an error.
-    func resolve(_ commands: [InstantCommand]) async -> [InstantStep]? {
+    /// - Parameter byName: only an app that is called just that: "open message 5 and reply" is not Messages.
+    func resolve(_ commands: [InstantCommand], byName: Bool = false) async -> [InstantStep]? {
         var steps: [InstantStep] = []
         for command in commands {
-            let action = await resolve(command)
+            let action = await resolve(command, byName)
             guard action != nil || command.looks else { return nil }
             steps.append((command, action))
         }
         return steps
     }
 
-    private func resolve(_ command: InstantCommand) async -> HandsAction? {
+    private func resolve(_ command: InstantCommand, _ byName: Bool) async -> HandsAction? {
         switch command {
         case .quit(let said):
             if let app = running(said) { return .quitApp(app.name) }
             // An app that is installed and not open is answered at once, if that is what they said: "note" is no app.
             guard let path = await desktop.locateApp(said), AppMatch.isCalled(said, path) else { return nil }
             return .quitApp(said)
-        case .open(let said):
-            if case .app(let name) = await offMain({ [home] in OpenRules.target(said, home: home) }), await place(of: name) == nil { return nil }
+        case .open(let said, let whole):
+            if case .app(let name) = await offMain({ [home] in OpenRules.target(said, home: home) }) {
+                guard let there = await place(of: name) else { return nil }
+                if whole || byName, case .path(let path) = there, !AppMatch.isCalled(name, path) { return nil }
+            }
             return .open(said)
         case .scroll(let direction, let amount): return .scroll(at: nil, direction: direction, amount: amount, modifiers: [])
         case .key(let combo): return .key(combo, repeats: 1)

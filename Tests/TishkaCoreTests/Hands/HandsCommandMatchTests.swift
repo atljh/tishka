@@ -11,7 +11,7 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("Open Safari.", InstantCommand.open("Safari")), ("open the Calculator app", .open("Calculator")), ("please open Safari", .open("Safari")),
         ("open https://example.com/a?b=c", .open("https://example.com/a?b=c")), ("open ~/Downloads", .open("~/Downloads")),
         ("open www.apple.com", .open("www.apple.com")), ("launch Xcode!", .open("Xcode")), ("start Music", .open("Music")),
-        ("open the Downloads folder", .open("Downloads")), ("open settings?", .open("settings")), ("switch to Mail", .open("Mail")), ("go back to Slack", .open("Slack")),
+        ("open the Downloads folder", .open("Downloads")), ("open settings?", .open("settings")), ("switch to Mail", .open("Mail")), ("open Mail for me", .open("Mail")), ("open the calendar", .open("calendar", whole: true)), ("открой мне почту", .open("почту")), ("go back to Slack", .open("Slack")),
         ("Close Notion.", .quit("Notion")), ("quit the Music app", .quit("Music")), ("exit Slack", .quit("Slack")),
         ("scroll down", .scroll(.down, amount: 6)), ("scroll down a bit", .scroll(.down, amount: 2)), ("Scroll Up a little!", .scroll(.up, amount: 2)),
         ("scroll down a lot", .scroll(.down, amount: 20)),
@@ -175,28 +175,47 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         #expect(InstantCommand.steps(dictated(14)) == [.type(String(dictated(14).dropFirst(5)), into: nil)])
     }
 
-    /// Beyond doubt: the word it begins with is what one does with a screen, and nothing of it has to be asked about.
-    @Test func whatIsForHisHandsIsToldByItsFirstWord() {
-        for said in ["open Safari and find a flight to Berlin", "Hey Tishka, please open Mail and write to Ana", "click the third link", "type the address into the form",
-                     "close all the windows", "turn off Bluetooth", "scroll down until you see the comments", "Double-click the first file", "quit whatever is slow",
-                     "открой Заметки и напиши список покупок", "Тишка, нажми на третью ссылку", "Включите Bluetooth", "закрой все окна", "перетащи файл отчёт в папку Работа",
-                     "введи в форму адрес", "можешь открыть почту и ответить Ане"] {
-            #expect(InstantCommand.isForHands(said, me: "I like tea."), "\(said)")
+    /// Beyond doubt: it begins with what one does with a screen, or with something that only a computer has.
+    @Test func whatIsForHisHandsIsToldByHowItBegins() {
+        for said in ["click the third link", "press on the third link and wait", "type the address into the form", "Double-click the first file", "scroll down until you see the comments",
+                     "close all the windows", "turn off Bluetooth", "Open the message and reply that I agree", "close every tab but this one", "Hey Tishka, please open the page about refunds",
+                     "Тишка, нажми на третью ссылку", "Включите Bluetooth", "закрой все окна", "перетащи файл отчёт в папку Работа", "введи в форму адрес", "открой последнее письмо и ответь"] {
+            #expect(InstantCommand.isForHands(said), "\(said)")
         }
-        for said in ["what should I open", "open the one that is cheaper?", "find a flight to Berlin", "write to Ana", "select a name for the cat", "typewriters are fun",
-                     "open source licences", "type of fish without bones", "press release for the launch", "close friends of Napoleon", "Close to a hundred people came",
-                     "switch to English", "перейди на русский", "выбери имя коту", "выдели главное", "напиши Ане", "открытки к празднику", "нажмите ли вы это?", "hello", ""] {
-            #expect(!InstantCommand.isForHands(said, me: ""), "\(said)")
+        for said in ["what should I open", "find a flight to Berlin", "write to Ana", "select a name for the cat", "typewriters are fun", "open source licences", "type of fish without bones",
+                     "press release for the launch", "Press on with the story", "close friends of Napoleon", "Close to a hundred people came", "switch to English", "перейди на русский",
+                     "выбери имя коту", "выдели главное", "напиши Ане", "открытки к празднику", "hello", "",
+                     "Close enough, thanks", "Close with a warmer sentence", "Quit being so formal", "Turn off the sarcasm", "Launch date of the new MacBook", "Type faster, I'm in a hurry",
+                     "Open letter to the mayor, proofread it: dear mayor, the park is dirty", "Close call today, a car nearly hit me", "Open up a little, how was your day", "Tap dancing for beginners",
+                     "Включи режим пирата", "Выключи занудство", "Включи в список ещё молоко", "Разверни ответ подробнее", "Сверни ответ до двух предложений", "Вставь туда шутку",
+                     "Закрой тему, давай о другом", "Открой секрет, как ты это делаешь", "Открой мне глаза на эту ситуацию", "Введи меня в курс дела", "Закрыть ипотеку досрочно или копить дальше"] {
+            #expect(!InstantCommand.isForHands(said), "\(said)")
         }
-        // What is the user's, and who somebody is, stands in the file about them, which only the chat's model reads.
-        for said in ["type my address", "Open Mail and write to Ana", "введи мой адрес", "открой Почту и напиши Ане", "открой наш сайт"] {
-            #expect(InstantCommand.isForHands(said, me: " \n") && !InstantCommand.isForHands(said, me: "I live in Lisbon. My sister is ana@x.com, Аня."), "\(said)")
+    }
+
+    /// The hands know nothing of the coding agents and of the file about the user, and only the chat can show the way.
+    @Test func whatOnlyTheChatKnowsIsForTheChat() {
+        let me = "I live in Lisbon. Мама: Елена. Ana Silva is my colleague, my brother is Jo. Аня и Сергей работают со мной в Notes."
+        for said in ["Open Notes and write down what the agents have finished", "Open System Settings and show me where to change the wallpaper", "open the one that is cheaper, or is it the other?",
+                     "Открой Заметки и запиши, что сделали агенты", "открой настройки и покажи, где сменить обои", "нажмите ли вы это? да"] {
+            #expect(InstantCommand.isForChat(said, me: ""), "\(said)")
+        }
+        for said in ["type my address", "Open Mail and write to Ana", "open mail and write to ana that i'm late", "Open Mail and send Jo the photo", "Open Mail and write to mum that I'm late",
+                     "Open Maps and show the way home", "Open Mail and send it to me", "введи мой адрес", "открой наш сайт", "открой почту и напиши ане", "Открой Почту и напиши Сергею",
+                     "Открой Почту и напиши маме, что я опоздаю", "Открой Почту и напиши Елене", "Открой Карты и построй маршрут домой", "Открой Почту и отправь это мне"] {
+            #expect(InstantCommand.isForChat(said, me: me) && !InstantCommand.isForChat(said, me: " \n"), "\(said)")
+        }
+        for said in ["Open Notes and write a list", "open Safari and find a flight to Berlin", "Открой Заметки и напиши список покупок", "нажми на третью ссылку", "open Telegram and write to Boris"] {
+            #expect(!InstantCommand.isForChat(said, me: me), "\(said)")
         }
     }
 
     @Test func whatASentenceOpensFirst() {
         #expect(InstantCommand.opening("Open Notes and write a list") == [.open("Notes")] && InstantCommand.opening("открой Сафари, найди билеты в Берлин") == [.open("Сафари")])
         #expect(InstantCommand.opening("Tishka, open example.com then read the news to me") == [.open("example.com")])
+        #expect(InstantCommand.opening("open Mail, write a letter to Ana and send it") == [.open("Mail")] && InstantCommand.opening("Open the message and reply") == [.open("message", whole: true)])
+        // One of theirs, whatever app is called so.
+        for said in ["Open the photo and rotate it", "Open the screenshot and then crop it", "открой фото и обрежь его"] { #expect(InstantCommand.opening(said) == nil, "\(said)") }
         for said in ["open Notes", "press Save and write a list", "find Notes and open it", "write a list, open Notes", "open my email to Ana and answer it", ""] {
             #expect(InstantCommand.opening(said) == nil || InstantCommand.opening(said) == [.open("my email")], "\(said)")
         }
