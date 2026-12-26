@@ -130,6 +130,12 @@ import Testing
         defer { page.removeFromSuperview() }
         func look(_ said: String) async -> HandsScreen { await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName(said)), display: Offscreen.region) }
         page.finds = Array(page.subviews.prefix(2))
+        for n in 0..<6 {
+            let t = ContinuousClock.now, s = await look("the sign in button")
+            print("PROBE page \(n): \(s.elements.map { "\($0.role) \($0.name ?? "-") \($0.value ?? "-")" }) silent \(s.silent) windows \(s.windows.count) sought \(page.sought) in \(t.duration(to: .now))")
+        }
+        print("PROBE direct:", await Task.detached { askThePage() }.value, "sought", page.sought)
+        page.sought = []
         #expect(await look("the sign in button").elements.map(\.name) == ["Sign in"] && page.sought == ["Sign"])
         // It has found nothing that is called that: he walks through the page himself.
         #expect(await look("reply").elements.map(\.name) == ["Reply"])
@@ -148,6 +154,20 @@ import Testing
         bar.addItem(withTitle: "Lab", action: nil, keyEquivalent: "").submenu = menu
         app.mainMenu = bar
         defer { app.mainMenu = before }
+        func ask(_ when: String) async {
+            print("PROBE menu, \(when): policy \(app.activationPolicy().rawValue) running \(app.isRunning)", await Task.detached { askTheMenu() }.value)
+        }
+        await ask("as it is")
+        for n in 0..<4 {
+            let t = ContinuousClock.now, s = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName("Stamp")), display: Offscreen.region)
+            print("PROBE menu \(n): \(s.elements.map { "\($0.role) \($0.name ?? "-")" }) silent \(s.silent) windowless \(s.windowless) in \(t.duration(to: .now))")
+        }
+        let policy = app.activationPolicy()
+        app.setActivationPolicy(.accessory)
+        await ask("as an accessory")
+        let s = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName("Stamp")), display: Offscreen.region)
+        print("PROBE menu, accessory: \(s.elements.map { "\($0.role) \($0.name ?? "-")" }) silent \(s.silent)")
+        app.setActivationPolicy(policy)
         for name in ["Stamp", "Never"] {
             let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName(name)), display: Offscreen.region)
             #expect(screen.elements.map(\.name) == [name])
@@ -554,4 +574,35 @@ private struct BlindModel: LLMClient {
             #expect(island.snapshot.question == nil && !hands.isBusy)
         }
     }
+}
+
+private func got(_ e: AXUIElement, _ a: String) -> CFTypeRef? {
+    var v: CFTypeRef?
+    return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil
+}
+private func text(_ e: AXUIElement, _ a: String) -> String { got(e, a).map { String(describing: $0) } ?? "-" }
+private func askThePage() -> String {
+    var out = ""
+    for w in got(AXUIElementCreateApplication(getpid()), "AXWindows") as? [AXUIElement] ?? [] {
+        for k in got(w, "AXChildren") as? [AXUIElement] ?? [] where text(k, "AXRole") == "AXWebArea" {
+            var names: CFArray?, list: CFTypeRef?
+            let r = AXUIElementCopyParameterizedAttributeNames(k, &names)
+            let what: [String: Any] = ["AXSearchKey": "AXAnyTypeSearchKey", "AXSearchText": "Sign", "AXVisibleOnly": true, "AXResultsLimit": 100]
+            let q = AXUIElementCopyParameterizedAttributeValue(k, "AXUIElementsForSearchPredicate" as CFString, what as CFDictionary, &list)
+            out += "names \(r.rawValue) \(names as? [String] ?? []) search \(q.rawValue)"
+            for e in list as? [AXUIElement] ?? [] { out += " | \(text(e, "AXRole")) \(text(e, "AXTitle"))" }
+            for e in got(k, "AXChildren") as? [AXUIElement] ?? [] { out += " / \(text(e, "AXRole")) \(text(e, "AXTitle"))" }
+        }
+    }
+    return out
+}
+private func askTheMenu() -> String {
+    var v: CFTypeRef?
+    let r = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(getpid()), "AXMenuBar" as CFString, &v)
+    guard r == .success, let v else { return "menu bar: error \(r.rawValue)" }
+    func tell(_ e: AXUIElement, _ depth: Int) -> String {
+        let kids = depth == 0 ? "…" : (got(e, "AXChildren") as? [AXUIElement] ?? []).map { tell($0, depth - 1) }.joined(separator: ", ")
+        return "\(text(e, "AXTitle")) on \(text(e, "AXEnabled")) [\(kids)]"
+    }
+    return tell(v as! AXUIElement, 3)
 }

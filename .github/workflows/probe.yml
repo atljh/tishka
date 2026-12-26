@@ -1,0 +1,20 @@
+name: probe
+on:
+  push:
+    branches: [probe-ax]
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-latest, xcode-27]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 25
+    env:
+      LIBDISPATCH_COOPERATIVE_POOL_STRICT: 1
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift build --build-tests
+      - run: |
+          for n in 1 2 3; do swift test --skip-build --filter MacDesktopTests 2>&1 | grep -a "PROBE\|recorded an issue\|Test run with\|skipped" || true; done
+      - run: swift test --skip-build --filter TishkaKitTests 2>&1 | grep -a "PROBE\|recorded an issue\|Test run with\|MacDesktopTests" || true
