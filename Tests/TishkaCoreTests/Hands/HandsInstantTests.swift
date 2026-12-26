@@ -292,6 +292,13 @@ import Testing
         let apps = ["Discord", "Obsidian", "Spotify", "Logi Options+", "Disk Utility", "Google Chrome"].map { ($0, $0) }
         #expect(["дискорд", "обсидиан", "спотифай", "гугл хром"].map { AppMatch.pick($0, among: apps) } == ["Discord", "Obsidian", "Spotify", "Google Chrome"])
         for said in ["Җырлар", "ҳисоб", "логи", "диск", "ѣ"] { #expect(AppMatch.pick(said, among: apps) == nil, "\(said)") }
+        // Where only the app's own name will do, a name that was heard is still never spelled quite right.
+        for (said, app) in [("текст эдит", "TextEdit"), ("телеграмм", "Telegram"), ("фигму", "Figma"), ("спотифай", "Spotify"), ("ворд", "Microsoft Word")] {
+            #expect(AppMatch.isCalled(said, "/Applications/\(app).app"), "\(said)")
+        }
+        for (said, app) in [("текст", "TextEdit"), ("заметку", "Notes"), ("note", "Notes"), ("text", "TextEdit"), ("логи", "Logi Options+")] {
+            #expect(!AppMatch.isCalled(said, "/Applications/\(app).app"), "\(said)")
+        }
     }
 
     @Test func anInstantKeyPassesTheGateToo() async {
