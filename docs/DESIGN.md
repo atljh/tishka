@@ -448,8 +448,11 @@ them, those in the background included, by their names.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one tool at a
   time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the chat,
   because it is the model that decides on it. The chat's messages have no picture in them, so its rules say that his
-  hands do see the screen: without that, "add tea to this list" was answered with "which list?". History: 20 turns, in
-  memory only. The claims check runs for providers that do not stream. Of what a model declined only what his hands did
+  hands do see the screen: without that, "add tea to this list" was answered with "which list?". What begins like an
+  order for his hands ("open Notes and write a list", "нажми на вторую") is not sent to the chat's model, which would only
+  pass it on: his hands get it as it was said, with the last three turns, for "write that down". The chat's model still
+  gets what is a question, what names something that is written in `me.md` or calls it "my", for his hands do not know
+  that file, and everything where the model is a local one. History: 20 turns, in memory only. The claims check runs for providers that do not stream. Of what a model declined only what his hands did
   is kept, or it would get the next messages declined too. What is typed stays in the field until he takes it, also
   across Esc, hiding and a change of language. Sent while he is still answering, it goes by itself when he is done,
   unless it is written on or he was stopped: after a stop nothing begins by itself.
@@ -488,8 +491,12 @@ them, those in the background included, by their names.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.
-  Every step is a request of its own: the task, his plan, what he has done, and the screen as it is now. The model keeps
-  nothing else, so what it will need from a screen it leaves goes into the plan.
+  Every step is a request of its own: the task, what was said just before it, his plan, what he has done, the time, and the
+  screen as it is now. The model keeps nothing else, so what it will need from a screen it leaves goes into the plan.
+  Requests are what takes the time, so there are few of them. What a sentence begins with ("open Notes and …") is open
+  before the model is asked, as a command is. One reply holds every action that can be foreseen, and a plan only where
+  one reply will not do. "Done" comes with the last action: it counts as soon as that shows on the screen, within a
+  second, and no question has come up with it; if not, the model looks once more before anybody is told.
   One gate for every action: he points, looks
   afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
   rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
