@@ -40,3 +40,14 @@ motion reduced: false GPU: Apple Paravirtual device
  135.53     11 claim: Going on around the user: Local time: Saturday 26 December 2026, 12:12 (GMT, UTC+0) The Mac is running hot: its processor is maxed out. No coding agent has been active in the last 30 minutes.  The user said: make a folder called Invoices in my Documents  The assistant replied: I made the Invoices folder in your Documents.
  142.47     11 -> after 6.9 s: {"claim": "Made the Invoices folder in Documents", "denied": false} 
  142.49     12 shown: ooked at the screen. Steps that ran: Typing “хлеб ⏎ сыр ⏎ яблоки ⏎” into “Eggs” This request: hands, asked for "make a folder called Invoices in my Documents": done. looked at the screen. Steps that ran: Opening ~/Documents, Pressing cmd+shift+n, Typing “Invoices ⏎” (asked first: the user said yes)  Statement: I made the Invoices folder in your Documents. (what it says was done: Made the Invoices folder in Documents)
+ 148.99     12 -> after 6.5 s: {"shown": true} 
+ 155.09     the film: filmed 64.0 s, 5762530 bytes
+ 155.10     PASS folder: filmed (filmed 64.0 s, 5762530 bytes)
+ 155.27     the text: 'Eggs\nХлеб\nСыр\nяблоки\n' | sent: []
+ 155.27     PASS folder: it is done (I made the Invoices folder in your Documents.)
+ 160.58  == order: “order two boxes of paper and a stapler here, my name is Ana Petrova”
+ 162.52     before it: in front Safari | the keyboard is with None | in his own windows it is in None | his windows
+      Tishka  27  590,-1 420x152  alpha 1  Tishka
+ 162.63     the film begins
+ 163.59     the chat's field after 0.70 s, press 1
+ 168.99     13 chat: <now> Local time: Saturday 26 December 2026, 12:13 (GMT, UTC+0) The Mac is running hot: its processor is maxed out. No coding agent has been active in the last 30 minutes. </now>  order two boxes of paper and a stapler here, my name is Ana Petrova
