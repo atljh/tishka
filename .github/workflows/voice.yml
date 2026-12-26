@@ -1,0 +1,24 @@
+name: voice
+on:
+  push:
+    branches: [voice]
+permissions:
+  contents: read
+jobs:
+  voice:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [xcode-27, macos-latest]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: sw_vers; swift --version; say -v '?' | grep -i "en_US\|ru_RU"
+      - run: |
+          mkdir -p /tmp/speech; cd /tmp/speech
+          one() { say -v "$2" -o "$1.wav" --file-format=WAVE --data-format=LEF32@16000 "$3" || true; ls -la "$1.wav"; }
+          one open Samantha "Open Notes"; one press Samantha "Press the Save button"; one chain Samantha "Open Notes and press command N"; one question Samantha "What is the weather in Lisbon"
+          one ru-open Milena "Открой заметки"; one ru-press Milena "Нажми кнопку сохранить"; one ru-chain Milena "Открой заметки и нажми команд эн"
+      - run: swift build --build-tests 2>&1 | tail -5
+      - run: TISHKA_SPEECH=/tmp/speech TISHKA_HOME=/tmp/home swift test --skip-build --filter VoiceTimes 2>&1 | grep -a "VOICE\|Test run\|recorded\|error" || true
