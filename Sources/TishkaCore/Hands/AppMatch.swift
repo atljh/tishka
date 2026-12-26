@@ -55,7 +55,7 @@ public enum AppMatch {
         "погода": "weather", "часы": "clock", "книги": "books", "диктофон": "voicememos", "просмотр": "preview", "фейстайм": "facetime",
         "аппстор": "appstore", "вскод": "vscode", "ворд": "word", "эксель": "excel", "дискорд": "discord", "слак": "slack", "ноушен": "notion",
         "ватсап": "whatsapp", "вотсап": "whatsapp", "вайбер": "viber", "скайп": "skype", "зум": "zoom", "фотошоп": "photoshop", "файрфокс": "firefox",
-        "эдж": "edge", "клод": "claude", "чатгпт": "chatgpt", "курсор": "cursor", "стим": "steam", "варп": "warp", "айтерм": "iterm",
+        "эдж": "edge", "клод": "claude", "чатгпт": "chatgpt", "курсор": "cursor", "стим": "steam", "телеграм": "telegram", "варп": "warp", "айтерм": "iterm",
     ]
 
     /// By its sound: "дискорд" is diskord, and that is a slip away from Discord. nil: it is in Latin letters already.

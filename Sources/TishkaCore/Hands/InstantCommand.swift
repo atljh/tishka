@@ -34,10 +34,10 @@ public enum InstantCommand: Sendable, Equatable {
         var after: [[InstantCommand]?] = starts.map { _ in nil } + [[]]
         for first in starts.indices.reversed() {
             for last in first..<ends.count where after[first] == nil {
-                guard let rest = after[last + 1], let one = match(String(text[starts[first]..<ends[last]])) else { continue }
+                guard let rest = after[last + 1], let these = match(String(text[starts[first]..<ends[last]])) else { continue }
                 // "Google copy and paste": there one word is no command of its own.
-                if case .open(let place) = one, sought(place) != nil, last + 1 < ends.count, !text[starts[last + 1]..<ends[last + 1]].contains(" ") { continue }
-                after[first] = [one] + rest
+                if case .open(let place)? = these.first, sought(place) != nil, last + 1 < ends.count, !text[starts[last + 1]..<ends[last + 1]].contains(" ") { continue }
+                after[first] = these + rest
             }
         }
         return after[0]
@@ -57,22 +57,50 @@ public enum InstantCommand: Sendable, Equatable {
     }
     private static let goesOn = HandsPattern(#"\b(?:and|then|or|the|an?|to|on|in|и|а|или|затем|потом|в|во|на|с|по)$"#)
 
-    /// One such command. A sentence that only begins like one ("open my email to Ana") is left to the model.
-    static func match(_ text: String) -> InstantCommand? {
+    /// One of them, or a few words that take several: "press Tab three times", "new note".
+    static func match(_ text: String) -> [InstantCommand]? {
+        let t = MacCommand.bare(text)
+        if newNote.matches(t) { return [.open("Notes"), shortcut(.command, "n")] }
+        if let what = onPage.groups(t)?.dropFirst().compactMap({ $0 }).first, let words = typed(what, into: nil) { return [shortcut(.command, "f"), words] }
+        guard let m = again.groups(t), let one = m[1].flatMap(one), one.canRepeat else { return one(text).map { [$0] } }
+        let times = m[2].map { SpokenName.number($0) ?? 0 } ?? (m[3] == nil ? 3 : 2)
+        return (1...20).contains(times) ? Array(repeating: one, count: times) : nil
+    }
+    private var canRepeat: Bool {
+        switch self {
+        case .key, .press, .scroll: true
+        default: false
+        }
+    }
+    private static let again = HandsPattern(#"^(.+?)\s+(?:(\S+)\s+(?:times|раза?)|(twice|дважды)|thrice|трижды)$"#)
+    private static let newNote = HandsPattern(#"^(?:(?:make |create |start )?(?:a )?new note|(?:make|create|start) a note|нов(?:ая|ую) заметк[ау]|(?:создай|сделай|начни|добавь) (?:новую )?заметку)$"#)
+
+    /// Only where words are meant: "find the cheapest one on this page" takes a model.
+    private static let onPage = HandsPattern(
+        #"^search \#(page.en) for (.+)$|^(?:find|look for|search for) ((?:the )?(?:words?|text|phrase) .+|["“].+["”]) (?:on|in) \#(page.en)$"#
+            + #"|^(?:найди|поищи) (?:на|в) \#(page.ru) (\#(page.words))$|^(?:найди|поищи) (\#(page.words)) (?:на|в) \#(page.ru)$"#)
+    private static let page = (en: "(?:this|the) (?:page|document|text|note|file)", ru: "(?:эт(?:ой|ом) )?(?:странице|документе|тексте|заметке|файле)", words: #"(?:слов[оа]|фразу|текст) .+|[«"“].+[»"”]"#)
+
+    /// A sentence that only begins like a command ("open my email to Ana") is left to the model.
+    private static func one(_ text: String) -> InstantCommand? {
         // What is to be typed may end with "please".
         let asked = MacCommand.asked(text)
         if let m = typing.groups(asked), let what = m[2] ?? m[3] { return typed(what, into: m[1]) }
 
         let t = MacCommand.bare(text)
         if let command = fixed.first(where: { $0.0.matches(t) })?.1 { return command }
-        if let m = scroll.groups(t), let way = m[1] ?? m[2] {
-            return .scroll(["up", "вверх", "выше"].contains(way.lowercased()) ? .up : .down, amount: little.matches(t) ? 2 : lot.matches(t) ? 20 : 6)
+        if let m = scroll.groups(t) {
+            let up = m.dropFirst().contains { $0.map { ["up", "вверх", "выше"].contains($0.lowercased()) } == true }
+            return .scroll(up ? .up : .down, amount: little.matches(t) ? 2 : lot.matches(t) ? 20 : 6)
         }
+        if let tab = tab.groups(t)?.dropFirst().compactMap({ $0 }).first.flatMap(key(ofTab:)) { return shortcut(.command, tab) }
         if let place = search(t) { return .open(place) }
         if let what = pressing.group(1, in: t) { return pressed(what) }
         if let menu = menu.groups(t)?.dropFirst().compactMap({ $0 }).first { return .press(menu) }
         if let app = quit.group(1, in: t) ?? quitRU.group(1, in: t), !quitStops.matches(app) { return .quit(app) }
         if let target = open.group(1, in: t) ?? openRU.group(1, in: t), !openStops.matches(target) { return .open(tail.group(1, in: target) ?? target) }
+        // «Включи свет» is no app.
+        if let what = turnOn.group(1, in: t), OpenRules.sites[AppMatch.flat(what)] != nil || AppMatch.spoken[AppMatch.flat(what)] != nil { return .open(what) }
         return nil
     }
 
@@ -157,10 +185,24 @@ public enum InstantCommand: Sendable, Equatable {
     private static let openStops = HandsPattern(#"\b(and|then|to|in|with|и|затем|потом|в|с|на|для)\b"#)
     /// "the Calculator app" is Calculator, "the Downloads folder" is Downloads.
     private static let tail = HandsPattern(#"^(.+?)\s+(?:app|folder)$"#)
+    private static let turnOn = HandsPattern(#"^(?:включи|включить)\s+(.+)$"#)
     private static let scroll = HandsPattern(
-        #"^scroll (up|down)(?: a (?:bit|little|lot))?$"#
-            + #"|^(?:(?:прокрути|пролистай|листай|промотай|мотай)\s+)?(?:ещ[её]\s+)?(?:(?:немного|чуть-чуть|чуть|сильно)\s+)?(вниз|вверх|ниже|выше)(?:\s+(?:немного|чуть-чуть|чуть|сильно))?$"#)
+        #"^(?:(?:keep )?scroll(?:ing)?(?: (?:the|this) page)?(?: (up|down))?|(up|down))(?: more| again| further)?(?: a (?:bit|little|lot))?(?: more)?$"#
+            + "|^(?:(?:прокрути|прокручивай|пролистай|полистай|листай|промотай|мотай)(?: (?:эту )?страницу)?(?: \(more))*(?: (вниз|вверх|ниже|выше))?|(?:\(more) )*(вниз|вверх|ниже|выше))(?: \(more))*$")
+    private static let more = "(?:ещ[её]|дальше|немного|чуть-чуть|чуть|сильно)"
     private static let little = HandsPattern("bit|little|немного|чуть"), lot = HandsPattern("lot|сильно")
+
+    /// The key that brings up a tab: "second", "2nd", «третью», "5". A browser takes the first eight by their number, and the last by 9.
+    private static func key(ofTab said: String) -> String? {
+        let word = RiskWords.fold(said)
+        if ["last", "последн"].contains(where: word.hasPrefix) { return "9" }
+        let n = Int(word.prefix(while: \.isNumber)) ?? SpokenName.number(word) ?? ordinals.firstIndex { $0.contains(where: word.hasPrefix) }.map { $0 + 1 }
+        return n.flatMap { (1...8).contains($0) ? "\($0)" : nil }
+    }
+    private static let ordinals = [["first", "перв"], ["second", "втор"], ["third", "трет"], ["fourth", "четв"], ["fifth", "пят"], ["sixth", "шест"], ["seventh", "седьм"], ["eighth", "восьм"]]
+    private static let tab = HandsPattern(
+        #"^(?:(?:(?:go|switch) to|open|show) )?(?:the )?(?:(\S+) tab|tab (?:number )?(\S+))$"#
+            + #"|^(?:(?:(?:перейди|переключись) )?(?:на|в) |открой |покажи )?(?:(\S+) вкладк[ауе]|вкладк[ауе] (?:номер )?(\S+))$"#)
 
     /// What has one key for it in every app, or one button on every window.
     private static let fixed: [(HandsPattern, InstantCommand)] = ([
@@ -172,14 +214,16 @@ public enum InstantCommand: Sendable, Equatable {
         (#"(?:open )?(?:a )?new window|(?:(?:открой|создай) )?новое окно"#, shortcut(.command, "n")),
         (#"close (?:the |this )?(?:current )?window|закр(?:ой|ыть) (?:это |текущее )?окно"#, .window("AXCloseButton")),
         (#"minimi[sz]e(?: (?:the |this )?(?:current )?window)?|сверни(?:ть)?(?: (?:это |текущее )?окно)?"#, .window("AXMinimizeButton")),
-        (#"(?:(?:enter|exit|leave|toggle|go) )?full ?screen(?: mode)?|(?:(?:разверни|раскрой) (?:окно )?)?(?:(?:на|во) весь|(?:на )?полный) экран|(?:включи )?полноэкранный режим|выйди из полноэкранного режима"#,
+        (#"(?:(?:enter|exit|leave|toggle|go|make (?:it|(?:the|this) window)) )?full ?screen(?: mode)?|maximi[sz]e(?: (?:the |this )?window)?|(?:включи )?полноэкранный режим"#
+            + #"|(?:(?:разверни|раскрой) )?(?:окно )?(?:(?:на|во) весь|(?:на )?полный) экран|разверни(?: (?:это )?окно)?|выйди из (?:полноэкранного режима|полного экрана)"#,
          .window("AXFullScreenButton")),
+        (#"mission control|show (?:me )?all (?:(?:the|my|open) )*windows|покажи все (?:открытые )?окна"#, .open("Mission Control")),
         (#"(?:go )?back|(?:(?:вернись|перейди|иди) )?назад"#, shortcut(.command, "[")),
         (#"(?:go )?forward|(?:(?:перейди|иди) )?впер[её]д"#, shortcut(.command, "]")),
         (#"(?:reload|refresh)(?: (?:the |this )?page)?|(?:обнови|обновить)(?: (?:эту )?страницу)?|перезагрузи (?:эту )?страницу"#, shortcut(.command, "r")),
         (#"zoom in|(?:увеличь|увеличить) (?:масштаб|страницу)|приблизь"#, shortcut(.command, "+")),
         (#"zoom out|(?:уменьши|уменьшить) (?:масштаб|страницу)|отдали"#, shortcut(.command, "-")),
-        (#"(?:take )?(?:a )?screen ?shot|(?:сделай )?(?:скриншот|снимок экрана)"#, shortcut([.command, .shift], "3")),
+        (#"(?:take )?(?:a )?screen ?shot|(?:сделай )?(?:скрин|скриншот|снимок экрана)|сними экран"#, shortcut([.command, .shift], "3")),
         (#"enter|return|энтер|интер|ввод"#, shortcut([], "return")), (#"escape|эскейп"#, shortcut([], "escape")), (#"space|пробел"#, shortcut([], "space")), (#"tab|таб"#, shortcut([], "tab")),
         (#"copy(?: (?:this|that|it))?|с?копир(?:уй|овать)(?: это)?"#, shortcut(.command, "c")),
         (#"paste(?: (?:this|that|it))?|встав(?:ь|ить)(?: это)?"#, shortcut(.command, "v")),
@@ -189,9 +233,11 @@ public enum InstantCommand: Sendable, Equatable {
         (#"redo(?: (?:this|that|it))?|(?:верни|повтори(?:ть)?) (?:последнее |это )?действие"#, shortcut([.command, .shift], "z")),
         (#"save(?: (?:this|it|(?:the |this )?(?:file|document)))?|сохрани(?:ть)?(?: (?:это|изменения|(?:этот )?(?:файл|документ)))?"#, shortcut(.command, "s")),
         (#"select (?:all|everything)(?: the text)?|(?:выдели|выделить|выбери|выбрать) (?:вс[её]|весь текст)"#, shortcut(.command, "a")),
-        (#"(?:(?:scroll|go) )?(?:all the way )?to the (?:very )?top(?: of the page)?|(?:(?:прокрути|пролистай|листай|перейди) )?(?:в (?:самое )?начало|в самый верх|наверх)(?: страницы)?"#,
+        (#"(?:(?:scroll|go) )?(?:all the way )?(?:back )?to (?:the )?(?:very )?top(?: of the page)?"#
+            + #"|(?:(?:прокрути|пролистай|листай|перейди) )?(?:в (?:самое )?начало|в самый верх|наверх|до (?:самого )?(?:верха|начала))(?: страницы)?"#,
          shortcut([], "home")),
-        (#"(?:(?:scroll|go) )?(?:all the way )?to the (?:very )?(?:bottom|end)(?: of the page)?|(?:(?:прокрути|пролистай|листай|перейди) )?(?:в (?:самый )?конец|в самый низ)(?: страницы)?"#,
+        (#"(?:(?:scroll|go) )?(?:all the way )?to (?:the )?(?:very )?(?:bottom|end)(?: of the page)?"#
+            + #"|(?:(?:прокрути|пролистай|листай|перейди) )?(?:в (?:самый )?конец|в самый низ|до (?:самого )?(?:низа|конца))(?: страницы)?"#,
          shortcut([], "end")),
         (#"page down|(?:на )?страницу вниз"#, shortcut([], "pagedown")),
         (#"page up|(?:на )?страницу вверх"#, shortcut([], "pageup")),

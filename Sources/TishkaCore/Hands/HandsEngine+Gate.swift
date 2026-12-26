@@ -217,9 +217,10 @@ extension HandsEngine {
         }
     }
 
-    /// Where the app of that name is, or the site that everybody calls by it. The app comes first only if it is called just
-    /// that: "Google" is not Google Chrome.
+    /// Where the app of that name is, or the page of System Settings, or the site that everybody calls by it. The app comes
+    /// before a site only if it is called just that: "Google" is not Google Chrome.
     func place(of name: String) async -> OpenPlace? {
+        if let page = OpenRules.settings(name) { return .url(page) }
         let path = await desktop.locateApp(name)
         if let site = OpenRules.sites[AppMatch.flat(name)], path.map({ AppMatch.isCalled(name, $0) }) != true { return .url(site) }
         return path.map { .path($0) }

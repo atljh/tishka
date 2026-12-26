@@ -49,6 +49,24 @@ import Testing
         #expect(OpenRules.sites.allSatisfy { $0.key == AppMatch.flat($0.key) && URL(string: $0.value)?.scheme == "https" })
     }
 
+    /// Every other page there is a click in the sidebar away, and a click there asks.
+    @Test func aPageOfTheSettingsOpensByItsName() async {
+        func page(_ id: String) -> OpenPlace { .url("x-apple.systempreferences:com.apple." + id) }
+        rig.desktop.installed["Bluetooth"] = "/System/Library/CoreServices/Applications/Bluetooth File Exchange.app"
+        #expect(await rig.tell("open the Sound settings") == "Opened Sound settings.")
+        #expect(await rig.tell("зайди в настройки звука") == "Opened настройки звука.")
+        #expect(await rig.tell("open Bluetooth") == "Opened Bluetooth.")
+        #expect(rig.desktop.opened == [page("Sound-Settings.extension"), page("Sound-Settings.extension"), page("BluetoothSettings")])
+        rig.llm.then(.calls(Tool.open("Wi-Fi settings")), .says("There it is."))
+        _ = await rig.engine.run(task: "I need my network's password")
+        #expect(rig.desktop.opened.last == page("wifi-settings-extension") && rig.questions.isEmpty && rig.llm.quickChecks.isEmpty)
+        // An address of that kind that somebody else has written is none, nor is any other word.
+        for other in ["x-apple.systempreferences:com.apple.Sound-Settings.extension", "Safari settings", "sound", "settings", "Bluetooth File Exchange", "настройки"] {
+            #expect(OpenRules.settings(other) == nil, "\(other)")
+        }
+        #expect(OpenRules.target("x-apple.systempreferences:com.apple.Sound-Settings.extension", home: "/Users/me") == .app("x-apple.systempreferences:com.apple.Sound-Settings.extension"))
+    }
+
     @Test func openingAProgramAsksExactlyAsTheModelsOpenWould() async {
         rig.desktop.opener = { _ in HandsOpener(name: "Terminal", usual: true) }
         #expect(await rig.tell("open /nowhere/x.command") == "I didn't open /nowhere/x.command.")

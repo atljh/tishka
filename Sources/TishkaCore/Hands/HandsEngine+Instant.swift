@@ -178,9 +178,12 @@ extension HandsEngine {
     /// Never throws: whatever goes wrong becomes the reply.
     /// - Parameter own: the user said it himself, and reads the reply himself.
     func runMac(_ command: MacCommand, own: Bool) async -> (reply: HandsReply, ok: Bool) {
-        var quotes = false
+        var quotes = false, state = HandsOutcome.State.failed
+        let begun = clock.now
+        defer { Log.info("hands: command \(state.rawValue) in \(milliseconds(since: begun)) ms, 0 steps") }
         do {
             let text = try await carryOut(command, own, &quotes)
+            state = .done
             return (HandsReply(text, quotesScreen: quotes), true)
         } catch let error as HandsError {
             return (HandsReply(error.message), false)
@@ -247,6 +250,9 @@ extension HandsEngine {
         case .showIcons:
             try await mac.setDesktopIcons(shown: true)
             return tr("Desktop icons are back.", "Значки снова на рабочем столе.")
+        case .desktop:
+            mac.showDesktop()
+            return tr("There is your desktop.", "Вот рабочий стол.")
         case .music(let what):
             guard let musicControl else { return tr("I can't control music yet.", "Я пока не умею управлять музыкой.") }
             guard let track = await musicControl(what.rawValue)?.oneLine.clipped(80), !track.isEmpty else {
