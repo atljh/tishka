@@ -1,0 +1,1 @@
+{"text": "", "calls": [{"name": "plan", "arguments": {"steps": "1. Open Reminders.\n2. Add a new reminder titled \"Call the dentist\".\n3. Set it to Sunday 27 December 2026 at 10:00 and check it."}}, {"name": "open", "arguments": {"target": "Reminders", "say": "Step 1: opening Reminders"}}]}
