@@ -154,6 +154,7 @@ import Testing
         page.finds = Array(page.subviews.prefix(2))
         #expect(await found(.called(SpokenName("the sign in button")), by: reader).elements.map(\.name) == ["Sign in"])
         #expect(page.sought.last == "sign")
+        #expect(await found(.called(SpokenName("войти")), by: reader).elements.map(\.name) == ["Sign in"] && page.sought.suffix(3) == ["вой", "sign", "log"])
         // It has found nothing that is called that: he walks through the page himself.
         #expect(await found(.called(SpokenName("reply")), by: reader).elements.map(\.name) == ["Reply"])
         page.subviews.forEach { $0.removeFromSuperview() }
@@ -431,6 +432,7 @@ import Testing
         #expect(await desktop.locateApp("settings")?.hasSuffix("/System Settings.app") == true)
         #expect(await desktop.locateApp("Safari.app")?.hasSuffix("/Safari.app") == true)
         #expect(await desktop.locateApp("xyzzy no such app") == nil)
+        #expect(await desktop.locateApp("браузер")?.hasSuffix(".app") == true, "whichever opens pages here")
         #expect(await desktop.locateApp("../../etc") == nil)
         #expect(await desktop.opener(of: "/nowhere/x.pdf") == nil)
         #expect(await desktop.opener(of: NSTemporaryDirectory()) == HandsOpener(name: "Finder", usual: true, folder: true))

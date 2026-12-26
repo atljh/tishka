@@ -53,7 +53,7 @@ public enum MacCommand: Sendable, Equatable {
         "вставить": "вставь", "вырезать": "вырежи", "выделить": "выдели", "удалить": "удали", "отправить": "отправь", "отменить": "отмени", "обновить": "обнови", "показать": "покажи",
         "скрыть": "скрой", "спрятать": "спрячь", "убрать": "убери", "свернуть": "сверни", "развернуть": "разверни", "переместить": "перемести", "передвинуть": "передвинь", "сдвинуть": "сдвинь",
         "увеличить": "увеличь", "уменьшить": "уменьши", "прибавить": "прибавь", "убавить": "убавь", "добавить": "добавь", "остановить": "останови", "пропустить": "пропусти",
-        "заблокировать": "заблокируй", "очистить": "очисти",
+        "заблокировать": "заблокируй", "очистить": "очисти", "перенести": "перенеси", "перетащить": "перетащи", "переключить": "переключи", "стереть": "сотри",
     ]
 
     /// Nor "please" and a full stop behind it.
@@ -74,6 +74,8 @@ public enum MacCommand: Sendable, Equatable {
     }
     private static func just(_ command: MacCommand) -> @Sendable (String?) -> MacCommand? { { _ in command } }
 
+    /// What sends a window somewhere.
+    static let moves = (en: "put|move|place|snap|tile|send|push", ru: "поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести|перенеси|перетащи")
     private static let window = (en: "(?:(?:the|this|my) )?window", ru: "(?:это |текущее )?окно")
     private static let side = (en: "(left|right|top|bottom)(?: (?:half|side|edge))?(?: of (?:the|my) screen)?",
                                ru: #"(?:(?:на|в|к) )?(влево|налево|вправо|направо|наверх|вверх|вниз|(?:лев|прав)(?:ую|ой|ый|ому)|(?:верхн|нижн)(?:юю|ей|ий|ему))(?: (?:половину|сторону|часть|край|краю))?(?: экрана)?"#)
@@ -94,31 +96,31 @@ public enum MacCommand: Sendable, Equatable {
         (HandsPattern(#"^(?:hide|clean up) (?:the |my )?desktop(?: icons)?$|^(?:скрой|спрячь|убери) (?:значки|иконки)(?: (?:с|на) рабоче(?:го|м) стол[ае])?$"#), just(.hideIcons)),
         (HandsPattern(#"^show (?:the |my )?desktop icons$|^(?:покажи|верни) (?:значки|иконки)(?: (?:с|на) рабоч(?:его|ем|ий) стола?е?)?$"#), just(.showIcons)),
         // "The window on the right" only says which one is meant, and "it" is a window only where one has just been opened (InstantCommand).
-        (HandsPattern(#"^(?:put|move|place|snap|tile|send|push) \#(window.en) (?:over )?(?:(?:to|on|in|at) the )?\#(side.en)$|^\#(window.en) (?:to the )?\#(side.en)$"#
+        (HandsPattern(#"^(?:\#(moves.en)) \#(window.en) (?:over )?(?:(?:to|on|in|at) the )?\#(side.en)$|^\#(window.en) (?:to the )?\#(side.en)$"#
             + #"|^(?:snap|tile) (?:to the )?(left|right)$|^(left|right|top|bottom) half(?: of the screen)?$"#
-            + #"|^(?:поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести) \#(window.ru) (?:\#(side.ru)|(слева|справа|сверху|снизу))$|^\#(window.ru) \#(side.ru)$"#
+            + #"|^(?:\#(moves.ru)) \#(window.ru) (?:\#(side.ru)|(слева|справа|сверху|снизу))$|^\#(window.ru) \#(side.ru)$"#
             + #"|^(?:на |в )?((?:лев|прав|верхн|нижн)(?:ая|яя|ую|юю)) половин[ау](?: экрана)?$"#), { $0.flatMap(WindowPlace.init(said:)).map { .place($0) } }),
         (HandsPattern(#"^maximi[sz]e(?: \#(window.en))?$|^(?:make \#(window.en) )?fill the screen$|^(?:разверни|раскрой)(?: \#(window.ru))?$"#), just(.place(.full))),
-        (HandsPattern(#"^cent(?:er|re) \#(window.en)(?: on (?:the|my) screen)?$|^(?:put|move|place) \#(window.en) in the (?:middle|cent(?:er|re))(?: of the screen)?$"#
-            + #"|^(?:(?:поставь|перемести|помести) )?\#(window.ru) (?:по центру|в центр|посередине)(?: экрана)?$"#), just(.place(.center))),
+        (HandsPattern(#"^cent(?:er|re) \#(window.en)(?: on (?:the|my) screen)?$|^(?:\#(moves.en)) \#(window.en) in the (?:middle|cent(?:er|re))(?: of the screen)?$"#
+            + #"|^(?:(?:\#(moves.ru)) )?\#(window.ru) (?:по центру|в центр|посередине)(?: экрана)?$"#), just(.place(.center))),
         (HandsPattern(#"^show (?:me )?(?:the |my )?desktop$|^(?:minimi[sz]e|hide) (?:everything|all(?: (?:the |my )?(?:windows|apps))?)$"#
             + #"|^(?:bring|get) (?:all )?(?:the |my )?windows back$|^bring back (?:all )?(?:the |my )?windows$"#
             + #"|^(?:покажи|показать) (?:мне )?рабочий стол$|^(?:сверни|свернуть|скрой|спрячь) все(?: окна| программы| приложения)?$|^верни (?:все )?окна(?: обратно| назад)?$"#), just(.desktop)),
         (HandsPattern(#"^(?:pause(?: the)?(?: music| song| spotify)?|(?:stop|turn off)(?: the)? (?:music|song|spotify))$"#
-            + #"|^(?:пауза|поставь на паузу|(?:останови|приостанови|выключи|отключи) (?:музыку|песню|трек))$"#), just(.music(.pause))),
-        (HandsPattern(#"^(?:play|resume)(?: the)?(?: music| song| spotify)?$|^(?:играй|включи музыку|продолжи(?: музыку| песню)?|воспроизведи(?: музыку)?)$"#), just(.music(.play))),
+            + #"|^(?:пауза|(?:поставь )?(?:(?:музыку|песню|трек) )?на паузу(?: музыку| песню| трек)?|(?:останови|приостанови|выключи|отключи|выруби) (?:музыку|песню|трек))$"#), just(.music(.pause))),
+        (HandsPattern(#"^(?:play|resume)(?: the)?(?: music| song| spotify)?$|^(?:играй|(?:включи|поставь) музыку|продолжи(?: музыку| песню)?|воспроизведи(?: музыку)?)$"#), just(.music(.play))),
         (HandsPattern(#"^(?:next|skip)(?: (?:song|track))?$|^skip (?:this )?(?:song|track)$"#
-            + #"|^(?:включи |поставь )?следующ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^пропусти(?: (?:эту )?песню| (?:этот )?трек)?$"#), just(.music(.next))),
-        (HandsPattern(#"^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$|^(?:включи |поставь )?предыдущ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^(?:вернись )?на (?:песню|трек) назад$"#), just(.music(.previous))),
+            + #"|^(?:включи |поставь )?(?:следующ(?:ая|ий|ую)(?: песн[яю]| трек)?|друг(?:ую|ой) (?:песню|трек))$|^пропусти$|^(?:пропусти|переключи) (?:(?:эту )?песню|(?:этот )?трек)$"#), just(.music(.next))),
+        (HandsPattern(#"^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$|^(?:включи |поставь |верни )?предыдущ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^(?:вернись )?на (?:песню|трек) назад$"#), just(.music(.previous))),
         (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) up|turn up the (?:volume|sound|music)|volume up|(?:make it )?louder)(?: a (?:bit|little))?$"#
-            + #"|^(?:сделай )?(?:звук |музыку )?(?:немного |чуть(?:-чуть)? )?(?:по)?громче$|^прибавь(?: звук| громкость)?$|^увеличь (?:звук|громкость)$"#), just(.sound(.louder))),
+            + #"|^(?:сделай )?(?:звук |музыку )?(?:немного |чуть(?:-чуть)? )?(?:по)?громче(?: звук| музыку)?$|^прибавь(?: звука?| громкост[ьи])?$|^увеличь (?:звук|громкость)$"#), just(.sound(.louder))),
         (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) down|turn down the (?:volume|sound|music)|volume down|(?:make it )?quieter)(?: a (?:bit|little))?$"#
-            + #"|^(?:сделай )?(?:звук |музыку )?(?:немного |чуть(?:-чуть)? )?(?:по)?тише$|^убавь(?: звук| громкость)?$|^уменьши (?:звук|громкость)$"#), just(.sound(.quieter))),
-        (HandsPattern(#"^mute(?: the (?:sound|volume|mac|speakers?))?$|^turn off the sound$|^(?:turn )?(?:the )?sound off$|^(?:выключи|отключи|убери|без) звука?$"#), just(.sound(.off))),
-        (HandsPattern(#"^unmute(?: the (?:sound|volume|mac|speakers?))?$|^turn on the sound$|^(?:turn )?(?:the )?sound (?:back )?on$|^(?:включи|верни) звук$"#), just(.sound(.on))),
-        (HandsPattern(#"^(?:(?:full|maximum|max) volume|volume to the max(?:imum)?)$|^(?:поставь |сделай )?(?:громкость|звук) на (?:максимум|полную)$"#), just(.sound(.level(100)))),
+            + #"|^(?:сделай )?(?:звук |музыку )?(?:немного |чуть(?:-чуть)? )?(?:по)?тише(?: звук| музыку)?$|^убавь(?: звука?| громкост[ьи])?$|^уменьши (?:звук|громкость)$"#), just(.sound(.quieter))),
+        (HandsPattern(#"^mute(?: the (?:sound|volume|mac|speakers?))?$|^turn off the sound$|^(?:turn )?(?:the )?sound off$|^(?:выключи|отключи|убери|выруби|без) звука?$"#), just(.sound(.off))),
+        (HandsPattern(#"^unmute(?: the (?:sound|volume|mac|speakers?))?$|^turn on the sound$|^(?:turn )?(?:the )?sound (?:back )?on$|^(?:включи|верни) звук(?: обратно| назад)?$"#), just(.sound(.on))),
+        (HandsPattern(#"^(?:(?:full|maximum|max) volume|volume to the max(?:imum)?|(?:полная|максимальная) громкость)$"#), just(.sound(.level(100)))),
         (HandsPattern(#"^(half) volume$|^(?:(?:set|turn) )?(?:the )?volume (?:to |at )?([^\s%]+)(?: ?%| percent)?$|^(?:поставь |сделай )?(?:громкость|звук) (?:на )?([^\s%]+)(?: ?%| процент(?:а|ов)?)?$"#),
-         { $0.flatMap { ["half", "половину"].contains($0) ? 50 : SpokenName.number($0) }.flatMap { (0...100).contains($0) ? .sound(.level($0)) : nil } }),
+         { $0.flatMap { ["half": 50, "половину": 50, "минимум": 0, "максимум": 100, "полную": 100, "всю": 100][$0] ?? SpokenName.number($0) }.flatMap { (0...100).contains($0) ? .sound(.level($0)) : nil } }),
         (HandsPattern(#"^(?:what'?s|what is|who'?s) (?:running )?on port (\d{1,5})$|^(?:что|кто)(?: работает| запущено| слушает| висит)? на порту (\d{1,5})$"#), port { .port($0) }),
         (HandsPattern(#"^(?:kill|stop|free) (?:whatever'?s on |the process on )?port (\d{1,5})$"#
             + #"|^(?:убей|останови|освободи|заверши) (?:процесс на |то,? что на )?порт[уе]? (\d{1,5})$"#), port { .stopPort($0) }),

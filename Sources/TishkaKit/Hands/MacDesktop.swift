@@ -178,6 +178,9 @@ import UniformTypeIdentifiers
     }
 
     func locateApp(_ name: String) async -> String? {
+        if ["browser", "браузер"].contains(name.lowercased()), let web = URL(string: "https://example.com") {
+            return NSWorkspace.shared.urlForApplication(toOpen: web)?.path
+        }
         let running = NSWorkspace.shared.runningApplications.compactMap { app -> (name: String, value: String)? in
             guard let name = app.localizedName, let url = app.bundleURL, url.pathExtension == "app" else { return nil }
             return (name, url.path)

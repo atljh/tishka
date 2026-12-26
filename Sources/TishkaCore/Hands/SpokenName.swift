@@ -5,6 +5,8 @@ public struct SpokenName: Sendable, Equatable {
     /// The closest to what was said first; after that without the words that only say what kind of thing it is.
     private let ways: [String]
     private let words: [[String]]
+    /// The same on a Mac in English. The words are Russian, and which of these is written there only the screen says.
+    private let english: [String]
     /// As he repeats it.
     public var said: String { ways[ways.count - 1].trimmingCharacters(in: CharacterSet(charactersIn: "\"“”„«» ")) }
 
@@ -14,21 +16,53 @@ public struct SpokenName: Sendable, Equatable {
             if let rest = shorter.group(1, in: ways[ways.count - 1]) { ways.append(rest) }
         }
         (self.ways, words) = (ways, ways.map(Self.words))
+        english = words.reversed().lazy.compactMap { way in
+            Self.inEnglish.first { $0.said == way } ?? Self.inEnglish.first { $0.said.count == way.count && zip($0.said, way).allSatisfy(Self.isSame) }
+        }.first?.names ?? []
     }
     private static let article = HandsPattern(#"^(?:the|a|an)\s+(.+)$"#)
     private static let kindBefore = HandsPattern(
-        #"^(?:кнопк[уа]|клавишу|ссылк[уа]|пункт(?:\s+меню)?|вкладк[уа]|меню|галочку|флажок|переключатель|значок|иконку|строку|строчку|поле|раздел|папку|файл)\s+(.+)$"#)
+        #"^(?:кнопк[уае]|клавишу|ссылк[уае]|пункт(?:\s+меню)?|вкладк[уае]|меню|галочку|флажок|переключатель|значок|иконк[уе]|строк[уе]|строчк[уе]|пол[ея]|раздел|папк[уе]|файл)\s+(.+)$"#)
     private static let kindAfter = HandsPattern(
         #"^(.+?)\s+(?:button|key|link|tab|menu(?:\s+item)?|item|check\s?box|switch|toggle|icon|option|row|field|box|section|folder|file)$"#)
 
-    /// How far a label is from what was said: 0 for the very words, more with every word left out, and most where only the
-    /// endings differ, as they do in Russian. nil: something else is called that.
-    public func distance(to label: String?) -> Int? {
-        let label = Self.words(label ?? ""), flat = label.joined()
+    /// How far a label is from what was said: 0 for the very words, more with every word left out, then where only the
+    /// endings differ, as they do in Russian, and most in another language. nil: something else is called that.
+    /// - Parameter field: it is one to write in. "Search mail" is where one searches.
+    public func distance(to caption: String?, field: Bool = false) -> Int? {
+        let label = Self.words(caption ?? ""), flat = label.joined()
         guard !label.isEmpty else { return nil }
         return words.firstIndex { $0.joined() == flat }
             ?? words.firstIndex { $0.count == label.count && zip($0, label).allSatisfy(Self.isSame) }.map { words.count + $0 }
+            ?? (english.contains { AppMatch.flat($0) == flat } ? 2 * words.count : nil)
+            ?? (field && (words.contains(["search"]) || english.contains("search")) && RiskRules.isSearch(caption) ? 2 * words.count + 1 : nil)
     }
+
+    static let inEnglish: [(said: [String], names: [String])] = """
+        сохранить: save; сохранить как: save as; не сохранять: don't save; отмена: cancel; отменить: cancel, undo; повторить: redo, retry, try again; попробовать снова: try again, retry
+        применить: apply; готово: done; закрыть: close; открыть: open; далее: next, continue; дальше: next, continue; назад: back, previous; вперед: forward, next; продолжить: continue
+        следующий: next; предыдущий: previous; пропустить: skip, skip ad, skip ads; пропустить рекламу: skip ad, skip ads, skip; удалить: delete, remove; убрать: remove; очистить: clear
+        добавить: add; создать: create, new; новый: new; новая папка: new folder; новая заметка: new note; новое сообщение: new message, compose; новое письмо: new message, compose
+        написать: compose, new message; изменить: edit, change; редактировать: edit; переименовать: rename; заменить: replace; копировать: copy; скопировать: copy
+        скопировать ссылку: copy link; вставить: paste, insert; вырезать: cut; выбрать: select, choose; выбрать все: select all; печать: print; напечатать: print; распечатать: print
+        поделиться: share; скачать: download; загрузить: download, upload; прикрепить: attach; обновить: refresh, update, reload; установить: install; перезапустить: restart, relaunch
+        войти: sign in, log in; вход: sign in, log in; выйти: sign out, log out; зарегистрироваться: sign up, register; регистрация: sign up, register; да: yes; нет: no; ок: ok; окей: ok
+        подтвердить: confirm; принять: accept, agree; принять все: accept all; отклонить: decline, reject; отклонить все: reject all, decline all; разрешить: allow; запретить: don't allow, deny
+        согласиться: agree; понятно: got it; отправить: send, submit; ответить: reply; ответить всем: reply all; переслать: forward; комментарий: comment, add a comment; комментарии: comments
+        подписаться: subscribe, follow; лайк: like; нравится: like; присоединиться: join; покинуть: leave; позвонить: call; завершить: finish, end; остановить: stop; играть: play
+        воспроизвести: play; пауза: pause; показать: show; показать еще: show more, load more, see more; еще: more; скрыть: hide; подробнее: learn more, more info, details
+        развернуть: expand; свернуть: collapse, minimize; поиск: search; найти: search, find; искать: search, find; фильтр: filter; фильтры: filters; сортировка: sort
+        настройки: settings, preferences; параметры: options; профиль: profile; аккаунт: account; уведомления: notifications; сообщения: messages; чаты: chats; звонки: calls; контакты: contacts
+        главная: home; домой: home; избранное: favorites, favourites, starred; история: history; закладки: bookmarks; загрузки: downloads; входящие: inbox; отправленные: sent; черновики: drafts
+        спам: spam, junk; корзина: trash, bin, cart; архив: archive; файл: file; файлы: files; правка: edit; вид: view; окно: window; справка: help; помощь: help; вставка: insert; формат: format
+        инструменты: tools; все: all; общие: general; звук: sound; экран: display, displays; клавиатура: keyboard; сеть: network; купить: buy, buy now; оплатить: pay, pay now
+        добавить в корзину: add to cart, add to bag, add to basket; оформить заказ: checkout, place order; имя: name, first name; фамилия: last name; почта: email, email address
+        телефон: phone, phone number; адрес: address; город: city; сообщение: message; тема: subject; кому: to; название: title, name; заголовок: title; описание: description; дата: date
+        экспортировать: export; импортировать: import; дублировать: duplicate; закрепить: pin; открепить: unpin; архивировать: archive; жирный: bold; курсив: italic; подчеркнуть: underline
+        """.split { $0 == ";" || $0 == "\n" }.map { entry in
+            let sides = entry.split(separator: ":").map(String.init)
+            return (words(sides[0]), sides[1].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+        }
 
     /// Speech is written down with its numbers in words as often as in figures.
     private static func words(_ text: String) -> [String] { AppMatch.words(text).map { numbers[$0] ?? $0 } }
@@ -51,9 +85,11 @@ public struct SpokenName: Sendable, Equatable {
     }
 
     /// What to search a page for, to find whatever is called that: its longest word, in Russian without what may end another way.
-    public var clue: String {
-        let word = said.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { Self.numbers[$0.lowercased()] == nil }.max { $0.count < $1.count } ?? said
-        return RiskWords.fold(word).unicodeScalars.allSatisfy { ("а"..."я").contains($0) } ? String(word.prefix(max(3, word.count - 2))) : word
+    public var clues: [String] {
+        ([said] + english).map { name in
+            let word = name.split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { Self.numbers[$0.lowercased()] == nil }.max { $0.count < $1.count } ?? name
+            return RiskWords.fold(word).unicodeScalars.allSatisfy { ("а"..."я").contains($0) } ? String(word.prefix(max(3, word.count - 2))) : word
+        }
     }
 
     /// "It", «эту»: that points at something, and only a model can work out at what.
@@ -81,7 +117,7 @@ public struct SpokenName: Sendable, Equatable {
         return nil
     }
     private static let keys = [
-        "энтер": "return", "интер": "return", "эндер": "return", "ender": "return", "ввод": "return", "пробел": "space", "эскейп": "escape", "таб": "tab", "бэкспейс": "backspace",
+        "энтер": "return", "интер": "return", "эндер": "return", "ender": "return", "ввод": "return", "пробел": "space", "эскейп": "escape", "таб": "tab", "бэкспейс": "backspace", "бекспейс": "backspace",
         "стрелка": "arrow", "стрелку": "arrow", "вверх": "up", "вниз": "down", "влево": "left", "вправо": "right", "плюс": "plus", "минус": "minus", "равно": "equals",
         "команд": "cmd", "команда": "cmd", "команду": "cmd", "команды": "cmd", "команде": "cmd", "контрол": "ctrl", "контроль": "ctrl", "шифт": "shift", "альт": "alt", "опшен": "alt",
         "commandee": "cmd+e", "commando": "cmd+o",

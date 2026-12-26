@@ -46,7 +46,7 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("press command end", key("cmd+end")), ("press see", .press("see")), ("нажми си", .press("си")), ("Нажми команды", .press("команды")), ("Нажми клавишу Ender", key("return")), ("Эндер", key("return")),
         ("Прокрутить вниз", .scroll(.down, amount: 6)), ("Можешь закрыть окно?", .window("AXCloseButton")), ("напечатать открыть дверь", .type("открыть дверь", into: nil)),
         ("нажми ок", .press("ок")), ("Нажми на кнопку «Сохранить».", .press("кнопку «Сохранить»")), ("открой меню Правка", .press("Правка")),
-        ("напечатай Привет, мир.", .type("Привет, мир", into: nil)), ("введи в поле поиска коты", nil), ("в поле поиск введи коты", .type("коты", into: "поиск")),
+        ("напечатай Привет, мир.", .type("Привет, мир", into: nil)), ("введи в поле поиска коты", .type("коты", into: "поиск")), ("Набери в поиске погода в Софии.", .type("погода в Софии", into: "поиск")), ("введи в поиск", nil), ("в поле поиск введи коты", .type("коты", into: "поиск")),
         ("введи Ана в поле имя", .type("Ана", into: "имя")), ("напечатай «сам текст.»", .type("сам текст.", into: nil)),
         ("write \"as it is\"", .type("as it is", into: nil)), ("напиши «как есть»", .type("как есть", into: nil)), ("напиши слово привет", .type("привет", into: nil)),
         ("enter", key("return")), ("Энтер.", key("return")), ("escape", key("escape")), ("пробел", key("space")), ("refresh", inBrowser("cmd+r")), ("обнови", inBrowser("cmd+r")),
@@ -62,6 +62,11 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("mission control", .open("Mission Control")), ("show all windows", .open("Mission Control")), ("покажи все окна", .open("Mission Control")),
         ("включи ютуб", .open("ютуб")), ("включи телеграм", .open("телеграм")), ("включи свет", nil), ("включи блютуз", nil),
         ("open sound settings", .open("sound settings")), ("зайди в настройки блютуз", .open("настройки блютуз")),
+        ("покажи мне календарь", .open("календарь", whole: true)), ("Show me the calendar.", .open("calendar", whole: true)), ("show me the pictures", nil), ("покажи, как открыть Сафари", nil),
+        ("open the browser", .open("browser")), ("выйди из хрома", .quit("хром")), ("Выйди из почты.", .quit("почта")), ("закрой заметку", .quit("заметку")),
+        ("скопируй текст", key("cmd+c")), ("copy the selected text", key("cmd+c")), ("вставь сюда", key("cmd+v")), ("верни вкладку", key("cmd+shift+t")), ("переключи вкладку", key("ctrl+tab")),
+        ("вернись на предыдущую страницу", key("cmd+[")), ("go back a page", key("cmd+[")), ("создай новую", key("cmd+n")), ("распечатай", key("cmd+p")), ("сотри последнее слово", key("alt+backspace")),
+        ("заскринь экран", key("cmd+shift+3")), ("сделай скриншот области", key("cmd+shift+4")), ("сделай окно на весь экран", .window("AXFullScreenButton")), ("нажми бекспейс", .press("бекспейс")),
     ] as [(String, InstantCommand?)])
     func instantCommands(said: String, command: InstantCommand?) {
         #expect(InstantCommand.match(said) == command.map { [$0] })
@@ -96,7 +101,18 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("Safari next to Notes", [.open("Safari", whole: true), .mac(.place(.left)), .open("Notes", whole: true), .mac(.place(.right))]),
         ("click the button next to the price", [.press("the button next to the price")]), ("what is on the left", nil), ("кто слева", nil), ("the text on the left is wrong", nil),
         ("open Safari and maximize it", [.open("Safari"), .mac(.place(.full))]), ("open Notes, then move it to the left and type hello", [.open("Notes"), .mac(.place(.left)), .type("hello", into: nil)]),
-        ("открой Заметки и разверни их", [.open("Заметки"), .mac(.place(.full))]), ("open Pages and make it bold", nil), ("открой Сафари на весь экран", nil),
+        ("открой Заметки и разверни их", [.open("Заметки"), .mac(.place(.full))]), ("open Pages and make it bold", nil),
+        ("открой Сафари на весь экран", [.open("Сафари", whole: true), .window("AXFullScreenButton")]), ("Make Safari full screen.", [.open("Safari", whole: true), .window("AXFullScreenButton")]),
+        ("сверни Телеграм", [.open("Телеграм", whole: true), .window("AXMinimizeButton")]), ("minimize the Safari window", [.open("Safari", whole: true), .window("AXMinimizeButton")]),
+        ("Закрой окно Сафари.", [.open("Сафари", whole: true), .window("AXCloseButton")]), ("close the Safari window", [.open("Safari", whole: true), .window("AXCloseButton")]),
+        ("закрой последние три вкладки", nil), ("закрой все окна", nil), ("закрой окно и открой Сафари", [.window("AXCloseButton"), .open("Сафари")]),
+        ("поставь окно слева а Сафари справа", [.mac(.place(.left)), .open("Сафари", whole: true), .mac(.place(.right))]),
+        ("Сафари на левую половину экрана", [.open("Сафари", whole: true), .mac(.place(.left))]), ("Поставь в Safari слева", [.open("Safari", whole: true), .mac(.place(.left))]),
+        ("Сафари в левую половину а Заметки в правую", [.open("Сафари", whole: true), .mac(.place(.left)), .open("Заметки", whole: true), .mac(.place(.right))]),
+        ("открой новую вкладку в хроме", [.open("хром", whole: true), key("cmd+t")]), ("open a new tab in Safari", [.open("Safari", whole: true), key("cmd+t")]), ("next tab in the document", nil),
+        ("скопируй всё", [key("cmd+a"), key("cmd+c")]), ("очисти поле", [key("cmd+a"), key("backspace")]), ("удали всё", nil),
+        ("поставь музыку на паузу и открой Зум", [.mac(.music(.pause)), .open("Зум")]), ("введи в поиск кошки и собаки", [.type("кошки и собаки", into: "поиск")]),
+        ("введи в поиск погода и нажми энтер", [.type("погода", into: "поиск"), key("return")]),
         ("open Keynote and play", nil), ("press Tab, next", [.press("Tab, next")]), ("open Zoom and mute", nil),   // for the app in front, if anything
         ("pause and open Safari", [.mac(.music(.pause)), .open("Safari")]), ("разверни на весь экран", [.window("AXFullScreenButton")]),
         ("next song and lock the screen", nil), ("press the button on the right", [.press("the button on the right")]), ("scroll to the left", nil), ("turn to the left", nil),
@@ -315,6 +331,9 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("окно налево", .place(.left)), ("make it fill the screen", nil), ("make the window fill the screen", .place(.full)), ("center", nil), ("center it", nil), ("maximize it", nil), ("left", nil), ("слева", nil),
         ("bring the windows back", .desktop), ("верни окна", .desktop), ("show the desktop", .desktop), ("minimize everything", .desktop), ("hide all windows", .desktop), ("покажи рабочий стол", .desktop), ("сверни все окна", .desktop), ("сверни всё", .desktop),
         ("убавь громкость", .sound(.quieter)), ("выключи звук", .sound(.off)), ("верни звук", .sound(.on)), ("звук на 30", .sound(.level(30))),
+        ("поставь музыку на паузу", .music(.pause)), ("поставь на паузу песню", .music(.pause)), ("выруби музыку", .music(.pause)), ("поставь видео на паузу", nil), ("поставь музыку", .music(.play)),
+        ("переключи трек", .music(.next)), ("другую песню", .music(.next)), ("верни предыдущую песню", .music(.previous)), ("погромче музыку", .sound(.louder)), ("выруби звук", .sound(.off)),
+        ("включи звук обратно", .sound(.on)), ("громкость на минимум", .sound(.level(0))), ("полная громкость", .sound(.level(100))), ("перетащи окно вправо", .place(.right)),
         ("поставь громкость на 50 процентов", .sound(.level(50))), ("громкость на максимум", .sound(.level(100))),
         // Not commands.
         ("stop", nil), ("next tab", nil), ("turn dark mode on", nil), ("whats on port 99999", nil), ("kill port 0", nil), ("what's on port", nil),
@@ -345,10 +364,10 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
     func theSameThing(said: String, label: String) {
         #expect(distance(said, label) != nil)
         // A page is searched for a part of that, and a number may stand there in figures.
-        #expect(RiskWords.fold(label).contains(RiskWords.fold(SpokenName(said).clue)) || said == "семь")
+        #expect(RiskWords.fold(label).contains(RiskWords.fold(SpokenName(said).clues[0])) || said == "семь")
     }
     @Test func aPageIsSearchedForItsLongestWord() {
-        #expect(["the sign in button", "entry seven", "кнопку «Новую папку»", "три", "7", "да", "“…”"].map { SpokenName($0).clue } == ["sign", "entry", "Нов", "три", "7", "да", "…"])
+        #expect(["the sign in button", "entry seven", "кнопку «Новую папку»", "три", "7", "да", "“…”"].map { SpokenName($0).clues[0] } == ["sign", "entry", "Нов", "три", "7", "да", "…"])
     }
 
     @Test(arguments: [
@@ -364,6 +383,31 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
             guard case .key(let combo)? = InstantCommand.match(hint.hasPrefix("команд") ? "нажми \(hint)" : hint)?.first else { Issue.record("\(hint)"); continue }
             #expect(combo.key == "return" || combo.modifiers == .command && combo.key.map { ("a"..."z").contains($0) && $0.count == 1 } == true, "\(hint)")
         }
+    }
+
+    /// Somebody speaks Russian to a Mac in English, and which word is written there only the screen says.
+    @Test(arguments: [
+        ("отправить", "Send"), ("отправить", "Submit"), ("кнопку «Сохранить»", "Save…"), ("отмену", "Cancel"), ("войти", "Log In"), ("войти", "Sign in"), ("не сохранять", "Don’t Save"),
+        ("пропустить рекламу", "Skip Ads"), ("меню правка", "Edit"), ("ещё", "More"), ("ок", "OK"), ("следующую", "Next"), ("кнопке поделиться", "Share"),
+    ])
+    func whatItIsCalledInEnglish(said: String, label: String) {
+        #expect(distance(said, label) != nil)
+        #expect(SpokenName(said).clues.contains { RiskWords.fold(label).contains($0) }, "a page is searched for the English word as well")
+    }
+    @Test func theirOwnWordsComeBeforeTheEnglishOnes() {
+        #expect(distance("отправить", "Отправить") == 0 && distance("отправить", "Send") == 2 && distance("отправить", "Sent") == nil && distance("send", "Отправить") == nil)
+        #expect(distance("отправить", "Send") == distance("отправить", "Submit"), "with both on the screen nobody can tell")
+        let entries = SpokenName.inEnglish
+        #expect(entries.count > 120 && entries.allSatisfy { !$0.said.isEmpty && !$0.names.isEmpty && !$0.names.contains("") })
+        #expect(Set(entries.map { $0.said.joined(separator: " ") }).count == entries.count, "each of them once")
+    }
+    /// "Search mail" is where one searches. A button of that name may do anything.
+    @Test func aFieldToSearchInGoesByMoreThanItsName() {
+        for said in ["search", "the search field", "поиск", "поле поиска"] {
+            #expect(SpokenName(said).distance(to: "Search mail", field: true) != nil && SpokenName(said).distance(to: "Search history") == nil, "\(said)")
+        }
+        #expect(SpokenName("message").distance(to: "Search messages", field: true) == nil)
+        #expect(SpokenName("search").distance(to: "Search", field: true)! < SpokenName("search").distance(to: "Search mail", field: true)!)
     }
 
     @Test func whatHasNoNameIsNothingAnybodyCanMean() { #expect(distance("Save", nil) == nil) }
@@ -391,6 +435,7 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("хром", "Google Chrome"), ("телеграм", "Telegram"),
         // Said in Russian: by the sound of the name, and where that does not lead to it, by a list.
         ("Ноушен", "Notion"), ("нотион", "Notion"), ("вс код", "Visual Studio Code"), ("ворд", "Microsoft Word"), ("ватсап", "WhatsApp"), ("зум", "zoom.us"), ("ссылку", nil),
+        ("телегу", "Telegram"), ("тг", "Telegram"), ("визуал студио код", "Visual Studio Code"), ("заметку", nil),
     ] as [(String, String?)])
     func whichAppWasMeant(said: String, app: String?) {
         #expect(pick(said) == app)
@@ -407,6 +452,12 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
             while let next = name.flatMap({ AppMatch.spoken[$0] }), steps < 9 { (name, steps) = (next, steps + 1) }
             #expect(steps < 9 && said == AppMatch.flat(said) && name == name.map(AppMatch.flat), "\(said)")
         }
+    }
+
+    /// What he is in, or leaves, has another ending than what he opens.
+    @Test func whateverCaseItStandsIn() {
+        let said = ["хроме", "почты", "заметок", "календаре", "музыки", "Telegram", "note", "браузере"]
+        #expect(said.map(AppMatch.base) == ["хром", "почта", "заметки", "календарь", "музыка", "Telegram", "note", "браузере"])
     }
 
     /// Nobody is asked before an app quits that the user named himself, so a name has to be the whole name.

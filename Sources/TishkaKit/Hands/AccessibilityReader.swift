@@ -124,11 +124,19 @@ final class AccessibilityReader: @unchecked Sendable {
     /// through a big page takes half a second, and one can be bigger than he walks through at all.
     /// nil: nothing there is called that, or there may be more than it says.
     private static func search(_ page: AXUIElement, for name: SpokenName, silent: inout Bool) -> [AXUIElement]? {
-        let most = 100, what: [String: Any] = ["AXSearchKey": "AXAnyTypeSearchKey", "AXSearchText": name.clue, "AXVisibleOnly": true, "AXResultsLimit": most]
-        var list: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, what as CFDictionary, &list) == .success,
-              let found = list as? [AXUIElement], found.count < most else { return nil }
-        return found.contains { name.distance(to: AccessibilityWalk.caption(read($0, silent: &silent))) != nil } ? found : nil
+        let most = 100
+        var all: [AXUIElement] = []
+        for clue in name.clues {
+            let what: [String: Any] = ["AXSearchKey": "AXAnyTypeSearchKey", "AXSearchText": clue, "AXVisibleOnly": true, "AXResultsLimit": most]
+            var list: CFTypeRef?
+            guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, what as CFDictionary, &list) == .success,
+                  let found = list as? [AXUIElement], found.count < most else { return nil }
+            all += found.filter { !all.contains($0) }
+        }
+        return all.contains {
+            let info = read($0, silent: &silent)
+            return name.distance(to: AccessibilityWalk.caption(info), field: HandsTarget(role: info.role).isText) != nil
+        } ? all : nil
     }
 
     /// What is at `point` (pt), or with nil what has the keyboard.

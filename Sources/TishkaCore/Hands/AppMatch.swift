@@ -58,8 +58,19 @@ public enum AppMatch {
         "погода": "weather", "часы": "clock", "книги": "books", "диктофон": "voicememos", "просмотр": "preview", "фейстайм": "facetime",
         "аппстор": "appstore", "вскод": "vscode", "ворд": "word", "эксель": "excel", "дискорд": "discord", "слак": "slack", "ноушен": "notion",
         "ватсап": "whatsapp", "вотсап": "whatsapp", "вайбер": "viber", "скайп": "skype", "зум": "zoom", "фотошоп": "photoshop", "файрфокс": "firefox",
+        "фотографии": "photos", "словарь": "dictionary", "локатор": "findmy", "пароли": "passwords", "подкасты": "podcasts", "команды": "shortcuts", "быстрыекоманды": "shortcuts",
+        "записки": "stickies", "стикеры": "stickies", "шрифты": "fontbook", "акции": "stocks", "дневник": "journal", "шахматы": "chess", "телефон": "phone", "новости": "news",
+        "мониторингсистемы": "activitymonitor", "диспетчерзадач": "activitymonitor", "дисковаяутилита": "diskutility", "дисковуюутилиту": "diskutility", "консоль": "console",
+        "связкаключей": "keychainaccess", "связкуключей": "keychainaccess", "редакторскриптов": "scripteditor", "видеоповторiphone": "iphonemirroring",
+        "телегу": "telegram", "телега": "telegram", "тг": "telegram", "яндексбраузер": "yandex", "визуалстудиокод": "visualstudiocode", "вижуалстудиокод": "visualstudiocode", "кейноут": "keynote",
         "эдж": "edge", "клод": "claude", "чатгпт": "chatgpt", "курсор": "cursor", "стим": "steam", "телеграм": "telegram", "варп": "warp", "айтерм": "iterm",
     ]
+
+    /// «В хроме», «из почты»: the name as it stands above, whatever its ending. Not for what is opened, where «заметку» is one note.
+    static func base(_ said: String) -> String {
+        let name = flat(said)
+        return spoken[name] != nil ? said : spoken.keys.filter { SpokenName.isSame($0, name) }.min() ?? said
+    }
 
     /// By its sound: "дискорд" is diskord, and that is a slip away from Discord. nil: it is in Latin letters already.
     private static func latin(_ name: String) -> String? {

@@ -253,7 +253,7 @@ extension HandsEngine {
         for element in list where !writes || element.isField {
             var rank = element.window + (element.role == "AXStaticText" ? 1000 : 0)
             if let name {
-                guard let distance = name.distance(to: element.caption) else { continue }
+                guard let distance = name.distance(to: element.caption, field: element.isField) else { continue }
                 rank += distance * 10
             }
             if rank < best { (best, those) = (rank, []) }
