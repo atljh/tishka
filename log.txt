@@ -141,3 +141,6 @@ Paper cups, a hundred
 1286.45     31 -> after 12.1 s:  show_area {"left": 274, "top": 188, "right": 410, "bottom": 443, "text": "Прокрутите этот список вниз до «Wallpaper»", "last": false}
 1289.43     the ring is round #0 area 'Прокрутите этот список вниз до «Wallpaper»' = None @342,315
 1294.85     32 step: System Settings, 36 elements | 2. show_area {"left":274,"top":188,"right":410,"bottom":443,"text":"Прокрутите этот список вниз до «Wallpaper»","last":false}: the user scrolled
+1305.28     32 -> after 10.4 s:  show_area {"left": 274, "top": 116, "right": 410, "bottom": 440, "text": "Прокрутите чуть вверх: «Wallpaper» над «Notifications»", "last": false}
+1308.23     the ring is round #0 area 'Прокрутите чуть вверх: «Wallpaper» над «Notifications»' = None @342,278
+1314.01     33 step: System Settings, 36 elements | 3. show_area {"left":274,"top":116,"right":410,"bottom":440,"text":"Прокрутите чуть вверх: «Wallpaper» над «Notifications»","last":false}: the user scrolled
