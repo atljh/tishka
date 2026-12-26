@@ -228,6 +228,9 @@ import Testing
         rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "hello")
         #expect(await rig.tell("press End and press Delete 5 times") == "Done.")
         #expect(rig.desktop.inputs.compactMap(\.combo?.plain) == ["end"] + Array(repeating: "delete", count: 5) && clock.passed < 5000, "\(clock.passed)")
+        // A menu has a Delete as well, and there it is not meant.
+        rig.show([HandsElement(id: 1, role: "AXMenuItem", name: "Delete", frame: .zero)], windows: [HandsWindow(app: "TextEdit", front: true, menuBar: true)])
+        #expect(await rig.tell("press Delete") == "Done." && rig.desktop.inputs.count == 7 && rig.questions.isEmpty)
     }
 
     /// Not every Cyrillic letter has a Latin one, and a part of a name that only sounds like it says nothing.

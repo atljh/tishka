@@ -486,8 +486,8 @@ them, those in the background included, by their names.
   What the command before has to bring up first is waited for, two seconds at the most and five where he has just opened
   an app or a page, and so is a page that only begins to describe itself: the browser's own menus have a "History" as
   well. "The first video" is written on nothing, so nobody waits for that. What is greyed out gets a quarter of a second
-  and is then said to be so: a menu answers that it was pressed all the same. "Delete" is a key as well, if nothing on
-  the screen is called that.
+  and is then said to be so: a menu answers that it was pressed all the same. "Delete" is a key as well, if nothing in
+  the windows is called that; what a menu calls so is not meant.
   A few words can take several of them: "press Tab three times", twenty at the most, or "new note". Where one means
   something else in the next app, he looks first: "refresh" and "second tab" are for a browser, what is searched for on
   a page is typed only when a field for it has come up, never into the document, and what is typed after a page was

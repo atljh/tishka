@@ -187,12 +187,13 @@ extension HandsEngine {
     }
 
     /// The one thing on the list that is meant: something to press before a mere label, what is called just that before what
-    /// only sounds like it, and what is further in front. Where two are alike in all of this nobody can tell.
+    /// only sounds like it, and what is further in front. Where two are alike in all of this nobody can tell. A key comes
+    /// before what a menu calls by its name: "press Delete" in a text.
     private func pick(_ command: InstantCommand, _ name: SpokenName?) -> (one: HandsElement?, several: Bool) {
         guard let list = run?.list.elements else { return (nil, false) }
         let writes = if case .type = command { true } else { false }
         var those: [HandsElement] = [], best = Int.max
-        for element in list where element.isField || !writes {
+        for element in list where writes ? element.isField : name?.combo == nil || run?.list.windows[element.window].menuBar != true {
             var rank = element.window + (element.role == "AXStaticText" ? 1000 : 0)
             if let name {
                 guard let distance = name.distance(to: element.caption) else { continue }
