@@ -155,11 +155,15 @@ public enum InstantCommand: Sendable, Equatable {
         if newNote.matches(t) { return [.open("Notes"), shortcut(.command, "n")] }
         if let what = onPage.groups(t)?.dropFirst().compactMap({ $0 }).first { return sought(onPage: what).map { [shortcut(.command, "f"), .seek($0)] } }
         if let command = MacCommand.match(text), command.joins { return [.mac(command)] }
-        if let m = aside.groups(t)?.dropFirst().compactMap({ $0 }), let side = WindowPlace(said: m[1]) {
-            let first: [InstantCommand] = [.open(m[0]), .mac(.place(side))]
+        if let m = itsWindow.groups(t)?.dropFirst().compactMap({ $0 }), let open = one(m[0]), case .open = open,
+           let place = MacCommand.match("\(m[1]) window\(m[2])") ?? MacCommand.match("\(m[1]) окно\(m[2])"), case .place = place { return [open, .mac(place)] }
+        if let m = aside.groups(t)?.dropFirst().compactMap({ $0 }), let side = WindowPlace(said: m[1]), !AppMatch.pointing.contains(m[0].lowercased()) {
+            let first: [InstantCommand] = [.open(m[0], whole: true), .mac(.place(side))]   // "the text on the left" is not TextEdit
             return m.count < 3 ? first : match(m[2]).map { first + $0 }   // nobody hears a comma between them
         }
-        if let m = beside.groups(t)?.dropFirst().compactMap({ $0 }) { return [.open(m[0]), .mac(.place(.left)), .open(m[1]), .mac(.place(.right))] }
+        if let m = beside.groups(t)?.dropFirst().compactMap({ $0 }) {
+            return [.open(m[0], whole: true), .mac(.place(.left)), .open(m[1], whole: true), .mac(.place(.right))]
+        }
         guard let m = again.groups(t), let one = m[1].flatMap(one), one.canRepeat else { return one(text).map { [$0] } }
         let times = m[2].map { SpokenName.number($0) ?? 0 } ?? (m[3] == nil ? 3 : 2)
         return (1...20).contains(times) ? Array(repeating: one, count: times) : nil
@@ -181,6 +185,10 @@ public enum InstantCommand: Sendable, Equatable {
     private static let beside = HandsPattern(
         #"^\#(named.en)(?:(?:put|open|show|place|tile|arrange) )?(?:(.+?) and (.+?) side by side|(.+?) next to (.+))$|^split (?:the )?screen (?:between |with )?(.+?) and (.+)$"#
             + #"|^\#(named.ru)(?:(?:открой|поставь|покажи|размести|расположи) )?(?:(.+?) и (.+?) (?:рядом|бок о бок)|рядом (.+?) и (.+))$"#)
+    /// "Move it to the left" may be about a picture in a document. Behind "open Notes" it is the window.
+    private static let itsWindow = HandsPattern(
+        #"^(.+?),? (?:(?:and|then) )+((?:put|move|place|snap|tile|send|push|make)|maximi[sz]e|cent(?:er|re)) it(| .+)$"#
+            + #"|^(.+?),? (?:(?:и|потом|затем) )+(поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести|разверни|раскрой) (?:его|е[её]|их)(| .+)$"#)
     private static let named = (en: #"(?!(?:press|click|tap|hit|choose|select|type|write|scroll|look|go|turn|align|compare|what|who|which|where|it|is)\b)"#,
                                 ru: #"(?!(?:наж|жм|клик|щ[её]лк|тапн|ткн|выб|введ|напеч|напиш|прокр|лист|посм|повер|срав|ид|что|кто|как|где|это)\w*)"#)
 

@@ -509,7 +509,9 @@ them, those in the background included, by their names.
   What the Mac does by itself (music, sound, dark mode, the desktop) stands in one row with the rest; what ends his
   work, asks or has something to tell does not. "Safari on the left and Notes on the right" opens each and puts its
   window there: half of what the menu bar and the Dock leave of the screen it is on, through Accessibility and at once,
-  with no mouse. "On the left" is a place, and whoever only answers "the window on the left" moves nothing.
+  with no mouse. "On the left" is a place, and whoever only answers "the window on the left" moves nothing. Only an app
+  that is called just that goes there: "the text on the left" is not TextEdit. And "it" is a window only behind the
+  opening of one ("open Notes and move it to the left"). By itself it may be a picture in a document: that is for the model.
   While a sentence is still being said, the app or folder it begins with is opened as soon as something other than "and"
   follows its name, if it is called just that: only once, only what may be opened without a yes, and no page, which would
   get a second tab. At its end the whole of it is carried out as ever.
