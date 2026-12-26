@@ -103,12 +103,15 @@ extension HandsEngine {
                 if action.bringsForward { run.push = push }
                 if let before {
                     var after = before
+                    let picture = action.combo?.normalized == RiskRules.pictureKey
                     // It is copied, whoever stops him now.
-                    try? await until(pauses.settle) {
+                    try? await until(picture ? HandsLimits.coming : pauses.settle) {
                         after = await self.desktop.clipboard(reading: false).change
                         return after != before
                     }
-                    if after != before { run.copied = after }
+                    if after != before { run.copied = after } else if picture {
+                        throw HandsError("no picture of the screen came onto the clipboard")   // and what is on it is something else
+                    }
                 }
             }
             if did.changed { acted(action, run) }

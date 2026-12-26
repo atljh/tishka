@@ -480,21 +480,31 @@ them, those in the background included, by their names.
   twelve of them in one sentence, need no model, no key and no picture of the screen: only Accessibility, and
   milliseconds. All of the sentence has to be such commands; one that only begins like that ("open Calendar and move
   standup to 3") is a model's, and so is a text or a search with something to do behind it ("type hello and send it",
-  "search YouTube for jazz and play the first video"): to do half of it would be worse than to wait. What is to be
-  pressed or written in is found by the name they give it, in the windows of the app in front and then in its menus,
-  closed ones too: by the very words; without "the" and "button"; in Russian with other endings; and where several fit,
-  something to press before a mere label, and the window in front before those behind it. Of two that are alike in all
-  of this he takes neither. In a web page the browser searches for him, as far as the page is in sight. What the command
-  before has to bring up first is waited for, two seconds at the most, and so is a page that only begins to describe
-  itself: the browser's own menus have a "History" as well. What is greyed out gets a quarter of a second and is then
-  said to be so: a menu answers that it was pressed all the same. "Delete" is a key as well, if nothing on the screen is
-  called that. A few words can take several of them: "press Tab three times", twenty at the most, or "new note". "Google
-  cats" and "open YouTube and search for cats" are one address each, made of the very words, and a link opens in the
-  browser that is in front. What they want open is a page of System Settings if it is called that ("the Sound
+  "search YouTube for jazz and play the first video"), and a search for what only the screen can tell ("google this
+  error"): to do half of it, or the wrong thing at once, would be worse than to wait. A text without quotation marks
+  goes on until they plainly say what to do: "type sales went up and down" is all text, "type hello and press enter" is
+  not.
+  What is to be pressed or written in is found by the name they give it, in the windows of the app in front and then in
+  its menus, closed ones too: by the very words; without "the" and "button"; in Russian with other endings; and where
+  several fit, something to press before a mere label, and the window in front before those behind it. Of two that are
+  alike in all of this he takes neither. In a web page the browser searches for him, as far as the page is in sight.
+  What the command before has to bring up first is waited for, two seconds at the most and five where he has just opened
+  an app or a page, and so is a page that only begins to describe itself: the browser's own menus have a "History" as
+  well. "The first video" is written on nothing, so nobody waits for that. What is greyed out gets a quarter of a second
+  and is then said to be so: a menu answers that it was pressed all the same. "Delete" is a key as well, if nothing in
+  the windows is called that; what a menu calls so is not meant.
+  A few words can take several of them: "press Tab three times", twenty at the most, or "new note". Where one means
+  something else in the next app, he looks first: "refresh" and "second tab" are for a browser, what is searched for on
+  a page is typed only when a field for it has come up, never into the document, and what is typed after a page was
+  opened goes into the page and not into the address above it. A picture of the screen that is to be pasted goes to the
+  clipboard, and he waits for it, or something old would be pasted.
+  "Google cats" and "open YouTube and search for cats" are one address each, made of the very words, and a link opens in
+  the browser that is in front. What they want open is a page of System Settings if it is called that ("the Sound
   settings"), else an app, and else a site that everybody calls by it ("YouTube"). Apps are found by their sound too,
-  for people say English names in Russian ("дискорд"). Each of them goes through the gate below, and the user's own
-  hands end them, as Esc twice does. What he cannot find goes to the model, with the record of what is done already;
-  without a model he says what is missing. The permission is asked for before the first of them, and not in the middle.
+  for people say English names in Russian ("дискорд"), but then by the whole name only.
+  Each of them goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find
+  goes to the model, with the record of what is done already, and nothing is done twice; without a model he says what is
+  missing. The permission is asked for before the first of them, and not in the middle.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.

@@ -58,7 +58,12 @@ public struct SpokenName: Sendable, Equatable {
 
     /// "It", «эту»: that points at something, and only a model can work out at what.
     var isPointing: Bool { ways.contains(where: Self.pointing.matches) }
-    private static let pointing = HandsPattern(#"^(?:it|this|that|them|these|those|here|there|это|этот|эту|эти|его|е[её]|их|сюда|туда|здесь|там)$"#)
+    private static let pointing = HandsPattern(#"^(?:it|this|that|them|these|those|here|there|это|этот|эту|эти|н?его|н?е[её]|н?их|сюда|туда|здесь|там)$"#)
+    /// "The first video", «самый дешёвый»: that is hardly written on anything.
+    var isRelative: Bool { ways.contains(where: Self.relative.matches) }
+    private static let relative = HandsPattern(
+        #"^(?:first|second|third|last|latest|newest|best|cheapest|closest|nearest|biggest|top)\s+\S|^(?:cheapest|closest|nearest|latest|newest|best|second|third|other)(?:\s+one)?$"#
+            + #"|^(?:перв(?:ый|ая|ое|ую)|втор(?:ой|ая|ое|ую)|трет(?:ий|ья|ье|ью)|последн(?:ий|яя|ее|юю)|верхн(?:ий|яя|ее|юю)|нижн(?:ий|яя|ее|юю)|ближайш\w+|лучш\w+|сам(?:ый|ая|ое|ую))(?:\s|$)"#)
 
     /// The key of that name, as people say it: "cmd+t", "command shift t", "down arrow", «энтер», «стрелку вниз». nil: none.
     var combo: KeyCombo? {

@@ -70,6 +70,8 @@ public struct HandsShot: Sendable, Equatable {
     func opener(of path: String) async -> HandsOpener?
     /// The bundle path of the installed app someone called `name`.
     func locateApp(_ name: String) async -> String?
+    /// Whether it shows web pages, in tabs.
+    func isBrowser(_ app: HandsApp) async -> Bool
     /// The apps with a Dock presence.
     func runningApps() -> [HandsApp]
     /// Ask it to quit, the way its own Quit command would. false: it did not take the request.
@@ -102,8 +104,8 @@ public struct HandsShot: Sendable, Equatable {
     /// nil: switch to the other one.
     func setDarkMode(_ on: Bool?) async throws
     func setDesktopIcons(shown: Bool) async throws
-    /// Takes the windows of every app out of the way.
-    func showDesktop()
+    /// Takes all windows out of the way, and the next time brings them back.
+    func showDesktop() async throws
     /// - Returns: how loud it is now, in hundredths; nil where what plays the sound has no volume to set, as many a television.
     func setSound(_ sound: MacCommand.Sound) async throws -> Int?
     func listeners(on port: Int) async throws -> [PortListener]
