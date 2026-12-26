@@ -673,7 +673,8 @@ them, those in the background included, by their names.
     free ones. A Return in an address bar opens a plain web address without one, as "open example.com" does. Nor does a button he has named, whatever it does: that is his to know. It asks all the same where its name
     says that it sends, pays, deletes, replies or signs in, because the voice may be anybody's; where it is a program or a
     link that leads to another app; in the system's own dialogs; and in the places where a key can run something also if it
-    says "OK", "Run" or "Allow". Where the fast model would be asked, he is.
+    says "OK", "Run" or "Allow". Where the fast model would be asked, he is: about a Return in a field of several lines,
+    say, because in a chat it sends, but not where the field is called a search, as Google's own is.
   - *What no rule can see*, and is accepted: a thing that Accessibility has no name for; an app missing from the lists of
     places and of password managers; a link or a label that does not say in English or Russian what it does; the name a
     page gives a button or a field, which the fast model reads; a page that shows another row in the element of the last
