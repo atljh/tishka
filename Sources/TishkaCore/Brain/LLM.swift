@@ -21,6 +21,8 @@ public struct LLMCapabilities: Sendable, Equatable {
     public var streams: Bool
     /// A sentence for the user when the provider cannot be used right now (no key, server not running). nil: ready.
     public var problem: String?
+    /// It can work on the Mac: it sees the screen and says what to do there.
+    var hasHands: Bool { problem == nil && images && tools }
     public init(provider: LLMProviderID, images: Bool, tools: Bool, streams: Bool = false, problem: String? = nil) {
         self.provider = provider; self.images = images; self.tools = tools; self.streams = streams; self.problem = problem
     }

@@ -23,10 +23,15 @@ extension HandsEngine {
         }
         try await setup(run, needScreen: true)
         try await prepare(run)
-        desktop.begin(onStop: { [weak self] in self?.stop() }, onAct: { [weak run] in run?.cut?(true) })
-        run.acts = desktop.user.acts   // it counts anew
+        watch(run)
         status(tr("On it", "Приступаю"))
         return try await loop(run)
+    }
+
+    /// From here on Esc twice stops him, and whatever the user does themselves cuts short what his hands are at.
+    func watch(_ run: HandsRun) {
+        desktop.begin(onStop: { [weak self] in self?.stop() }, onAct: { [weak run] in run?.cut?(true) })
+        (run.acts, run.agreed) = (desktop.user.acts, 0)   // it counts anew
     }
 
     // MARK: - Permissions

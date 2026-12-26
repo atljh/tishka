@@ -53,8 +53,7 @@ import CoreGraphics
         if let obstacle { return HandsReply(obstacle) }
         let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), asked: text, own: true) { try await self.instantly(steps, $0) }
         // Nothing has happened yet, and a model that sees the screen may know what is meant.
-        if outcome.lost, outcome.actions.isEmpty, case let can = await ((llm as? LLMRouter)?.current() ?? llm).capabilities(),
-           can.problem == nil, can.images, can.tools { return nil }
+        if outcome.lost, outcome.actions.isEmpty, await ((llm as? LLMRouter)?.current() ?? llm).capabilities().hasHands { return nil }
         return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."))
     }
 
@@ -106,9 +105,9 @@ import CoreGraphics
         }
         return await lifecycle(task, asked: asked, own: false) { run in
             if let commands = InstantCommand.steps(task), let steps = await self.resolve(commands) {
-                _ = await self.choose(run)
+                let can = await self.choose(run)
                 run.instant = true
-                do { return try await self.instantly(steps, run) } catch let error where !run.lost { throw error } catch { run.instant = false }
+                do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch { (run.instant, run.lost) = (false, false) }
             }
             return try await self.model(run)   // where the rest is not what it is called, it takes somebody who sees it
         }

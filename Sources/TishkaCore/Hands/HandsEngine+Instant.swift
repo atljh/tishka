@@ -41,39 +41,41 @@ extension HandsEngine {
 
     /// The steps of one sentence, each as soon as the last one shows.
     func instantly(_ steps: [InstantStep], _ run: HandsRun) async throws -> HandsOutcome {
-        if steps.count > 1 {   // Esc twice stops him on the way, and so does whatever the user does themselves
-            desktop.begin(onStop: { [weak self] in self?.stop() }, onAct: { [weak run] in run?.cut?(true) })
-        }
+        // What they said is meant for the app they are in, and the first time they go to System Settings to allow it.
+        let there = desktop.frontApp()
+        if steps.contains(where: { $0.action?.isForNoApp != true }) { try await setup(run, needScreen: false) }
         run.acts = desktop.user.acts
+        // A long text takes a while, and so do several steps: Esc twice stops him, and so does whatever the user does themselves.
+        let types = if case .type = steps[0].command { true } else { false }
+        if types || steps.count > 1 { watch(run) }
         var last: HandsAction?, sentence = ""
         for (index, step) in steps.enumerated() {
+            if let last { try await settle(after: last, before: step.action ?? .pressElement(0), run) }
             try alone(run)
             run.goesNoFurther = index == steps.count - 1
             let action: HandsAction
-            switch step.action {
-            case .open?, .quitApp?:
-                // These need no permission at all, work in no app and never show the drop.
+            if let known = step.action, known.isForNoApp {
                 run.app = nil
-                action = step.action!
-            default:
-                // Everything else needs Accessibility only.
-                try await setup(run, needScreen: false)
-                if let last { try await settle(after: last, before: step.action ?? .pressElement(0), run) }
+                action = known
+            } else {
                 let opened = if case .open? = last { true } else { false }
-                if !opened { run.app = nil }   // whichever is in front by now
+                if !opened { run.app = last == nil ? there : nil }   // after a press it is whichever is in front by now
                 try await prepare(run)
                 action = if let known = step.action { known } else { try await find(step.command, run, opened: opened, waits: index > 0) }
             }
-            let did = try await perform(HandsCall(tool: "a quick command", action: action, say: "", label: "a quick command"), run)
+            // For the model that may have to go on from here.
+            let what = action.text.map { "type \($0.clipped(300).jsonQuoted)" } ?? HandsDoing.phrase(action, element: element(of: action, run))
+            let did = try await perform(HandsCall(tool: "a quick command", action: action, say: "", label: what), run)
             run.history.did(step: 0, did.line, risk: HandsStepText.riskLine(tool: "a quick command", action: action, failed: did.failed))
             if did.declined { return ended(run, .stopped, declined(action)) }
             if let error = did.error {
-                run.lost = step.command.looks && !error.refused
+                try alone(run)
                 switch action {
                 case .open: throw error   // these are worded for the user, and most of the others for a model
                 case .quitApp(let app): throw HandsError(tr("\(app) didn't take my request to quit.", "\(app) не ответил на просьбу закрыться."))
                 default:
                     if error.refused, run.acted.isEmpty { return ended(run, .stopped, error.message) }
+                    run.lost = !error.refused && (step.command.looks || !run.own)
                     throw error.refused ? error : HandsError(tr("That didn't work.", "Не получилось."))
                 }
             }
@@ -86,7 +88,9 @@ extension HandsEngine {
     /// Throws when the task is over, or when the user has begun to do something themselves.
     private func alone(_ run: HandsRun) throws {
         try checkpoint(run)
-        guard desktop.user.acts == max(run.acts, run.agreed) else { throw HandsError(tr("You took over, so I stopped.", "Вы взялись сами, поэтому я остановился.")) }
+        guard desktop.user.acts != max(run.acts, run.agreed) else { return }
+        run.lost = !run.own   // a task waits until they are finished, and goes on with the model
+        throw HandsError(tr("You took over, so I stopped.", "Вы взялись сами, поэтому я остановился."))
     }
 
     private func declined(_ action: HandsAction) -> String {

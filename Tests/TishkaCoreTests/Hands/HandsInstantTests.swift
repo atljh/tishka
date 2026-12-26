@@ -160,6 +160,7 @@ import Testing
         rig.desktop.refuse = { _ in "no key in the layout" }
         #expect(await rig.tell("next tab") == "That didn't work.")
         #expect(rig.events.isEmpty)
+        rig.llm.can(problem: "Add a key first.")   // otherwise it would go on from here
         let outcome = await rig.engine.run(task: "next tab")
         #expect(outcome.state == .failed && outcome.error == "That didn't work.")
         #expect(rig.last?.mood == .failed && rig.last?.turnEnded == true && rig.last?.text == "That didn't work.")
@@ -365,6 +366,50 @@ import Testing
         rig.desktop.during = { [rig] _ in rig.desktop.user.acts += 1 }
         #expect(await rig.tell("press One and press Two") == "You took over, so I stopped. Before that I did: Pressing “One”.")
         #expect(rig.desktop.inputs.count == 1)
+        // Also while he only waits for what he did to show, and while he looks at what is there.
+        rig.desktop.during = { _ in }
+        rig.desktop.whileInspecting = { [rig] in if rig.desktop.inputs.count == 2 { rig.desktop.user.acts += 1 } }
+        #expect(await rig.tell("press One and press Tab")?.hasPrefix("You took over") == true && rig.desktop.inputs.count == 2)
+        rig.desktop.whileInspecting = {}
+        rig.desktop.whileReading = { [rig] in rig.desktop.user.acts += 1 }
+        #expect(await rig.tell("press One and press Two") == "You took over, so I stopped." && rig.desktop.inputs.count == 2)
+    }
+
+    /// The model waits until their hands are still, and looks at what they have done.
+    @Test func aModelsTaskGoesOnWithTheModelThen() async {
+        rig.show(fiveLinks)
+        rig.desktop.during = { [rig] _ in if rig.desktop.inputs.isEmpty { rig.desktop.user.acts += 3 } }
+        rig.llm.then(.calls(Tool.press(3)), .says("Both are pressed."))
+        let outcome = await rig.engine.run(task: "press Item 2 and press Item 3")
+        #expect(outcome == HandsOutcome(state: .done, actions: ["Pressing “Item 2”", "Pressing “Item 3”"], notes: ["Both are pressed."], app: "TextEdit"))
+        #expect(rig.llm.requests.count == 2 && rig.desktop.inputs.count == 2)
+    }
+
+    /// Until he may use the Mac nothing is done, and he does not begin with half of it. What they said was for the app they
+    /// were in, and to allow it they have gone to System Settings.
+    @Test func whatHeIsAllowedOnTheWayIsAskedForFirst() async {
+        rig.show([button(1, "Save")])
+        rig.desktop.granted = SetupState(accessibility: false, screen: true)
+        rig.answers = [true]
+        async let reply = rig.tell("press Save and press cmd+w")
+        await rig.eventually("he waits for it") { rig.clock.waits.contains { abs($0 - HandsLimits.permissionPoll) < 0.001 } }
+        rig.desktop.front = HandsApp(name: "System Settings", bundleID: "com.apple.systempreferences", pid: 88)
+        rig.desktop.granted.accessibility = true
+        #expect(rig.desktop.inputs.isEmpty)
+        rig.clock.advance(by: HandsLimits.permissionPoll)
+        #expect(await reply == "Done.")
+        #expect(rig.questions == ["You are in System Settings now. Go back to TextEdit and carry on?"] && rig.desktop.active?.name == "TextEdit")
+        #expect(rig.desktop.meant == ["TextEdit", "TextEdit"])
+        // What opens an app first needs nobody to go back.
+        let other = Rig()
+        other.desktop.granted = SetupState(accessibility: false, screen: true)
+        other.desktop.opens = HandsApp(name: "Notes", bundleID: "com.apple.Notes", pid: 3)
+        async let opened = other.tell("open Notes and press cmd+n")
+        await other.eventually("he waits for it") { other.clock.waits.contains { abs($0 - HandsLimits.permissionPoll) < 0.001 } }
+        #expect(other.desktop.opened.isEmpty)
+        other.desktop.granted.accessibility = true
+        other.clock.advance(by: HandsLimits.permissionPoll)
+        #expect(await opened == "Done." && other.questions.isEmpty && other.desktop.meant == ["Notes"])
     }
 
     @Test func aNoEndsTheSentence() async {
@@ -383,7 +428,35 @@ import Testing
         let outcome = await rig.engine.run(task: "press Item 2 and press the gear")
         #expect(outcome.state == .done && outcome.actions == ["Pressing “Item 2”", "Pressing “Item 3”"] && outcome.notes.last == "I pressed the third one, that is it.")
         #expect(rig.llm.requests.count == 2 && rig.llm.text(1).contains("0. pressed link \"Item 2\""))
-        #expect(rig.last?.icon == nil, "a model was at it")
+        #expect(rig.last?.icon == nil && !outcome.lost, "a model was at it")
+        // It reads the whole of what was typed.
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "")
+        rig.llm.then(.says("It is there."))
+        #expect(await rig.engine.run(task: "type buy milk and eggs, bread, butter and cheese then press the gear").state == .done)
+        #expect(rig.llm.text(3).contains("0. type \"buy milk and eggs, bread, butter and cheese\": ok"))
+    }
+
+    /// He asked, and clicking Allow was the user's third act: the model is not to take that for somebody at the mouse for ever.
+    @Test func aYesOnTheWayIsForgottenOnceTheModelGoesOn() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.show([button(1, "Send")])
+        rig.onQuestion = { [rig] confirm in
+            rig.desktop.user.acts += 3
+            rig.engine.answer(confirm.id, approved: true)
+        }
+        rig.llm.then(.calls(Tool.key("cmd+w")), .says("Closed."))
+        #expect(await rig.engine.run(task: "press Send and press Archive").state == .done)
+        #expect(rig.desktop.inputs == [.pressElement(1), .key(KeyCombo(modifiers: .command, key: "w"), repeats: 1)] && rig.llm.requests.count == 2)
+    }
+
+    @Test func aKeyThatDidNotGetThereIsTriedByTheModel() async {
+        rig.desktop.refuse = { [rig] _ in rig.llm.requests.isEmpty ? "the keys did not get there" : nil }
+        rig.llm.then(.calls(Tool.key("cmd+n")), .says("There it is."))
+        #expect(await rig.engine.run(task: "press cmd+n").state == .done)
+        #expect(rig.desktop.inputs.count == 1 && rig.llm.text(1).contains("0. Pressing cmd+n: failed (the keys did not get there)"), "\(rig.llm.text(1))")
+        // Their own word has nobody to go on with it.
+        rig.desktop.refuse = { _ in "the keys did not get there" }
+        #expect(await rig.tell("press cmd+n") == "That didn't work." && rig.llm.requests.count == 2)
     }
 
     // MARK: - Mac commands
