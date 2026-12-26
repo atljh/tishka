@@ -326,9 +326,9 @@ def main():
         assert source.read_text().count(line) == 1
         source.write_text(source.read_text().replace(line, "run.checks = true"))
         # Nor would a local model's hands be asked without its chat.
-        source, line = pathlib.Path("Sources/TishkaCore/Brain/Brain.swift"), "!tools.isEmpty, abilities.provider != .local, InstantCommand"
+        source, line = pathlib.Path("Sources/TishkaCore/Brain/Brain.swift"), "!tools.isEmpty, abilities.provider != .local, await isForHands"
         assert source.read_text().count(line) == 1
-        source.write_text(source.read_text().replace(line, "!tools.isEmpty, InstantCommand"))
+        source.write_text(source.read_text().replace(line, "!tools.isEmpty, await isForHands"))
         sys.exit(0 if answer else "nobody answers")
     threading.Thread(target=model.talk.tell, daemon=True).start()
     signal.signal(signal.SIGALRM, lambda *_: sys.exit("out of time"))
