@@ -90,6 +90,13 @@ import os
         for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular { app.hide() }
     }
 
+    func placeWindow(_ place: WindowPlace) async -> Bool {
+        guard let app = NSWorkspace.shared.frontmostApplication, let top = NSScreen.screens.first?.frame.maxY else { return false }
+        // What the menu bar and the Dock leave of each screen, counted from the top as Accessibility does.
+        let screens = NSScreen.screens.map { CGRect(x: $0.visibleFrame.minX, y: top - $0.visibleFrame.maxY, width: $0.visibleFrame.width, height: $0.visibleFrame.height) }
+        return await offMain { [pid = app.processIdentifier] in AccessibilityReader.put(place, windowOf: pid, on: screens) }
+    }
+
     func setSound(_ sound: MacCommand.Sound) async throws -> Int? {
         func ask(_ lines: String...) async throws -> Int? {
             Int(try await Self.run("/usr/bin/osascript", (lines + ["output volume of (get volume settings)"]).flatMap { ["-e", $0] }).trimmingCharacters(in: .whitespacesAndNewlines))

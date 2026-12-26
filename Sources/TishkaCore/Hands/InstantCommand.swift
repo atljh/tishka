@@ -13,6 +13,8 @@ public enum InstantCommand: Sendable, Equatable {
     case window(String)
     /// Word for word: into the field of that name, or into what has the keyboard.
     case type(String, into: String?)
+    /// What the Mac does by itself, in a row with others: "next song and volume 30".
+    case mac(MacCommand)
 
     /// It has to be found on the screen first.
     var looks: Bool {
@@ -21,6 +23,7 @@ public enum InstantCommand: Sendable, Equatable {
         default: false
         }
     }
+    var byMac: MacCommand? { if case .mac(let command) = self { command } else { nil } }
 
     /// A sentence that is nothing but such commands, one after the other: "open Notes and press cmd+n". nil: it is none, or
     /// only a part of it is one ("open Calendar and move standup to 3"), and that is for a model.
@@ -83,11 +86,14 @@ public enum InstantCommand: Sendable, Equatable {
     }
     private static let goesOn = HandsPattern(#"\b(?:and|then|or|the|an?|to|on|in|и|а|или|затем|потом|в|во|на|с|по)$"#)
 
-    /// One of them, or a few words that take several: "press Tab three times", "new note".
+    /// One of them, or a few words that take several: "press Tab three times", "new note", "Safari on the left".
     static func match(_ text: String) -> [InstantCommand]? {
         let t = MacCommand.bare(text)
         if newNote.matches(t) { return [.open("Notes"), shortcut(.command, "n")] }
         if let what = onPage.groups(t)?.dropFirst().compactMap({ $0 }).first, let words = typed(what, into: nil) { return [shortcut(.command, "f"), words] }
+        if let command = MacCommand.match(text), command.joins { return [.mac(command)] }
+        if let m = aside.groups(t), let what = m[1] ?? m[3], let side = (m[2] ?? m[4]).flatMap(WindowPlace.init(said:)) { return [.open(what), .mac(.place(side))] }
+        if let m = beside.groups(t), let one = m[1] ?? m[3], let other = m[2] ?? m[4] { return [.open(one), .mac(.place(.left)), .open(other), .mac(.place(.right))] }
         guard let m = again.groups(t), let one = m[1].flatMap(one), one.canRepeat else { return one(text).map { [$0] } }
         let times = m[2].map { SpokenName.number($0) ?? 0 } ?? (m[3] == nil ? 3 : 2)
         return (1...20).contains(times) ? Array(repeating: one, count: times) : nil
@@ -100,6 +106,13 @@ public enum InstantCommand: Sendable, Equatable {
     }
     private static let again = HandsPattern(#"^(.+?)\s+(?:(\S+)\s+(?:times|раза?)|(twice|дважды)|thrice|трижды)$"#)
     private static let newNote = HandsPattern(#"^(?:(?:make |create |start )?(?:a )?new note|(?:make|create|start) a note|нов(?:ая|ую) заметк[ау]|(?:создай|сделай|начни|добавь) (?:новую )?заметку)$"#)
+
+    /// An app and where its window goes. "Press the button on the right" names no app.
+    private static let aside = HandsPattern(
+        #"^(?!(?:press|click|tap|hit|choose|select|type|scroll|look|go|turn)\b)(?:(?:put|move|place|snap|tile|open|show) )?(?:the )?(.+?) (?:to|on) the (left|right)(?: (?:half|side))?(?: of the screen)?$"#
+            + #"|^(?!(?:наж|жм|клик|щ[её]лк|тапн|ткн|выб|введ|напеч|прокр|лист|посм|повер)\w+)(?:(?:поставь|перемести|помести|размести|открой|покажи) )?(.+?) (слева|справа|влево|вправо)$"#)
+    private static let beside = HandsPattern(
+        #"^(?:(?:put|open|show|place|tile|arrange) )?(.+?) and (.+?) side by side$|^(?:(?:открой|поставь|покажи|размести|расположи) )?(.+?) и (.+?) (?:рядом|бок о бок)$"#)
 
     /// Only where words are meant: "find the cheapest one on this page" takes a model.
     private static let onPage = HandsPattern(
@@ -242,8 +255,8 @@ public enum InstantCommand: Sendable, Equatable {
         (#"(?:open )?(?:a )?new window|(?:(?:открой|создай) )?новое окно"#, shortcut(.command, "n")),
         (#"close (?:the |this )?(?:current )?window|закр(?:ой|ыть) (?:это |текущее )?окно"#, .window("AXCloseButton")),
         (#"minimi[sz]e(?: (?:the |this )?(?:current )?window)?|сверни(?:ть)?(?: (?:это |текущее )?окно)?"#, .window("AXMinimizeButton")),
-        (#"(?:(?:enter|exit|leave|toggle|go|make (?:it|(?:the|this) window)) )?full ?screen(?: mode)?|maximi[sz]e(?: (?:the |this )?window)?|(?:включи )?полноэкранный режим"#
-            + #"|(?:(?:разверни|раскрой) )?(?:окно )?(?:(?:на|во) весь|(?:на )?полный) экран|разверни(?: (?:это )?окно)?|выйди из (?:полноэкранного режима|полного экрана)"#,
+        (#"(?:(?:enter|exit|leave|toggle|go|make (?:it|(?:the|this) window)) )?full ?screen(?: mode)?|(?:включи )?полноэкранный режим"#
+            + #"|(?:(?:разверни|раскрой) )?(?:окно )?(?:(?:на|во) весь|(?:на )?полный) экран|выйди из (?:полноэкранного режима|полного экрана)"#,
          .window("AXFullScreenButton")),
         (#"mission control|show (?:me )?all (?:(?:the|my|open) )*windows|покажи все (?:открытые )?окна"#, .open("Mission Control")),
         (#"(?:go )?back|(?:(?:вернись|перейди|иди) )?назад"#, shortcut(.command, "[")),

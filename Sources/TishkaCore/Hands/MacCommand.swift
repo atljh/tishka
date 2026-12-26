@@ -7,12 +7,22 @@ public enum MacCommand: Sendable, Equatable {
     case dark, light, toggleDark, hideIcons, showIcons, desktop
     case music(Music)
     case sound(Sound)
+    /// The window in front.
+    case place(WindowPlace)
     case port(Int)
     case stopPort(Int)
 
     public enum Music: String, Sendable, Equatable { case play, pause, next, previous }
     /// How loud the Mac is; a level is in hundredths.
     public enum Sound: Sendable, Equatable { case louder, quieter, off, on, level(Int) }
+
+    /// May stand in a row with others. The rest end what he is at, ask, or have something to tell.
+    var joins: Bool {
+        switch self {
+        case .lock, .screenText, .screenCode, .sleepDisplay, .emptyTrash, .port, .stopPort: false
+        default: true
+        }
+    }
 
     /// nil: not one of them. "stop" alone is deliberately none (it may be meant for Tishka), and a
     /// port outside 1...65535 is no command at all.
@@ -65,6 +75,14 @@ public enum MacCommand: Sendable, Equatable {
         (HandsPattern(#"^toggle dark mode$|^(?:переключи|смени) (?:тему|оформление|темн(?:ую тему|ый режим))$"#), just(.toggleDark)),
         (HandsPattern(#"^(?:hide|clean up) (?:the |my )?desktop(?: icons)?$|^(?:скрой|спрячь|убери) (?:значки|иконки)(?: (?:с|на) рабоче(?:го|м) стол[ае])?$"#), just(.hideIcons)),
         (HandsPattern(#"^show (?:the |my )?desktop icons$|^(?:покажи|верни) (?:значки|иконки)(?: (?:с|на) рабоч(?:его|ем|ий) стола?е?)?$"#), just(.showIcons)),
+        (HandsPattern(#"^(?:(?:put|move|place|snap|tile|send|push) )?(?:it|(?:(?:the|this|my) )?window) (?:over )?(?:(?:to|on|in|at) the )?(left|right|top|bottom)(?: (?:half|side|edge))?(?: of (?:the|my) screen)?$"#
+            + #"|^(?:snap|tile) (?:to the )?(left|right)$|^(left|right|top|bottom) half(?: of the screen)?$"#
+            + #"|^(?:(?:поставь|перемести|передвинь|сдвинь|подвинь|прижми|отправь|помести) )?(?:(?:это |текущее )?окно|его) (?:(?:на|в|к) )?"#
+            + #"(влево|слева|лев\w+|вправо|справа|прав\w+|наверх|вверх|сверху|верхн\w+|вниз|снизу|нижн\w+)(?: (?:половин[уае]|сторон[уе]|кра[юй]|часть))?(?: экрана)?$"#
+            + #"|^(?:на |в )?((?:лев|прав|верхн|нижн)\w+) половин[ауе](?: экрана)?$"#), { $0.flatMap(WindowPlace.init(said:)).map { .place($0) } }),
+        (HandsPattern(#"^maximi[sz]e(?: (?:it|(?:(?:the|this|my) )?window))?$|^fill the screen$|^(?:разверни|раскрой)(?: (?:это )?окно)?$"#), just(.place(.full))),
+        (HandsPattern(#"^cent(?:er|re)(?: (?:it|(?:(?:the|this|my) )?window))?$|^(?:put|move|place) (?:it|(?:the|this) window) in the (?:middle|cent(?:er|re))(?: of the screen)?$"#
+            + #"|^(?:(?:поставь|перемести|помести) )?(?:это )?окно (?:по центру|в центр|посередине)(?: экрана)?$"#), just(.place(.center))),
         (HandsPattern(#"^show (?:me )?(?:the |my )?desktop$|^(?:minimi[sz]e|hide) (?:everything|all(?: (?:the |my )?(?:windows|apps))?)$"#
             + #"|^(?:покажи|показать) (?:мне )?рабочий стол$|^(?:сверни|свернуть|скрой|спрячь) все(?: окна| программы| приложения)?$"#), just(.desktop)),
         (HandsPattern(#"^(?:pause(?: the)?(?: music| song| spotify)?|(?:stop|turn off)(?: the)? (?:music|song|spotify))$"#

@@ -345,6 +345,23 @@ final class AccessibilityReader: @unchecked Sendable {
         return values
     }
 
+    /// Puts the window in front of an app in its place on the screen that has most of it. false: there is none, or it does not move.
+    static func put(_ place: WindowPlace, windowOf pid: pid_t, on screens: [CGRect]) -> Bool {
+        let app = app(pid)
+        guard let window = element(copy(app, kAXFocusedWindowAttribute) ?? copy(app, kAXMainWindowAttribute)) else { return false }
+        func now() -> CGRect? { copy(window, kAXPositionAttribute).flatMap { position in copy(window, kAXSizeAttribute).flatMap { frame(position, $0) } } }
+        func shared(_ screen: CGRect, _ frame: CGRect) -> CGFloat { let part = screen.intersection(frame); return part.width * part.height }
+        guard let was = now(), let screen = screens.max(by: { shared($0, was) < shared($1, was) }) else { return false }
+        var goal = place.frame(of: was, in: screen)
+        func size() { if let value = AXValueCreate(.cgSize, &goal.size) { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value) } }
+        size()
+        // Some keep a least size of their own: then it stands at the edge it was meant for, and not beyond it.
+        var origin = CGPoint(x: max(screen.minX, min(goal.minX, screen.maxX - (now()?.width ?? 0))), y: max(screen.minY, min(goal.minY, screen.maxY - (now()?.height ?? 0))))
+        guard let value = AXValueCreate(.cgPoint, &origin), AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success else { return false }
+        size()   // where it stood there may not have been room for it
+        return true
+    }
+
     private static func app(_ pid: pid_t) -> AXUIElement {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, timeout)

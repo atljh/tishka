@@ -20,7 +20,7 @@ extension HandsEngine {
         var steps: [InstantStep] = []
         for command in commands {
             let action = await resolve(command)
-            guard action != nil || command.looks else { return nil }
+            guard action != nil || command.looks || command.byMac != nil else { return nil }
             steps.append((command, action))
         }
         return steps
@@ -42,7 +42,7 @@ extension HandsEngine {
             // "Type hello in Notes" names a place he would have to go to first.
             if let place = Self.lastPlace.group(1, in: text), await desktop.locateApp(place) != nil { return nil }
             return .type(text)
-        case .press, .window, .type: return nil
+        case .press, .window, .type, .mac: return nil
         }
     }
     private static let lastPlace = HandsPattern(#"\s(?:in|into|в|во)\s+(?:the\s+|приложени[ие]\s+)?(\S+(?:\s\S+){0,2})$"#)
@@ -52,7 +52,7 @@ extension HandsEngine {
     func instantly(_ steps: [InstantStep], _ run: HandsRun, goesOn: Bool = false) async throws -> HandsOutcome {
         // What they said is meant for the app they are in, and the first time they go to System Settings to allow it.
         let there = desktop.frontApp()
-        if steps.contains(where: { $0.action?.isForNoApp != true }) { try await setup(run, needScreen: false) }
+        if steps.contains(where: { $0.command.byMac == nil && $0.action?.isForNoApp != true }) { try await setup(run, needScreen: false) }
         run.acts = desktop.user.acts
         // A long text takes a while, and so do several steps: Esc twice stops him, and so does whatever the user does themselves.
         let types = if case .type = steps[0].command { true } else { false }
@@ -61,6 +61,13 @@ extension HandsEngine {
         for (index, step) in steps.enumerated() {
             if let last { try await settle(after: last, before: step.action ?? .pressElement(0), run) }
             try alone(run)
+            if let command = step.command.byMac {
+                var quotes = false
+                sentence = try await carryOut(command, run.own, &quotes)
+                run.acted.append(sentence)
+                run.history.did(step: 0, sentence, risk: nil)
+                continue
+            }
             run.goesNoFurther = !goesOn && index == steps.count - 1
             let action: HandsAction
             if let known = step.action, known.isForNoApp {
@@ -263,6 +270,16 @@ extension HandsEngine {
         case .desktop:
             mac.showDesktop()
             return tr("There is your desktop.", "Вот рабочий стол.")
+        case .place(let place):
+            guard desktop.permissions().accessibility else {
+                throw HandsError(tr("I can't move windows yet.", "Пока не могу двигать окна.") + " " + Permission.accessibility.allowIt)
+            }
+            // An app that has just been opened may still be bringing its window up.
+            for _ in 0...Int(HandsLimits.coming / HandsLimits.comingPoll) {
+                if await mac.placeWindow(place) { return tr("There it is.", "Готово.") }
+                try await pause(HandsLimits.comingPoll)
+            }
+            throw HandsError(tr("There is no window here that I can move.", "Здесь нет окна, которое я могу передвинуть."))
         case .music(let what):
             guard let musicControl else { return tr("I can't control music yet.", "Я пока не умею управлять музыкой.") }
             guard let track = await musicControl(what.rawValue)?.oneLine.clipped(80), !track.isEmpty else {

@@ -69,6 +69,13 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("Search this page for cats and dogs.", [key("cmd+f"), .type("cats and dogs", into: nil)]), ("find the word price on this page", [key("cmd+f"), .type("price", into: nil)]),
         ("найди на странице слово цена", [key("cmd+f"), .type("цена", into: nil)]), ("найди «Итого» в этом документе и нажми энтер", [key("cmd+f"), .type("Итого", into: nil), key("return")]),
         ("find the cheapest one on this page", nil), ("search this page for my name", nil), ("найди на странице цену", nil), ("search the page", nil),
+        ("next song and volume 30", [.mac(.music(.next)), .mac(.sound(.level(30)))]), ("открой Заметки и сделай потише", [.open("Заметки"), .mac(.sound(.quieter))]),
+        ("Safari on the left and Notes on the right", [.open("Safari"), .mac(.place(.left)), .open("Notes"), .mac(.place(.right))]),
+        ("поставь Сафари слева, а Заметки справа", [.open("Сафари"), .mac(.place(.left)), .open("Заметки"), .mac(.place(.right))]),
+        ("Put Safari and Notes side by side.", [.open("Safari"), .mac(.place(.left)), .open("Notes"), .mac(.place(.right))]),
+        ("открой Сафари и Заметки рядом", [.open("Сафари"), .mac(.place(.left)), .open("Заметки"), .mac(.place(.right))]),
+        ("open Safari and maximize it", [.open("Safari"), .mac(.place(.full))]), ("открой Сафари на весь экран", nil),
+        ("next song and lock the screen", nil), ("press the button on the right", [.press("the button on the right")]), ("scroll to the left", nil), ("turn to the left", nil),
         ("new note", [.open("Notes"), key("cmd+n")]), ("Создай заметку", [.open("Notes"), key("cmd+n")]), ("новая заметка и напечатай молоко", [.open("Notes"), key("cmd+n"), .type("молоко", into: nil)]),
     ] as [(String, [InstantCommand]?)])
     func whatTakesSeveral(said: String, steps: [InstantCommand]?) {
@@ -77,7 +84,7 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
 
     @Test(arguments: [
         "quit", "open", "open Calendar and move standup to 3", "open my email to Ana", "send it", "open terminal in this folder", "press fn+f5",
-        "scroll sideways", "what is open", "reopen Safari", "next", "stop", "press it", "click this", "type my address", "type the password", "type it again",
+        "scroll sideways", "what is open", "reopen Safari", "stop", "press it", "click this", "type my address", "type the password", "type it again",
         "type today's date", "close the tab with the news", "copy the first paragraph", "undo the last three changes", "save it as a PDF",
         "открой почту и напиши Ане", "открой файл в редакторе", "ещё", "дальше", "more", "вкладка", "отмена", "нажми её", "нажми сюда", "напечатай мой адрес",
         "введи пароль", "напечатай текст этого письма", "закрой все окна, кроме этого", "скопируй первый абзац", "сохрани это в папку проекта",
@@ -208,6 +215,10 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("turn the sound off", .sound(.off)), ("sound off", .sound(.off)), ("sound on", .sound(.on)), ("turn the sound back on", .sound(.on)), ("без звука", .sound(.off)), ("сделай звук потише", .sound(.quieter)), ("volume fifty percent", .sound(.level(50))), ("half volume", .sound(.level(50))),
         ("громкость тридцать", .sound(.level(30))), ("звук на половину", .sound(.level(50))), ("громкость сто", .sound(.level(100))), ("громкость на пять", .sound(.level(5))), ("volume purple", nil),
         ("turn off the music", .music(.pause)), ("выключи музыку", .music(.pause)),
+        ("move the window to the left", .place(.left)), ("put it on the right side of the screen", .place(.right)), ("snap left", .place(.left)), ("Top half.", .place(.top)),
+        ("maximize", .place(.full)), ("maximize the window", .place(.full)), ("center the window", .place(.center)), ("window left", .place(.left)),
+        ("окно влево", .place(.left)), ("поставь окно справа", .place(.right)), ("перемести окно в правую половину экрана", .place(.right)), ("левая половина", .place(.left)),
+        ("прижми окно к нижнему краю", .place(.bottom)), ("разверни окно", .place(.full)), ("окно по центру", .place(.center)), ("the window to the left is closed", nil), ("left", nil), ("слева", nil),
         ("show the desktop", .desktop), ("minimize everything", .desktop), ("hide all windows", .desktop), ("покажи рабочий стол", .desktop), ("сверни все окна", .desktop), ("сверни всё", .desktop),
         ("убавь громкость", .sound(.quieter)), ("выключи звук", .sound(.off)), ("верни звук", .sound(.on)), ("звук на 30", .sound(.level(30))),
         ("поставь громкость на 50 процентов", .sound(.level(50))), ("громкость на максимум", .sound(.level(100))),
