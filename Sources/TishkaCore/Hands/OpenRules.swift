@@ -51,6 +51,32 @@ enum OpenRules {
         "yandex": "https://ya.ru", "яндекс": "https://ya.ru", "вконтакте": "https://vk.com", "вк": "https://vk.com",
     ]
 
+    /// The page of System Settings that is called that: "sound settings", «настройки звука». Two are asked for by their bare names.
+    static func settings(_ name: String) -> String? {
+        var words = AppMatch.words(name)
+        let all = words.count
+        words.removeAll { ["settings", "preferences", "настройки", "системные"].contains($0) }
+        let page = words.joined()
+        guard words.count < all || ["wifi", "bluetooth", "вайфай", "блютуз"].contains(page) else { return nil }
+        return pages[page].map { settingsPage + $0 }
+    }
+    private static let settingsPage = "x-apple.systempreferences:com.apple."
+    private static let pages: [String: String] = [
+        "Sound-Settings.extension": "sound audio звука звук", "BluetoothSettings": "bluetooth блютуз блютуза", "wifi-settings-extension": "wifi вайфай вайфая",
+        "Network-Settings.extension": "network сети сеть", "Displays-Settings.extension": "display displays monitor screen экрана дисплея монитора",
+        "Battery-Settings.extension": "battery батареи аккумулятора", "Keyboard-Settings.extension": "keyboard клавиатуры", "Mouse-Settings.extension": "mouse мыши мышки",
+        "Trackpad-Settings.extension": "trackpad трекпада тачпада", "Notifications-Settings.extension": "notification notifications уведомлений",
+        "Wallpaper-Settings.extension": "wallpaper обоев", "Appearance-Settings.extension": "appearance оформления темы",
+        "settings.PrivacySecurity.extension": "privacy security privacysecurity конфиденциальности безопасности приватности",
+        "Accessibility-Settings.extension": "accessibility универсальногодоступа", "Desktop-Settings.extension": "dock desktop desktopdock дока рабочегостола",
+        "Lock-Screen-Settings.extension": "lockscreen экранаблокировки", "Focus-Settings.extension": "focus фокусирования", "systempreferences.GeneralSettings": "general основные",
+        "Software-Update-Settings.extension": "softwareupdate update обновления обновлений", "settings.Storage": "storage хранилища",
+        "Date-Time-Settings.extension": "date time datetime даты времени", "Localization-Settings.extension": "language languageregion языка",
+        "Print-Scan-Settings.extension": "printer printers принтера принтеров", "LoginItems-Settings.extension": "loginitems автозапуска",
+    ].reduce(into: [:]) { pages, page in
+        for name in page.value.split(separator: " ") { pages[String(name)] = page.key }
+    }
+
     private static let folders = [
         "desktop": "Desktop", "documents": "Documents", "downloads": "Downloads", "applications": "Applications",
         "pictures": "Pictures", "music": "Music", "movies": "Movies",
@@ -94,9 +120,9 @@ enum OpenRules {
     // MARK: - Whether it needs a yes
 
     /// A link the model wrote. Its address alone can carry off what he has read, so the quick check hears
-    /// where it leads and how long it is. A mailto: link only makes a draft.
+    /// where it leads and how long it is. A mailto: link only makes a draft, and a page of the settings only shows itself.
     static func link(_ url: String) -> Verdict {
-        if url.lowercased().hasPrefix("mailto:") { return .allow }
+        if url.lowercased().hasPrefix("mailto:") || url.hasPrefix(settingsPage) { return .allow }   // the latter only out of the list above
         let host = URL(string: url)?.host.flatMap { hostName.matches($0) ? $0 : nil }
         return .decide(description: "open a web page on \(host ?? "an unreadable host") (the address is \(url.count) characters long)",
                        fallback: tr("Open \(url.named)?", "Открыть \(url.named)?"))
