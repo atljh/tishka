@@ -124,8 +124,8 @@ import Testing
         defer { button.isEnabled = true }
         #expect(await reader.isOff(1))
         // Only to compare, he looks without giving the numbers to others.
-        _ = await reader.elements(of: me, .called(SpokenName("remember")), display: Offscreen.region)
-        #expect(await reader.elements(of: me, .again, display: Offscreen.region).elements.count >= 4)
+        _ = await found(.called(SpokenName("remember")), by: reader)
+        #expect(await found(.again, by: reader).elements.count >= 4)
         #expect(await reader.inspect(1)?.name == "Remember")
     }
 
