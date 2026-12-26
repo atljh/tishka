@@ -268,8 +268,8 @@ extension HandsEngine {
             try await mac.setDesktopIcons(shown: true)
             return tr("Desktop icons are back.", "Значки снова на рабочем столе.")
         case .desktop:
-            mac.showDesktop()
-            return tr("There is your desktop.", "Вот рабочий стол.")
+            try await mac.showDesktop()
+            return tr("Done.", "Готово.")   // or the windows are back
         case .place(let place):
             guard desktop.permissions().accessibility else {
                 throw HandsError(tr("I can't move windows yet.", "Пока не могу двигать окна.") + " " + Permission.accessibility.allowIt)

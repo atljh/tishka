@@ -225,7 +225,7 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("окно влево", .place(.left)), ("поставь окно справа", .place(.right)), ("перемести окно в правую половину экрана", .place(.right)), ("левая половина", .place(.left)),
         ("прижми окно к нижнему краю", .place(.bottom)), ("разверни окно", .place(.full)), ("окно по центру", .place(.center)), ("the window to the left is closed", nil), ("the window on the right", nil), ("it left", nil), ("его слева", nil), ("окно справа", nil), ("в правой половине", nil),
         ("окно налево", .place(.left)), ("make it fill the screen", .place(.full)), ("left", nil), ("слева", nil),
-        ("show the desktop", .desktop), ("minimize everything", .desktop), ("hide all windows", .desktop), ("покажи рабочий стол", .desktop), ("сверни все окна", .desktop), ("сверни всё", .desktop),
+        ("bring the windows back", .desktop), ("верни окна", .desktop), ("show the desktop", .desktop), ("minimize everything", .desktop), ("hide all windows", .desktop), ("покажи рабочий стол", .desktop), ("сверни все окна", .desktop), ("сверни всё", .desktop),
         ("убавь громкость", .sound(.quieter)), ("выключи звук", .sound(.off)), ("верни звук", .sound(.on)), ("звук на 30", .sound(.level(30))),
         ("поставь громкость на 50 процентов", .sound(.level(50))), ("громкость на максимум", .sound(.level(100))),
         // Not commands.
