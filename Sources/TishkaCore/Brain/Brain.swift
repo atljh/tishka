@@ -189,7 +189,7 @@ public final class Brain: ChatPort {
     private func straight(to hands: any HandsPort, _ turn: Turn, _ llm: any LLMClient, _ reply: Reply) async throws -> String? {
         handsAtWork = true
         let ran = await ChatTools.run(LLMToolCall(id: "", name: ChatTools.useComputer.name, arguments: ["task": .string(turn.words)]),
-                                      asked: turn.words, before: String(memory.lately.joined(separator: "\n").suffix(6000)), with: hands, saying: reply.aloud)
+                                      asked: turn.words, before: lately, with: hands, saying: reply.aloud)
         handsAtWork = false
         turn.lines.append(ran.line)
         turn.steps += ran.steps
@@ -207,6 +207,9 @@ public final class Brain: ChatPort {
         memory.remember(user: turn.user, words: turn.words, said: ran.error != nil ? "(that failed)" : next != nil ? "(stopped)" : reply.said, lines: turn.lines)
         return next
     }
+
+    /// What was said last, for a task in the user's own words: "in Spanish, please" means nothing without it.
+    private var lately: String { String(memory.lately.joined(separator: "\n").suffix(6000)) }
 
     /// What his hands said last is the answer.
     private func answer(with last: String, _ turn: Turn, _ llm: any LLMClient, _ reply: Reply) async throws {
@@ -279,7 +282,7 @@ public final class Brain: ChatPort {
                 try Task.checkCancellation()
                 guard results.count < Brain.callsAtOnce else { results.append(ChatTools.tooMany(call)); continue }
                 handsAtWork = true
-                let ran = await ChatTools.run(call, asked: turn.words, with: hands, saying: reply.aloud)
+                let ran = await ChatTools.run(call, asked: turn.words, before: ChatTools.isAll(call, of: turn.words) ? lately : "", with: hands, saying: reply.aloud)
                 handsAtWork = false
                 results.append(ran.result)
                 // It is the model that wants a picture of the screen, whatever the user has said: they are told, once a turn.

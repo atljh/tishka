@@ -578,6 +578,7 @@ private extension CGRect {
         #expect(panel.isExcludedFromWindowsMenu && panel.animationBehavior == .none)
         #expect(!panel.ignoresMouseEvents)   // never assigned: transparent pixels pass clicks through
         #expect(panel.appearance?.name == .darkAqua)
+        #expect(UserDefaults.standard.object(forKey: "NSAutoFillHeuristicsEnabled") as? Bool == false)
         // AppKit does not get to move it out of the menu bar.
         let high = NSRect(x: 100, y: 100_000, width: 40, height: 24)
         #expect(panel.constrainFrameRect(high, to: NSScreen.screens.first) == high)

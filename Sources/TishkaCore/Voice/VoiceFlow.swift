@@ -61,7 +61,7 @@ import Foundation
         /// What the recogniser has read so far.
         var words: [String] = []
         /// What it opens is on its way.
-        var begun = false
+        var begun = 0
     }
 
     var mic = Mic.closed
@@ -94,6 +94,8 @@ import Foundation
     private var questionInFlight: (any TranscriptSession)?
     /// What was said last, on its way to becoming text and being acted on.
     private var hearing: Task<Void, Never>?
+    /// How many recordings are on that way.
+    private(set) var becoming = 0
 
     var turn = 0
     /// The reply to the current turn is to be read out loud.
@@ -270,11 +272,13 @@ import Foundation
     /// Everything said becomes text at its own pace, and is acted on in the order it was said.
     func inTurn(after before: Task<Void, Never>?, _ session: any TranscriptSession,
                 _ act: @escaping @MainActor (Result<String, VoiceProblem>) async -> Void) -> Task<Void, Never> {
-        run { [self] in
+        becoming += 1
+        return run { [self] in
             let ended = effects.now()
             let result = await session.finish()
             Log.info("voice: became text in \(Int(effects.now().timeIntervalSince(ended) * 1000)) ms")
             await before?.value
+            becoming -= 1
             await act(result)
             reconcile()
         }

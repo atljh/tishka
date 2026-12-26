@@ -16,6 +16,7 @@ import Testing
 
     static let window: NSWindow = {
         NSApplication.shared.finishLaunching()   // a process answers accessibility requests only once it has launched as an app
+        _ = StandInPanel()   // like the app, it has AppKit look for no logins before there is a field
         let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.title = "Hands test"
         window.isReleasedWhenClosed = false

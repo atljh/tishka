@@ -43,6 +43,9 @@ class IslandPanel: NSPanel {
         isExcludedFromWindowsMenu = true
         animationBehavior = .none
         appearance = NSAppearance(named: .darkAqua)
+        // Round a field that has got the keyboard AppKit looks for a login, a moment later, and on macOS 26 that has ended the
+        // app: by then the field was in no window on the screen. It reads this once, at the first field of the process.
+        UserDefaults.standard.register(defaults: ["NSAutoFillHeuristicsEnabled": false])
     }
 
     override var canBecomeKey: Bool { wantsKeyboard }

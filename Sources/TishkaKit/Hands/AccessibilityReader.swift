@@ -348,7 +348,7 @@ final class AccessibilityReader: @unchecked Sendable {
         return values
     }
 
-    /// Puts the window in front of an app in its place on the screen that has most of it. false: there is none, or it does not move.
+    /// Puts the window in front of an app in its place on the screen that has most of it. false: there is none, or it stays where it was.
     static func put(_ place: WindowPlace, windowOf pid: pid_t, on screens: [CGRect]) -> Bool {
         let app = app(pid)
         guard let window = element(copy(app, kAXFocusedWindowAttribute) ?? copy(app, kAXMainWindowAttribute)) else { return false }
@@ -366,7 +366,8 @@ final class AccessibilityReader: @unchecked Sendable {
         var origin = CGPoint(x: max(screen.minX, min(goal.minX, screen.maxX - (now()?.width ?? 0))), y: max(screen.minY, min(goal.minY, screen.maxY - (now()?.height ?? 0))))
         guard let value = AXValueCreate(.cgPoint, &origin), AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success else { return false }
         size()   // where it stood there may not have been room for it
-        return true
+        // One that fills the screen says yes to all of it, and does not move.
+        return now().map { abs($0.minX - origin.x) < 2 && abs($0.minY - origin.y) < 2 } == true
     }
 
     private static func app(_ pid: pid_t) -> AXUIElement {

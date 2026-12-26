@@ -299,6 +299,11 @@ until something is clicked, and neither can he. So whenever the panel lets go, i
 free. That is private API, the only one here: it is looked up by name, where it is gone the rest works as
 before, and a test says so. The public way, coming to the front and going back, changes the app in front twice.
 
+Round every field that has got the keyboard AppKit looks for a login form, up to 0.2 s later, and on macOS 26 that has ended
+the app when the field was in no visible window by then: a chat opened and closed at once. Nobody logs in here, so the panel
+switches it off for the whole app before there is any field, by a default that AppKit reads once and does not document,
+`NSAutoFillHeuristicsEnabled`. Where it is unknown nothing changes.
+
 On macOS 27 the menu of the app in front, too, gives the keyboard back to the chat as it closes, and what the user writes
 next would stand there. So, from the moment the panel gets the keyboard until it lets go of it, and at no other time, a
 global monitor tells it that the user has clicked in another app, and it lets go at the click. Measured with real keys:
@@ -507,22 +512,29 @@ them, those in the background included, by their names.
   settings"), else an app, and else a site that everybody calls by it ("YouTube"). Apps are found by their sound too,
   for people say English names in Russian ("дискорд"), but then by the whole name only.
   What the Mac does by itself (music, sound, dark mode, the desktop) stands in one row with the rest; what ends his
-  work, asks or has something to tell does not. "Safari on the left and Notes on the right" opens each and puts its
-  window there: half of what the menu bar and the Dock leave of the screen it is on, through Accessibility and at once,
-  with no mouse. "On the left" is a place, and whoever only answers "the window on the left" moves nothing. Only an app
-  that is called just that goes there: "the text on the left" is not TextEdit. And "it" is a window only behind the
-  opening of one ("open Notes and move it to the left"). By itself it may be a picture in a document: that is for the model.
-  While a sentence is still being said, the app or folder it begins with is opened as soon as something other than "and"
-  follows its name, if it is called just that: only once, only what may be opened without a yes, and no page, which would
-  get a second tab. At its end the whole of it is carried out as ever.
+  work, asks or has something to tell does not. Nor does a bare "play" or "next" behind something else: after "open
+  Keynote" it is for Keynote. "Safari on the left and Notes on the right" opens each and puts its window there: half of
+  what the menu bar and the Dock leave of the screen it is on, through Accessibility and at once, with no mouse.
+  "Maximize Safari" is made the same way. Only the window of that very app is moved, and it is waited for as long as a
+  button in it would be; behind "new window" it is the new one. "On the left" is a place, and whoever only answers "the
+  window on the left" moves nothing. Only an app that is called just that goes there: "the text on the left" is not
+  TextEdit, and "the word on the left", with no verb, is one of the things on the screen. And "it" is a window only behind
+  what brings one up ("open Notes and move it to the left"). By itself it may be a picture in a document: that is for the
+  model.
+  While a sentence is still being said, the app or folder it begins with is opened as soon as the rest can no longer turn
+  out to be about "it" or "them": "open the photos and send them" is about photos, and not about Photos. Only if it is
+  called just that, and only what may be opened without a yes and once more at the end: no page, which would get a second
+  tab, and not Mission Control, which would go away again. Nothing begins before the sentence that came first is done, and
+  where no model has hands, only what is all commands so far. At its end the whole of it is carried out as ever.
   Each of them goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find
   goes to the model, with the record of what is done already, and nothing is done twice; without a model he says what is
   missing. The permission is asked for before the first of them, and not in the middle.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.
-  Every step is a request of its own: the task, what was said just before it, his plan, what he has done, the time, and the
-  screen as it is now. The model keeps nothing else, so what it will need from a screen it leaves goes into the plan.
+  Every step is a request of its own: the task, what was said just before it (unless the chat's model has put the task into
+  words of its own), his plan, what he has done, the time, and the screen as it is now. The model keeps nothing else, so
+  what it will need from a screen it leaves goes into the plan.
   Of the two it goes by the list where they differ: an app says at once what it has changed, and draws it a little later.
   Requests are what takes the time, so there are few of them. What a sentence begins with ("open Notes and …") is open
   before the model is asked, as a command is, if something is called just that: "the photo" is one of the user's, whatever

@@ -9,7 +9,8 @@ public enum AppMatch {
     ///  3. one word of the name is what was said
     ///  4. a slip of the tongue: one letter off from five letters, two from eight
     /// - Parameter whole: only the name itself, or its end at a word, a year or a version behind it aside. For quitting:
-    ///   "close the note" is not Notes, and nothing asks before what the user said himself is done.
+    ///   "close the note" is not Notes, and nothing asks before what the user said himself is done. What is spelled by its
+    ///   sound may still have a slip in it: «текст эдит».
     public static func pick<T>(_ said: String, among candidates: [(name: String, value: T)], whole: Bool = false) -> T? {
         // As it was said first: Apple's apps go by their Russian names on a Mac in Russian, and by the English ones elsewhere.
         var want: String? = flat(said), heard = false, tried: Set<String> = []
@@ -40,7 +41,7 @@ public enum AppMatch {
         return first { $0.flat == want }
             ?? (heard ? nil : first { !whole && $0.flat.hasPrefix(want) || ($0.flat.hasSuffix(want) && $0.words.contains(where: want.hasPrefix)) })
             ?? (whole || heard ? nil : first { $0.words.contains(want) })
-            ?? (!whole && want.count >= 5 ? first { edits($0.flat, want) <= (want.count >= 8 ? 2 : 1) } : nil)
+            ?? ((heard || !whole) && want.count >= 5 ? first { edits($0.flat, want) <= (want.count >= 8 ? 2 : 1) } : nil)
     }
 
     /// "Close it" points at something that only a model can work out. No app is called that, though iTerm begins with it.

@@ -423,7 +423,10 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     func showDesktop() { calls.append("desktop") }
     /// How often there is no window yet.
     var windowless = 0
+    /// Runs each time a window is to be put somewhere.
+    var whilePlacing: (WindowPlace) -> Void = { _ in }
     func placeWindow(_ place: WindowPlace) async -> Bool {
+        whilePlacing(place)
         windowless -= 1
         if windowless < 0 { calls.append("window \(place)") }
         return windowless < 0

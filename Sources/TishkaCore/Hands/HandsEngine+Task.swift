@@ -5,6 +5,9 @@ import CoreGraphics
 
 // A task the model carries out: permissions, then one fresh request per step.
 extension HandsEngine {
+    /// What the model that is chosen now can do.
+    func hands() async -> LLMCapabilities { await ((llm as? LLMRouter)?.current() ?? llm).capabilities() }
+
     /// Which model it is from here to the end, and what that one can do.
     func choose(_ run: HandsRun) async -> LLMCapabilities {
         run.llm = await (llm as? LLMRouter)?.current() ?? llm
