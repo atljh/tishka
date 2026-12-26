@@ -1,0 +1,1 @@
+{"text": "", "calls": [{"name": "press_element", "arguments": {"element": 4, "say": "Step 1: Skipping iCloud syncing"}}, {"name": "key", "arguments": {"keys": "cmd+n", "repeat": 1, "say": "Step 2: Starting a new reminder"}}, {"name": "type", "arguments": {"text": "Call the dentist", "say": "Step 2: Typing the reminder"}}]}
