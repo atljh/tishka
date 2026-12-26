@@ -610,7 +610,7 @@ import Testing
         #expect(rig.last?.icon == nil && rig.desktop.meant == ["Notes"], "a model was at it")
         // The rest reads like a command as well, and there is no app called "text".
         rig.desktop.opened = []
-        for task in ["Open Notes and center the text", "open Notes and maximize the image"] { _ = await rig.engine.run(task: task) }
+        for task in ["Open Notes and center the text", "open Notes and move text to the left"] { _ = await rig.engine.run(task: task) }
         #expect(rig.desktop.opened.count == 2 && rig.llm.requests.count == 4)
         (rig.desktop.opened, rig.desktop.meant) = ([.path("")], [])
         // Of what is no app, and of what opens nothing, only the model can tell.

@@ -514,7 +514,8 @@ them, those in the background included, by their names.
   opened goes into the page and not into the address above it. A picture of the screen that is to be pasted goes to the
   clipboard, and he waits for it, or something old would be pasted.
   "Google cats" and "open YouTube and search for cats" are one address each, made of the very words, and a link opens in
-  the browser that is in front. What they want open is a page of System Settings if it is called that ("the Sound
+  the browser that is in front. "Open Safari and find cats" is a search there, unless it is for what a browser has itself
+  (a tab, a bookmark, a button). What they want open is a page of System Settings if it is called that ("the Sound
   settings"), else an app, and else a site that everybody calls by it ("YouTube"). Apps are found by their sound too,
   for people say English names in Russian ("дискорд"), but then by the whole name only.
   What the Mac does by itself (music, sound, dark mode, the desktop) stands in one row with the rest; what ends his

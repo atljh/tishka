@@ -95,6 +95,7 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("поставь Сафари слева, а Заметки справа", [.open("Сафари", whole: true), .mac(.place(.left)), .open("Заметки", whole: true), .mac(.place(.right))]),
         ("Put Safari and Notes side by side.", [.open("Safari", whole: true), .mac(.place(.left)), .open("Notes", whole: true), .mac(.place(.right))]),
         ("открой Сафари и Заметки рядом", [.open("Сафари", whole: true), .mac(.place(.left)), .open("Заметки", whole: true), .mac(.place(.right))]),
+        ("сделай сафари слева", [.open("сафари", whole: true), .mac(.place(.left))]),
         ("сафари слева заметки справа", [.open("сафари", whole: true), .mac(.place(.left)), .open("заметки", whole: true), .mac(.place(.right))]),
         ("put Safari left and Notes right", nil), ("put Safari left and Notes to the right", [.open("Safari", whole: true), .mac(.place(.left)), .open("Notes", whole: true), .mac(.place(.right))]),
         ("поставь рядом Сафари и Заметки", [.open("Сафари", whole: true), .mac(.place(.left)), .open("Заметки", whole: true), .mac(.place(.right))]),
@@ -142,7 +143,10 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         "загугли выделенное", "загугли что у меня в буфере", "загугли название этой песни", "загугли адрес из последнего письма", "загугли моё имя", "найди в сети принтер",
         "Google is down", "Google released a new phone today", "Google won't open", "google me a recipe",
         "open YouTube and close this tab",
-        "нажми кнопку", "нажми на ссылку", "открой Safari найди билеты до Праги", "загугли рецепт борща и сохрани в заметки", "google hotels in Sofia, then book the cheapest", "открой ютуб, найди котов и включи первое видео", "open YouTube and find it", "найди письмо от Ани", "найди в почте счёт", "youtube",
+        // What a browser has itself, and what takes more than a search.
+        "open Safari and find the settings", "открой Safari и найди вкладку с почтой", "find the word milk in Safari", "open Chrome and find out who won", "open Google and find out who won",
+        "open Safari and find my flight", "открой хром и найди это", "найди билеты в оперу", "open Safari, find cats and play the first video", "выйди из системы", "show me where the settings are", "покажи мне, где настройки",
+        "нажми кнопку", "нажми на ссылку", "загугли рецепт борща и сохрани в заметки", "google hotels in Sofia, then book the cheapest", "открой ютуб, найди котов и включи первое видео", "open YouTube and find it", "найди письмо от Ани", "найди в почте счёт", "youtube",
     ])
     func whatIsLeftToAModel(said: String) {
         #expect(InstantCommand.steps(said) == nil)
@@ -158,6 +162,11 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("открой Заметки, нажми Command N и напечатай молоко", [.open("Заметки"), key("cmd+n"), .type("молоко", into: nil)]),
         ("нажми Сохранить", [.press("Сохранить")]), ("прокрути вниз", [.scroll(.down, amount: 6)]), ("закрой окно", [.window("AXCloseButton")]),
         ("google cats and scroll down", [.open("https://www.google.com/search?q=cats"), .scroll(.down, amount: 6)]),
+        ("open Safari and search for cats", [.open("Safari"), .open("https://www.google.com/search?q=cats")]), ("Open the browser and find cats.", [.open("browser"), .open("https://www.google.com/search?q=cats")]),
+        ("открой Safari найди cats", [.open("Safari"), .open("https://www.google.com/search?q=cats")]), ("открой браузер и найди мне там cats", [.open("браузер"), .open("https://www.google.com/search?q=cats")]),
+        ("найди cats в хроме", [.open("хром"), .open("https://www.google.com/search?q=cats")]), ("google cats in Chrome and scroll down", [.open("Chrome"), .open("https://www.google.com/search?q=cats"), .scroll(.down, amount: 6)]),
+        ("найди cats в браузере", [.open("браузер"), .open("https://www.google.com/search?q=cats")]), ("google tickets in opera", [.open("https://www.google.com/search?q=tickets%20in%20opera")]),
+        ("закрой вкладку в хроме", [.open("хром", whole: true), .key(KeyCombo(modifiers: .command, key: "w"))]),
         ("type dear Ana and tell her I am late", [.type("dear Ana and tell her I am late", into: nil)]), ("напечатай привет и сохрани", [.type("привет", into: nil), key("cmd+s")]),
         ("type «hello and send it»", [.type("hello and send it", into: nil)]),
         ("Open Notes, press command n, then type buy milk and eggs.", [.open("Notes"), key("cmd+n"), .type("buy milk and eggs", into: nil)]),
@@ -331,7 +340,7 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("окно налево", .place(.left)), ("make it fill the screen", nil), ("make the window fill the screen", .place(.full)), ("center", nil), ("center it", nil), ("maximize it", nil), ("left", nil), ("слева", nil),
         ("bring the windows back", .desktop), ("верни окна", .desktop), ("show the desktop", .desktop), ("minimize everything", .desktop), ("hide all windows", .desktop), ("покажи рабочий стол", .desktop), ("сверни все окна", .desktop), ("сверни всё", .desktop),
         ("убавь громкость", .sound(.quieter)), ("выключи звук", .sound(.off)), ("верни звук", .sound(.on)), ("звук на 30", .sound(.level(30))),
-        ("поставь музыку на паузу", .music(.pause)), ("поставь на паузу песню", .music(.pause)), ("выруби музыку", .music(.pause)), ("поставь видео на паузу", nil), ("поставь музыку", .music(.play)),
+        ("поставь музыку на паузу", .music(.pause)), ("поставь на паузу песню", .music(.pause)), ("выруби музыку", .music(.pause)), ("вруби музыку", .music(.play)), ("поставь видео на паузу", nil), ("поставь музыку", .music(.play)),
         ("переключи трек", .music(.next)), ("другую песню", .music(.next)), ("верни предыдущую песню", .music(.previous)), ("погромче музыку", .sound(.louder)), ("выруби звук", .sound(.off)),
         ("включи звук обратно", .sound(.on)), ("громкость на минимум", .sound(.level(0))), ("полная громкость", .sound(.level(100))), ("перетащи окно вправо", .place(.right)),
         ("поставь громкость на 50 процентов", .sound(.level(50))), ("громкость на максимум", .sound(.level(100))),
@@ -406,7 +415,7 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         for said in ["search", "the search field", "поиск", "поле поиска"] {
             #expect(SpokenName(said).distance(to: "Search mail", field: true) != nil && SpokenName(said).distance(to: "Search history") == nil, "\(said)")
         }
-        #expect(SpokenName("message").distance(to: "Search messages", field: true) == nil)
+        #expect(SpokenName("message").distance(to: "Search messages", field: true) == nil && SpokenName("search").distance(to: "Name", field: true) == nil)
         #expect(SpokenName("search").distance(to: "Search", field: true)! < SpokenName("search").distance(to: "Search mail", field: true)!)
     }
 

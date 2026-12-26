@@ -58,9 +58,9 @@ public enum InstantCommand: Sendable, Equatable {
         guard let steps = after[0], !closesNew(steps) else { return nil }
         return pictured(steps)
     }
-    /// "Open YouTube and close this tab" would close the one with YouTube in it.
+    /// "Open YouTube and close this tab" would close the one with YouTube in it. «Закрой вкладку в хроме» names an app.
     private static func closesNew(_ steps: [InstantCommand]) -> Bool {
-        zip(steps, steps.dropFirst()).contains { if case .open = $0 { $1 == closeTab } else { false } }
+        zip(steps, steps.dropFirst()).contains { if case .open(_, whole: false) = $0 { $1 == closeTab } else { false } }
     }
     private static let closeTab = shortcut(.command, "w")
     private static func isOpen(_ said: String, _ last: InstantCommand) -> Bool {
@@ -173,6 +173,9 @@ public enum InstantCommand: Sendable, Equatable {
         if newNote.matches(t) { return [.open("Notes"), shortcut(.command, "n")] }
         if let what = onPage.groups(t)?.dropFirst().compactMap({ $0 }).first { return sought(onPage: what).map { [shortcut(.command, "f"), .seek($0)] } }
         if let command = MacCommand.match(text), command.joins { return [.mac(command)] }
+        if let m = inBrowser.groups(t), let browser = m[1] ?? m[4], let words = m[2] ?? m[3], let place = search("загугли \(words)") {
+            return [.open(browser), .open(place)]
+        }
         if let place = search(t) { return [.open(place)] }   // "google hotels next to the station"
         if let m = itsWindow.groups(t)?.dropFirst().compactMap({ $0 }), let open = one(m[0]), open.bringsWindow,
            let place = MacCommand.match("\(m[1]) window\(m[2])") ?? MacCommand.match("\(m[1]) окно\(m[2])"), case .place = place { return [open, .mac(place)] }
@@ -263,7 +266,7 @@ public enum InstantCommand: Sendable, Equatable {
         #"^\#(named.en)(?!the\b)(?:(?:open|show) )?"#
             + #"(?:(?:\#(MacCommand.moves.en)) (.+?) (?:(?:to|on|at) the )?|(.+?) (?:to|on|at) the )(left|right|top|bottom)(?! (?:back|forward|up|down)\b)"#
             + #"(?: (?:half|side))?(?: of the screen)?(?:,? (?:(?:and|end) )?(.+))?$"#
-            + #"|^\#(named.ru)(?:(?:\#(MacCommand.moves.ru)|размести|открой|покажи) )?(?:в )?(.+?) (слева|справа|сверху|снизу|влево|вправо|налево|направо"#
+            + #"|^\#(named.ru)(?:(?:\#(MacCommand.moves.ru)|размести|открой|покажи|сделай) )?(?:в )?(.+?) (слева|справа|сверху|снизу|влево|вправо|налево|направо"#
             + #"|(?:на|в) (?:лев|прав|верхн|нижн)(?:ую|юю|ой|ей)(?: (?:половин|сторон|част)[уеьи])?(?: экрана)?)(?:,? (?:(?:а|и) )?(.+))?$"#)   // she says "and", and he hears "end"
     private static let beside = HandsPattern(
         #"^\#(named.en)(?:(?:put|open|show|place|tile|arrange) )?(?:(.+?) and (.+?) side by side|(.+?) next to (.+))$|^split (?:the )?screen (?:between |with )?(.+?) and (.+)$"#
@@ -340,8 +343,16 @@ public enum InstantCommand: Sendable, Equatable {
     private static let there = "(?:(youtube|ютубе?|ютьюбе?|ютюбе?)|google|гугле?|интернете|the web|the internet)"
     private static let placeFirst = HandsPattern(
         #"^(?:google|(?:за|по|на)гугли|search \#(there) for|(?:найди|поищи)(?: мне)? (?:в|на) \#(there)"#
-            + #"|(?:open|go to|открой|зайди (?:в|на)|перейди (?:в|на)) \#(there)(?:,| and| и)?,?(?: then| потом)? (?:search for|look up|find|найди|поищи)(?: мне)?(?: там)?)\s+(.+)$"#)
+            + #"|(?:open|go to|открой|зайди (?:в|на)|перейди (?:в|на)) \#(there)(?:,| and| и)?,?(?: then| потом)? (?:search for|look up|find(?! out\b)|найди|поищи)(?: мне)?(?: там)?)\s+(.+)$"#)
     private static let placeLast = HandsPattern(#"^(?:(?:найди|поищи)(?: мне)?|search for|look up) (.+) (?:в|на|on) \#(there)$"#)
+    /// "Open Safari and search for cats", «найди котов в хроме». A tab, a button or a word is looked for in the browser itself,
+    /// and «билеты в оперу» are not in Opera.
+    private static let inBrowser = HandsPattern(
+        #"^(?:open|launch|start|go to|switch to|открой|запусти|зайди в|перейди в) (?:the |my )?(\#(browsers)|(?:microsoft )?edge|brave|opera|arc|vivaldi)\w?(?:,| and| end| и)?,?(?: then| потом| затем)? \#(seek)(?: мне)?(?: там)? (.+)$"#
+            + #"|^(?:google|загугли|\#(seek))(?: мне)? (.+) (?:in|в) (?:the |my )?(\#(browsers))\w?$"#)
+    private static let browsers = "browser|safari|(?:google )?chrome|firefox|(?:яндекс )?браузер|сафари|(?:гугл )?хром|файрфокс"
+    private static let seek = #"(?:search for|look up|поищи|(?:find|найди)(?! out\b|(?: мне)?(?: там)?(?: the| my| an?)?(?: \S+)? (?:tabs?|bookmarks?|buttons?|pages?|settings?|history|downloads?"#
+        + #"|extensions?|windows?|links?|files?|words?|phrase|(?:вкладк|закладк|кнопк|страниц|настройк|истори|загрузк|расширени|окн|ссылк|файл|слов|фраз)\w*)\b))"#
     /// What only somebody knows who sees the screen. "This weekend" is one that everybody knows.
     private static let points = HandsPattern(
         #"^(?:it|that|those|them|him|her|me|what (?:i|we|he|she|they)|его|е[её]|их|мне|то,? что)\b"#
@@ -414,7 +425,7 @@ public enum InstantCommand: Sendable, Equatable {
     // MARK: - Everything else
 
     private static let quit = HandsPattern(#"^(?:close|quit|exit)\s+(?:the\s+)?(.+?)(?:\s+app)?$"#)
-    private static let leave = HandsPattern(#"^выйди из (?:приложения |программы )?(.+)$"#)
+    private static let leave = HandsPattern(#"^выйди из (?!системы$)(?:приложения |программы )?(.+)$"#)
     private static let quitRU = HandsPattern(#"^(?:закрой|закрыть|заверши|завершить)\s+(?:приложение\s+|программу\s+)?(.+)$"#)
     private static let quitStops = HandsPattern(#"\b(and|then|to|in|with|tab|window|и|затем|потом|в|с|на|вкладк[уаи]|окн[оа])\b"#)
     /// "The screenshot" is a picture, and no way to Screenshot.
@@ -422,7 +433,7 @@ public enum InstantCommand: Sendable, Equatable {
     private static let openRU = HandsPattern(
         #"^(?:открой|открыть|запусти|запустить|(?:перейди|переключись|вернись|зайди)\s+(?:в|во|на))\s+(?:мне\s+)?(?:приложение\s+|программу\s+|папку\s+|сайт\s+)?(.+)$"#)
     private static let openStops = HandsPattern(#"\b(and|then|to|in|with|full ?screen|и|затем|потом|в|с|на|для)\b|"# + next)
-    private static let show = HandsPattern(#"^show (?:me )?(?:(?:the|my) )?(?!(?:how|what|where|who|when|why|which|all)\b)(.+)$|^покажи (?:мне )?(?!(?:как|что|где|кто|когда|куда|почему|сколько|вс[её])\b)(.+)$"#)
+    private static let show = HandsPattern(#"^show (?:me )?+(?:(?:the|my) )?+(?!(?:how|what|where|who|when|why|which|all)\b)(.+)$|^покажи (?:мне,? )?+(?!(?:как|что|где|кто|когда|куда|почему|сколько|вс[её])\b)(.+)$"#)
     /// "the Calculator app" is Calculator, "the Downloads folder" is Downloads.
     private static let tail = HandsPattern(#"^(.+?)\s+(?:app|folder)$"#)
     private static let turnOn = HandsPattern(#"^(?:включи|включить)\s+(.+)$"#)

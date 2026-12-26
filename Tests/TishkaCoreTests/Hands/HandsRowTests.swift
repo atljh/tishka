@@ -140,6 +140,7 @@ private let safari = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid:
         rig.engine.musicControl = { _, _ in asked += 1; return nil }
         rig.desktop.opens = spotify
         #expect(await rig.tell("open Spotify and play music") == nil && asked > 10, "a model finds the button")
+        #expect(await rig.tell("pause the music and open Zoom") == nil, "or the video that plays somewhere else")
         rig.llm.can(tools: false)
         #expect(await rig.tell("открой Спотифай и включи музыку") == "Nothing is playing in Spotify or Music. Before that I did: Opening Спотифай.")
         (asked, rig.desktop.opens) = (0, safari)
