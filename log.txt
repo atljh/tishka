@@ -147,3 +147,8 @@ Paper cups, a hundred
 1322.18     33 -> after 8.2 s:  show_element {"element": 23, "text": "Нажмите сюда и введите «Wallpaper»", "last": false}
 1325.08     the ring is round #23 textfield 'Search' = None @341,100
 1335.44     34 step: System Settings, 28 elements | 4. show_element {"element":23,"text":"Нажмите сюда и введите «Wallpaper»","last":false}: the user wrote there
+1344.88     34 -> after 9.4 s:  show_element {"element": 7, "text": "Нажмите здесь и выберите картинку", "last": true}
+1345.19     35 chat: к вниз до «Wallpaper»","Showed: Прокрутите чуть вверх: «Wallpaper» над «Notifications»","Showed: Нажмите сюда и введите «Wallpaper»","Showed: Нажмите здесь и выберите картинку"],"notes":["Откройте «Системные настройки»","Прокрутите этот список вниз до «Wallpaper»","Прокрутите чуть вверх: «Wallpaper» над «Notifications»","Нажмите сюда и введите «Wallpaper»","Нажмите здесь и выберите картинку"],"app":"System Settings"}
+1347.86     the ring is round #7 button 'Change the wallpaper, Wallpaper' = None @330,128
+1354.60     35 -> after 9.4 s: Я показал, как поменять картинку: откройте «Системные настройки», найдите «Wallpaper» (он над «Notifications», можно ввести это слово в поиск), а затем нажмите здесь и выберите картинку. 
+1354.61     36 claim: day 26 December 2026, 15:39 (GMT, UTC+0) The Mac is running hot: its processor is maxed out. No coding agent has been active in the last 30 minutes.  The user said: покажи, где поменять картинку рабочего стола  The assistant replied: Я показал, как поменять картинку: откройте «Системные настройки», найдите «Wallpaper» (он над «Notifications», можно ввести это слово в поиск), а затем нажмите здесь и выберите картинку.
