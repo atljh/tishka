@@ -51,7 +51,7 @@ class View:
 
     def read(self, text, picture):
         self.text, self.picture = text, picture
-        front = re.search(r"^Front app: (.*)\. Screen: (\d+)x(\d+) pixels\.$", text, re.M)
+        front = re.search(r"^Front app: (.*)\. Screen: (\d+)x(\d+) pixels\..*$", text, re.M)
         self.front, self.width = front[1], int(front[2])
         self.task = text.split("\n\nYour plan:", 1)[0]
         self.done = text.split("Done so far:\n", 1)[1].split("\n\nFront app:", 1)[0]
