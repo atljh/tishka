@@ -50,10 +50,11 @@ enum ChatTools {
     @MainActor static func run(_ call: LLMToolCall, asked: String, with hands: any HandsPort, saying: @escaping @MainActor (String) -> Void = { _ in }) async -> Ran {
         switch call.name {
         case lookAtScreen.name:
-            guard let picture = await hands.screenshot() else {
-                return failed(call, what: call.name, tr("I am not allowed to look at the screen yet.", "Мне пока нельзя смотреть на экран."))
+            do {
+                return Ran(result: LLMToolResult(id: call.id, parts: [.jpeg(try await hands.screenshot())]), line: "looked at the screen")
+            } catch {
+                return failed(call, what: call.name, (error as? HandsError)?.message ?? tr("I couldn't take a picture of your screen.", "Мне не удалось сделать снимок экрана."))
             }
-            return Ran(result: LLMToolResult(id: call.id, parts: [.jpeg(picture)]), line: "looked at the screen")
 
         case useComputer.name, showOnScreen.name:
             let task = call.arguments["task"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", shows = call.name == showOnScreen.name

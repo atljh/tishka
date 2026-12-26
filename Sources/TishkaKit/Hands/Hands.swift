@@ -49,8 +49,8 @@ import TishkaCore
 
     public func hear(_ words: String) -> Bool { engine.hear(words) }
 
-    public func screenshot() async -> Data? {
-        await engine.screenshot()
+    public func screenshot() async throws -> Data {
+        try await engine.screenshot()
     }
 
     public func stop() {

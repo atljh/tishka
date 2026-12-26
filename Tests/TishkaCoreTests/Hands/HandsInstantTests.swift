@@ -249,7 +249,7 @@ import Testing
     @Test func lookingForTextOrACodeSaysWhichPermissionIsMissing() async {
         rig.desktop.granted.screen = false
         rig.mac.text = ["One"]
-        let sentence = "I can't see your screen. Allow it in my menu: Permissions › See your screen."
+        let sentence = "I can't see your screen. I have opened System Settings: allow \(AppInfo.name) there, then quit and reopen me."
         #expect(await rig.tell("copy the text on screen") == sentence)
         #expect(await rig.tell("scan the barcode") == sentence)
         #expect(await rig.engine.run(task: "scan qr").error == sentence)

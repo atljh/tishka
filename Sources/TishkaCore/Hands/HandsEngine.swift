@@ -110,10 +110,10 @@ import CoreGraphics
         }
     }
 
-    /// The screen right now, as a JPEG. nil: not allowed to look.
-    public func screenshot() async -> Data? {
-        guard desktop.permissions().screen else { return nil }
-        return try? await desktop.screenshot(region: nil, side: HandsLimits.screenshotSide).jpeg
+    /// The screen right now, as a JPEG. Without the permission it is asked for, and the error says so.
+    public func screenshot() async throws -> Data {
+        guard desktop.permissions().screen else { throw cannotSee() }
+        return try await capture(nil).jpeg
     }
 
     /// Stop at once: the request to the model, a wait, a held key and a pending question all end here.

@@ -446,7 +446,7 @@ them, those in the background included, by their names.
   not count: it was given to another program. Provider, model and endpoint are fixed for the length of a turn.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one tool at a
   time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the chat,
-  because it is the model that decides on it. The chat's messages have no picture in them, so its rules say that his
+  because it is the model that decides on it. When he may not, he asks macOS and opens that page of System Settings. The chat's messages have no picture in them, so its rules say that his
   hands do see the screen: without that, "add tea to this list" was answered with "which list?". History: 20 turns, in
   memory only. The claims check runs for providers that do not stream. Of what a model declined only what his hands did
   is kept, or it would get the next messages declined too. What is typed stays in the field until he takes it, also
