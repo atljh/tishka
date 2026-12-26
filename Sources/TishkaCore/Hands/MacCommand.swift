@@ -62,7 +62,7 @@ public enum MacCommand: Sendable, Equatable {
 
     private static let window = (en: "(?:(?:the|this|my) )?window", ru: "(?:это |текущее )?окно")
     private static let side = (en: "(left|right|top|bottom)(?: (?:half|side|edge))?(?: of (?:the|my) screen)?",
-                               ru: #"(?:(?:на|в|к) )?(влево|налево|лев\w+|вправо|направо|прав\w+|наверх|вверх|верхн\w+|вниз|нижн\w+)(?: (?:половину|сторону|часть|край|краю))?(?: экрана)?"#)
+                               ru: #"(?:(?:на|в|к) )?(влево|налево|вправо|направо|наверх|вверх|вниз|(?:лев|прав)(?:ую|ой|ый|ому)|(?:верхн|нижн)(?:юю|ей|ий|ему))(?: (?:половину|сторону|часть|край|краю))?(?: экрана)?"#)
 
     /// The first rule that matches wins.
     private static let rules: [(HandsPattern, @Sendable (String?) -> MacCommand?)] = [
@@ -85,7 +85,7 @@ public enum MacCommand: Sendable, Equatable {
             + #"|^(?:поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести) \#(window.ru) (?:\#(side.ru)|(слева|справа|сверху|снизу))$|^\#(window.ru) \#(side.ru)$"#
             + #"|^(?:на |в )?((?:лев|прав|верхн|нижн)(?:ая|яя|ую|юю)) половин[ау](?: экрана)?$"#), { $0.flatMap(WindowPlace.init(said:)).map { .place($0) } }),
         (HandsPattern(#"^maximi[sz]e(?: \#(window.en))?$|^(?:make \#(window.en) )?fill the screen$|^(?:разверни|раскрой)(?: \#(window.ru))?$"#), just(.place(.full))),
-        (HandsPattern(#"^cent(?:er|re) \#(window.en)$|^(?:put|move|place) \#(window.en) in the (?:middle|cent(?:er|re))(?: of the screen)?$"#
+        (HandsPattern(#"^cent(?:er|re) \#(window.en)(?: on (?:the|my) screen)?$|^(?:put|move|place) \#(window.en) in the (?:middle|cent(?:er|re))(?: of the screen)?$"#
             + #"|^(?:(?:поставь|перемести|помести) )?\#(window.ru) (?:по центру|в центр|посередине)(?: экрана)?$"#), just(.place(.center))),
         (HandsPattern(#"^show (?:me )?(?:the |my )?desktop$|^(?:minimi[sz]e|hide) (?:everything|all(?: (?:the |my )?(?:windows|apps))?)$"#
             + #"|^(?:bring|get) (?:all )?(?:the |my )?windows back$|^bring back (?:all )?(?:the |my )?windows$"#

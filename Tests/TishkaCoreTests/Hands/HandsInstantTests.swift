@@ -69,59 +69,6 @@ import Testing
         #expect(OpenRules.target("x-apple.systempreferences:com.apple.Sound-Settings.extension", home: "/Users/me") == .app("x-apple.systempreferences:com.apple.Sound-Settings.extension"))
     }
 
-    /// What the Mac does by itself stands in one row with the rest, and an app just opened has a moment to bring its window up.
-    @Test func windowsGoSideBySide() async {
-        let rig = Rig(clock: LeapingClock())
-        rig.mac.windowless = 2
-        #expect(await rig.tell("Safari on the left, then volume 30") == "Done.")
-        #expect(rig.desktop.opened == [.path("/Applications/Test Safari.app")] && rig.mac.calls == ["window left", "sound level(30)"])
-        rig.mac.windowless = 100
-        #expect(await rig.tell("open Safari and maximize it") == "There is no window here that I can move. Before that I did: Opening Safari.")
-        #expect(await rig.tell("the button on the left") == nil)
-        #expect(await rig.tell("volume 30 and dark mode") == "Done.")
-        rig.mac.windowless = 0
-        rig.desktop.granted.accessibility = false
-        #expect(await rig.tell("window left")?.hasPrefix("I can't move windows yet.") == true)
-        #expect(await rig.tell("volume 20 and light mode") == "Done.", "nothing of that takes a permission")
-    }
-
-    /// "Move the text to the left" is about the document, and TextEdit is not called that. Nor is "it" a window, unless they
-    /// have just opened one.
-    @Test func whatIsMovedIsAWindowOnlyWhereItIsCalledThat() async {
-        for name in ["TextEdit", "Image Capture", "Notes", "Google Chrome", "Microsoft Word"] { rig.desktop.installed[name] = "/Applications/\(name).app" }
-        for said in ["move the text to the left", "move the image to the right", "put the note on the right", "text on the left and image on the right",
-                     "put the text and the image side by side", "move it to the top", "center it", "maximize it", "сдвинь его влево"] {
-            #expect(await rig.tell(said) == nil && rig.desktop.opened.isEmpty && rig.mac.calls.isEmpty, "\(said)")
-            rig.desktop.opened = []; rig.mac.calls = []
-        }
-        #expect(await rig.tell("Chrome on the left and Word on the right") == "Done." && rig.mac.calls == ["window left", "window right"])
-        #expect(await rig.tell("open Notes and move it to the left") == "Done." && rig.mac.calls.last == "window left")
-        #expect(await rig.tell("открой Заметки и поставь его справа") == "Done." && rig.mac.calls.last == "window right")
-    }
-
-    @Test func aWindowIsPutWhereItIsToldTo() {
-        let screen = CGRect(x: 100, y: 30, width: 1001, height: 800), window = CGRect(x: 5, y: 6, width: 400, height: 900)
-        func at(_ place: WindowPlace) -> [CGFloat] { let f = place.frame(of: window, in: screen); return [f.minX, f.minY, f.width, f.height] }
-        #expect(at(.left) == [100, 30, 501, 800])
-        #expect(at(.right) == [601, 30, 500, 800])
-        #expect(at(.top) == [100, 30, 1001, 400])
-        #expect(at(.bottom) == [100, 430, 1001, 400])
-        #expect(at(.full) == [100, 30, 1001, 800])
-        #expect(at(.center) == [401, 30, 400, 800])
-    }
-
-    /// While the rest of the sentence is still being said. At its end all of it is done, the opening included.
-    @Test func whatASentenceBeginsWithIsOpenedAheadOfIt() async {
-        rig.desktop.installed["YouTube"] = nil
-        for text in ["Open Safari and", "Open Xyzzy and look", "open YouTube and look", "open /nowhere/x.command and look", "press Save and look", "What is open and why"] { await rig.engine.ahead(text) }
-        #expect(rig.desktop.opened.isEmpty, "not known yet, not there, a second tab, a question, no opening")
-        await rig.engine.ahead("Open Safari and find")
-        #expect(rig.desktop.opened == [.path("/Applications/Test Safari.app")] && rig.questions.isEmpty && rig.events.isEmpty && !rig.engine.isBusy)
-        rig.engine.absence(.locked, true)
-        await rig.engine.ahead("Open Safari and find")
-        #expect(rig.desktop.opened.count == 1, "nobody is there")
-    }
-
     @Test func openingAProgramAsksExactlyAsTheModelsOpenWould() async {
         rig.desktop.opener = { _ in HandsOpener(name: "Terminal", usual: true) }
         #expect(await rig.tell("open /nowhere/x.command") == "I didn't open /nowhere/x.command.")

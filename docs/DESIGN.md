@@ -507,14 +507,20 @@ them, those in the background included, by their names.
   settings"), else an app, and else a site that everybody calls by it ("YouTube"). Apps are found by their sound too,
   for people say English names in Russian ("дискорд"), but then by the whole name only.
   What the Mac does by itself (music, sound, dark mode, the desktop) stands in one row with the rest; what ends his
-  work, asks or has something to tell does not. "Safari on the left and Notes on the right" opens each and puts its
-  window there: half of what the menu bar and the Dock leave of the screen it is on, through Accessibility and at once,
-  with no mouse. "On the left" is a place, and whoever only answers "the window on the left" moves nothing. Only an app
-  that is called just that goes there: "the text on the left" is not TextEdit. And "it" is a window only behind the
-  opening of one ("open Notes and move it to the left"). By itself it may be a picture in a document: that is for the model.
-  While a sentence is still being said, the app or folder it begins with is opened as soon as something other than "and"
-  follows its name, if it is called just that: only once, only what may be opened without a yes, and no page, which would
-  get a second tab. At its end the whole of it is carried out as ever.
+  work, asks or has something to tell does not. Nor does a bare "play" or "next" behind something else: after "open
+  Keynote" it is for Keynote. "Safari on the left and Notes on the right" opens each and puts its window there: half of
+  what the menu bar and the Dock leave of the screen it is on, through Accessibility and at once, with no mouse.
+  "Maximize Safari" is made the same way. Only the window of that very app is moved, and it is waited for as long as a
+  button in it would be; behind "new window" it is the new one. "On the left" is a place, and whoever only answers "the
+  window on the left" moves nothing. Only an app that is called just that goes there: "the text on the left" is not
+  TextEdit, and "the word on the left", with no verb, is one of the things on the screen. And "it" is a window only behind
+  what brings one up ("open Notes and move it to the left"). By itself it may be a picture in a document: that is for the
+  model.
+  While a sentence is still being said, the app or folder it begins with is opened as soon as the rest can no longer turn
+  out to be about "it" or "them": "open the photos and send them" is about photos, and not about Photos. Only if it is
+  called just that, and only what may be opened without a yes and once more at the end: no page, which would get a second
+  tab, and not Mission Control, which would go away again. Nothing begins before the sentence that came first is done, and
+  where no model has hands, only what is all commands so far. At its end the whole of it is carried out as ever.
   Each of them goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find
   goes to the model, with the record of what is done already, and nothing is done twice; without a model he says what is
   missing. The permission is asked for before the first of them, and not in the middle.

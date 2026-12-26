@@ -7,10 +7,12 @@ typealias InstantStep = (command: InstantCommand, action: HandsAction?)
 extension HandsEngine {
     /// Opens the app that a sentence begins with while the rest of it is still being said. Only where it is called just that
     /// and takes no yes, and only what may be opened twice: once it is over, all of the sentence is carried out. A page would
-    /// get a second tab.
+    /// get a second tab, and Mission Control goes away again.
     public func ahead(_ text: String) async {
         guard obstacle == nil, case .open(let said, _)? = InstantCommand.opening(text)?.first, case .path(let path)? = try? await locate(said),
-              AppMatch.isCalled(said, path) else { return }
+              AppMatch.isCalled(said, path), !["/Mission Control.app", "/Launchpad.app", "/Apps.app"].contains(where: path.hasSuffix) else { return }
+        // Where no model has hands, the end of the sentence opens it only if all of it are commands.
+        if InstantCommand.steps(text) == nil, !(await hands().hasHands) { return }
         let opener = await desktop.opener(of: path)
         guard await offMain({ [home] in OpenRules.check(path: path, home: home, opener: opener) }) == .allow, obstacle == nil else { return }
         _ = try? await desktop.open(.path(path))
@@ -58,7 +60,7 @@ extension HandsEngine {
     func instantly(_ steps: [InstantStep], _ run: HandsRun, goesOn: Bool = false) async throws -> HandsOutcome {
         // What they said is meant for the app they are in, and the first time they go to System Settings to allow it.
         let there = desktop.frontApp()
-        if steps.contains(where: { $0.command.byMac == nil && $0.action?.isForNoApp != true }) { try await setup(run, needScreen: false) }
+        if steps.contains(where: { $0.command.places || $0.command.byMac == nil && $0.action?.isForNoApp != true }) { try await setup(run, needScreen: false) }
         run.acts = desktop.user.acts
         // A long text takes a while, and so do several steps: Esc twice stops him, and so does whatever the user does themselves.
         let types = if case .type = steps[0].command { true } else { false }
@@ -67,13 +69,29 @@ extension HandsEngine {
         for (index, step) in steps.enumerated() {
             var known = step.action
             if index > 0, step.command == steps[index - 1].command, case .key? = last { known = last }   // "press Delete five times": it was a key the first time
-            if let last { try await settle(after: last, before: known ?? .pressElement(0), run) }
+            let opened = if case .open? = last { true } else { false }
+            if let last {
+                // Which window is in front is like where the keyboard is.
+                let places = step.command.places
+                try await settle(after: last, before: known ?? (places ? .type("") : .pressElement(0)), run, bringsWindow: places && steps[index - 1].command.bringsWindow)
+            }
             try alone(run)
             if let command = step.command.byMac {
                 var quotes = false
-                sentence = try await carryOut(command, run.own, &quotes)
-                run.acted.append(sentence)
-                run.history.did(step: 0, sentence, risk: nil)
+                do {
+                    sentence = try await carryOut(command, run.own, &quotes, in: opened ? run.app : nil, within: opened ? HandsLimits.opening : HandsLimits.coming)
+                } catch let error where !(error is CancellationError) {
+                    try alone(run)
+                    if case .music = command { run.lost = true }   // nothing plays yet, and a model finds the button
+                    throw refusal(error)
+                }
+                if case .place(let place) = command {
+                    run.acted.append(tr("Moving the window", "Двигаю окно"))
+                    run.history.did(step: 0, "moved the window in front: \(place)", risk: nil)
+                } else {
+                    run.acted.append(sentence.trimmingCharacters(in: ["."]))
+                    run.history.did(step: 0, sentence, risk: nil)
+                }
                 continue
             }
             run.goesNoFurther = !goesOn && index == steps.count - 1
@@ -82,7 +100,6 @@ extension HandsEngine {
                 run.app = nil
                 action = known
             } else {
-                let opened = if case .open? = last { true } else { false }
                 if !opened { run.app = last == nil ? there : nil }   // after a press it is whichever is in front by now
                 try await prepare(run)
                 if let known { action = known } else { action = try await find(step.command, run, opened: opened, waits: index > 0) }
@@ -240,15 +257,22 @@ extension HandsEngine {
             let text = try await carryOut(command, own, &quotes)
             state = .done
             return (HandsReply(text, quotesScreen: quotes), true)
-        } catch let error as HandsError {
-            return (HandsReply(error.message), false)
         } catch {
-            Log.error("hands: a Mac command failed (\(type(of: error)))")
-            return (HandsReply(tr("That didn't work. macOS may need to allow \(AppInfo.name) first.", "Не получилось. Возможно, macOS сначала должна разрешить это \(AppInfo.name).")), false)
+            return (HandsReply(refusal(error).message), false)
         }
     }
 
-    private func carryOut(_ command: MacCommand, _ own: Bool, _ quotes: inout Bool) async throws -> String {
+    private func refusal(_ error: any Error) -> HandsError {
+        if let error = error as? HandsError { return error }
+        Log.error("hands: a Mac command failed (\(type(of: error)))")
+        return HandsError(tr("That didn't work. macOS may need to allow \(AppInfo.name) first.", "Не получилось. Возможно, macOS сначала должна разрешить это \(AppInfo.name)."))
+    }
+
+    /// - Parameters:
+    ///   - app: he has just opened it, and what is told to move or to play is that one, as soon as it is there.
+    ///   - limit: how long it may take.
+    private func carryOut(_ command: MacCommand, _ own: Bool, _ quotes: inout Bool, in app: HandsApp? = nil,
+                          within limit: TimeInterval = HandsLimits.windowsFirst) async throws -> String {
         switch command {
         case .lock:
             guard desktop.permissions().accessibility else {
@@ -312,17 +336,25 @@ extension HandsEngine {
             guard desktop.permissions().accessibility else {
                 throw HandsError(tr("I can't move windows yet.", "Пока не могу двигать окна.") + " " + Permission.accessibility.allowIt)
             }
-            // An app that has been opened in the same sentence may still be bringing its window up.
-            for _ in 0...(run == nil ? 0 : Int(HandsLimits.coming / HandsLimits.comingPoll)) {
-                if await mac.placeWindow(place) { return tr("There it is.", "Готово.") }
-                try await pause(HandsLimits.comingPoll)
+            var moved = false
+            let acts = desktop.user.acts
+            try await until(limit) {
+                if self.desktop.user.acts != acts { return true }   // they have a window of their own in hand
+                if let app, self.desktop.frontApp()?.isSame(as: app) != true { return false }
+                moved = await self.mac.placeWindow(place)
+                return moved
             }
-            throw HandsError(tr("There is no window here that I can move.", "Здесь нет окна, которое я могу передвинуть."))
+            guard moved else { throw HandsError(tr("There is no window here that I can move.", "Здесь нет окна, которое я могу передвинуть.")) }
+            return tr("There it is.", "Готово.")
         case .music(let what):
-            guard let musicControl else { return tr("I can't control music yet.", "Я пока не умею управлять музыкой.") }
-            guard let track = await musicControl(what.rawValue)?.oneLine.clipped(80), !track.isEmpty else {
-                return tr("Nothing is playing in Spotify or Music.", "В Spotify и «Музыке» сейчас ничего не играет.")
+            guard let musicControl else { throw HandsError(tr("I can't control music yet.", "Я пока не умею управлять музыкой.")) }
+            var track = ""
+            // A player that has just been opened does not know at once what it played last.
+            try await until(MusicPlayer.allCases.contains { $0.bundleID == app?.bundleID } ? limit : 0) {
+                track = await musicControl(what.rawValue)?.oneLine.clipped(80) ?? ""
+                return !track.isEmpty
             }
+            guard !track.isEmpty else { throw HandsError(tr("Nothing is playing in Spotify or Music.", "В Spotify и «Музыке» сейчас ничего не играет.")) }
             switch what {
             case .play: return tr("Playing \(track).", "Играет \(track).")
             case .pause: return tr("Paused \(track).", "На паузе: \(track).")
@@ -330,7 +362,7 @@ extension HandsEngine {
             }
         case .sound(let sound):
             guard let level = try await mac.setSound(sound) else {
-                return tr("What plays the sound here has no volume that I can set.", "У того, что здесь играет звук, нет громкости, которую я мог бы менять.")
+                throw HandsError(tr("What plays the sound here has no volume that I can set.", "У того, что здесь играет звук, нет громкости, которую я мог бы менять."))
             }
             return sound == .off ? tr("Sound off.", "Звук выключен.") : tr("Volume \(level)%.", "Громкость \(level)%.")
         case .port(let port):

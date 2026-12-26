@@ -60,7 +60,7 @@ import CoreGraphics
             return try await self.instantly(steps, $0)
         }
         // A model that sees the screen may know what is meant.
-        if outcome.lost, await ((llm as? LLMRouter)?.current() ?? llm).capabilities().hasHands {
+        if outcome.lost, await hands().hasHands {
             half = run
             return nil
         }
