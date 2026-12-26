@@ -628,8 +628,10 @@ import Testing
         #expect(rig.llm.text(1).contains("Front app: Notes.") && rig.llm.text(1).contains("Done so far:\n0. opened Notes\n"))
         #expect(rig.last?.icon == nil && rig.desktop.meant == ["Notes"], "a model was at it")
         // Of what is no app, and of what opens nothing, only the model can tell.
-        for task in ["Open Xyzzy and write a poem", "write a poem and open Notes"] { _ = await rig.engine.run(task: task) }
-        #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 4)
+        for task in ["Open Xyzzy and write a poem", "write a poem and open Notes", "Open note 5 and write a poem", "Open the note and write a poem", "Open the note"] {
+            _ = await rig.engine.run(task: task)
+        }
+        #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 7, "\(rig.desktop.meant)")
     }
 
     /// The chat asks this before it hands a sentence over: only what is called just that is beyond doubt.

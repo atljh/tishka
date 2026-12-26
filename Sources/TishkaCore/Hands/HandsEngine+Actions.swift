@@ -47,7 +47,6 @@ extension HandsEngine {
                 var shown = !ran   // of what he has asked or waited for in this reply the model has seen nothing yet
                 if let latest { shown = try await shows(latest.action, since: latest.before) }
                 var not = shown ? nil : "the screen does not show what you did last: look at it first"
-                try checkpoint(run)
                 // That took up to a second. Another app in front is no reason: a link may have brought it there.
                 if run.added.count > run.known || desktop.user.acts != run.acts { not = "the user said or did something: look again first" }
                 if let not { note(Did(line: "done: not yet (\(not))", failed: true), "done: failed") } else { run.result = result }
