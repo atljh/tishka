@@ -619,7 +619,8 @@ them, those in the background included, by their names.
     without the pointer, in a window behind the front one, unless it goes into what has the keyboard; quitting an app; and
     `open`, but for what is checked or free below.
   - *The fast model checks, and a check that fails asks*: a Return in any other field, a search field too, since a list
-    of commands runs the first one it finds; ↑ and ↓ in a field of one line, where a browser fills in what it has saved
+    of commands runs the first one it finds, but not in the text of a document in TextEdit, Notes, Stickies, Pages, Keynote
+    or Word, where it is a new line; ↑ and ↓ in a field of one line, where a browser fills in what it has saved
     about the user; a shortcut or a button he does not know; letters in an app that does not say what has the keyboard; a
     web address that he opens, or that a Return or a click may open; a link that another app opens (`shortcuts:` runs
     what it names); a row or a label named like a file that is no plain document. It hears the kind of action, the name
