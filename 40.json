@@ -1,0 +1,1 @@
+{"text": "", "calls": [{"name": "plan", "arguments": {"steps": "1. Open Ada Lovelace's Wikipedia article and read her birth date.\n2. Write it in the note Ada.rtf (TextEdit) on the line after \"Ada Lovelace\"."}}, {"name": "open", "arguments": {"target": "https://en.wikipedia.org/wiki/Ada_Lovelace", "say": "Step 1: Opening Wikipedia"}}]}
