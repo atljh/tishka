@@ -40,7 +40,7 @@ import Testing
         for said in ["github.com", "GitHub.com", "news.ycombinator.com", "ya.ru", "claude.ai/new", "пример.рф"] { #expect(OpenRules.target(said, home: home) == .url("https://" + said), "\(said)") }
         for said in ["Safari.app", "readme.md", "run.sh", "a.zip", "report.pages", "zoom.us", "hello.", ".com", "ana@x.com"] { #expect(OpenRules.target(said, home: home) == .app(said), "\(said)") }
         #expect(OpenRules.target("Google Chrome", home: home) == .app("Google Chrome") && OpenRules.target("Safari.app", home: home) == .app("Safari.app"))
-        #expect(OpenRules.target("downloads", home: home) == .path(home + "/Downloads"))
+        #expect(OpenRules.target("downloads", home: home) == .path(home + "/Downloads") && OpenRules.target("Music", home: home) == .app("Music"))
         #expect(OpenRules.target("Рабочий стол", home: home) == .path(home + "/Desktop"))
         #expect(OpenRules.target("~", home: home) == .path(home) && OpenRules.target("~/", home: home) == .path(home))
         #expect(OpenRules.target("~/Documents/same.pdf", home: home) == .path(home + "/Documents/cv.pdf"), "a symlink is followed to where it leads")

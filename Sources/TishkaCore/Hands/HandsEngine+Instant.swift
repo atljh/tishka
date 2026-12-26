@@ -65,17 +65,30 @@ extension HandsEngine {
         // A long text takes a while, and so do several steps: Esc twice stops him, and so does whatever the user does themselves.
         let types = if case .type = steps[0].command { true } else { false }
         if types || goesOn || steps.count > 1 { watch(run) }
-        var last: HandsAction?, sentence = ""
+        var last: HandsAction?, sentence = "", quiet: String?, before: Int?   // the window in front before a new one comes up
         for (index, step) in steps.enumerated() {
             var known = step.action
             if index > 0, step.command == steps[index - 1].command, case .key? = last { known = last }   // "press Delete five times": it was a key the first time
             let opened = if case .open? = last { true } else { false }
-            if let last {
+            if let old = before {
+                // An event in the calendar is no new window, and the old one stays where it is.
+                var isNew = false
+                try await until(HandsLimits.coming) { isNew = await self.mac.frontWindow() != old; return isNew }
+                before = nil
+                if !isNew {
+                    try alone(run)
+                    run.lost = true
+                    throw HandsError(tr("No new window came up.", "Новое окно не появилось."))
+                }
+            } else if let last {
                 // Which window is in front is like where the keyboard is.
-                let places = step.command.places
-                try await settle(after: last, before: known ?? (places ? .type("") : .pressElement(0)), run, bringsWindow: places && steps[index - 1].command.bringsWindow)
+                try await settle(after: last, before: known ?? (step.command.places ? .type("") : .pressElement(0)), run)
             }
             try alone(run)
+            if step.command.places, last == nil {   // the one they were in, and not System Settings
+                run.app = there
+                try await prepare(run)
+            }
             if let command = step.command.byMac {
                 var quotes = false
                 do {
@@ -83,7 +96,10 @@ extension HandsEngine {
                 } catch let error where !(error is CancellationError) {
                     try alone(run)
                     if case .music = command { run.lost = true }   // nothing plays yet, and a model finds the button
-                    throw refusal(error)
+                    // It is quiet already, as far as he can tell: "pause the music and open Zoom".
+                    guard command == .music(.pause), index < steps.count - 1, !goesOn, !(await hands().hasHands) else { throw refusal(error) }
+                    (run.lost, quiet) = (false, refusal(error).message)
+                    continue
                 }
                 if case .place(let place) = command {
                     run.acted.append(tr("Moving the window", "Двигаю окно"))
@@ -105,6 +121,7 @@ extension HandsEngine {
                 if let known { action = known } else { action = try await find(step.command, run, opened: opened, waits: index > 0) }
                 if opened, case .type = action { try await field(run) }
             }
+            if index + 1 < steps.count, steps[index + 1].command.places, step.command.bringsWindow, action.usesKeyboard { before = await mac.frontWindow() }
             // For the model that may have to go on from here.
             let what = action.text.map { "type \($0.clipped(300).jsonQuoted)" } ?? phrase(action, run)
             let did = try await perform(HandsCall(tool: "a quick command", action: action, say: "", label: what), run)
@@ -124,7 +141,7 @@ extension HandsEngine {
             last = did.changed ? did.action : nil
             sentence = done(action, did, run)
         }
-        return ended(run, .done, steps.count == 1 ? sentence : tr("Done.", "Готово."))
+        return ended(run, .done, steps.count == 1 ? sentence : quiet ?? tr("Done.", "Готово."))
     }
 
     /// Waits for something to write in where he has just opened an app or a page. The address above a page is not meant.
@@ -236,7 +253,7 @@ extension HandsEngine {
         for element in list where !writes || element.isField {
             var rank = element.window + (element.role == "AXStaticText" ? 1000 : 0)
             if let name {
-                guard let distance = name.distance(to: element.caption) else { continue }
+                guard let distance = name.distance(to: element.caption, field: element.isField) else { continue }
                 rank += distance * 10
             }
             if rank < best { (best, those) = (rank, []) }
@@ -348,13 +365,16 @@ extension HandsEngine {
             return tr("There it is.", "Готово.")
         case .music(let what):
             guard let musicControl else { throw HandsError(tr("I can't control music yet.", "Я пока не умею управлять музыкой.")) }
-            var track = ""
-            // A player that has just been opened does not know at once what it played last.
-            try await until(MusicPlayer.allCases.contains { $0.bundleID == app?.bundleID } ? limit : 0) {
-                track = await musicControl(what.rawValue)?.oneLine.clipped(80) ?? ""
-                return !track.isEmpty
+            // A player that has just been opened is the one they mean, and does not know at once what it played last.
+            let player = MusicPlayer.allCases.first { $0.bundleID == app?.bundleID }, acts = desktop.user.acts
+            var heard: String?
+            try await until(player == nil ? 0 : limit) {
+                if self.desktop.user.acts != acts { return true }
+                heard = await musicControl(what.rawValue, player)
+                return heard != nil   // once it has been told, a song without a name is one too
             }
-            guard !track.isEmpty else { throw HandsError(tr("Nothing is playing in Spotify or Music.", "В Spotify и «Музыке» сейчас ничего не играет.")) }
+            guard let track = heard?.oneLine.clipped(80) else { throw HandsError(tr("Nothing is playing in Spotify or Music.", "В Spotify и «Музыке» сейчас ничего не играет.")) }
+            if track.isEmpty { return tr("Done.", "Готово.") }
             switch what {
             case .play: return tr("Playing \(track).", "Играет \(track).")
             case .pause: return tr("Paused \(track).", "На паузе: \(track).")

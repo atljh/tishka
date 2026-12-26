@@ -114,13 +114,14 @@ public final class Ambient {
     /// (`PlayerLink.allowed`), where songs show only as players announce them.
     /// Works with "What's playing" off too: the players are then asked on the spot. The first
     /// command to a player is when macOS asks the user whether Tishka may control it.
-    public func music(_ command: MusicCommand) async -> Track? {
+    /// - Parameter only: this player and no other. nil: whichever plays, or else is paused.
+    public func music(_ command: MusicCommand, of only: MusicPlayer? = nil) async -> Track? {
         guard PlayerLink.allowed else { return nil }
         let watching = settings.value.music
-        var before = watching ? track : nil
+        var before = watching && only == nil ? track : nil
         if before == nil {
             var held: [MusicPlayer: Track] = [:]
-            for player in MusicPlayer.allCases {
+            for player in MusicPlayer.allCases where only == nil || player == only {
                 guard let process = PlayerLink.process(of: player) else { continue }
                 if let answer = await PlayerLink.read(player, in: process, asking: true) { held[player] = answer }
             }
@@ -135,7 +136,7 @@ public final class Ambient {
         guard let after = await PlayerLink.read(player, in: process, asking: true) else { return before }
         guard watching else { return after }
         engine.player(player, after)
-        return track
+        return only == nil ? track : after
     }
 
     // MARK: Settings

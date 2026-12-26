@@ -124,11 +124,19 @@ final class AccessibilityReader: @unchecked Sendable {
     /// through a big page takes half a second, and one can be bigger than he walks through at all.
     /// nil: nothing there is called that, or there may be more than it says.
     private static func search(_ page: AXUIElement, for name: SpokenName, silent: inout Bool) -> [AXUIElement]? {
-        let most = 100, what: [String: Any] = ["AXSearchKey": "AXAnyTypeSearchKey", "AXSearchText": name.clue, "AXVisibleOnly": true, "AXResultsLimit": most]
-        var list: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, what as CFDictionary, &list) == .success,
-              let found = list as? [AXUIElement], found.count < most else { return nil }
-        return found.contains { name.distance(to: AccessibilityWalk.caption(read($0, silent: &silent))) != nil } ? found : nil
+        let most = 100
+        var all: [AXUIElement] = []
+        for clue in name.clues {
+            let what: [String: Any] = ["AXSearchKey": "AXAnyTypeSearchKey", "AXSearchText": clue, "AXVisibleOnly": true, "AXResultsLimit": most]
+            var list: CFTypeRef?
+            guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, what as CFDictionary, &list) == .success,
+                  let found = list as? [AXUIElement], found.count < most else { return nil }
+            all += found.filter { !all.contains($0) }
+        }
+        return all.contains {
+            let info = read($0, silent: &silent)
+            return name.distance(to: AccessibilityWalk.caption(info), field: HandsTarget(role: info.role).isText) != nil
+        } ? all : nil
     }
 
     /// What is at `point` (pt), or with nil what has the keyboard.
@@ -351,7 +359,7 @@ final class AccessibilityReader: @unchecked Sendable {
     /// Puts the window in front of an app in its place on the screen that has most of it. false: there is none, or it stays where it was.
     static func put(_ place: WindowPlace, windowOf pid: pid_t, on screens: [CGRect]) -> Bool {
         let app = app(pid)
-        guard let window = element(copy(app, kAXFocusedWindowAttribute) ?? copy(app, kAXMainWindowAttribute)) else { return false }
+        guard let window = window(of: pid) else { return false }
         // While an app is told that somebody reads its screen, its windows glide, and take no second word on the way.
         let read = "AXEnhancedUserInterface" as CFString, isRead = copy(app, read as String) as? Bool == true
         if isRead { AXUIElementSetAttributeValue(app, read, kCFBooleanFalse) }
@@ -368,6 +376,11 @@ final class AccessibilityReader: @unchecked Sendable {
         size()   // where it stood there may not have been room for it
         // One that fills the screen says yes to all of it, and does not move.
         return now().map { abs($0.minX - origin.x) < 2 && abs($0.minY - origin.y) < 2 } == true
+    }
+
+    static func window(of pid: pid_t) -> AXUIElement? {
+        let app = app(pid)
+        return element(copy(app, kAXFocusedWindowAttribute) ?? copy(app, kAXMainWindowAttribute))
     }
 
     private static func app(_ pid: pid_t) -> AXUIElement {
