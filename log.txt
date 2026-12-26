@@ -81,3 +81,12 @@ motion reduced: false GPU: Apple Paravirtual device
  256.50     20 step: TextEdit, 22 elements | (nothing yet)
  269.96     20 -> after 13.5 s:  plan {"steps": "1. Bring Chrome with the order form forward.\n2. Fill Name: Ana Petrova. Fill \"What do you need?\" with:\nCoffee, 2 kg\nOat milk, 6 cartons\nPaper cups, a hundred\n3. Press Send order and check the result."}; open {"target": "Google Chrome", "say": "Step 1: Opening the order form"}
  270.45     21 step: Google Chrome, 19 elements | 1. opened Google Chrome
+ 279.25     21 -> after 8.8 s:  type_into {"element": 12, "place": "replace", "text": "Ana Petrova", "say": "Step 2: Filling in your name"}; type_into {"element": 14, "place": "replace", "text": "Coffee, 2 kg\nOat milk, 6 cartons\nPaper cups, a hundred", "say": "Step 2: Entering your list"}; press_element {"element": 15, "say": "Step 3: Sending the order"}
+ 279.38     22 check:  the last, in "What do you need?", a field of several lines, which holds 0 characters  The user's own words: "Order what is on my list with the form on the right. My name is Ana Petrova" Task: Order what is on my list with the form on the right. My name is Ana Petrova Front app: Google Chrome, in the window "Order for Friday - Google Chrome" Recent actions: 1. plan: ok 1. open: ok 2. type_into #12 (11 characters): ok
+ 288.22     22 -> after 8.8 s: {"consequential": false} 
+ 288.83     HE ASKS: Click “Send order” in Google Chrome?
+ 291.08     answered yes by key, 2.1 s after he asked, press 1
+ 291.79     the page says: ordered for Ana Petrova: Coffee, 2 kg
+Oat milk, 6 cartons
+Paper cups, a hundred
+ 292.29     23 step: Google Chrome, 14 elements | 2. pressed button "Send order" (asked first: the user said yes)
