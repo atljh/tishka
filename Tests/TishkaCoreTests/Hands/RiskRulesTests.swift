@@ -261,6 +261,11 @@ import Testing
             #expect(description(check(key("Return"), box(name))) == "press Return in \(name.jsonQuoted), which holds 4 characters", "\(name)")
             #expect(check(key("Return"), box(name), own: true) == .allow, "\(name): the user's own word")
         }
+        // In several lines it is a chat, unless it is there to search: Google's own field is one of those.
+        for (name, free) in [("Search", true), ("Найти", true), ("Enter your search here", true), ("Message #search", false), ("Сообщение", false), (nil, false)] {
+            let lines = HandsTarget(role: "AXTextArea", name: name, app: "Chrome", value: "cats")
+            #expect((check(key("Return"), lines, own: true) == .allow) == free && check(key("Return"), lines) != .allow, "\(name ?? "-")")
+        }
         #expect(QuickCheck.system.contains("takes the first thing it finds"))
         #expect(description(check(key("cmd+Return"), named("Search", "AXTextField"))) != nil, "with a key held it may do anything")
         #expect(question(check(key("Return"), named("Search", "AXTextField"), button: named("Delete"))) != nil, "and in a dialog it presses the button")
