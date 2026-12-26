@@ -431,7 +431,7 @@ def home(): return OUT / f"home-{pathlib.Path(sys.argv[0]).stem}"
 def tasks_over():
     """How many tasks have come to their end, by his own log: a task that was stopped sends the model nothing more."""
     log = home() / "tishka.log"
-    return re.findall(r"hands: task (\w+) after \d+ steps", log.read_text()) if log.exists() else []
+    return re.findall(r"hands: task (\w+) (?:after \d+ steps|in \d+ ms)", log.read_text()) if log.exists() else []
 
 
 def begin_app():

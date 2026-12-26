@@ -66,11 +66,12 @@ class Far(Model):
     def __init__(self):
         super().__init__()
         self.talk, self.count, self.away, self.spoken = Talk(), 0, 0, ""
+        self.chats = 0
         self.pending, self.last = 0, 0   # requests nobody has answered yet, and when the last one was
 
     def begin(self, name, *rest, **more):
         super().begin(name, None)
-        self.away, self.spoken = 0, ""
+        self.away, self.spoken, self.chats = 0, "", 0
 
     def relay(self, body):
         with self.lock: self.pending += 1
@@ -125,6 +126,10 @@ class Far(Model):
                     self.ring, self.shown = (step, next((e for e in view if e.n == a["element"]), None)), a.get("text") or ""
                 if c["name"] == "show_area":
                     self.ring, self.shown = (step, Element(0, "area", a.get("text"), None, (a["left"] + a["right"]) // 2, (a["top"] + a["bottom"]) // 2, "")), a.get("text") or ""
+            if kind == "step":   # with no chat in between, this is his last word
+                said = next((c["arguments"].get("result") for c in calls if c["name"] == "done"), None) or (not calls and reply.get("text"))
+                if said: self.spoken = said
+            if kind == "chat": self.chats += 1
             if kind == "chat" and not calls:
                 self.spoken = reply.get("text") or ""
                 self.over.set()
@@ -161,6 +166,7 @@ def turn(name, words, app=None, during=None, right=lambda: True, seconds=480):
     ready(app)
     user("move", *ASIDE)
     model.begin(name)
+    tasks = len(run.tasks_over())
     film = Film(name)
     note("   the film begins")
     try:
@@ -172,6 +178,9 @@ def turn(name, words, app=None, during=None, right=lambda: True, seconds=480):
         threading.Thread(target=during, daemon=True).start()
     end, asked = time.time() + seconds, model.count
     while time.time() < end and not model.over.is_set():
+        if len(run.tasks_over()) > tasks and model.chats == 0 and model.quiet():   # it went straight to his hands, and they are done
+            model.over.set()
+            break
         if questions.up and time.time() - questions.up[0] > 1.5:
             picture(f"{name}-asks-{len(questions.since(model.task.began))}")
             answer(True)
@@ -316,6 +325,10 @@ def main():
         source, line = pathlib.Path("Sources/TishkaCore/Hands/HandsEngine+Task.swift"), "run.checks = can.provider != .local"
         assert source.read_text().count(line) == 1
         source.write_text(source.read_text().replace(line, "run.checks = true"))
+        # Nor would a local model's hands be asked without its chat.
+        source, line = pathlib.Path("Sources/TishkaCore/Brain/Brain.swift"), "!tools.isEmpty, abilities.provider != .local, InstantCommand"
+        assert source.read_text().count(line) == 1
+        source.write_text(source.read_text().replace(line, "!tools.isEmpty, InstantCommand"))
         sys.exit(0 if answer else "nobody answers")
     threading.Thread(target=model.talk.tell, daemon=True).start()
     signal.signal(signal.SIGALRM, lambda *_: sys.exit("out of time"))

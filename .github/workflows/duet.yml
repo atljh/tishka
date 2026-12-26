@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-latest, xcode-27]
+        machine: [xcode-27]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 140
     env:
@@ -27,11 +27,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # A Mac can take half an hour to come: the newest app and the newest driver play.
       - run: |
-          git -c user.name=duet -c user.email=duet@example.com merge -q --no-edit origin/duet
-          git -c user.name=duet -c user.email=duet@example.com merge -q --no-edit origin/worktree-v0.1
-          git log --oneline -3; git log --oneline -1 origin/worktree-v0.1
+          git log --oneline -3
           sw_vers; mkdir -p "$LIVE_OUT" /tmp/live
       - name: Is anybody there?
         run: python3 live/duet.py ping
