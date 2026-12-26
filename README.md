@@ -224,16 +224,22 @@ command that lists its sessions, some 70 ms each time he asks.</sub>
 
 ## And Skydive?
 
-| <sub>25 December 2026</sub> | Tishka | [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) |
+| <sub>26 December 2026</sub> | Tishka | [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) |
 |---|---|---|
 | **Who can have him** | anyone with macOS 14 or later | ChatGPT Pro, but not in the EEA, the UK and Switzerland, and Premium seats of ChatGPT Business; macOS 26 or later, or Windows |
 | **What he costs** | what your model charges | 50 credits a minute at the default speed |
-| **Who thinks** | the model you choose | OpenAI's |
+| **Clicks a minute** | 380 to 490, measured on GitHub's Macs | 300 at its fastest, [says OpenAI](https://techcrunch.com/2026/12/14/openais-skydive-offers-high-speed-voice-controlled-computer-use/) |
+| **Who thinks** | the model you choose; nobody, for a plain command | OpenAI's |
 | **Where your screen goes** | to that model; with one on your Mac nowhere | to OpenAI, which says it keeps no video or audio |
 | **Source** | open, MIT | closed |
 
-What Skydive has and he does not: Windows, drawings and notes on the screen, a choice of speeds, and a company that tests
-it. <sub>Tishka has nothing to do with OpenAI. The right column is from its help pages.</sub>
+A click is the quick part. What takes time in a task of several steps is the model's thinking: Tishka shows it the screen
+and waits for an answer, while Skydive's [watches it as live video](https://openai.com/index/meet-skydive/) and begins
+before you have finished your sentence. How the two compare there nobody has measured.
+
+What else Skydive has and he does not: Windows, drawings and notes on the screen, a choice of speeds, and a company that
+tests it. <sub>Tishka has nothing to do with OpenAI. The right column is from its help pages, except where it links
+elsewhere.</sub>
 
 ## Privacy
 
