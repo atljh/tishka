@@ -65,12 +65,12 @@ public enum AccessibilityWalk {
     ///   - display: the main display, in pt.
     ///   - inSight: without what is scrolled out of sight. He can press that all the same, but nobody can be shown it.
     ///   - name: only what is called that, up to the first window where a control is. The menu bar comes last then, and the
-    ///     items of its closed menus count, with no place at all.
+    ///     items of its closed menus count, with no place at all. But "Delete" is a key before it is an item of a menu.
     public static func list<Node: Equatable>(windows: [Window<Node>], app: String, display: CGRect, inSight: Bool = false, called name: SpokenName? = nil,
                                              read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node], sights: [CGRect]) {
         var screen = HandsScreen()
         var nodes: [Node] = [], sights: [CGRect] = []
-        let open = windows.filter { !$0.minimized && ($0.frame?.width ?? 0) > 40 }
+        let open = windows.filter { !$0.minimized && ($0.frame?.width ?? 0) > 40 && !($0.menuBar && name?.combo != nil) }
         // The menu bar of a full-screen app is out of sight, and can be asked all the same.
         let shown = open.filter { $0.frame.flatMap { visible($0, on: display) } != nil || $0.menuBar && name != nil }
         screen.unseen = open.count { !$0.menuBar } - shown.count { !$0.menuBar }

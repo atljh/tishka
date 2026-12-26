@@ -65,7 +65,9 @@ extension HandsEngine {
         if types || goesOn || steps.count > 1 { watch(run) }
         var last: HandsAction?, sentence = ""
         for (index, step) in steps.enumerated() {
-            if let last { try await settle(after: last, before: step.action ?? .pressElement(0), run) }
+            var known = step.action
+            if index > 0, step.command == steps[index - 1].command, case .key? = last { known = last }   // "press Delete five times": it was a key the first time
+            if let last { try await settle(after: last, before: known ?? .pressElement(0), run) }
             try alone(run)
             if let command = step.command.byMac {
                 var quotes = false
@@ -76,16 +78,14 @@ extension HandsEngine {
             }
             run.goesNoFurther = !goesOn && index == steps.count - 1
             let action: HandsAction
-            if let known = step.action, known.isForNoApp {
+            if let known, known.isForNoApp {
                 run.app = nil
                 action = known
             } else {
                 let opened = if case .open? = last { true } else { false }
                 if !opened { run.app = last == nil ? there : nil }   // after a press it is whichever is in front by now
                 try await prepare(run)
-                if let known = step.action { action = known } else if index > 0, step.command == steps[index - 1].command, let last, case .key = last {
-                    action = last   // "press Delete five times": it was a key the first time
-                } else { action = try await find(step.command, run, opened: opened, waits: index > 0) }
+                if let known { action = known } else { action = try await find(step.command, run, opened: opened, waits: index > 0) }
                 if opened, case .type = action { try await field(run) }
             }
             // For the model that may have to go on from here.
@@ -216,7 +216,7 @@ extension HandsEngine {
         guard let list = run?.list.elements else { return (nil, false) }
         let writes = if case .type = command { true } else { false }
         var those: [HandsElement] = [], best = Int.max
-        for element in list where writes ? element.isField : name?.combo == nil || run?.list.windows[element.window].menuBar != true {
+        for element in list where !writes || element.isField {
             var rank = element.window + (element.role == "AXStaticText" ? 1000 : 0)
             if let name {
                 guard let distance = name.distance(to: element.caption) else { continue }
