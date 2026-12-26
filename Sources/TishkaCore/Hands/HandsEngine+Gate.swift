@@ -205,12 +205,16 @@ extension HandsEngine {
     /// Where an `open` really leads: a link, or a path with nothing left to resolve. The place that
     /// is judged is the place that is opened.
     private func locate(_ text: String) async throws -> OpenPlace {
+        func real(_ path: String) async -> OpenPlace { .path(await offMain { [home] in OpenRules.real(path, home: home) }) }
         switch await offMain({ [home] in OpenRules.target(text, home: home) }) {
-        case .url(let url): return .url(url)
+        case .url(let url):
+            // Somebody has an app called "draw.io".
+            if !text.contains("/"), let path = await desktop.locateApp(text), AppMatch.isCalled(text, path) { return await real(path) }
+            return .url(url)
         case .path(let path): return .path(path)
         case .app(let name):
             switch await place(of: name) {
-            case .path(let path): return .path(await offMain { [home] in OpenRules.real(path, home: home) })
+            case .path(let path): return await real(path)
             case let site?: return site
             case nil: throw HandsError(tr("I couldn't find an app called \(name.clipped(60)).", "Я не нашёл приложение «\(name.clipped(60))»."))
             }

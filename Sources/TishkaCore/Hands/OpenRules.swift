@@ -120,9 +120,10 @@ enum OpenRules {
     // MARK: - Whether it needs a yes
 
     /// A link the model wrote. Its address alone can carry off what he has read, so the quick check hears
-    /// where it leads and how long it is. A mailto: link only makes a draft, and a page of the settings only shows itself.
+    /// where it leads and how long it is. A mailto: link only makes a draft, a page of the settings only shows itself, and the
+    /// front page of a site in the list above says nothing to anybody.
     static func link(_ url: String) -> Verdict {
-        if url.lowercased().hasPrefix("mailto:") || url.hasPrefix(settingsPage) { return .allow }   // the latter only out of the list above
+        if url.lowercased().hasPrefix("mailto:") || url.hasPrefix(settingsPage) || sites.values.contains(url) { return .allow }
         let host = URL(string: url)?.host.flatMap { hostName.matches($0) ? $0 : nil }
         return .decide(description: "open a web page on \(host ?? "an unreadable host") (the address is \(url.count) characters long)",
                        fallback: tr("Open \(url.named)?", "Открыть \(url.named)?"))
