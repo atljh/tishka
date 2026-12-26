@@ -108,27 +108,29 @@ func page(_ name: String, wake: Bool) {
     say("asked of the window:"); search(window, "Tick", visible: true)
 }
 
-// How long until a page is there for somebody who only asks: ax wake <app name> <way>. The page has the title "Many".
-func wake(_ name: String, _ way: String) {
+func walk(_ element: AXUIElement, _ limit: Int) -> Int { all(element, limit).count }
+
+// How long until a page is there for somebody who only asks: ax wake <app name> <way> [title] [what is on it].
+func wake(_ name: String, _ way: String, _ title: String = "Many", _ there: String = "Tick") {
     let (it, e) = app(name)
     it.activate()
     func window() -> AXUIElement? { (copy(e, "AXFocusedWindow") ?? copy(e, "AXMainWindow")).map { $0 as! AXUIElement } ?? (copy(e, "AXWindows") as? [AXUIElement])?.first }
     // Its window says when the page has come; nothing below the window is asked before.
     let t = Date()
-    while !(window().map { text($0, "AXTitle").contains("Many") } ?? false), Date().timeIntervalSince(t) < 40 { rest(0.2) }
+    while !(window().map { text($0, "AXTitle").contains(title) } ?? false), Date().timeIntervalSince(t) < 40 { rest(0.2) }
     say(name, way, "| the page is loaded after", Date().timeIntervalSince(t), "|", window().map { text($0, "AXTitle") } ?? "no window")
     rest(2)
     func tick(_ limit: Int = 300) -> (web: AXUIElement?, tick: Bool, nodes: Int) {
         guard let window = window() else { return (nil, false, 0) }
         let nodes = all(window, limit)
-        return (nodes.first { text($0, "AXRole") == "AXWebArea" }, nodes.contains { text($0, "AXTitle") == "Tick" }, nodes.count)
+        return (nodes.first { text($0, "AXRole") == "AXWebArea" }, nodes.contains { text($0, "AXTitle") == there || text($0, "AXDescription") == there }, nodes.count)
     }
     func poll(_ what: String, _ seconds: Double) -> Bool {
         let t = Date(); var web = -1.0, looks = 0
         while Date().timeIntervalSince(t) < seconds {
             let now = tick(); looks += 1
             if now.web != nil, web < 0 { web = Date().timeIntervalSince(t) }
-            if now.tick { say("  \(what): the page after", String(format: "%.3f", web), "s, Tick after", String(format: "%.3f", Date().timeIntervalSince(t)), "s, looks", looks, "nodes", now.nodes); return true }
+            if now.tick { say("  \(what): the page after", String(format: "%.3f", web), "s, \(there) after", String(format: "%.3f", Date().timeIntervalSince(t)), "s, looks", looks, "nodes", now.nodes); return true }
             rest(0.03)
         }
         say("  \(what): NOT there after \(seconds) s; the page after", web, "nodes", tick().nodes)
@@ -139,6 +141,10 @@ func wake(_ name: String, _ way: String) {
         case "look": return poll("only looked at", 6)
         case "role": say("  role:", text(e, "AXRole")); return poll("the app was asked for its role", 10)
         case "manual": say("  manual:", set(e, "AXManualAccessibility", true)); return poll("AXManualAccessibility", 6)
+        case "sleep":
+            say("  manual off:", set(e, "AXManualAccessibility", false))
+            for seconds in [0.1, 0.5, 1.0, 2.0] { rest(seconds); let now = tick(); say("    \(seconds) s later: nodes", now.nodes, now.tick ? "still there" : "gone") }
+            return false
         case "enhanced": say("  enhanced:", set(e, "AXEnhancedUserInterface", true)); return poll("AXEnhancedUserInterface", 10)
         case "hit":
             var origin = CGPoint.zero, size = CGSize.zero
@@ -150,9 +156,10 @@ func wake(_ name: String, _ way: String) {
         default: return false
         }
     }
-    for one in way.split(separator: ",") where ways(String(one)) { break }
-    guard let web = tick(12000).web else { return }
-    let (nodes, ms) = timed { all(web, 12000).count }
+    let on = way.hasSuffix("+")   // with a plus: go on whatever is found
+    for one in way.split(separator: ",").map(String.init) where ways(one.replacingOccurrences(of: "+", with: "")) && !on { break }
+    guard title == "Many", let web = tick(12000).web else { return }
+    let (nodes, ms) = timed { walk(web, 12000) }
     say("  the whole page:", nodes, "nodes in", ms, "ms")
     for words in ["Tick", "Entry 7", "Entry 1500", "Tock", "Nowhere"] { search(web, words, visible: false); search(web, words, visible: true) }
     let (again, sm) = timed { text(web, "AXTitle") }; say("  title again:", again, sm, "ms")
@@ -161,6 +168,8 @@ func wake(_ name: String, _ way: String) {
 guard AXIsProcessTrusted() else { say("not trusted"); exit(2) }
 switch CommandLine.arguments[1] {
 case "counter": counter()
-case "wake": wake(CommandLine.arguments[2], CommandLine.arguments[3])
+case "wake":
+    let words = CommandLine.arguments
+    wake(words[2], words[3], words.count > 4 ? words[4] : "Many", words.count > 5 ? words[5] : "Tick")
 default: page(CommandLine.arguments[2], wake: CommandLine.arguments.count > 3)
 }
