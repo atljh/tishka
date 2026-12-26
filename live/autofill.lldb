@@ -1,0 +1,8 @@
+breakpoint set -n "-[NSWindow makeFirstResponder:]"
+run never-plain 1
+disassemble -n "-[NSView _findFirstKeyViewInDirection:forKeyLoopGroupingView:]"
+disassemble -n "_replacementKeyViewAlongKeyViewPath"
+disassemble -n "-[NSView nextValidKeyView]"
+disassemble -n "-[NSAutoFillHeuristicController _showPasswordAutoFillIfNecessaryForView:withCompletionHandler:]"
+kill
+quit

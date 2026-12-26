@@ -342,6 +342,28 @@ private extension CGRect {
         #expect(!panel.isVisible)
     }
 
+    @Test(arguments: ["stand-in", "real"]) func theChatComesAndGoes(_ kind: String) async throws {
+        let panel = kind == "real" ? IslandPanel() : StandInPanel()
+        let controller = IslandWindowController(island: Island(stateFile: nil), settings: SettingsStore(file: nil), panel: panel) { _, _ in IslandRenderer.metrics(.island) }
+        for n in 0..<500 {
+            controller.show()
+            controller.apply(try snapshot("chat-typing"), animated: false)
+            if n % 3 == 1 { await Task.yield() }
+            if n % 3 == 2 { try await Task.sleep(for: .milliseconds(1)) }
+            switch n % 5 {
+            case 0: controller.hide()
+            case 1: controller.releaseKeyboard()
+            case 2: controller.apply(try snapshot("rest"), animated: false)
+            case 3: controller.stepAside(for: 0.005)
+            default: panel.orderOut(nil)
+            }
+            print("round \(kind) \(n)")
+            fflush(stdout)
+            try await Task.sleep(for: .milliseconds(n % 7 * 3))
+            controller.apply(try snapshot("rest"), animated: false)
+        }
+    }
+
     /// "Type to Tishka" in the menu, with the chat open all along and the keyboard in another app.
     @Test func theOpenChatTakesTheKeyboardAgain() throws {
         controller.show()
