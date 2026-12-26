@@ -454,6 +454,15 @@ import Testing
         #expect(rig.llm.text(3).contains("0. type \"buy milk and eggs, bread, butter and cheese\": ok"))
     }
 
+    /// After the last word of a command nobody looks at what it opened. A model that goes on from there does.
+    @Test func whatTheModelOpensLaterIsWaitedFor() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
+        rig.show(fiveLinks)
+        rig.llm.then(.calls(Tool.open("https://example.com")), .says("It is open."))
+        #expect(await rig.engine.run(task: "press the gear").actions == ["Opening https://example.com"])
+        #expect(rig.llm.requests.count == 2 && clock.passed >= 800, "\(clock.passed)")
+    }
+
     /// The model of the chat would begin with the whole sentence again, so it gets only one of which nothing is done yet.
     @Test func whatIsHalfDoneIsNotBegunAgain() async {
         let rig = Rig(clock: LeapingClock())

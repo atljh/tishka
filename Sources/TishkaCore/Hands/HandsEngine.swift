@@ -107,7 +107,7 @@ import CoreGraphics
             if let commands = InstantCommand.steps(task), let steps = await self.resolve(commands) {
                 let can = await self.choose(run)
                 run.instant = true
-                do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch { (run.instant, run.lost) = (false, false) }
+                do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch { (run.instant, run.lost, run.goesNoFurther) = (false, false, false) }
             }
             return try await self.model(run)   // where the rest is not what it is called, it takes somebody who sees it
         }
