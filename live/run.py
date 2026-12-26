@@ -232,7 +232,7 @@ class Server(http.server.BaseHTTPRequestHandler):
             return self.send(json.dumps({"object": "list", "data": [{"id": "fast"}, {"id": "strong"}]}))
         if self.path == "/next":
             return self.send(model.arrivals.pop(0) if model.arrivals else "", "text/plain")
-        if self.path in ("/page.html", "/second.html", "/order.html", "/place.html", "/many.html"):
+        if self.path in ("/page.html", "/second.html", "/order.html", "/place.html", "/many.html", "/other.html"):
             model.pages.append(self.path)
             page = "<title>Second page</title><h1>The second page</h1><p>Forty-two.</p>" if self.path == "/second.html" else (HERE / self.path[1:]).read_text()
             return self.send(page, "text/html; charset=utf-8")
@@ -587,7 +587,7 @@ def close(name):
 
 # Chrome is started by its file: started by `open`, it hung for minutes on one of those machines, and the probes with it.
 CHROME = ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--user-data-dir=/tmp/live/chrome", "--no-first-run", "--no-default-browser-check",
-          "--use-mock-keychain", "--hide-crash-restore-bubble", "--disable-features=MediaRouter", "--force-renderer-accessibility"]
+          "--use-mock-keychain", "--hide-crash-restore-bubble", "--disable-features=MediaRouter"]
 BROWSERS = {   # name: the app, the command for a page
     "Chrome": ("Google Chrome", CHROME),
     "Chrome-without-GPU": ("Google Chrome", [*CHROME, "--disable-gpu"]),
@@ -2044,7 +2044,9 @@ def by_name():
     subprocess.run(["open", "-a", "TextEdit", str(DOCS / "live.txt")])
     ready("TextEdit")
     at, state, ms, _ = command(f"type {long}", seconds=30)
-    check("by name: a long text is there whole", state == "done" and long in text(), (state, len(text()), len(long)))
+    there = text()   # TextEdit begins a sentence with a capital, whoever writes it
+    odd = next((n for n, (a, b) in enumerate(zip(there.lower(), long.lower())) if a != b), None)
+    check("by name: a long text is there whole", state == "done" and long.lower() in there.lower(), (state, len(there), len(long), there[odd or 0:][:40], long[odd or 0:][:40]))
     if ms: figure("typing", len(long) / (ms / 1000), "characters a second")
 
 
@@ -2055,16 +2057,30 @@ def on_pages():
         note(f"== on a page, {browser}")
         name, start = BROWSERS[browser]
         close(name)
-        subprocess.Popen([w for w in start if w != "--force-renderer-accessibility"] + [f"{BASE}/many.html"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.Popen([*start, f"{BASE}/many.html"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         until(lambda: windows(name), 40)
         nap(4)
         ready(name)
-        for words, wanted in (("press Tick", ["ticked"]), ("press Entry 7", ["link 7"]), ("press Entry 1500", ["link 1500"]), ("press Tock", ["tocked"]), ("press Tick and press Entry 3 and press Tick", ["ticked", "link 3", "ticked"])):
-            at, state, ms, did = command(words, seen=said)
-            check(f"{browser}: “{words}”", state == "done" and names(did) == wanted, (state, did))
-            if state == "done": figure(f"{browser}, “{words}”", ms, "ms")
-        at, state, ms, did = command("press Nowhere", seen=said)
-        figure(f"{browser}, a name that is not there", ms, "ms")
+        def one(words, *wanted, state="done", measured=True):
+            at, ended, ms, did = command(words, seen=said)
+            check(f"{browser}: “{words}”", ended == state and names(did) == list(wanted), (ended, did))
+            if measured: figure(f"{browser}, “{words}”", ms, "ms")
+        one("press History", "history")                          # the browser has a menu of that name, and the page has only begun to say what is on it
+        one("press Tick", "ticked")
+        one("press Entry 7", "link 7")
+        one("press Entry one hundred", state="failed", measured=False)
+        one("нажми на новую папку", "folder")
+        one("press Tick and press Entry 3 and press Tick", "ticked", "link 3", "ticked")
+        for words in ("press Twin", "press Entry 1500", "press Tock", "press Nowhere"):   # two of the one, the next two are far below, and there is none of the last
+            one(words, state="failed")
+            check(f"{browser}: “{words}” is left to a model", model.over.is_set())
+        one("press Grey", state="failed")
+        model.pages.clear()
+        subprocess.Popen(["open", "-a", name, f"{BASE}/other.html"])   # another page has a process of its own, and that has been asked nothing
+        until(lambda: "/other.html" in model.pages, 20)
+        nap(1)
+        ready(name)
+        one("press Tack", "tacked")
         picture(f"many-{browser}")
 
 

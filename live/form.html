@@ -6,12 +6,12 @@
 <textarea placeholder="Your message">one
 two</textarea>
 <div contenteditable role=textbox aria-label="Note">three</div>
-<label><input type=checkbox checked> Remember me</label>
+<label><input type=checkbox checked onchange="out.textContent = 'remember ' + this.checked"> Remember me</label>
 <label><input type=radio name=r checked> Monthly</label> <label><input type=radio name=r> Yearly</label>
 <select aria-label="Country"><option>Sweden<option>Norway</select>
-<button>Buy now</button> <button disabled>Later</button> <button aria-label="Close dialog">x</button>
+<button onclick="out.textContent = 'bought ' + ++n">Buy now</button> <button disabled>Later</button> <button aria-label="Close dialog">x</button>
 <div role=button tabindex=0>Fake button</div>
-<a href="https://example.com/x">Read more</a> <a href="mailto:a@example.com">Write us</a> <a href="shortcuts://run?x">Run it</a> <a href="javascript:void 0">Script</a>
+<a href="#read" onclick="out.textContent = 'read'">Follow</a> <a href="https://example.com/x">Read more</a> <a href="mailto:a@example.com">Write us</a> <a href="shortcuts://run?x">Run it</a> <a href="javascript:void 0">Script</a>
 <a href="#" title="A title"><img alt="Logo" src="data:,"></a>
 <nav><ul><li><a href="#a">One</a><li><a href="#b">Two</a></ul></nav>
 <input type=range min=0 max=10 value=3 aria-label="Volume">
@@ -21,3 +21,5 @@ two</textarea>
 <iframe title="Frame" srcdoc="<button>In the frame</button><input type=password aria-label='PIN'>"></iframe>
 <table><tr><th>Name<td>Ana</table>
 <p contenteditable>plain editable</p>
+<p id=out>nothing yet</p>
+<script>var n = 0</script>

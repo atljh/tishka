@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Other</title>
+<h1>Another page</h1>
+<p><button onclick="fetch('/said', { method: 'POST', body: `many tacked ${Date.now() / 1000}` })">Tack</button></p>
+<p id="words"></p>
+<script>words.innerHTML = Array.from({ length: 400 }, (_, n) => `<a href="#${n}">Word ${n}</a>`).join(" ")</script>
+</html>

@@ -193,10 +193,61 @@ func dump(_ name: String) {
     }
 }
 
+// Chrome from its quick mode to the full one and back: what can be pressed in each, and whether what was found before still holds. ax upgrade <app name>
+func upgrade(_ name: String) {
+    let (it, e) = app(name)
+    it.activate()
+    func window() -> AXUIElement? { (copy(e, "AXFocusedWindow") ?? copy(e, "AXMainWindow")).map { $0 as! AXUIElement } ?? (copy(e, "AXWindows") as? [AXUIElement])?.first }
+    let t = Date()
+    while !(window().map { text($0, "AXTitle").contains("Form") } ?? false), Date().timeIntervalSince(t) < 30 { rest(0.2) }
+    rest(2)
+    func nodes() -> [AXUIElement] { window().map { all($0, 600) } ?? [] }
+    func find(_ role: String, _ title: String) -> AXUIElement? { nodes().first { text($0, "AXRole") == role && text($0, "AXTitle") == title } }
+    func acts(_ node: AXUIElement) -> [String] { var names: CFArray?; AXUIElementCopyActionNames(node, &names); return names as? [String] ?? [] }
+    func out() -> String { nodes().map { text($0, "AXValue") }.last { ["nothing yet", "bought", "remember", "read"].contains(where: $0.hasPrefix) && $0 != "remember me" } ?? "?" }
+    func state(_ when: String) {
+        guard let buy = find("AXButton", "Buy now"), let box = find("AXCheckBox", "Remember me"), let link = find("AXLink", "Follow") else { return say(when, "| the page is not there,", nodes().count, "nodes") }
+        say(when, "| Buy now offers a press:", acts(buy).contains("AXPress"), "| the box says", text(box, "AXValue"), "| out:", out())
+        for (what, node) in [("Buy now", buy), ("Remember me", box), ("Follow", link)] {
+            let (code, ms) = timed { AXUIElementPerformAction(node, "AXPress" as CFString) }
+            rest(0.25)
+            say("   AXPress on", what, "said", code.rawValue, "in", ms, "ms | out:", out())
+        }
+    }
+    let asked = Date()
+    say("role:", text(e, "AXRole"))
+    while find("AXButton", "Buy now") == nil, Date().timeIntervalSince(asked) < 3 { rest(0.03) }
+    state("asked for its role \(String(format: "%.2f", Date().timeIntervalSince(asked))) s ago")
+    for round in 1...2 {
+        var held = (find("AXButton", "Buy now"), find("AXCheckBox", "Remember me"))
+        let begun = Date()
+        say("round", round, "enhanced:", set(e, "AXEnhancedUserInterface", true))
+        var gone = 0, full = -1.0
+        while Date().timeIntervalSince(begun) < 6 {
+            if held.0 == nil { held = (find("AXButton", "Buy now"), find("AXCheckBox", "Remember me")) }
+            if let buy = held.0, let box = held.1 {
+                if text(buy, "AXRole") != "AXButton" { gone += 1 }
+                if acts(buy).contains("AXPress"), !text(box, "AXValue").isEmpty { full = Date().timeIntervalSince(begun); break }
+            }
+            rest(0.03)
+        }
+        say("   the very elements that were found before say everything after", full, "s; looks at which they were gone:", gone)
+        if let buy = held.0 { say("   AXPress on the one from before said", AXUIElementPerformAction(buy, "AXPress" as CFString).rawValue); rest(0.25); say("   out:", out()) }
+        state("in full")
+        let off = Date()
+        say("   switched off:", set(e, "AXEnhancedUserInterface", false))
+        var less = -1.0
+        while Date().timeIntervalSince(off) < 4 { if let box = held.1, text(box, "AXValue").isEmpty || text(box, "AXRole") != "AXCheckBox" { less = Date().timeIntervalSince(off); break }; rest(0.03) }
+        say("   it says less again after", less, "s (-1: not within 4 s)")
+    }
+    state("at the end")
+}
+
 guard AXIsProcessTrusted() else { say("not trusted"); exit(2) }
 switch CommandLine.arguments[1] {
 case "counter": counter()
 case "dump": dump(CommandLine.arguments[2])
+case "upgrade": upgrade(CommandLine.arguments[2])
 case "wake":
     let words = CommandLine.arguments
     wake(words[2], words[3], words.count > 4 ? words[4] : "Many", words.count > 5 ? words[5] : "Tick")

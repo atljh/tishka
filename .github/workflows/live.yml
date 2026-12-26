@@ -61,21 +61,16 @@ jobs:
         if: matrix.parts == 'ask'
         timeout-minutes: 12
         run: |
-          (cd live && python3 -m http.server 48211 >/dev/null 2>&1 &)
+          (cd live && python3 -m http.server 48211 --bind 127.0.0.1 >/dev/null 2>&1 &)
           until curl -sf -o /dev/null http://127.0.0.1:48211/form.html; do sleep 0.5; done
           chrome() {
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir=/tmp/live/profile --no-first-run --no-default-browser-check --use-mock-keychain --hide-crash-restore-bubble $2 http://127.0.0.1:48211/form.html >/dev/null 2>&1 &
-            sleep 2; /tmp/live/ax dump "Google Chrome" > "$LIVE_OUT/form-$1.txt" 2> >(tee -a "$LIVE_OUT/form.log")
-            screencapture -x "$LIVE_OUT/form-$1.png" || true
+            sleep 2; echo "== $1" | tee -a "$LIVE_OUT/upgrade.log"; /tmp/live/ax upgrade "Google Chrome" 2>&1 | tee -a "$LIVE_OUT/upgrade.log"
+            screencapture -x "$LIVE_OUT/upgrade-$1.png" || true
             killall "Google Chrome" || true; sleep 2; rm -rf /tmp/live/profile
           }
-          chrome asked ""
-          chrome forced --force-renderer-accessibility
+          chrome plain ""
           chrome sonoma --enable-features=SonomaAccessibilityActivationRefinements
-          chrome plain --disable-features=SonomaAccessibilityActivationRefinements
-          open -a Safari http://127.0.0.1:48211/form.html; /tmp/live/ax dump Safari > "$LIVE_OUT/form-safari.txt" 2> >(tee -a "$LIVE_OUT/form.log")
-          for way in asked sonoma plain; do echo "== forced against $way"; diff "$LIVE_OUT/form-forced.txt" "$LIVE_OUT/form-$way.txt"; done | tee "$LIVE_OUT/form.diff"
-          wc -l "$LIVE_OUT"/form-*.txt
           for app in /Applications/*.app; do echo "$(basename "$app"): $(defaults read "$app/Contents/Info" NSPrincipalClass 2>/dev/null)"; done | tee "$LIVE_OUT/apps.log"
           screencapture -x "$LIVE_OUT/ax.png" || true
       - name: Probes
