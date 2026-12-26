@@ -60,6 +60,16 @@ import Testing
     }
 }
 
+/// The time of a reminder on macOS 27: it calls itself a field, and there is no text in it to ask for.
+@MainActor private final class Chip: NSView {
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .textField }
+    override func accessibilityLabel() -> String? { "Time" }
+    override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        selector != #selector(accessibilityValue) && super.isAccessibilitySelectorAllowed(selector)
+    }
+}
+
 @MainActor @Suite(.serialized) struct MacDesktopTests {
     let sink = EventSink()
 
@@ -148,6 +158,18 @@ import Testing
         page.subviews.forEach { $0.removeFromSuperview() }
         page.finds = []
         #expect(await found(.windows, by: AccessibilityReader()).woken, "a page that says nothing yet is about to")
+    }
+
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func whatHasNoTextIsNoField() async throws {
+        let content = try #require(Offscreen.window.contentView), chip = Chip(frame: CGRect(x: 100, y: 130, width: 60, height: 20)), empty = NSTextField(string: "")
+        empty.frame = CGRect(x: 100, y: 155, width: 60, height: 20)
+        empty.setAccessibilityLabel("Place")
+        [chip, empty].forEach(content.addSubview)
+        defer { [chip, empty].forEach { $0.removeFromSuperview() } }
+        let reader = AccessibilityReader()
+        #expect(await found(.called(SpokenName("time")), by: reader).elements.map(\.role) == ["AXButton"])
+        #expect(await found(.called(SpokenName("place")), by: reader).elements.map(\.role) == ["AXTextField"])
     }
 
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))

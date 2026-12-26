@@ -580,7 +580,9 @@ them, those in the background included, by their names.
   whether its words go after what stands there, before it or in its place. A text on a web page may take the keyboard and
   not the cursor's place; there he goes to it by ⌘↓, ⌘↑ or ⌘A. A label or the name of a row takes a click and
   knows no press, and those in System Settings say that they were pressed when nothing has happened: so he asks everything
-  whether it knows one, and clicks where it is if not, unless something else lies there.
+  whether it knows one, and clicks where it is if not, unless something else lies there. What calls itself a field and
+  knows of no text, such as the time of a reminder on macOS 27, is listed as the button that it is: it takes the keyboard
+  and no letter, and the field comes up behind it.
 
   A browser describes its pages only once somebody has asked the app itself what it is, so he asks that of every app.
   Chrome and its relatives do it a fifth of a second later, and tell what is where and what it is called, but not what is
