@@ -135,7 +135,9 @@ extension HandsEngine {
             try alone(run)
             waits = waits || run.list.woken
             let passed = clock.now.timeIntervalSince(begun), (one, several) = pick(command, name)
-            if let one, !waits || passed >= HandsLimits.windowsFirst || !run.list.windows[one.window].menuBar {
+            // A browser has a menu called History, and the page that is meant may only begin to say what is on it.
+            let early = waits && passed < (run.list.woken ? HandsLimits.coming : HandsLimits.windowsFirst)
+            if let one, !early || !run.list.windows[one.window].menuBar {
                 if case .type(let text, _) = command { return .typeInto(element: one.id, text: text) }
                 return .pressElement(one.id)
             }

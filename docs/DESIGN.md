@@ -295,7 +295,8 @@ A panel that has the keyboard without being in front loses it to a menu, to Spot
 it back once they are gone. After that it cannot let go any more: the window leaves the screen, AppKit says that the
 keyboard is free, and the window server goes on sending every key to Tishka, where no window takes it. Nobody can type
 until something is clicked, and neither can he. So whenever the panel lets go, it makes a call of AppKit's own as well,
-`_releaseKeyFocus`. That is private API, the only one here: it is looked up by name, where it is gone the rest works as
+`_releaseKeyFocus`, once for each of those that had the keyboard in between: it answers whether there was something to
+free. That is private API, the only one here: it is looked up by name, where it is gone the rest works as
 before, and a test says so. The public way, coming to the front and going back, changes the app in front twice.
 
 On macOS 27 the menu of the app in front, too, gives the keyboard back to the chat as it closes, and what the user writes
@@ -477,7 +478,8 @@ them, those in the background included, by their names.
   the app in front and then in its menus, closed ones too: by the very words; without "the" and "button"; in Russian with
   other endings; and where several fit, something to press before a mere label, and the window in front before those
   behind it. Of two that are alike in all of this he takes neither. In a web page the browser searches for him, as far as
-  the page is in sight. What the command before has to bring up first is waited for, two seconds at the most. What is
+  the page is in sight. What the command before has to bring up first is waited for, two seconds at the most, and so is a
+  page that only begins to describe itself: the browser's own menus have a "History" as well. What is
   greyed out gets a quarter of a second and is then said to be so: a menu answers that it was pressed all the same.
   "Delete" is a key as well, if nothing on the screen is called that. Each of them
   goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find goes to the
