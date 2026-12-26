@@ -180,3 +180,9 @@ Paper cups, a hundred
  591.11     48 step: Reminders, 10 elements | 1. opened Reminders
  599.16     48 -> after 8.0 s:  press_element {"element": 10, "say": "Step 1: Closing the welcome screen"}
  599.18     49 check: Action: press the button "Continue"  The user's own words: "Remind me tomorrow at 10 to call the dentist, in Reminders" Task: Remind me tomorrow at 10 to call the dentist, in Reminders Front app: Reminders, in the window "Reminders" Recent actions: 1. plan: ok 1. open: ok
+ 606.04     49 -> after 6.9 s: {"consequential": true} 
+ 606.24     HE ASKS: Click “Continue” in Reminders?
+ 608.40     answered yes by key, 2.0 s after he asked, press 1
+ 610.03     50 step: Reminders, 23 elements | 2. pressed button "Continue" (asked first: the user said yes)
+ 617.57     50 -> after 7.5 s:  press_element {"element": 4, "say": "Step 1: Skipping iCloud syncing"}; key {"keys": "cmd+n", "repeat": 1, "say": "Step 2: Starting a new reminder"}; type {"text": "Call the dentist", "say": "Step 2: Typing the reminder"}
+ 618.53     51 step: Reminders, 24 elements | 3. type {"text":"Call the dentist"}: ok
