@@ -18,11 +18,9 @@ com.apple.Lock-Screen-Settings.extension com.apple.Focus-Settings.extension com.
 com.apple.Users-Groups-Settings.extension com.apple.Time-Machine-Settings.extension com.apple.NetworkExtensionSettingsUI.NESettingsUIExtension com.apple.Print-Scan-Settings.extension
 com.apple.ControlCenter-Settings.extension com.apple.Spotlight-Settings.extension com.apple.Siri-Settings.extension com.apple.Localization-Settings.extension com.apple.Date-Time-Settings.extension
 com.apple.Sharing-Settings.extension com.apple.LoginItems-Settings.extension com.apple.Screen-Time-Settings.extension com.apple.Internet-Accounts-Settings.extension com.apple.AirDrop-Handoff-Settings.extension""".split()
+before = ""
 for page in pages:
-    began = time.time(); subprocess.run(["open", f"x-apple.systempreferences:{page}"]); last = title = ""
-    while time.time() - began < 3:
-        title = desk("title")
-        if title and title == last and time.time() - began > 1.2: break
-        last = title; time.sleep(0.2)
-    print(f"   page {page}: {title}", flush=True)
+    began = time.time(); subprocess.run(["open", f"x-apple.systempreferences:{page}"]); title = ""
+    while time.time() - began < 6 and title in ("", before): title = desk("title"); time.sleep(0.2)
+    print(f"   page {page}: {title if title != before else 'NOTHING NEW, still ' + title} after {time.time() - began:.1f} s", flush=True); before = title
 shot("settings")

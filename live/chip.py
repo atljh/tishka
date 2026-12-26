@@ -2,7 +2,7 @@
 import subprocess, time, os, sys
 OUT = os.environ["LIVE_OUT"]
 n = 0
-def run(*w): return subprocess.run(w, capture_output=True, text=True, timeout=40).stdout.strip()
+def run(*w): return subprocess.run([str(x) for x in w], capture_output=True, text=True, timeout=40).stdout.strip()
 def chip(*w):
     said = run("/tmp/live/chip", *w); print(f"   {' '.join(w)}: {said}", flush=True); return said
 def user(*w): return run("/tmp/live/user", *w)

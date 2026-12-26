@@ -11,14 +11,14 @@ jobs:
       matrix:
         machine: [xcode-27, macos-latest]
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 18
+    timeout-minutes: 22
     env:
       LIVE_OUT: ${{ github.workspace }}/out
     steps:
       - uses: actions/checkout@v7
       - run: sw_vers; mkdir -p "$LIVE_OUT" /tmp/live; for tool in user chip desk; do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift & done; wait
       - run: perl -e 'alarm 400; exec @ARGV' python3 live/chip.py
-      - run: perl -e 'alarm 260; exec @ARGV' python3 live/desk.py
+      - run: perl -e 'alarm 400; exec @ARGV' python3 live/desk.py
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
