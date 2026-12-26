@@ -100,8 +100,9 @@ private final class StandIn: URLProtocol, @unchecked Sendable {
 @Suite struct URLSessionWireTests {
     private static let wire = URLSessionWire(protocols: [StandIn.self])
 
+    /// Its idle timer runs on while a busy machine keeps the test waiting for its turn: over a minute on GitHub's Macs.
     private func send(_ path: String, headers: [String: String] = [:], body: Data? = nil) async throws -> WireResponse {
-        try await URLSessionWireTests.wire.send(WireRequest(url: URL(string: "http://stand.in/\(path)")!, headers: headers, body: body))
+        try await URLSessionWireTests.wire.send(WireRequest(url: URL(string: "http://stand.in/\(path)")!, headers: headers, body: body, timeout: 600))
     }
 
     private func until(_ condition: () -> Bool) async {

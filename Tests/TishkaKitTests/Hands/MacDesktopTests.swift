@@ -32,7 +32,9 @@ import Testing
         remember.frame = CGRect(x: 10, y: 140, width: 140, height: 24)
         let note = NSTextField(labelWithString: "Inbox (3)")
         note.frame = CGRect(x: 10, y: 180, width: 140, height: 20)
-        [send, to, password, remember, note].forEach(content.addSubview)
+        let list = NSTextView(frame: CGRect(x: 220, y: 10, width: 90, height: 200))
+        list.string = "eggs\nmilk"
+        [send, to, password, remember, note, list].forEach(content.addSubview)
         window.contentView = content
         window.orderFrontRegardless()
         return window
@@ -46,6 +48,18 @@ import Testing
     }
 }
 
+/// A page as a browser describes it: what it shows, and what it finds when it is asked for a word.
+@MainActor private final class Page: NSView {
+    var finds: [NSView] = [], sought: [String] = []
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { NSAccessibility.Role(rawValue: "AXWebArea") }
+    override func accessibilityParameterizedAttributeNames() -> [NSAccessibility.ParameterizedAttribute] { [.init(rawValue: "AXUIElementsForSearchPredicate")] }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.ParameterizedAttribute, forParameter parameter: Any?) -> Any? {
+        sought.append((parameter as? [String: Any])?["AXSearchText"] as? String ?? "-")
+        return finds.map { NSAccessibility.unignoredDescendant(of: $0) ?? $0 }
+    }
+}
+
 @MainActor @Suite(.serialized) struct MacDesktopTests {
     let sink = EventSink()
 
@@ -53,7 +67,7 @@ import Testing
     /// tests may keep for longer than the reader waits: it is asked again until all four of its controls are there.
     private func listed(by reader: AccessibilityReader, display: CGRect) async throws -> HandsScreen {
         for _ in 0..<20 {
-            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), toShow: false, display: display)
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .windows, display: display)
             if screen.elements.count >= 4 { return screen }
         }
         throw HandsError("the test process never answered for itself")
@@ -79,9 +93,70 @@ import Testing
         #expect(send.map { Offscreen.region.contains($0.frame) } == true, "frames are in screen points from the top left")
 
         // Only what is on the main display is listed: seen from the real one, this window is not there.
-        let real = await reader.elements(of: me, toShow: false, display: CGDisplayBounds(CGMainDisplayID()))
+        let real = await reader.elements(of: me, .windows, display: CGDisplayBounds(CGMainDisplayID()))
         #expect(!real.elements.contains { $0.name == "Send" })
         await #expect(throws: HandsError("no element #999 on screen now")) { try await reader.press(999) }
+    }
+
+    /// What somebody has named is looked for by that name, and whether it can be pressed is asked just before.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func whatIsNamedIsFoundByItsName() async throws {
+        let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton), me = HandsApp(name: "Test", pid: getpid())
+        let reader = AccessibilityReader()
+        _ = try await listed(by: reader, display: Offscreen.region)
+        for (said, found) in [("the send button", "AXButton Send"), ("inbox 3", "AXStaticText Inbox (3)"), ("remember", "AXCheckBox Remember"), ("eggs", ""), ("password", "")] {
+            let screen = await reader.elements(of: me, .called(SpokenName(said)), display: Offscreen.region)
+            #expect(screen.elements.map { "\($0.role) \($0.caption ?? "-")" }.joined() == found, "\(said)")
+        }
+        #expect(await reader.elements(of: me, .button("AXCloseButton"), display: Offscreen.region).elements.isEmpty, "this one has none")
+        #expect(await reader.elements(of: me, .called(SpokenName("send")), display: Offscreen.region).elements.count == 1)
+        #expect(await !reader.isOff(1))
+        #expect(await !reader.isOff(2), "there is no such one")
+        button.isEnabled = false
+        defer { button.isEnabled = true }
+        #expect(await reader.isOff(1))
+        // Only to compare, he looks without giving the numbers to others.
+        _ = await reader.elements(of: me, .called(SpokenName("remember")), display: Offscreen.region)
+        #expect(await reader.elements(of: me, .again, display: Offscreen.region).elements.count >= 4)
+        #expect(await reader.inspect(1)?.name == "Remember")
+    }
+
+    /// A page may be far too big to walk through for one button, and the browser knows where it is.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func onAPageTheBrowserSearches() async throws {
+        let content = try #require(Offscreen.window.contentView), reader = AccessibilityReader(), page = Page(frame: CGRect(x: 100, y: 130, width: 110, height: 80))
+        for (row, title) in ["Sign in", "Sign out", "Reply"].enumerated() {
+            let button = NSButton(title: title, target: nil, action: nil)
+            button.frame = CGRect(x: 0, y: 26 * row, width: 100, height: 24)
+            page.addSubview(button)
+        }
+        content.addSubview(page)
+        defer { page.removeFromSuperview() }
+        func look(_ said: String) async -> HandsScreen { await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName(said)), display: Offscreen.region) }
+        page.finds = Array(page.subviews.prefix(2))
+        #expect(await look("the sign in button").elements.map(\.name) == ["Sign in"] && page.sought == ["Sign"])
+        // It has found nothing that is called that: he walks through the page himself.
+        #expect(await look("reply").elements.map(\.name) == ["Reply"])
+        page.subviews.forEach { $0.removeFromSuperview() }
+        page.finds = []
+        #expect(await AccessibilityReader().elements(of: HandsApp(name: "Test", pid: getpid()), .windows, display: Offscreen.region).woken, "a page that says nothing yet is about to")
+    }
+
+    /// A press of one that is greyed out comes back as done, whether its menu is open or not.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func anItemOfAClosedMenuSaysThatItIsGreyedOut() async throws {
+        let app = NSApplication.shared, before = app.mainMenu, bar = NSMenu(), menu = NSMenu(title: "Lab"), reader = AccessibilityReader()
+        app.finishLaunching()
+        menu.autoenablesItems = false
+        for name in ["Stamp", "Never"] { menu.addItem(withTitle: name, action: nil, keyEquivalent: "").isEnabled = name == "Stamp" }
+        bar.addItem(withTitle: "Lab", action: nil, keyEquivalent: "").submenu = menu
+        app.mainMenu = bar
+        defer { app.mainMenu = before }
+        for name in ["Stamp", "Never"] {
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName(name)), display: Offscreen.region)
+            #expect(screen.elements.map(\.name) == [name])
+            #expect(await reader.isOff(1) == (name == "Never"))
+        }
     }
 
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
@@ -97,6 +172,55 @@ import Testing
         #expect(await reader.inspect(999) == nil)
     }
 
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func theCursorGoesWhereTheTextBelongs() async throws {
+        let views = try #require(Offscreen.window.contentView?.subviews)
+        let to = try #require(views.compactMap { $0 as? NSTextField }.first), list = try #require(views.compactMap { $0 as? NSTextView }.first)
+        let reader = AccessibilityReader()
+        let screen = try await listed(by: reader, display: Offscreen.region)
+        for (role, length, cursor) in [("AXTextField", 15, { to.currentEditor()?.selectedRange }), ("AXTextArea", 9, { list.selectedRange() })] as [(String, Int, () -> NSRange?)] {
+            let id = try #require(screen.elements.first { $0.role == role }?.id)
+            for (place, range) in [(TextPlace.start, NSRange(location: 0, length: 0)), (.end, NSRange(location: length, length: 0)), (.replace, NSRange(location: 0, length: length))] {
+                try await reader.focus(id, at: place)
+                #expect(cursor() == range, "\(role), \(place)")
+                for asked in TextPlace.allCases { #expect(await reader.isPlaced(id, at: asked) == (asked == place), "\(role), \(place): \(asked)") }
+            }
+        }
+        // An empty field has one place only. And one that takes none, as a page's field of several paragraphs, is found out.
+        list.string = ""
+        let area = try #require(screen.elements.first { $0.role == "AXTextArea" }?.id)
+        for place in TextPlace.allCases { #expect(await reader.isPlaced(area, at: place)) }
+        list.string = "eggs\nmilk"
+        list.setSelectedRange(NSRange(location: 4, length: 0))
+        for place in TextPlace.allCases { #expect(await !reader.isPlaced(area, at: place)) }
+        #expect(await !reader.isInPage(area), "his keys for a place are for pages only")
+        #expect(await !reader.isPlaced(999, at: .end))
+        #expect(await !reader.isInPage(999))
+        Offscreen.window.makeFirstResponder(nil)
+    }
+
+    @Test func aPlaceThatIsNotTakenIsReachedByKeys() throws {
+        for (place, keys) in [(TextPlace.end, "cmd+down"), (.start, "cmd+up"), (.replace, "cmd+a")] {
+            let way = try KeyCombo.parse(keys)
+            #expect(MacDesktop.way(to: place) == way)
+        }
+    }
+
+    /// Where the window is nobody can click, so of what knows no press he says that it cannot be reached.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func whatKnowsNoPressIsToldFromAButton() async throws {
+        _ = Offscreen.window
+        let reader = AccessibilityReader()
+        let screen = try await listed(by: reader, display: Offscreen.region), own = HandsApp(.current)
+        for role in ["AXButton", "AXCheckBox"] { #expect(try await reader.clickSpot(of: #require(screen.elements.first { $0.role == role }?.id), owner: own) == nil, "\(role)") }
+        let label = try #require(screen.elements.first { $0.role == "AXStaticText" })
+        do {
+            #expect(try await reader.clickSpot(of: label.id, owner: own) == label.center)
+        } catch let error as HandsError {
+            #expect(error.message.hasPrefix("it takes a click"))
+        }
+    }
+
     /// An app that does not answer is still an app, and the rules go by whose place it is.
     @Test func aPlaceThatDoesNotAnswerIsKnownByItsOwner() async {
         let owner = HandsApp(name: "AirDrop", bundleID: "com.apple.Sharing.AirDropUI")
@@ -106,13 +230,13 @@ import Testing
     @Test func aStaleElementIsNeverPressed() async {
         let reader = AccessibilityReader()
         await #expect(throws: HandsError("no element #1 on screen now")) { try await reader.press(1) }
-        await #expect(throws: HandsError("no element #0 on screen now")) { try await reader.focus(0) }
+        await #expect(throws: HandsError("no element #0 on screen now")) { try await reader.focus(0, at: .end) }
     }
 
     @Test func tishkaNeverReadsOrQuitsHimself() async {
         let desktop = MacDesktop(input: sink.input())
         let me = HandsApp(name: "Tishka", pid: getpid())
-        #expect(await desktop.elements(of: me, toShow: false) == HandsScreen())
+        #expect(await desktop.elements(of: me, .windows) == HandsScreen())
         #expect(!desktop.quit(me))
         #expect(!desktop.runningApps().contains { $0.pid == getpid() })
         #expect(desktop.frontApp()?.pid != getpid())
@@ -155,19 +279,39 @@ import Testing
         #expect(!desktop.ring.panel.isUp && pointing.last == false)
     }
 
-    @Test func heNeverClicksHisOwnWindows() {
+    @Test func whatLiesUnderHisOwnWindowsIsKnown() {
         let window = Offscreen.window
-        let inside = CGPoint(x: Offscreen.region.midX, y: Offscreen.region.midY)
-        let outside = CGPoint(x: 200, y: 200)
-        func refusal(_ action: HandsAction) -> String? { MacDesktop.refusal(of: action, windows: [window], screenHeight: Offscreen.screenHeight) }
-        #expect(refusal(.click(at: inside, button: .left, count: 1, modifiers: []))?.contains("own window covers that point") == true)
-        #expect(refusal(.click(at: outside, button: .left, count: 1, modifiers: [])) == nil)
-        #expect(refusal(.drag(from: outside, to: inside, modifiers: [])) != nil && refusal(.drag(from: inside, to: outside, modifiers: [])) != nil)
-        #expect(refusal(.type("hello")) == nil && refusal(.pressElement(1)) == nil && refusal(.scroll(at: inside, direction: .down, amount: 1, modifiers: [])) == nil)
+        let inside = CGPoint(x: Offscreen.region.midX, y: Offscreen.region.midY), outside = CGPoint(x: 200, y: 200)
+        func own(_ points: CGPoint...) -> [NSWindow] { MacDesktop.own([window], at: points, screenHeight: Offscreen.screenHeight) }
+        #expect(own(inside) == [window] && own(outside, inside) == [window] && own(outside).isEmpty && own().isEmpty)
         // A window that lets clicks through (the drop, its bubble) covers nothing.
         window.ignoresMouseEvents = true
         defer { window.ignoresMouseEvents = false }
-        #expect(refusal(.click(at: inside, button: .left, count: 1, modifiers: [])) == nil)
+        #expect(own(inside).isEmpty)
+    }
+
+    @Test func theIslandMakesWayForWhatLiesUnderIt() async throws {
+        let panel = IslandPanel()
+        panel.setFrame(Offscreen.frame.offsetBy(dx: 1000, dy: 0), display: false)
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        var away: [Double] = [], seen: [Bool] = []
+        let desktop = MacDesktop(input: sink.input(), stepAside: { away.append($0); panel.orderOut(nil) })
+        sink.after = { _ in seen.append(panel.isVisible) }
+        let at = CGPoint(x: panel.frame.midX, y: Offscreen.screenHeight - panel.frame.midY)
+        // For the look already, and again for the press: it may be about to come back.
+        #expect(desktop.hover(at: at))
+        try await desktop.perform(.click(at: at, button: .left, count: 1, modifiers: []), in: nil)
+        #expect(sink.types == [.mouseMoved, .mouseMoved, .leftMouseDown, .leftMouseUp] && away == [MacDesktop.aside, MacDesktop.aside])
+        try await desktop.perform(.drag(from: at, to: CGPoint(x: at.x + 2000, y: at.y), modifiers: []), in: nil)
+        try await desktop.perform(.scroll(at: at, direction: .down, amount: 500, modifiers: []), in: nil)
+        #expect(!seen.contains(true) && away.count == 4 && away[2] > MacDesktop.aside && away[3] >= MacDesktop.aside + 0.5, "\(away)")
+        // Nobody has to make way for what is elsewhere, or for what needs no pointer.
+        let elsewhere = CGPoint(x: at.x, y: at.y + 2000)
+        #expect(desktop.hover(at: elsewhere))
+        try await desktop.perform(.click(at: elsewhere, button: .left, count: 1, modifiers: []), in: nil)
+        try await desktop.perform(.key(KeyCombo(modifiers: .command, key: "t"), repeats: 1), in: nil)
+        #expect(away.count == 4)
     }
 
     @Test func aRefusedClickPostsNothingAndAnAllowedKeyGoesOut() async throws {
@@ -205,6 +349,31 @@ import Testing
                 try await sending.value
             }
             #expect(sink.events.count < 200 && sink.types.last == .keyUp, "and nothing is left held down")
+        }
+    }
+
+    /// On macOS 27, once the user had opened a menu and closed it, every key went to Tishka himself, and "Written." he said.
+    @Test func aKeyThatComesBackToHimIsNotSaidToBePressed() async throws {
+        let desktop = MacDesktop(input: sink.input()), monitor = desktop.monitor
+        func seen(elsewhere: Bool, late: Bool = false) {
+            sink.after = { [sink] number in
+                guard let event = NSEvent(cgEvent: sink.events[number - 1]) else { return }
+                if late { Task { monitor.saw(event, elsewhere: elsewhere) } } else { monitor.saw(event, elsewhere: elsewhere) }
+            }
+        }
+        let long = String(repeating: "abcdefgh", count: 50), lost = HandsError("the keys did not get to the app: the system gave them to Tishka instead")
+        monitor.start {}
+        defer { monitor.stop() }
+
+        seen(elsewhere: true, late: true)
+        try await desktop.perform(.key(KeyCombo(modifiers: .command, key: "s"), repeats: 1), in: nil)
+        #expect(sink.types == [.keyDown, .keyUp])
+        for late in [false, true] {
+            seen(elsewhere: false, late: late)
+            await #expect(throws: lost) { try await desktop.perform(.key(KeyCombo(modifiers: .command, key: "s"), repeats: 1), in: nil) }
+            sink.events = []
+            await #expect(throws: lost) { try await desktop.perform(.type(long), in: nil) }
+            #expect(sink.events.count < 20 && sink.types.last == .keyUp, "the rest stays unsent")
         }
     }
 
@@ -291,13 +460,16 @@ import Testing
 }
 
 @MainActor @Suite struct MacCommandsTests {
-    /// Finder can be stuck, or the system's own question stand unanswered: "stop" ends the waiting.
-    @Test(.timeLimit(.minutes(1))) func aToolIsNotWaitedForOnceHeIsStopped() async throws {
+    /// Finder can be stuck, or the system's own question stand unanswered: "stop" ends the waiting, whenever it comes.
+    @Test func aToolIsNotWaitedForOnceHeIsStopped() async throws {
         #expect(try await MacCommands.run("/bin/echo", ["hello"]) == "hello\n")
-        let long = Task { try await MacCommands.run("/bin/sleep", ["300"]) }
-        try await Task.sleep(for: .milliseconds(200))
-        long.cancel()
-        await #expect(throws: (any Error).self) { try await long.value }
+        // From before the tool is started until it runs: a stop just between the two finds nothing to end yet.
+        for wait in stride(from: UInt32(0), through: 5000, by: 100) {
+            let long = Task.detached { try await MacCommands.run("/bin/sleep", ["20"]) }
+            usleep(wait)
+            long.cancel()
+            await #expect(throws: (any Error).self, "stopped after \(wait) µs") { try await long.value }
+        }
     }
 
     @Test func onlyDisksSomeonePluggedInAreEjected() {

@@ -30,6 +30,13 @@ import Testing
         #expect(chat.llm.requests.last?.messages == [.user(chat.turn("hello"))])
     }
 
+    /// The provider says so itself: what came is not what the tools ask for.
+    @Test func aMisshapenReplyIsSaidToBeOne() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.says("", stop: .misshapen)]))
+        #expect(await chat.say("hello") == 1)
+        #expect(chat.screen.reply == "The reply came out in the wrong shape. Try me again." && ended(chat))
+    }
+
     @Test func ofARefusedTurnOnlyWhatHisHandsDidIsRemembered() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("send the draft")), .says("Here is how", stop: .refusal), .says("I did.")]))
         chat.hands?.outcomes = [HandsOutcome(state: .done, actions: ["Opening Mail", "Pressing Send"])]
@@ -59,7 +66,7 @@ import Testing
     @Test func aStepThatQuotesTheWordsDoesNotStayEither() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("", useComputer("type it")), refusal, refusal, .says("Hello.")]))
         chat.hands?.outcomes = [HandsOutcome(state: .done, actions: ["Typing “something he will not do”"])]
-        for words in ["type something he will not do", "hello", "hello?"] { await chat.say(words) }
+        for words in ["write something he will not do", "hello", "hello?"] { await chat.say(words) }
         #expect(chat.llm.requests.last?.messages == [.user(chat.turn("hello?"))])
     }
 

@@ -2,35 +2,129 @@ import Foundation
 import Testing
 @testable import TishkaCore
 
+private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(text)) }
+
 /// Which sentences are commands carried out at once, and which are left to a model.
 @Suite struct HandsCommandMatchTests {
     @Test(arguments: [
-        ("Open Safari.", InstantCommand.open("Safari")), ("open the Calculator app", .open("Calculator")),
+        ("Open Safari.", InstantCommand.open("Safari")), ("open the Calculator app", .open("Calculator")), ("please open Safari", .open("Safari")),
         ("open https://example.com/a?b=c", .open("https://example.com/a?b=c")), ("open ~/Downloads", .open("~/Downloads")),
         ("open www.apple.com", .open("www.apple.com")), ("launch Xcode!", .open("Xcode")), ("start Music", .open("Music")),
-        ("open the Downloads folder", .open("Downloads")), ("open settings?", .open("settings?")),
+        ("open the Downloads folder", .open("Downloads")), ("open settings?", .open("settings")), ("switch to Mail", .open("Mail")), ("go back to Slack", .open("Slack")),
         ("Close Notion.", .quit("Notion")), ("quit the Music app", .quit("Music")), ("exit Slack", .quit("Slack")),
         ("scroll down", .scroll(.down, amount: 6)), ("scroll down a bit", .scroll(.down, amount: 2)), ("Scroll Up a little!", .scroll(.up, amount: 2)),
-        ("next tab", .key("ctrl+Tab")), ("Previous tab.", .key("ctrl+shift+Tab")),
-        ("press command+t", .key("cmd+t")), ("press Command+Shift+P", .key("cmd+Shift+P")), ("press return", .key("return")),
-        ("press f5", .key("f5")), ("press ctrl+alt+delete", .key("ctrl+alt+delete")),
+        ("scroll down a lot", .scroll(.down, amount: 20)),
+        ("next tab", key("ctrl+tab")), ("Previous tab.", key("ctrl+shift+tab")), ("close this tab", key("cmd+w")), ("open a new tab", key("cmd+t")),
+        ("reopen the last closed tab", key("cmd+shift+t")), ("new window", key("cmd+n")), ("go back", key("cmd+[")), ("reload the page", key("cmd+r")),
+        ("Copy that.", key("cmd+c")), ("paste", key("cmd+v")), ("undo", key("cmd+z")), ("save the file", key("cmd+s")), ("select all", key("cmd+a")),
+        ("scroll to the top", key("home")), ("page down", key("pagedown")),
+        ("close window", .window("AXCloseButton")), ("minimize", .window("AXMinimizeButton")), ("go full screen", .window("AXFullScreenButton")),
+        ("press command+t", key("cmd+t")), ("press Command+Shift+P", key("cmd+shift+p")), ("press command shift p", key("cmd+shift+p")),
+        ("press return", key("return")), ("hit the enter key", key("return")), ("press down arrow", key("down")), ("press arrow down", key("down")),
+        ("press page down", key("pagedown")), ("press the space bar", key("space")), ("press f5", key("f5")), ("press cmd+,", key("cmd+,")),
+        ("press ctrl+alt+delete", key("ctrl+alt+delete")),
+        ("press ok", .press("ok")), ("Click on Send.", .press("Send")), ("tap the Share button", .press("the Share button")), ("open the File menu", .press("File")),
+        ("press delete", .press("delete")), ("press 5", .press("5")), ("choose option 2", .press("option 2")), ("press next", .press("next")),
+        ("type Hello, World.", .type("Hello, World", into: nil)), ("type: a...", .type("a...", into: nil)), ("Type \"as it is.\"", .type("as it is.", into: nil)),
+        ("type in 42", .type("42", into: nil)), ("type cats please", .type("cats please", into: nil)), ("type into it", nil),
+        ("type Ana into the name field", .type("Ana", into: "name")), ("in the search field type cats", .type("cats", into: "search")),
         ("Открой Сафари", .open("Сафари")), ("запусти приложение Заметки", .open("Заметки")), ("открой папку Загрузки.", .open("Загрузки")),
+        ("переключись на Почту", .open("Почту")), ("Тишка, открой, пожалуйста, Сафари", nil), ("Тишка, открой Сафари, пожалуйста", .open("Сафари")),
         ("закрой Telegram", .quit("Telegram")), ("выйди из Notion", .quit("Notion")), ("заверши программу Slack", .quit("Slack")),
         ("прокрути вниз", .scroll(.down, amount: 6)), ("пролистай немного вверх", .scroll(.up, amount: 2)), ("листай вниз чуть-чуть", .scroll(.down, amount: 2)),
-        ("следующая вкладка", .key("ctrl+Tab")), ("на предыдущую вкладку", .key("ctrl+shift+Tab")), ("нажми cmd+t", .key("cmd+t")),
-    ])
-    func instantCommands(said: String, command: InstantCommand) {
+        ("вниз", .scroll(.down, amount: 6)), ("ещё ниже", .scroll(.down, amount: 6)), ("листай сильно вверх", .scroll(.up, amount: 20)),
+        ("следующая вкладка", key("ctrl+tab")), ("на предыдущую вкладку", key("ctrl+shift+tab")), ("закрой вкладку", key("cmd+w")), ("новая вкладка", key("cmd+t")),
+        ("назад", key("cmd+[")), ("вперёд", key("cmd+]")), ("обнови страницу", key("cmd+r")), ("скопируй это", key("cmd+c")), ("вставь", key("cmd+v")),
+        ("отмени последнее действие", key("cmd+z")), ("сохрани", key("cmd+s")), ("выдели всё", key("cmd+a")), ("в самое начало", key("home")),
+        ("закрой это окно", .window("AXCloseButton")), ("сверни", .window("AXMinimizeButton")), ("на весь экран", .window("AXFullScreenButton")),
+        ("нажми cmd+t", key("cmd+t")), ("нажми энтер", key("return")), ("нажми на ввод", key("return")), ("нажми пробел", key("space")),
+        ("нажми стрелку вниз", key("down")), ("нажми эскейп", key("escape")), ("нажми команд шифт т", key("cmd+shift+т")),
+        ("нажми ок", .press("ок")), ("Нажми на кнопку «Сохранить».", .press("кнопку «Сохранить»")), ("открой меню Правка", .press("Правка")),
+        ("напечатай Привет, мир.", .type("Привет, мир", into: nil)), ("введи в поле поиска коты", nil), ("в поле поиск введи коты", .type("коты", into: "поиск")),
+        ("введи Ана в поле имя", .type("Ана", into: "имя")), ("напечатай «сам текст.»", .type("сам текст.", into: nil)),
+    ] as [(String, InstantCommand?)])
+    func instantCommands(said: String, command: InstantCommand?) {
         #expect(InstantCommand.match(said) == command)
     }
 
     @Test(arguments: [
-        "close this tab", "close window", "quit", "open", "open Calendar and move standup to 3", "open my email to Ana", "send it",
-        "open terminal in this folder", "press cmd+,", "press fn+f5", "scroll down a lot", "scroll sideways", "press ok", "press send",
-        "please open Safari", "what is open", "reopen Safari", "next", "закрой вкладку", "закрой это окно", "открой почту и напиши Ане",
-        "открой файл в редакторе", "нажми ок", "прокрути", "вкладка",
+        "quit", "open", "open Calendar and move standup to 3", "open my email to Ana", "send it", "open terminal in this folder", "press fn+f5",
+        "scroll sideways", "what is open", "reopen Safari", "next", "stop", "press it", "click this", "type my address", "type the password", "type it again",
+        "type today's date", "close the tab with the news", "copy the first paragraph", "undo the last three changes", "save it as a PDF",
+        "открой почту и напиши Ане", "открой файл в редакторе", "прокрути", "вкладка", "отмена", "нажми её", "нажми сюда", "напечатай мой адрес",
+        "введи пароль", "напечатай текст этого письма", "закрой все окна, кроме этого", "скопируй первый абзац", "сохрани это в папку проекта",
     ])
     func whatIsLeftToAModel(said: String) {
-        #expect(InstantCommand.match(said) == nil)
+        #expect(InstantCommand.steps(said) == nil)
+    }
+
+    /// Several in one sentence, each of which has to be one: half of what somebody wants is not what they want.
+    @Test(arguments: [
+        ("open Notes and press cmd+n", [.open("Notes"), key("cmd+n")]),
+        // As the README has them.
+        ("open Notes and press Command N", [.open("Notes"), key("cmd+n")]), ("type hello in the Search field", [.type("hello", into: "Search")]),
+        ("open Notes, press Command N and type milk", [.open("Notes"), key("cmd+n"), .type("milk", into: nil)]),
+        ("открой Заметки и нажми Command N", [.open("Заметки"), key("cmd+n")]), ("напечатай привет в поле Поиск", [.type("привет", into: "Поиск")]),
+        ("открой Заметки, нажми Command N и напечатай молоко", [.open("Заметки"), key("cmd+n"), .type("молоко", into: nil)]),
+        ("нажми Сохранить", [.press("Сохранить")]), ("прокрути вниз", [.scroll(.down, amount: 6)]), ("закрой окно", [.window("AXCloseButton")]),
+        ("Open Notes, press command n, then type buy milk and eggs.", [.open("Notes"), key("cmd+n"), .type("buy milk and eggs", into: nil)]),
+        ("type hello and press enter", [.type("hello", into: nil), key("return")]),
+        ("type \"one and press two\" and press enter", [.type("one and press two", into: nil), key("return")]),
+        ("new tab. Type cats. Press enter.", [key("cmd+t"), .type("cats", into: nil), key("return")]),
+        ("press Black and White", [.press("Black and White")]),
+        ("select all, copy, next tab, paste", [key("cmd+a"), key("cmd+c"), key("ctrl+tab"), key("cmd+v")]),
+        ("открой Заметки и нажми новая заметка", [.open("Заметки"), .press("новая заметка")]),
+        ("Открой Сафари, новая вкладка, напечатай погода в Москве, затем нажми ввод.", [.open("Сафари"), key("cmd+t"), .type("погода в Москве", into: nil), key("return")]),
+        ("выдели всё и скопируй", [key("cmd+a"), key("cmd+c")]),
+        ("напечатай раз, два и три", [.type("раз, два и три", into: nil)]),
+        // Somebody who goes on where the last sentence ended.
+        ("And then press command N.", [key("cmd+n")]), ("и нажми ввод", [key("return")]), ("А теперь вниз", [.scroll(.down, amount: 6)]),
+        ("then open Notes and scroll down", [.open("Notes"), .scroll(.down, amount: 6)]),
+    ] as [(String, [InstantCommand])])
+    func severalInOneSentence(said: String, steps: [InstantCommand]) {
+        #expect(InstantCommand.steps(said) == steps)
+    }
+    @Test func aLetterIsNoListOfCommands() {
+        func dictated(_ count: Int) -> String { "type " + Array(repeating: "copy", count: count).joined(separator: ", ") }
+        #expect(InstantCommand.steps(dictated(13))?.count == 13)
+        #expect(InstantCommand.steps(dictated(14)) == [.type(String(dictated(14).dropFirst(5)), into: nil)])
+    }
+
+    /// Beyond doubt: the word it begins with is what one does with a screen, and nothing of it has to be asked about.
+    @Test func whatIsForHisHandsIsToldByItsFirstWord() {
+        for said in ["open Safari and find a flight to Berlin", "Hey Tishka, please open Mail and write to Ana", "click the third link", "type the address into the form",
+                     "close all the windows", "turn off Bluetooth", "scroll down until you see the comments", "Double-click the first file", "quit whatever is slow",
+                     "открой Заметки и напиши список покупок", "Тишка, нажми на третью ссылку", "Включите Bluetooth", "закрой все окна", "перетащи файл отчёт в папку Работа",
+                     "введи в форму адрес", "можешь открыть почту и ответить Ане"] {
+            #expect(InstantCommand.isForHands(said, me: "I like tea."), "\(said)")
+        }
+        for said in ["what should I open", "open the one that is cheaper?", "find a flight to Berlin", "write to Ana", "select a name for the cat", "typewriters are fun",
+                     "open source licences", "type of fish without bones", "press release for the launch", "close friends of Napoleon", "Close to a hundred people came",
+                     "switch to English", "перейди на русский", "выбери имя коту", "выдели главное", "напиши Ане", "открытки к празднику", "нажмите ли вы это?", "hello", ""] {
+            #expect(!InstantCommand.isForHands(said, me: ""), "\(said)")
+        }
+        // What is the user's, and who somebody is, stands in the file about them, which only the chat's model reads.
+        for said in ["type my address", "Open Mail and write to Ana", "введи мой адрес", "открой Почту и напиши Ане", "открой наш сайт"] {
+            #expect(InstantCommand.isForHands(said, me: " \n") && !InstantCommand.isForHands(said, me: "I live in Lisbon. My sister is ana@x.com, Аня."), "\(said)")
+        }
+    }
+
+    @Test func whatASentenceOpensFirst() {
+        #expect(InstantCommand.opening("Open Notes and write a list") == [.open("Notes")] && InstantCommand.opening("открой Сафари, найди билеты в Берлин") == [.open("Сафари")])
+        #expect(InstantCommand.opening("Tishka, open example.com then read the news to me") == [.open("example.com")])
+        for said in ["open Notes", "press Save and write a list", "find Notes and open it", "write a list, open Notes", "open my email to Ana and answer it", ""] {
+            #expect(InstantCommand.opening(said) == nil || InstantCommand.opening(said) == [.open("my email")], "\(said)")
+        }
+    }
+
+    /// While somebody still speaks: nobody has to wait for more of a sentence that is whole, and none may be cut in two.
+    @Test func aSentenceThatIsWholeIsKnownBeforeItsPause() {
+        for whole in ["Open Safari", "next tab", "Нажми Сохранить", "открой Заметки и нажми ввод", "пауза", "lock the screen", "вниз"] {
+            #expect(InstantCommand.isWhole(whole), "\(whole)")
+        }
+        for more in ["Open", "open Notes and", "open the", "press", "type hello", "напечатай привет", "открой Заметки и", "нажми на", "what is on my screen", ""] {
+            #expect(!InstantCommand.isWhole(more), "\(more)")
+        }
     }
 
     @Test(arguments: [
@@ -69,6 +163,39 @@ import Testing
         #expect(PortListener.parse("p71\ncnode\nLme\nf23\np9\ncnginx\nLroot\n") == [PortListener(pid: 71, name: "node", user: "me"), PortListener(pid: 9, name: "nginx", user: "root")])
         #expect(PortListener.parse("p512\ncGoogle Chrome H\nLme") == [PortListener(pid: 512, name: "Google Chrome H", user: "me")])
         #expect(PortListener.parse("") == [] && PortListener.parse("cnode\nLme\npx\n") == [], "a field with no process before it is dropped")
+    }
+}
+
+/// What somebody calls a control, against what stands on it.
+@Suite struct SpokenNameTests {
+    private func distance(_ said: String, _ label: String?) -> Int? { SpokenName(said).distance(to: label) }
+
+    @Test(arguments: [
+        ("Save", "Save…"), ("the Share button", "Share"), ("the Share button", "Share button"), ("log in", "Log In"), ("full screen", "Fullscreen"), ("don't save", "Don’t Save"),
+        ("кнопку «Сохранить»", "Сохранить"), ("Ещё", "Еще"), ("корзину", "Корзина"), ("новую папку", "Новая папка"), ("вкладку Загрузки", "Загрузки"),
+        ("настройки", "Настройка"), ("окна", "Окно"), ("the Wi-Fi switch", "Wi‑Fi"), ("option two", "Option 2"), ("семь", "7"),
+    ])
+    func theSameThing(said: String, label: String) {
+        #expect(distance(said, label) != nil)
+        // A page is searched for a part of that, and a number may stand there in figures.
+        #expect(RiskWords.fold(label).contains(RiskWords.fold(SpokenName(said).clue)) || said == "семь")
+    }
+    @Test func aPageIsSearchedForItsLongestWord() {
+        #expect(["the sign in button", "entry seven", "кнопку «Новую папку»", "три", "7", "да", "“…”"].map { SpokenName($0).clue } == ["sign", "entry", "Нов", "три", "7", "да", "…"])
+    }
+
+    @Test(arguments: [
+        ("Save", "Save As…"), ("Send", "Sender"), ("post", "Posts"), ("войти", "Выйти"), ("принять", "Принято"), ("удалить", "Удалит"), ("открыть", "Закрыть"),
+        ("да", "Дать"), ("вид", "Видео"), ("new", "News"), ("Save", ""), ("…", "Save"), ("файл", "Профиль"),
+    ])
+    func anotherThing(said: String, label: String) { #expect(distance(said, label) == nil) }
+    @Test func whatHasNoNameIsNothingAnybodyCanMean() { #expect(distance("Save", nil) == nil) }
+
+    @Test func theVeryWordsComeFirst() {
+        // As it was said, then without the article, then without the kind of thing, and what only ends another way last.
+        #expect(distance("the Share button", "The Share Button") == 0 && distance("the Share button", "Share button") == 1 && distance("the Share button", "Share") == 2)
+        #expect(distance("корзина", "Корзина") == 0 && distance("корзину", "Корзина") == 1)
+        #expect(SpokenName("the Share button").said == "Share" && SpokenName("кнопку «Сохранить»").said == "Сохранить" && SpokenName("tab").said == "tab")
     }
 }
 

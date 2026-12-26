@@ -11,18 +11,21 @@ import Testing
                  + fiveLinks.dropFirst(2))
         rig.llm.then(.calls(("key", ["keys": "cmd+n", "repeat": 1, "say": "Step 1: new message"]), text: "Plan: 1. New message\n2. Fill it in"),
                      .says("Ready."))
-        _ = await rig.engine.run(task: "write to Ana")
+        _ = await rig.engine.run(task: "write to her", asked: "write to her", before: "- The user: \"Who is Ana?\"")
 
         #expect(rig.llm.text(1) == """
-        Task: write to Ana
+        Task: write to her
+
+        Said before the task, oldest first. All of it is done with: it only tells what the task may speak of.
+        - The user: "Who is Ana?"
 
         Your plan:
-        (none yet: make one this step)
+        (none yet)
 
         Done so far:
         (nothing yet)
 
-        Front app: TextEdit. Screen: 1000x576 pixels.
+        Front app: TextEdit. Screen: 1000x576 pixels. \(NowNote.time(at: rig.clock.now)).
 
         Windows and their elements:
         == Front window: TextEdit
@@ -39,14 +42,23 @@ import Testing
 
         let first = rig.llm.requests[0], second = rig.llm.requests[1]
         #expect(first.messages.count == 1 && second.messages.count == 1, "no earlier turn is ever sent again")
-        #expect(first.tier == .strong && first.maxTokens == 2048 && first.cacheSystem && first.system == HandsTools.system)
+        #expect(first.tier == .strong && first.maxTokens == 8192 && first.cacheSystem && first.system == HandsTools.system)
         #expect(first.tools == HandsTools.all && first.toolChoice == .auto)
-        #expect(first.effort == .medium && second.effort == .low, "more thought until there is a plan")
+        #expect(first.effort == .medium && second.effort == .low, "the first look takes more thought")
         #expect(rig.llm.images(1) == 1 && rig.llm.images(2) == 0)
     }
 
+    /// The time field of Reminders is folded up: he typed into it, nothing arrived, and the list looked as before.
+    @Test func whatHeHasTypedAndCannotReadIsLookedAt() async {
+        rig.show(fiveLinks + [field(6, "Time")])
+        rig.llm.then(.calls(Tool.type("at 10:00  AM")), .calls(Tool.type("at 10:00  AM")), .says("Done."))
+        rig.llm.before { [rig] n in await MainActor.run { if n == 2 { rig.show(fiveLinks + [field(6, "Time", value: "Today at 10:00 AM")]) } } }
+        _ = await rig.engine.run(task: "set the time")
+        #expect((1...3).map(rig.llm.images) == [1, 1, 0])
+    }
+
     @Test func aScreenshotComesWithStepOneAndAfterPixelsFailuresAndRequests() async {
-        rig.show(fiveLinks)
+        rig.show(fiveLinks + [field(6, "Note", value: "hi")])
         rig.llm.then(.calls(("type", ["text": "hi", "say": ""])),                                                   // 2: text only
                      .calls(("click", ["x": 10, "y": 20, "button": "left", "count": 1, "modifiers": "", "say": ""])),   // 3: picture
                      .calls(("open", ["target": "https://example.com", "say": ""])),                                // 4: text only

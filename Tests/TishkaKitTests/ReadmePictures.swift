@@ -27,7 +27,7 @@ import Testing
     @Test(.enabled(if: env["TISHKA_STORY"] != nil)) func story() async throws {
         try await speaking {
             let folder = Self.env["TISHKA_STORY"]!, length = 14.5, size = CGSize(width: 1000, height: 320)
-            let metrics = IslandRenderer.metrics(notch: true), island = Island(stateFile: nil)
+            let metrics = IslandRenderer.metrics(.notch), island = Island(stateFile: nil)
             var ctx = IslandContext(metrics: metrics)
             ctx.island = island
             ctx.now = Date()
@@ -89,6 +89,30 @@ import Testing
                 list += "-d \(max(1, Int(((end - frame.at) * 1000).rounded()))) \(name)\n"
             }
             try list.write(toFile: folder + "/frames.txt", atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// What he looks like at four things he does: stills of one size, for the table at the top of the README.
+    @Test(.enabled(if: env["TISHKA_CARDS"] != nil)) func cards() async throws {
+        try await speaking {
+            let size = CGSize(width: 520, height: 216), metrics = IslandRenderer.metrics(.notch)
+            for (name, state) in [("works", "work-chat"), ("asks", "confirm"), ("talks", "chat-replying"), ("watches", "question")] {
+                var options = IslandRenderer.Options()
+                options.now = IslandFixtures.now
+                var snapshot = try #require(IslandFixtures.named(state)).snapshot
+                if name == "talks" {   // something the chat does know: the sessions, and not the calendar
+                    snapshot.chat?.heard = tr("what is api up to?", "чем занят api?")
+                    snapshot.chat?.reply = tr("Claude Code is working there. The last thing it did was editing limiter.ts, two minutes ago.",
+                                              "Там работает Claude Code. Последнее, что он делал, — правил limiter.ts, две минуты назад.")
+                }
+                let island = try #require(IslandRenderer.image(snapshot, .notch, scale: 2, backdrop: false, options: options))
+                let renderer = ImageRenderer(content: ZStack(alignment: .top) {
+                    ScreenBackdrop(metrics: metrics).frame(width: 1100, height: size.height)   // the menus stay outside the picture
+                    Image(decorative: island, scale: 2)
+                }.frame(width: size.width, height: size.height, alignment: .top).clipped())
+                renderer.scale = 2
+                try keep(NSBitmapImageRep(cgImage: #require(renderer.cgImage)), name + ".png", in: Self.env["TISHKA_CARDS"]!)
+            }
         }
     }
 

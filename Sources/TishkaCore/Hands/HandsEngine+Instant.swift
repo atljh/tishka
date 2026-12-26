@@ -1,10 +1,23 @@
 import Foundation
 
-// Commands carried out at once, with no model: the hands' own ("open Safari", "next tab") and the Mac's ("lock the screen").
+/// A command, and what it comes to on this Mac. nil: that has to be looked for on the screen when its turn comes.
+typealias InstantStep = (command: InstantCommand, action: HandsAction?)
+
+// Commands carried out at once, with no model: the hands' own ("open Safari", "press Save") and the Mac's ("lock the screen").
 extension HandsEngine {
-    /// nil: it reads like a command but names nothing he can find ("open a new tab", "quit the
-    /// browser"). That is for a model to work out, not for an error.
-    func resolve(_ command: InstantCommand) async -> HandsAction? {
+    /// nil: one of them reads like a command but names nothing he can find ("open Xyzzy", "quit the browser"). That is for a
+    /// model to work out, not for an error.
+    func resolve(_ commands: [InstantCommand]) async -> [InstantStep]? {
+        var steps: [InstantStep] = []
+        for command in commands {
+            let action = await resolve(command)
+            guard action != nil || command.looks else { return nil }
+            steps.append((command, action))
+        }
+        return steps
+    }
+
+    private func resolve(_ command: InstantCommand) async -> HandsAction? {
         switch command {
         case .quit(let said):
             if let app = running(said) { return .quitApp(app.name) }
@@ -15,47 +28,149 @@ extension HandsEngine {
         case .open(let said):
             if case .app(let name) = await offMain({ [home] in OpenRules.target(said, home: home) }), await desktop.locateApp(name) == nil { return nil }
             return .open(said)
-        case .scroll(let direction, let amount):
-            return .scroll(at: nil, direction: direction, amount: amount, modifiers: [])
-        case .key(let written):
-            guard let combo = try? KeyCombo.parse(written), combo.key != nil else { return nil }
-            return .key(combo, repeats: 1)
+        case .scroll(let direction, let amount): return .scroll(at: nil, direction: direction, amount: amount, modifiers: [])
+        case .key(let combo): return .key(combo, repeats: 1)
+        case .type(let text, nil):
+            // "Type hello in Notes" names a place he would have to go to first.
+            if let place = Self.lastPlace.group(1, in: text), await desktop.locateApp(place) != nil { return nil }
+            return .type(text)
+        case .press, .window, .type: return nil
+        }
+    }
+    private static let lastPlace = HandsPattern(#"\s(?:in|into|в|во)\s+(?:the\s+|приложени[ие]\s+)?(\S+(?:\s\S+){0,2})$"#)
+
+    /// The steps of one sentence, each as soon as the last one shows.
+    /// - Parameter goesOn: a model takes over behind the last of them.
+    func instantly(_ steps: [InstantStep], _ run: HandsRun, goesOn: Bool = false) async throws -> HandsOutcome {
+        // What they said is meant for the app they are in, and the first time they go to System Settings to allow it.
+        let there = desktop.frontApp()
+        if steps.contains(where: { $0.action?.isForNoApp != true }) { try await setup(run, needScreen: false) }
+        run.acts = desktop.user.acts
+        // A long text takes a while, and so do several steps: Esc twice stops him, and so does whatever the user does themselves.
+        let types = if case .type = steps[0].command { true } else { false }
+        if types || goesOn || steps.count > 1 { watch(run) }
+        var last: HandsAction?, sentence = ""
+        for (index, step) in steps.enumerated() {
+            if let last { try await settle(after: last, before: step.action ?? .pressElement(0), run) }
+            try alone(run)
+            run.goesNoFurther = !goesOn && index == steps.count - 1
+            let action: HandsAction
+            if let known = step.action, known.isForNoApp {
+                run.app = nil
+                action = known
+            } else {
+                let opened = if case .open? = last { true } else { false }
+                if !opened { run.app = last == nil ? there : nil }   // after a press it is whichever is in front by now
+                try await prepare(run)
+                action = if let known = step.action { known } else { try await find(step.command, run, opened: opened, waits: index > 0) }
+            }
+            // For the model that may have to go on from here.
+            let what = action.text.map { "type \($0.clipped(300).jsonQuoted)" } ?? HandsDoing.phrase(action, element: element(of: action, run))
+            let did = try await perform(HandsCall(tool: "a quick command", action: action, say: "", label: what), run)
+            run.history.did(step: 0, did.line, risk: HandsStepText.riskLine(tool: "a quick command", action: action, failed: did.failed))
+            if did.declined { return ended(run, .stopped, declined(action)) }
+            if let error = did.error {
+                try alone(run)
+                switch action {
+                case .open: throw error   // these are worded for the user, and most of the others for a model
+                case .quitApp(let app): throw HandsError(tr("\(app) didn't take my request to quit.", "\(app) не ответил на просьбу закрыться."))
+                default:
+                    if error.refused, run.acted.isEmpty { return ended(run, .stopped, error.message) }
+                    run.lost = !error.refused && (step.command.looks || !run.own)
+                    throw error.refused ? error : HandsError(tr("That didn't work.", "Не получилось."))
+                }
+            }
+            last = did.changed ? did.action : nil
+            sentence = done(action, did, run)
+        }
+        return ended(run, .done, steps.count == 1 ? sentence : tr("Done.", "Готово."))
+    }
+
+    /// Throws when the task is over, or when the user has begun to do something themselves.
+    private func alone(_ run: HandsRun) throws {
+        try checkpoint(run)
+        guard desktop.user.acts != max(run.acts, run.agreed) else { return }
+        run.lost = !run.own   // a task waits until they are finished, and goes on with the model
+        throw HandsError(tr("You took over, so I stopped.", "Вы взялись сами, поэтому я остановился."))
+    }
+
+    private func declined(_ action: HandsAction) -> String {
+        switch action {
+        case .open(let said): tr("I didn't open \(said).", "Я не стал открывать \(said).")
+        case .quitApp(let said): tr("I left \(said) open.", "Не стал закрывать \(said).")
+        default: tr("OK, I left it.", "Хорошо, не трогаю.")
         }
     }
 
-    func instantly(_ action: HandsAction, _ run: HandsRun) async throws -> HandsOutcome {
+    private func done(_ action: HandsAction, _ did: Did, _ run: HandsRun) -> String {
         switch action {
-        case .quitApp(let said):
-            // Quitting and opening need no permission at all, and never show the drop.
-            guard try await gate(action, run) else { return ended(run, .stopped, tr("I left \(said) open.", "Не стал закрывать \(said).")) }
-            guard let app = run.quitting else { return ended(run, .done, tr("\(said) isn't open.", "Приложение \(said) не запущено.")) }
-            guard desktop.quit(app) else {
-                throw HandsError(tr("\(app.name) didn't take my request to quit.", "\(app.name) не ответил на просьбу закрыться."))
-            }
-            run.acted.append(HandsDoing.phrase(action))
-            return ended(run, .done, tr("Quit \(app.name).", "Закрыл \(app.name)."))
-        case .open(let said):
-            // The same gate as the model's `open`: a program, an alias or an odd place asks first.
-            guard try await gate(action, run), let place = run.opening else {
-                return ended(run, .stopped, tr("I didn't open \(said).", "Я не стал открывать \(said)."))
-            }
-            run.app = try await desktop.open(place)
-            run.acted.append(HandsDoing.phrase(action))
-            return ended(run, .done, tr("Opened \(said).", "Открыл \(said)."))
+        case .open(let said): return tr("Opened \(said).", "Открыл \(said).")
+        case .quitApp(let said) where !did.changed: return tr("\(said) isn't open.", "Приложение \(said) не запущено.")
+        case .quitApp(let said): return tr("Quit \(run.quitting?.name ?? said).", "Закрыл \(run.quitting?.name ?? said).")
+        case .pressElement:
+            guard let name = element(of: action, run)?.caption?.oneLine.clipped(60).named else { break }
+            return tr("Pressed \(name).", "Нажал \(name).")
         default: break
         }
-        // A scroll or a key needs Accessibility only.
-        try await setup(run, needScreen: false)
-        try await prepare(run)
-        do {
-            guard try await gate(action, run) else { return ended(run, .stopped, tr("OK, I left it.", "Хорошо, не трогаю.")) }
-            try await desktop.perform(action, in: run.app)
-        } catch let error as HandsError {
-            if error.refused { return ended(run, .stopped, error.message) }
-            throw HandsError(tr("That didn't work.", "Не получилось."))   // the reason itself is worded for a model
+        return tr("Done.", "Готово.")
+    }
+
+    // MARK: - Finding what was named
+
+    /// What a command lands on that names something on the screen.
+    /// - Parameters:
+    ///   - opened: he has just opened the app he works in. Otherwise it is whichever is in front.
+    ///   - waits: what he did before may still have to bring it up.
+    private func find(_ command: InstantCommand, _ run: HandsRun, opened: Bool, waits: Bool) async throws -> HandsAction {
+        let begun = clock.now, (what, name): (HandsLook, SpokenName?) = switch command {
+        case .window(let button): (.button(button), nil)
+        case .press(let said), .type(_, .some(let said)): (.called(SpokenName(said)), SpokenName(said))
+        default: (.windows, nil)
         }
-        run.acted.append(HandsDoing.phrase(action))
-        return ended(run, .done, tr("Done.", "Готово."))
+        var waits = waits, why = tr("No app is open.", "Ни одно приложение не открыто.")
+        for _ in 0...Int(HandsLimits.coming / HandsLimits.comingPoll) {
+            if !opened { run.app = desktop.frontApp() }
+            guard let app = run.app else { break }
+            if NeverRead.matches(app) { throw HandsError(RiskRules.passwordManager, refused: true) }
+            run.list = await desktop.elements(of: app, what)
+            try alone(run)
+            waits = waits || run.list.woken
+            let passed = clock.now.timeIntervalSince(begun), (one, several) = pick(command, name)
+            // A browser has a menu called History, and the page that is meant may only begin to say what is on it.
+            let early = waits && passed < (run.list.woken ? HandsLimits.coming : HandsLimits.windowsFirst)
+            if let one, !early || !run.list.windows[one.window].menuBar {
+                if case .type(let text, _) = command { return .typeInto(element: one.id, text: text) }
+                return .pressElement(one.id)
+            }
+            let it = name?.said.clipped(60).named
+            why = run.list.silent ? tr("\(app.name) isn't answering.", "\(app.name) не отвечает.")
+                : several ? tr("There are several called \(it ?? "") here, and I can't tell which one you mean.", "Здесь несколько \(it ?? ""), и я не знаю, какой из них вам нужен.")
+                : it.map { tr("I can't find \($0) in \(app.name).", "Не нашёл \($0) в \(app.name).") } ?? tr("\(app.name) has no window to do that with.", "У \(app.name) нет окна, с которым это сделать.")
+            // "Delete" is a key as well, if nothing on the screen is called that.
+            if !waits || passed >= HandsLimits.coming, !several, case .press = command, let combo = name?.combo { return .key(combo, repeats: 1) }
+            guard waits, passed < HandsLimits.coming else { break }
+            try await pause(HandsLimits.comingPoll)
+        }
+        run.lost = true
+        throw HandsError(why)
+    }
+
+    /// The one thing on the list that is meant: something to press before a mere label, what is called just that before what
+    /// only sounds like it, and what is further in front. Where two are alike in all of this nobody can tell.
+    private func pick(_ command: InstantCommand, _ name: SpokenName?) -> (one: HandsElement?, several: Bool) {
+        guard let list = run?.list.elements else { return (nil, false) }
+        let writes = if case .type = command { true } else { false }
+        var those: [HandsElement] = [], best = Int.max
+        for element in list where element.isField || !writes {
+            var rank = element.window + (element.role == "AXStaticText" ? 1000 : 0)
+            if let name {
+                guard let distance = name.distance(to: element.caption) else { continue }
+                rank += distance * 10
+            }
+            if rank < best { (best, those) = (rank, []) }
+            if rank == best { those.append(element) }
+        }
+        return (those.count == 1 ? those[0] : nil, those.count > 1)
     }
 
     // MARK: - Mac commands

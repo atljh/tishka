@@ -1,11 +1,22 @@
 <p align="center">
-  <img src="docs/assets/tishka.png" width="148" alt="">
+  <img src="docs/assets/tishka.png" width="128" alt="">
 </p>
 
 <h1 align="center">Tishka</h1>
 
 <p align="center">
-  <b>A quiet light in your Mac's notch that keeps an eye on your AI coding agents.</b>
+  <b>Say what you want done on your Mac, and he does it.</b><br>
+  Or ask where something is, and he shows you. He lives in the notch, and keeps an eye on your coding agents too.
+</p>
+
+<p align="center">
+  <a href="#try-it"><b>Try it</b></a> ·
+  <a href="#shortcuts">Shortcuts</a> ·
+  <a href="#who-does-the-thinking">Models</a> ·
+  <a href="#he-watches-your-agents">Coding agents</a> ·
+  <a href="#pick-his-light">Looks</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="README.ru.md">Русский</a>
 </p>
 
 <p align="center">
@@ -16,63 +27,34 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0a84ff" alt="MIT license"></a>
 </p>
 
-<p align="center"><a href="README.ru.md">Русский</a></p>
-
 <p align="center">
-  <img src="docs/assets/hero.webp" width="860" alt="Tishka in the notch: at rest, when a session finishes, and when one needs you">
+  <img src="docs/assets/order.webp" width="860" alt="Asked to order what is on a list, Tishka reads it in TextEdit, fills in a form in Chrome, asks before he sends it, and says what he has done">
+  <br><sub>A real Mac, real apps and Claude Sonnet 5.6; the order form is a page of our own. The waits for the model's replies are cut
+  out, and the typing at the start runs at double speed.</sub>
 </p>
 
-You start three agents, turn to something else, and come back to find that one of them has been waiting for your
-"yes" since the first minute. Тишка (*TEESH-ka*, "the quiet one") watches them for you.
+Тишка (*TEESH-ka*, "the quiet one") is a small native app: an open alternative to OpenAI's Skydive. You tell him in your
+own words, typed or spoken, and he works in your apps with the mouse and the keyboard, as you would.
 
-- **He sees every Claude Code session**, the ones in the background too, by the names they have. Nothing to set up.
-- **While they work, he stays out of the way:** a small light and nothing else. He moves when
-  something happens; the rest of the time he only breathes.
-- **When one finishes, he says which.** One line for four seconds, then quiet again.
-- **When one needs you, he grows into a card** you will not miss. One click brings its app forward; a session in the
-  background opens in a tab of its own.
-- **Point at him to see what each is doing**, for how long, whether its tests failed or its pull request is ready.
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/assets/works.webp" alt="The notch, opened: “Opening Ana’s letter”, step 2, a Stop button and a field to correct him in"><br><b>He does it</b><br>He looks at the screen, clicks and types, and says in the notch what he is at. Correct him as he goes: "no, the next one".</td>
+    <td width="50%" valign="top"><img src="docs/assets/asks.webp" alt="The notch asks “Send ‘On my way, see you at 6!’ to Jev in Messages?”, with Cancel and Allow"><br><b>He asks before what matters</b><br>Sending, paying, deleting, installing, running. Your voice can stop him, but it can never let him go on: anyone's would do.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/assets/talks.webp" alt="The notch answers a question about what a coding session is doing"><br><b>He answers</b><br>Ask him anything, about your Mac and your sessions too, by voice or in the chat.</td>
+    <td width="50%" valign="top"><img src="docs/assets/watches.webp" alt="The notch says that the session “api” needs your OK to run swift test"><br><b>He watches your agents</b><br>The rest of the time he is a small light that tells you when <a href="#he-watches-your-agents">one of them needs you</a>.</td>
+  </tr>
+</table>
 
-No notch? He lives in a small capsule in the menu bar.
+- **Or he shows you where.** Ask "where is…" or "how do I…", and he draws a ring round the control, with two words beside
+  it. Once you have pressed it, the next one. Here he presses nothing himself.
+- **Your hands come first.** While they are at the mouse or the keyboard, his wait. <kbd>Esc</kbd> twice, or "stop", and
+  it is over.
+- **You choose [who does his thinking](#who-does-the-thinking):** Claude, Gemini, or, for talking and showing the way, a
+  model on your own Mac.
 
-## Pick his light
-
-<p align="center">
-  <img src="docs/assets/looks.webp" width="840" alt="The seven looks side by side, going through the same moods">
-</p>
-
-In the picture, from the left: the five balls of light above, the two pairs of eyes below.
-
-| | |
-|---|---|
-| **Whirl** | A ball of energy with streams whirling inside it. The one he starts with. |
-| **Aurora** | Soft lights flowing through one another. |
-| **Pulse** | One ring of light. The quietest. |
-| **Ember** | A living flame. |
-| **Wave** | Ribbons of light that move like a voice. |
-| **Gaze** | Two coals in the dark: at work each pupil draws into a blade, and the light runs out through the iris. Or the eyes wear [a pattern of your own](docs/DESIGN.md#a-pattern-of-your-own). |
-| **Horizon** | Two eclipses: light that bends round a black sun. |
-
-Any colour, and three ways to move: calm (at rest, a slow breath now and then), lively, or cross-fades only. What the
-colours mean never changes: yellow needs you, green is done, red went wrong. Menu bar icon → **Appearance…**
-
-## Light, in the other sense too
-
-| | |
-|---|---|
-| **Processor** | under 1 % of one core while sessions work beside him, next to nothing when they rest |
-| **Memory** | 30 MB in Activity Monitor |
-| **Disk** | 5 MB |
-| **Processes** | one, native, with no dependencies |
-
-<sub>Measured on an Apple M5 Pro with macOS 27, over half an hour beside real Claude Code sessions. `scripts/measure.sh`
-does it on yours. Not counted, for it runs outside of him: the `curl` in each of his hooks, some 5 ms, and Claude Code's own
-command that lists its sessions, some 70 ms each time he asks.</sub>
-
-## Install
-
-He runs on macOS 14 and later. To build him you need Swift 6.2 or later, which comes with Apple's Command Line Tools
-(`xcode-select --install`) on macOS 15.6 and later. Xcode is not needed.
+## Try it
 
 ```sh
 git clone https://github.com/atljh/tishka && cd tishka
@@ -80,11 +62,98 @@ scripts/build-app.sh
 open dist/Tishka.app
 ```
 
-Your sessions are there at once, from Claude Code 2.1.169 on. To let him see what each is doing as it happens, choose
+<sub>Runs on macOS 14 or later. To build him you need macOS 15.6 or later with Apple's Command Line Tools
+(<code>xcode-select --install</code>), which bring Swift 6.2. Xcode is not needed.</sub>
+
+1. **Press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd> and say or type what you want.** Plain commands he carries out by
+   himself, at once, with no model and no key:
+   - "open Notes and press Command N"
+   - "press Save"
+   - "switch to dark mode"
+2. **Allow him two things,** the first time he needs them: to use the Mac, and to see the screen. He opens the page and
+   says what to press.
+3. **Give him something to think with,** for everything that takes some thought. Menu bar icon → **Brain** →
+   **Add an API key…**, for [Claude](https://platform.claude.com/settings/keys) or
+   [Gemini](https://aistudio.google.com/apikey). [Which one?](#who-does-the-thinking)
+   - "work out 17 % of 2,340 in the Calculator"
+   - "where do I make the text on the screen larger?"
+
+> [!IMPORTANT]
+> Since macOS 27.3 the first of the two is called *System & App Protection Override*, and the system warns of it in red:
+> press **+**, choose Tishka, then **Override System Protections**, and confirm its five lines. The button it offers
+> first, *Choose Apps*, is not enough: his clicks would not arrive. The warnings are meant. An app with this permission can
+> do on your Mac whatever you can. What he does with it is written [below](#privacy), and all of it is in the source.
+
+macOS ties permissions to an app's signature, and a build of your own gets a new one each time. [A certificate of your
+own](CONTRIBUTING.md#permissions-that-outlive-a-rebuild) keeps them.
+
+## Shortcuts
+
+| Press | And |
+|---|---|
+| <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd> | the chat opens; once more, and it is put away |
+| <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> | you talk without touching anything; once more, and he stops listening |
+| hold <kbd>fn</kbd> | what you say is typed into any app |
+| <kbd>⌘</kbd><kbd>↩</kbd> or <kbd>⌘</kbd><kbd>Esc</kbd> | Allow or Cancel, while he asks |
+| <kbd>Esc</kbd> twice | he drops what he is doing |
+| <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd> | the microphone is off, for every app that uses the same one |
+
+## Who does the thinking
+
+| | Works on your Mac | Shows you where | Talks | Costs |
+|---|:---:|:---:|:---:|---|
+| **Claude** | ✅ | ✅ | ✅ | a few US cents for a task of five steps, by our estimate |
+| **Gemini** | untried | untried | untried | what Google charges |
+| **A model on your own Mac** | ❌ | the way to a setting | ✅ more simply | nothing, and nothing leaves the Mac |
+
+**In short: take Claude.** It is the one he has been tried with: Sonnet 5.6 does the work, and the small Haiku 5.5 talks and
+checks. Both have done real tasks through him on GitHub's Macs, only their replies reached him by a bridge of our own and
+not by a key. With Gemini nobody has tried him yet. So whichever key you give him,
+[tell us](https://github.com/atljh/tishka/issues) how it went.
+
+<details>
+<summary><b>Your Claude plan may already pay for it</b></summary>
+<br>
+
+A key is paid for by use, but Claude's Max, Ultra and Team plans
+[include credits](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) for it every month, 100
+dollars on Max: you claim them on claude.ai, under **Settings → Billing**.
+
+</details>
+
+<details>
+<summary><b>A model on your own Mac</b></summary>
+<br>
+
+Install [Ollama](https://ollama.com), run `ollama pull qwen3-vl:8b-instruct` (6.2 GB), and he finds it. Do not give him work
+with it: of the five models we tried that fit on an ordinary Mac, none got through a task of a few steps. There he also asks
+you about more, for he does not trust such a model to tell what is harmless.
+[Other models and servers](docs/DESIGN.md#a-model-on-your-own-machine).
+
+</details>
+
+## He watches your agents
+
+<p align="center">
+  <img src="docs/assets/hero.webp" width="860" alt="Tishka in the notch: at rest, when a session finishes, and when one needs you">
+</p>
+
+You start three agents, turn to something else, and come back to find that one of them has been waiting for your "yes"
+since the first minute. He watches them for you.
+
+- **He sees every Claude Code session**, the ones in the background too, by the names they have. Nothing to set up.
+- **While they work, he stays out of the way:** a small light and nothing else.
+- **When one finishes, he says which.** One line for four seconds, then quiet again.
+- **When one needs you, he grows into a card** you will not miss. One click brings its app forward; a session in the
+  background opens in a tab of its own.
+- **Point at him to see what each is doing**, for how long, whether its tests failed or its pull request is ready.
+
+Sessions are there at once, from Claude Code 2.1.169 on. To let him see what each is doing as it happens, choose
 **Connect Claude Code** in his menu. That adds one entry per event to `~/.claude/settings.json`, leaves every other byte
 of it alone and keeps a backup beside it; **Settings → Claude Code** takes exactly those entries out again.
 
-The same from a terminal:
+<details>
+<summary>From a terminal, and other agents</summary>
 
 ```sh
 alias tishka="$PWD/dist/Tishka.app/Contents/MacOS/tishka"
@@ -98,63 +167,135 @@ If your shell sets `CLAUDE_CONFIG_DIR`, connect from the terminal: only there do
 Codex, Cursor, OpenCode, Copilot, Gemini and Antigravity have no list of their own to read: he notices them by their
 processes and shows whether they work or rest.
 
+</details>
+
+On the MacBook Pro that has the Dynamic Island he sits beside it. No camera in the display? Then he lives in a small
+capsule in the menu bar.
+
 ## What else he can do
 
 Everything here is optional. He asks for a permission only when you first use what needs it, or tells you where to
 allow it.
 
-- **Chat.** Click him or press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd>, and type or talk. He answers with Claude or
-  Gemini if you give him a key, with a model on your own machine (Ollama, or [LM Studio and
-  others](docs/DESIGN.md#a-model-on-your-own-machine)), or with Apple's on-device model (macOS 26 and later, with Apple
-  Intelligence on), which needs neither a key nor the network. What he should know about you goes into
-  `~/.tishka/me.md`, how he should talk into `soul.md`.
-- **Voice.** Hold <kbd>fn</kbd> to dictate into any app; press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> to talk without
-  touching anything.
-- **Hands.** Ask him to do something on the Mac. He looks at the screen, clicks and types, shows every step, and asks
-  before anything that matters. Correct him as he goes ("no, the next one"), by voice or in the chat. While your own
-  hands are at the mouse or the keyboard his wait; <kbd>Esc</kbd> twice stops him. It takes a model that sees pictures:
-  Claude, Gemini, or a local one with vision.
-- **"Where is it?"** Ask where something is or how it is done, and he shows you on your own screen: a ring round the
-  control, two words beside it, and once you have pressed it, the next one. Here he presses nothing himself.
-- **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery,
-  the memory or the disk runs low, or it is time for bed. What you do not want can be switched off.
-- **Awake while they work.** The Mac does not fall asleep by itself in the middle of a session, as long as its lid is
-  open.
-- **Microphone off with one shortcut:** <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd>. An app set to another microphone still
-  hears you.
+| | What he does |
+|---|---|
+| **Chat** | Without a key he answers with Apple's on-device model (macOS 26 and later, with Apple Intelligence on), which can only talk. What he should know about you goes into `~/.tishka/me.md`, how he should talk into `soul.md`. |
+| **At once, with no model and no key** | "open Notes", "press Save", "type hello in the Search field", "scroll down", "close the window", and several of them in one sentence: "open Notes, press Command N and type milk". Also "dark mode", "next song", "lock the screen", "copy the text on screen", "what's on port 3000?" |
+| **Dictation** | Hold <kbd>fn</kbd> and speak: the text goes into any app, tidied up on the way if you like. |
+| **Your day** | The next meeting with its link, the song that is playing, a focus timer, and a word when the battery, the memory or the disk runs low, or it is time for bed. What you do not want can be switched off. |
+| **Awake while they work** | The Mac does not fall asleep by itself in the middle of a session, as long as its lid is open. |
+| **Microphone off** | One shortcut, <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd>. An app set to another microphone still hears you. |
 
-## How it works
+## Pick his light
 
-```text
-Claude Code's session list ─┐
-Claude Code's hooks ────────┤
-other agents' processes ────┼─▶ events ─▶ rules ─▶ one value ─▶ the island
-calendar, music, battery ───┤
-chat, voice ────────────────┘
-```
+<p align="center">
+  <img src="docs/assets/looks.webp" width="840" alt="The seven looks side by side, going through the same moods">
+  <br><sub>Above: Whirl, Aurora, Pulse, Ember, Wave. Below: Gaze, Horizon.</sub>
+</p>
 
-Hooks arrive over a Unix socket in your home folder: no server, no port, no account. Every rule lives in a portable
-core that knows nothing of the Mac, is tested without a screen, and also builds on Linux; the Mac part draws and
-listens. The looks are code as well: vector light computed from the time and the mood, with no images and no engine.
-[docs/DESIGN.md](docs/DESIGN.md) is the map.
+Any colour, and three ways to move: calm (at rest, a slow breath now and then), lively, or cross-fades only. What the
+colours mean never changes: 🟡 needs you, 🟢 done, 🔴 went wrong. Menu bar icon → **Appearance…**
+
+<details>
+<summary><b>The seven looks</b></summary>
+<br>
+
+| Look | What it is |
+|---|---|
+| **Whirl** | A ball of energy with streams whirling inside it. The one he starts with. |
+| **Aurora** | Soft lights flowing through one another. |
+| **Pulse** | One ring of light. The quietest. |
+| **Ember** | A living flame. |
+| **Wave** | Ribbons of light that move like a voice. |
+| **Gaze** | Two coals in the dark: at work each pupil draws into a blade, and the light runs out through the iris. Or the eyes wear [a pattern of your own](docs/DESIGN.md#a-pattern-of-your-own). |
+| **Horizon** | Two eclipses: light that bends round a black sun. |
+
+</details>
+
+## Light, in the other sense too
+
+| Processor | Memory | Disk | Processes |
+|:---:|:---:|:---:|:---:|
+| **under 1 %** of one core<br>while sessions work beside him,<br>next to nothing when they rest | **30 MB**<br>in Activity Monitor | **5 MB** | **one**<br>native, with no dependencies |
+
+<sub>Measured on an Apple M5 Pro with macOS 27, over half an hour beside real Claude Code sessions. `scripts/measure.sh`
+does it on yours. Not counted, for it runs outside of him: the `curl` in each of his hooks, some 5 ms, and Claude Code's own
+command that lists its sessions, some 70 ms each time he asks.</sub>
+
+## And Skydive?
+
+| <sub>25 December 2026</sub> | Tishka | [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) |
+|---|---|---|
+| **Who can have him** | anyone with macOS 14 or later | ChatGPT Pro, but not in the EEA, the UK and Switzerland, and Premium seats of ChatGPT Business; macOS 26 or later, or Windows |
+| **What he costs** | what your model charges | 50 credits a minute at the default speed |
+| **Who thinks** | the model you choose | OpenAI's |
+| **Where your screen goes** | to that model; with one on your Mac nowhere | to OpenAI, which says it keeps no video or audio |
+| **Source** | open, MIT | closed |
+
+What Skydive has and he does not: Windows, drawings and notes on the screen, a choice of speeds, and a company that tests
+it. <sub>Tishka has nothing to do with OpenAI. The right column is from its help pages.</sub>
 
 ## Privacy
 
-- No analytics, no update checks, no account. All that ever leaves the Mac is what he sends to a model in the cloud, and
-  only if you give him a key for one:
-  - your message with the chat before it, the time, the state of your sessions and of the Mac, and what you wrote in
-    `me.md` and `soul.md`;
-  - dictated text to tidy up, with the name of the app it goes into; this can be switched off;
-  - while he does something on the Mac for you, at every step what the windows of that app say, those behind included:
-    titles, buttons and the beginnings of texts, never a password field;
-  - when he has to look at the screen, a picture of it, without the windows of password managers. He says so when he
-    does.
+- **No analytics, no update checks, no account.** All that ever leaves the Mac is what he sends to a model in the cloud, and
+  only if you give him a key for one: your message with the chat before it, the time, the state of your sessions and of the
+  Mac, what you wrote in `me.md` and `soul.md`, what the windows of the app he works in say, a picture of the screen when he
+  has to look, and dictated text to tidy up. With a model on your own machine nothing leaves it.
+- **Passwords are not his business.** He never types into a password field and never touches a password manager, whatever
+  anybody answers.
+- **What a page or a mail says to him is no order of yours.** That is why he asks: a model can be talked into things, and the
+  question shows you what he is about to press and where.
+- **Speech is recognised on this Mac.**
 
-  With a model on your own machine nothing leaves it.
+<details>
+<summary><b>What goes to the model, and when</b></summary>
+<br>
+
+- Your message with the chat before it, the time, the state of your sessions and of the Mac, and what you wrote in `me.md`
+  and `soul.md`.
+- While he does something on the Mac for you, at every step what you asked for with the last three turns of the chat, the
+  time, and what the windows of that app say, those behind included: titles, buttons, and how each text begins and ends,
+  never a password field.
+- When he has to look at the screen, a picture of it, without the windows of password managers. He says so when he does.
+- Dictated text to tidy up, with the name of the app it goes into; this can be switched off.
+
+</details>
+
+<details>
+<summary><b>What the island shows, and how hooks arrive</b></summary>
+<br>
+
 - The island shows names of folders and sessions, the redacted beginning of a prompt, and short lines such as
   "editing Island.swift". Never what is in a file, what a command printed, or a transcript.
-- The socket takes events and nothing else. It cannot be used to steer the app, and a web page cannot reach it.
-- Speech is recognised on this Mac.
+- Hooks arrive over a Unix socket in your home folder: no server, no port. It takes events and nothing else, cannot be
+  used to steer the app, and a web page cannot reach it.
+
+</details>
+
+## How it works
+
+```mermaid
+flowchart LR
+  words(["your words"]) --> model["a model,<br>one step at a time"] --> rules{"rules"}
+  rules -- free --> hands["mouse and<br>keyboard"]
+  rules -- ask --> you(["you"]) -- Allow --> hands
+  rules -- never --> no(["refused"])
+  hands -- "what the windows say now, and a picture" --> model
+```
+
+```mermaid
+flowchart LR
+  claude["Claude Code's list and hooks"] --> events["events"]
+  others["other agents' processes"] --> events
+  day["calendar, music, battery"] --> events
+  events --> logic{"rules"} --> island(["the island"])
+```
+
+Before each action the rules look at what it would land on at that very moment, and decide by that: not by what the model
+says it is doing. [docs/DESIGN.md](docs/DESIGN.md) says what is free, what he asks about, what he refuses whatever the
+answer, and what no rule can see. Every rule lives in a portable core that knows nothing of the Mac, is tested without a
+screen, and also builds on Linux; the Mac part draws, listens and presses. The looks are code as well: vector light
+computed from the time and the mood, with no images and no engine.
 
 ## Contributing
 

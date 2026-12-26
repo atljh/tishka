@@ -39,8 +39,9 @@ enum ToolSchema {
 
 public extension LLMReply {
     /// The reply as JSON, for a request that asked for it (`LLMRequest.jsonSchema`). A code fence
-    /// around the object, which small models like to add, is looked through. nil: not JSON.
+    /// around the object, which small models like to add, is looked through. nil: not JSON, or not the shape asked for.
     var json: JSONValue? {
+        guard stop != .misshapen else { return nil }
         var text = Substring(turn.text.trimmingCharacters(in: .whitespacesAndNewlines))
         if text.hasPrefix("```") {
             text = text.dropFirst(3)

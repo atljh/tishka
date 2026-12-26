@@ -55,7 +55,7 @@ import TishkaCore
         keepAwake = KeepAwake(settings: settings)
         router = LLMRouter(settings: settings, keys: KeyStore(), onDevice: OnDeviceModel.client())
         brain = Brain(llm: router, island: island)
-        hands = Hands(island: island, llm: router, willAct: window.releaseKeyboard, isWriting: { window.isWriting })
+        hands = Hands(island: island, llm: router, willAct: window.releaseKeyboard, stepAside: window.stepAside, isWriting: { window.isWriting })
         voice = Voice(island: island, settings: settings, chat: brain, llm: router)
         server = EventServer(mapper: hooks) { events in
             // A queue rather than a task for each: what happened first is shown first.

@@ -6,6 +6,12 @@ import TishkaCore
 /// which a global monitor never sees.
 @MainActor final class UserMonitor {
     private(set) var user = HandsUser()
+    /// Where his own key presses got to: another app, or Tishka himself, who has no use for them.
+    struct Keys: Equatable { var arrived = 0, lost = 0 }
+    var keys = Keys()
+    /// Posted with every one of them.
+    static let sawHisKey = Notification.Name("TishkaSawHisKey")
+    var isListening: Bool { !monitors.isEmpty }
     private var monitors: [Any] = []
     private var presses = DoublePress()
     private var held: NSEvent.ModifierFlags = []
@@ -25,7 +31,8 @@ import TishkaCore
         (user, presses, held, self.onStop) = (HandsUser(), DoublePress(), [], onStop)
         rested = CGEvent(source: nil)?.location
         if let global = NSEvent.addGlobalMonitorForEvents(matching: Self.watched, handler: { [weak self] in self?.saw($0, elsewhere: true) }) { monitors.append(global) }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: Self.watched, handler: { [weak self] in self?.saw($0, elsewhere: false); return $0 }) { monitors.append(local) }
+        // A key of his own is no use to his own windows.
+        if let local = NSEvent.addLocalMonitorForEvents(matching: Self.watched, handler: { [weak self] in self?.saw($0, elsewhere: false); return Self.isHisKey($0) ? nil : $0 }) { monitors.append(local) }
     }
 
     func stop() {
@@ -35,10 +42,21 @@ import TishkaCore
         onAct = nil
     }
 
+    /// ⌘↩, with either of the two Returns.
+    private static func saysYes(_ event: NSEvent) -> Bool {
+        event.type == .keyDown && [36, 76].contains(event.keyCode) && event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command
+    }
+    private static func isHis(_ event: NSEvent) -> Bool { event.cgEvent?.getIntegerValueField(.eventSourceUserData) == NativeInput.tag }
+    private static func isHisKey(_ event: NSEvent) -> Bool { event.type == .keyDown && isHis(event) }
+
     /// - Parameter elsewhere: outside Tishka's own windows.
     func saw(_ event: NSEvent, elsewhere: Bool) {
         let at = event.cgEvent?.location
-        guard event.cgEvent?.getIntegerValueField(.eventSourceUserData) != NativeInput.tag else { return rested = at }   // his own doing
+        if Self.isHisKey(event) {
+            if elsewhere { keys.arrived += 1 } else { keys.lost += 1 }
+            NotificationCenter.default.post(name: Self.sawHisKey, object: self)
+        }
+        guard !Self.isHis(event) else { return rested = at }
         let moved = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].contains(event.type)
         if moved, let at {
             // A mouse on a bad surface trembles by a point or two for ever. A careful hand moves no faster, but it gets somewhere.
@@ -60,7 +78,11 @@ import TishkaCore
         if elsewhere, !moved {
             user.acts += 1
             if writes { user.letters += 1 }
-            if let at, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) { (user.clicks, user.clicked) = (user.clicks + 1, at) }
+            if event.type == .flagsChanged || Self.saysYes(event) { user.signs += 1 }
+            if event.type == .scrollWheel { user.scrolls += 1 }
+            if let at, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+                (user.clicks, user.clicked, user.right) = (user.clicks + 1, at, event.type == .rightMouseDown || event.modifierFlags.contains(.control))
+            }
             onAct?()
         }
         if event.type == .keyDown, Self.counts(keyCode: event.keyCode, modifiers: event.modifierFlags, isRepeat: event.isARepeat), presses.press(at: event.timestamp) { onStop() }

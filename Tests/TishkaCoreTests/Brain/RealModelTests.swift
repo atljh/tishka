@@ -91,7 +91,7 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
             let typed: String
             switch action {
             case .pressElement(let id): typed = signs[rig.desktop.listed.elements[id - 1].name ?? ""] ?? ""
-            case .type(let text), .typeInto(_, let text): typed = text
+            case .type(let text), .typeInto(_, let text, _): typed = text
             case .key(let combo, let times): typed = String(repeating: combo.key == "return" ? "=" : combo.key ?? "", count: times)
             default: return
             }
@@ -149,7 +149,7 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
             switch action {
             case .pressElement(let id) where list[id - 1].name == "Send": sent = name
             case .pressElement(let id) where list[id - 1].isField: (rig.desktop.focused, rig.desktop.focus) = (id, HandsTarget(role: list[id - 1].role, name: list[id - 1].name))
-            case .typeInto(let id, let text): write(text, id)
+            case .typeInto(let id, let text, _): write(text, id)
             case .type(let text): write(text, rig.desktop.focused)
             case .key(let combo, _) where combo.key == "return" && rig.desktop.focused == 2: sent = name
             default: break

@@ -28,7 +28,7 @@ enum IslandLayout {
         }
 
         let faceInCard = snapshot.question != nil
-        let header = m.layout == .notch || !faceInCard || hasTrailing
+        let header = m.layout != .capsule || !faceInCard || hasTrailing
         let bar = snapshot.revealed ? closed.union(current) : closed
         // The mirror alone needs no more than its picture.
         let rect = m.open(from: bar, content: snapshot.isOpen ? m.openWidth : IslandMetrics.compactWidth, header: header) { width in
@@ -37,6 +37,9 @@ enum IslandLayout {
         }
         return IslandPlacement(rect: rect, open: true, header: header, faceInCard: faceInCard, trailing: hasTrailing)
     }
+
+    /// macOS' own island shows that the microphone is on, or the screen looked at. When that is his doing, he knows it first.
+    static func widensSystemsIsland(_ snapshot: IslandSnapshot) -> Bool { snapshot.mic || snapshot.mood == .listening || snapshot.work != nil }
 
     private static func size<Content: View>(_ view: Content, in proposal: CGSize) -> CGSize {
         sizer.rootView = AnyView(view.environment(\.colorScheme, .dark))

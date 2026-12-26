@@ -54,7 +54,7 @@ public enum AppMatch {
         String(RiskWords.fold(text).filter { $0.isLetter || $0.isNumber })
     }
 
-    private static func words(_ text: String) -> [String] {
+    static func words(_ text: String) -> [String] {
         RiskWords.fold(text).split { !($0.isLetter || $0.isNumber) }.map(String.init)
     }
 

@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
     private let input: NativeInput
     /// Asks the island to give the keyboard back.
     private let willAct: @MainActor () -> Void
+    /// Asks the island to leave the screen for so many seconds: he is about to press what lies under it.
+    private let stepAside: @MainActor (Double) -> Void
     /// The user is writing to Tishka.
     private let isWriting: @MainActor () -> Bool
     /// Told when he begins to show the user something on the screen, and when nothing of it is left there.
@@ -28,9 +30,9 @@ import UniformTypeIdentifiers
     private var lingering: Task<Void, Never>?
     let monitor = UserMonitor()
 
-    init(input: NativeInput, willAct: @escaping @MainActor () -> Void = {}, isWriting: @escaping @MainActor () -> Bool = { false },
-         onPointing: @escaping @MainActor (Bool) -> Void = { _ in }) {
-        self.input = input; self.willAct = willAct; self.isWriting = isWriting; self.onPointing = onPointing
+    init(input: NativeInput, willAct: @escaping @MainActor () -> Void = {}, stepAside: @escaping @MainActor (Double) -> Void = { _ in },
+         isWriting: @escaping @MainActor () -> Bool = { false }, onPointing: @escaping @MainActor (Bool) -> Void = { _ in }) {
+        self.input = input; self.willAct = willAct; self.stepAside = stepAside; self.isWriting = isWriting; self.onPointing = onPointing
     }
 
     // MARK: - Permissions
@@ -63,9 +65,21 @@ import UniformTypeIdentifiers
         return othersWindows().lazy.filter { $0.layer == 0 }.compactMap { NSRunningApplication(processIdentifier: $0.pid) }.first.map(HandsApp.init)
     }
 
-    /// The app whose window is on top at `point` (pt), Tishka's own windows aside.
+    /// The app whose window a press at `point` (pt) would reach, Tishka's own aside. AppKit has to say it: in the list of
+    /// windows the Dock's, and beside macOS' own island the menu bar's, lie over the whole display, and nothing there tells
+    /// that they let nearly every press through.
     private func owner(at point: CGPoint) -> HandsApp? {
-        othersWindows().first { $0.frame.contains(point) }.flatMap { NSRunningApplication(processIdentifier: $0.pid) }.map(HandsApp.init)
+        let own = NSApplication.shared.windows.map(\.windowNumber)
+        var window = pressed(at: point)
+        while window > 0, own.contains(window) { window = pressed(at: point, below: window) }
+        guard window > 0, let facts = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window)) as? [[CFString: Any]],
+              let pid = facts.first?[kCGWindowOwnerPID] as? pid_t else { return nil }
+        return NSRunningApplication(processIdentifier: pid).map(HandsApp.init)
+    }
+
+    /// The number of the window that a press at `point` (pt) would reach, or of the next one below another; 0: none.
+    private func pressed(at point: CGPoint, below window: Int = 0) -> Int {
+        NSWindow.windowNumber(at: CGPoint(x: point.x, y: display.height - point.y), belowWindowWithWindowNumber: window)
     }
 
     func activate(_ app: HandsApp) async -> Bool {
@@ -188,6 +202,8 @@ import UniformTypeIdentifiers
         let kinds = board.pasteboardItems?.flatMap(\.types) ?? []
         let isText = kinds.contains(.string) && !kinds.contains { [.fileURL, .tiff, .png].contains($0) }
         let clip = HandsClipboard(change: board.changeCount, isText: isText), name = board.name
+        // Where macOS would first ask the user whether he may read it, its question would come up right before his.
+        if #available(macOS 15.4, *), board.accessBehavior != .alwaysAllow { return clip }
         guard reading, isText else { return clip }
         // The app it was copied in may be asked for it only now, and be slow or hang.
         let text = await withLimit(1) { await offMain { NSPasteboard(name: name).string(forType: .string) } }
@@ -196,9 +212,9 @@ import UniformTypeIdentifiers
 
     // MARK: - Looking
 
-    func elements(of app: HandsApp, toShow: Bool) async -> HandsScreen {
+    func elements(of app: HandsApp, _ look: HandsLook) async -> HandsScreen {
         guard app.pid != getpid(), AXIsProcessTrusted() else { return HandsScreen() }
-        return await reader.elements(of: app, toShow: toShow, display: display)
+        return await reader.elements(of: app, look, display: display)
     }
 
     func frame(of element: Int) async -> CGRect? { await reader.frame(of: element) }
@@ -217,7 +233,26 @@ import UniformTypeIdentifiers
     }
 
     func inspect(element id: Int) async -> HandsTarget? { await reader.inspect(id) }
-    func hasKeyboard(element id: Int) async -> Bool { await reader.hasKeyboard(id) }
+    func hasKeyboard(element id: Int) async -> Bool {
+        guard NSApplication.shared.keyWindow == nil else { return false }   // the user is writing to him
+        return await reader.hasKeyboard(id)
+    }
+    func clickSpot(of element: Int) async throws -> CGPoint? {
+        let there = await reader.frame(of: element).flatMap { owner(at: CGPoint(x: $0.midX, y: $0.midY)) }
+        guard let spot = try await reader.clickSpot(of: element, owner: there) else { return nil }
+        try await switchedOn(element)
+        return spot
+    }
+
+    /// A page may be about to switch it on: its "Continue" waits for the box that was ticked a moment ago.
+    // ponytail: polled, a quarter of a second at most; that long passed before every press once.
+    private func switchedOn(_ id: Int) async throws {
+        let until = ContinuousClock.now + .milliseconds(250)
+        while await reader.isOff(id) {
+            guard ContinuousClock.now < until else { throw HandsError(tr("That is greyed out right now.", "Сейчас это не нажимается."), refused: true) }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
     func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
     func screenshot(region: CGRect?, side: Int) async throws -> HandsShot {
@@ -274,14 +309,20 @@ import UniformTypeIdentifiers
 
     // MARK: - Acting
 
-    func point(at point: CGPoint) async { await drop.glide(to: point) }
+    func point(at point: CGPoint) { drop.go(to: point) }
 
-    func hover(at point: CGPoint) { try? input.move(to: point) }
+    /// Under his own card nothing would notice the pointer, so the card makes way for the look as well.
+    func hover(at point: CGPoint) -> Bool {
+        let moves = hypot(pointer.x - point.x, pointer.y - point.y) >= 1
+        if Self.own(NSApplication.shared.windows, at: [point], screenHeight: display.height).contains(where: { $0 is IslandPanel }) { stepAside(Self.aside) }
+        try? input.move(to: point)
+        return moves
+    }
 
-    func focus(element id: Int) async throws { try await reader.focus(id) }
+    func focus(element id: Int, at place: TextPlace) async throws { try await reader.focus(id, at: place) }
 
     func perform(_ action: HandsAction, in app: HandsApp?) async throws {
-        if let reason = Self.refusal(of: action, windows: NSApplication.shared.windows, screenHeight: display.height) { throw HandsError(reason) }
+        try await clear(action)
         switch action {
         case .click(let at, let button, let count, let modifiers):
             try await input.click(at: at, button: button, count: count, modifiers: modifiers)
@@ -293,24 +334,44 @@ import UniformTypeIdentifiers
             await arrived
         case .scroll(let at, let direction, let amount, let modifiers):
             try await input.scroll(at: at ?? pointer, direction: direction, amount: amount, modifiers: modifiers)
-        case .type(let text), .typeInto(_, let text):   // the element has the keyboard by now
+        case .type(let text), .typeInto(_, let text, _):   // the element has the keyboard by now
             let intoText = await reader.startWriting()
-            try await whileInFront(app) { try await self.input.type(text, intoText: intoText, while: self.reader.stillWriting) }
+            var way: KeyCombo?
+            if intoText, case .typeInto(let id, _, let place) = action, await !reader.isPlaced(id, at: place), await reader.isInPage(id) { way = Self.way(to: place) }
+            try await whileInFront(app) { [way] in
+                if let way { try await self.input.key(way, repeats: 1) }
+                try await self.input.type(text, intoText: intoText, while: self.reader.stillWriting)
+            }
         case .key(let combo, let repeats):
             try await whileInFront(app) { try await self.input.key(combo, repeats: repeats) }
         case .holdKey(let combo, let seconds):
             try await whileInFront(app) { try await self.input.hold(combo, seconds: seconds) }
         case .pressElement(let id):
+            try await switchedOn(id)
             try await reader.press(id)
         default: break   // nothing for the pointer, the keyboard or an element
         }
     }
 
     /// Keys go to whatever has the keyboard, and the user can bring another app there at any moment, in the middle of a long
-    /// text too, or click into one of Tishka's own windows: from then on nothing more is sent.
+    /// text too, or click into one of Tishka's own windows: from then on nothing more is sent. Nor is it once a key has come
+    /// back to Tishka, which happens with none of his windows having the keyboard as well (`NSApplication.freeKeys`).
     private func whileInFront(_ app: HandsApp?, _ keys: @escaping @MainActor () async throws -> Void) async throws {
-        let news = [(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification), (.default, NSWindow.didBecomeKeyNotification)]
-        try await Self.send(keys, unless: news) { NSApplication.shared.keyWindow != nil || app.map { !self.isFront($0.pid) } == true }
+        let news = [(NSWorkspace.shared.notificationCenter, NSWorkspace.didActivateApplicationNotification), (.default, NSWindow.didBecomeKeyNotification),
+                    (.default, UserMonitor.sawHisKey)]
+        let monitor = monitor
+        monitor.keys = UserMonitor.Keys()
+        let lost = {
+            // The next ones find the way. If he has a window with the keyboard, the user has just gone there, and may keep it.
+            if NSApplication.shared.keyWindow == nil { NSApplication.shared.freeKeys() }
+            return HandsError("the keys did not get to the app: the system gave them to \(AppInfo.name) instead", partly: monitor.keys.arrived > 0)
+        }
+        do {
+            try await Self.send(keys, unless: news) { monitor.keys.lost > 0 || NSApplication.shared.keyWindow != nil || app.map { !self.isFront($0.pid) } == true }
+        } catch is HandsError where monitor.keys.lost > 0 { throw lost() }
+        // The first of them may still be on its way.
+        if monitor.isListening { _ = await Self.settles(UserMonitor.sawHisKey, from: .default, within: 0.25) { monitor.keys != UserMonitor.Keys() } }
+        if monitor.keys.lost > 0 { throw lost() }
     }
 
     /// Sends `keys` until `elsewhere` holds. It is asked before the first of them and at each of the `news`.
@@ -329,18 +390,43 @@ import UniformTypeIdentifiers
         }
     }
 
-    /// He works in other apps only. A click on his own island would be Tishka operating Tishka; screenshots leave his
-    /// windows out, so the model cannot know they are there. Returns why not, for the model to read.
-    // ponytail: any of his windows at the point counts, even one behind another app's; compare window order if a settings window left open gets in the way.
-    static func refusal(of action: HandsAction, windows: [NSWindow], screenHeight: CGFloat) -> String? {
-        let points: [CGPoint] = switch action {
-        case .click(let at, _, _, _): [at]
-        case .drag(let from, let to, _): [from, to]
-        default: []
+    /// He works in other apps only: a click on his own island would be Tishka operating Tishka. Screenshots leave his windows
+    /// out, so the model cannot know they are there, and the island makes way. Another one is there because the user has
+    /// opened it, and stays.
+    private func clear(_ action: HandsAction) async throws {
+        let (points, seconds): ([CGPoint], Double) = switch action {
+        case .click(let at, _, _, _): ([at], 0)
+        case .drag(let from, let to, _): ([from, to], Double(NativeInput.dragSteps) * input.pace.drag)
+        case .scroll(let at, _, let amount, _): ([at ?? pointer], Double(amount) * input.pace.scroll)
+        default: ([], 0)
         }
+        let covering = Self.own(NSApplication.shared.windows, at: points, screenHeight: display.height)
+        guard !covering.isEmpty else { return }
+        let refusal = HandsError("\(AppInfo.name)'s own window covers that point (screenshots leave it out): use press_element, scroll what you need out from under it, or use the keyboard")
+        guard covering.allSatisfy({ $0 is IslandPanel }) else { throw refusal }
+        stepAside(Self.aside + seconds)
+        let own = covering.map(\.windowNumber).filter { $0 > 0 }, until = ContinuousClock.now + .milliseconds(250)
+        while points.contains(where: { own.contains(pressed(at: $0)) }) {
+            guard ContinuousClock.now < until else { throw refusal }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// The keys a person would press to get to a place in a text. For a page's field of several paragraphs, which takes none by
+    /// itself. In an app's own they can mean something else: another cell of a table, or a file to open.
+    static func way(to place: TextPlace) -> KeyCombo {
+        KeyCombo(modifiers: .command, key: place == .replace ? "a" : place == .end ? "down" : "up")
+    }
+
+    /// How long the island is away for one look or one press, in seconds. Between the two it does not come back.
+    static let aside = 0.5
+
+    /// Those of `windows` that would take a press at one of `points` (pt). The island counts while it is away, too: it may
+    /// come back at any moment.
+    // ponytail: by its frame, so a window behind another app's counts as well; ask `pressed` if one that is left open gets in the way.
+    static func own(_ windows: [NSWindow], at points: [CGPoint], screenHeight: CGFloat) -> [NSWindow] {
         let spots = points.map { CGPoint(x: $0.x, y: screenHeight - $0.y) }   // AppKit counts from the bottom
-        guard windows.contains(where: { $0.isVisible && !$0.ignoresMouseEvents && spots.contains(where: $0.frame.contains) }) else { return nil }
-        return "\(AppInfo.name)'s own window covers that point (screenshots leave it out); use press_element or a keyboard shortcut instead"
+        return windows.filter { ($0.isVisible || $0 is IslandPanel) && !$0.ignoresMouseEvents && spots.contains(where: $0.frame.contains) }
     }
 
     // MARK: - A task's beginning and end

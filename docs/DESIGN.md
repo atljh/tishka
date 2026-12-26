@@ -240,6 +240,22 @@ it is a capsule centred in the menu bar: height `max(22, menuBar - 6)`, vertical
 first, then the line. Geometry comes from `NSScreen` (`safeAreaInsets`, `auxiliaryTopLeftArea`,
 `auxiliaryTopRightArea`), never from a guess, and is recomputed when screens change.
 
+The MacBook Pro of late 2026 has its camera in an island of macOS' own. That one lies over every window, whatever its
+level, and grows with whatever it has to show: music, a timer, the microphone in use or, since macOS 27.3, how many apps may
+[control others](https://9to5mac.com/2026/12/08/macos-27-3-rc-makes-more-changes-to-the-new-privacy-live-activity/), which can
+stay for as long as they run. No window is told how wide it is. So he keeps out of its reach **[ours]**. At rest he is a
+circle right beside it, 8 pt to its left and as high as it is, the way an iPhone shows a second activity, and the island stays
+the user's to click and to pull Spotlight from. A line or a card goes round it. Where it ends he learns from the window server,
+which tells whose window a press would hit (`NSWindow.windowNumber(at:)`), under his own too, and names macOS' only where the
+island is. Once a second he feels his way out from the camera on both sides, across gaps of up to 24 pt, for a second activity
+gets a smaller circle of its own. He gives way at once, before his own microphone or his look at the screen makes it grow
+and otherwise within a second; he comes back when it has been smaller for three, and never from under the pointer. Where the
+window server names one window for all of it he leaves 84 pt free on both sides, enough for the microphone. The `NSScreen`
+numbers tell the island from a notch: that is about six times as wide as it is deep, this one and a half times. How far it
+reaches (33 pt high, 30 to a side and up to 77, 4 more all round under the pointer) others have
+[measured](https://github.com/vorssaint/vorssaint-utils/issues/3998) on that Mac, and everything scales with the display's
+mode. There are ways to draw over it: private ones, and they would hide the light that says the microphone is on.
+
 **Open.** 420 pt wide (wider only if the notch demands it), bottom corners 24, content padding 14, sections in
 this order, each present only when its data is:
 
@@ -267,12 +283,26 @@ question is another card, which fades out and in, so that whoever is about to pr
 With Reduce Motion: cross-fades only. Nothing loops at rest.
 
 **Window.** One borderless, non-activating `NSPanel` above the menu bar, on all Spaces and over full-screen apps, never
-in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it, with
-no global mouse monitor. It becomes key only for the chat's text field: when the chat is opened to write in, and with a
-click into the field. A click on a button leaves the keyboard in the app that has it, because "Allow" is pressed in the
-middle of something else, by the user's hands or by his. Hidden from the menu, he stays off the screen until he is
-spoken to (the chat, hands-free) or opened once more, except that a question of his hands shows him for as long as it
-is up. Hiding him ends hands-free listening: a light that is not there cannot say that the microphone is on.
+in the window cycle. Its frame is the island's bounding box: clicks beside the island reach whatever is under it, and
+nothing has to follow the pointer for that. It has the room before the shape grows and is cut back once the shape has
+shrunk, by the clock: on macOS 27 SwiftUI often never says that its animation is over. It becomes key only for the chat's text field: when the chat is opened to
+write in, and with a click into the field. A click on a button leaves the keyboard in the app that has it, because
+"Allow" is pressed in the middle of something else, by the user's hands or by his. Hidden from the menu, he stays off the
+screen until he is spoken to (the chat, hands-free) or opened once more, except that a question of his hands shows him for
+as long as it is up. Hiding him ends hands-free listening: a light that is not there cannot say that the microphone is on.
+
+A panel that has the keyboard without being in front loses it to a menu, to Spotlight and to another app's panel, and gets
+it back once they are gone. After that it cannot let go any more: the window leaves the screen, AppKit says that the
+keyboard is free, and the window server goes on sending every key to Tishka, where no window takes it. Nobody can type
+until something is clicked, and neither can he. So whenever the panel lets go, it makes a call of AppKit's own as well,
+`_releaseKeyFocus`, once for each of those that had the keyboard in between: it answers whether there was something to
+free. That is private API, the only one here: it is looked up by name, where it is gone the rest works as
+before, and a test says so. The public way, coming to the front and going back, changes the app in front twice.
+
+On macOS 27 the menu of the app in front, too, gives the keyboard back to the chat as it closes, and what the user writes
+next would stand there. So, from the moment the panel gets the keyboard until it lets go of it, and at no other time, a
+global monitor tells it that the user has clicked in another app, and it lets go at the click. Measured with real keys:
+five ways to lose every one of them on 27.0.1 and four on 26.7.3 and 15.8.3, and none lost since in 27 cases on each.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times
@@ -418,8 +448,11 @@ them, those in the background included, by their names.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one tool at a
   time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the chat,
   because it is the model that decides on it. The chat's messages have no picture in them, so its rules say that his
-  hands do see the screen: without that, "add tea to this list" was answered with "which list?". History: 20 turns, in
-  memory only. The claims check runs for providers that do not stream. Of what a model declined only what his hands did
+  hands do see the screen: without that, "add tea to this list" was answered with "which list?". What begins like an
+  order for his hands ("open Notes and write a list", "нажми на вторую") is not sent to the chat's model, which would only
+  pass it on: his hands get it as it was said, with the last three turns, for "write that down". The chat's model still
+  gets what is a question, what names something that is written in `me.md` or calls it "my", for his hands do not know
+  that file, and everything where the model is a local one. History: 20 turns, in memory only. The claims check runs for providers that do not stream. Of what a model declined only what his hands did
   is kept, or it would get the next messages declined too. What is typed stays in the field until he takes it, also
   across Esc, hiding and a change of language. Sent while he is still answering, it goes by itself when he is done,
   unless it is written on or he was stopped: after a stop nothing begins by itself.
@@ -429,7 +462,10 @@ them, those in the background included, by their names.
   He listens only while somebody is at the Mac: when the screen locks or goes dark, the Mac sleeps or another user takes
   over, he stops, and nothing starts again by itself. He also stops after 20 questions with no hand at the mouse or the
   keyboard between them: a television talks as loudly as a person. A question or a dictation outlives a change of
-  microphone. What is said is taken in the order it was said. The rest of a sentence that began before he listened (to
+  microphone. What is said is taken in the order it was said. A second of quiet ends it, and half of one where what has
+  been read is a whole command already ("open Notes", but not "open Notes and"): whoever goes on after that is heard as
+  well, because hands-free listens on while he carries a command out. What is done and can be seen ("Opened Notes.")
+  stands on the island and is not read out. The rest of a sentence that began before he listened (to
   somebody else while he was thinking, under a dictation, before a change of microphone) is let go by, up to the pause
   of a second that ends one. A microphone that does not open, or opens and gives no sound, is given up after five
   seconds, and two phrases in a row that could not be read are mentioned.
@@ -438,9 +474,29 @@ them, those in the background included, by their names.
   while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one
   line, because a line break there runs what stands before it. While the key is down nobody else listens, also after a
   refusal and after the minute's cap: what was meant for the caret never reaches the chat.
+- **Commands.** "Open Notes", "press Save", "type hello", "press cmd+n", "scroll down", "close the window", and up to
+  twelve of them in one sentence, need no model, no key and no picture of the screen: only Accessibility, and
+  milliseconds. All of the sentence has to be such commands; one that only begins like that ("open Calendar and move
+  standup to 3") is a model's. What is to be pressed or written in is found by the name they give it, in the windows of
+  the app in front and then in its menus, closed ones too: by the very words; without "the" and "button"; in Russian with
+  other endings; and where several fit, something to press before a mere label, and the window in front before those
+  behind it. Of two that are alike in all of this he takes neither. In a web page the browser searches for him, as far as
+  the page is in sight. What the command before has to bring up first is waited for, two seconds at the most, and so is a
+  page that only begins to describe itself: the browser's own menus have a "History" as well. What is
+  greyed out gets a quarter of a second and is then said to be so: a menu answers that it was pressed all the same.
+  "Delete" is a key as well, if nothing on the screen is called that. Each of them
+  goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find goes to the
+  model, with the record of what is done already; without a model he says what is missing. The permission is asked for
+  before the first of them, and not in the middle.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.
+  Every step is a request of its own: the task, what was said just before it, his plan, what he has done, the time, and the
+  screen as it is now. The model keeps nothing else, so what it will need from a screen it leaves goes into the plan.
+  Requests are what takes the time, so there are few of them. What a sentence begins with ("open Notes and …") is open
+  before the model is asked, as a command is. One reply holds every action that can be foreseen, and a plan only where
+  one reply will not do. "Done" comes with the last action: it counts as soon as that shows on the screen, within a
+  second, and no question has come up with it; if not, the model looks once more before anybody is told.
   One gate for every action: he points, looks
   afresh at what is really there, with the pointer over it (a row may show its buttons only then), judges it by the
   rules, asks or has the fast model check it, looks again after any wait, and only then acts. Two buttons of one name are
@@ -453,10 +509,11 @@ them, those in the background included, by their names.
 
   He yields to the user's hands. While they are at the mouse or the keyboard, and while words stand in the chat's
   field, he presses nothing and leaves the pointer alone: he waits until they have been still for a second (only a
-  quick command, one key or one scroll that they have asked for in so many words, is carried out at once). A menu they
+  command that they have given in so many words is carried out at once). A menu they
   have opened is theirs until it closes, however long they read in it. Whatever they click, scroll or type outside his
   own windows ends the text he is typing or the key he is holding and drops the rest of the reply, and he looks again;
-  so does another display. A yes holds for what it was asked about, whatever they did to make sure of it first. When
+  so does another display. A yes holds for what it was asked about, whatever they did to make sure of it first, and the
+  rest of the reply stands as long as the keys of that yes were all they pressed. When
   they have gone to another app he asks before he takes them back to the task's; coming back is a yes, and no answer
   ends the task. Words typed instead of an answer are for him, and he goes on from where they are; what they said
   beside a no is for the chat. A yes to anything else that they give from another app takes him back to the task's app
@@ -464,13 +521,45 @@ them, those in the background included, by their names.
   something he pressed or opened, or when it was not running before that, and only if their hands have been still
   since.
 
+  He waits for what he did to show, and never for a time to pass: after a key that moves the keyboard until something
+  else has it, after a text that is to be sent until its end stands in the field, after a copy until the clipboard has
+  changed, after `open` until the app is in front and has the keyboard. Such things tell nobody that they are over, so he
+  looks every 15 ms, a quarter of a second at the most, and only between two actions of his own. Between two presses, or two
+  pieces of text, there is nothing to wait for. Where nothing can be seen (a scroll, a drag, a web page) the wait is a fixed
+  one, and before the next look at the screen it is there as well. The drop that shows where he is runs after his hand,
+  which does not wait for it.
+
+  The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes
+  back by itself after about half a second, or at once with a question or when the user wants to write to him. Another
+  window of his does not make way: he is told that it is there, and finds another way.
+
   While he types he watches the keyboard: before every Return, and before every piece of a long text, it has to be where
   it was. What was cut short is on the record as that, and so is that the user was asked about something and allowed it:
   the record is all that he and the chat know afterwards, and without it he would own up to what he had leave to do.
+  He also sees where his own keys arrive. The system can hand them to Tishka himself although none of his windows has the
+  keyboard: that step has failed and says so, and his own windows take no notice of them. And what he has typed but can
+  read nowhere brings a picture with the next step.
+
+  The model works from a list of what the app's windows hold: names, and of what stands in a field its lines, sixty
+  characters of an entry and two hundred at either end of a text. A file among the icons of the Finder is a picture to
+  Accessibility, and is told from others by its address. The model sees the user's own words beside the task that the
+  chat has made of them, and answers in their language. To add a line to a text it need not write the text anew: it says
+  whether its words go after what stands there, before it or in its place. A text on a web page may take the keyboard and
+  not the cursor's place; there he goes to it by ⌘↓, ⌘↑ or ⌘A. A label or the name of a row takes a click and
+  knows no press, and those in System Settings say that they were pressed when nothing has happened: so he asks everything
+  whether it knows one, and clicks where it is if not, unless something else lies there.
+
+  A browser describes its pages only once somebody has asked the app itself what it is, so he asks that of every app.
+  Chrome and its relatives do it a fifth of a second later, and tell what is where and what it is called, but not what is
+  ticked; nothing there knows a press, so a click it is. That will do for a command. For a task he says the word that
+  VoiceOver says, and two seconds later he has the rest; Electron has a word of its own. He takes both back when he is
+  done, for the apps work differently while somebody asks. As long as no page has come he looks again every tenth of a
+  second, and only in the first two seconds: half a second long before a step, and all of it for a name.
 
   An app that does not answer Accessibility gets one question and not fifty, and the model is told that it does not
   answer, which is another thing than an app that shares nothing or has no window: what is typed into one that hangs
-  comes out minutes later, as often as it was typed.
+  comes out minutes later, as often as it was typed. One that has only just come up may still be starting, and one that
+  has just been told something may be busy with it: these are looked at a few times more first.
 
   He can be corrected as he goes ("no, not that one, the next"), by voice or in the chat's field. The words count from
   that moment: the request to the model is dropped, so is whatever was left to do of its last reply, a wait, a long text or
@@ -480,7 +569,8 @@ them, those in the background included, by their names.
   Asked where something is, or how it is done, he shows it instead (`show_on_screen`): the same loop with other rules
   and other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu
   as well, and leaves out what is scrolled out of sight; of a window on another display it says that there is one. He
-  puts a ring round one control, says in a few words what to do there, and waits; what the user does is his next step.
+  puts a ring round one control, says in a few words what to do there, and waits; what the user does is his next step,
+  and he is told a right click from a left one and a scroll from either.
   Asked by voice, he says the words aloud too. A click inside the ring means they followed him, and so does one between
   the ring and the edge of the display, where macOS takes it for the menu or the Dock's icon beside it; anything else
   that can have changed the screen takes the ring away, and once they have been still for a second he looks again and
@@ -509,8 +599,9 @@ them, those in the background included, by their names.
     launchers, script apps, code editors, the apps of other agents, which carry out what is written to them, the
     screens of other computers, the system's own dialogs, System Settings, Control Center, Finder and the file panels.
     Two things are free in the last four, since neither opens a file or touches what is selected: a plain click on a
-    row, a cell, a text or a field, which selects it or turns a page, and the keys for a new folder, window or tab, for
-    back, forward and up, and for the ways to list the files. A question about a prompt sends the user to the line
+    row, a cell, a file, a text or a field, which selects it or turns a page (in the sidebar of System Settings on
+    macOS 27 that is a button, known by the list it is in), and the keys for a new folder, window or tab, for back,
+    forward and up, and for the ways to list the files. A question about a prompt sends the user to the line
     itself, and in a question the system's dialogs are "macOS": nobody knows the helpers behind them by name. An app
     missing from this list loses the lock and is treated like any other: what follows still holds there.
   - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing.
@@ -521,32 +612,38 @@ them, those in the background included, by their names.
     text has the keyboard; text into a field of one line whose name can mean a secret code and a harmless one as well;
     more than one press at once, or a key held down, except to move around or to delete in a text field; cmd, ctrl
     or alt held during a click or a drag; a drag, unless it begins and ends on one and the same thing with a name; a
-    paste, unless it is the text he copied himself last in this task and goes into a text field; a press or a text,
-    without the pointer, in a window behind the front one; quitting an app; and `open`, but for what is checked or free
-    below.
+    paste, unless it is the text he copied himself last in this task and goes into a text field (what is on the clipboard
+    he then quotes, but not where macOS itself would first ask whether he may read it); a press or a text,
+    without the pointer, in a window behind the front one, unless it goes into what has the keyboard; quitting an app; and
+    `open`, but for what is checked or free below.
   - *The fast model checks, and a check that fails asks*: a Return in any other field, a search field too, since a list
     of commands runs the first one it finds; ↑ and ↓ in a field of one line, where a browser fills in what it has saved
     about the user; a shortcut or a button he does not know; letters in an app that does not say what has the keyboard; a
     web address that he opens, or that a Return or a click may open; a link that another app opens (`shortcuts:` runs
     what it names); a row or a label named like a file that is no plain document. It hears the kind of action, the name
-    of what it lands on, the app, the task and what kind the last steps were; never what stands in a field, only how long
-    that is, and of an address only the site and the length. It answers yes or no and nothing more: others wrote what it
-    reads, so no sentence of its own gets into a question.
+    of what it lands on, the app, the window's title (which tells a form from a chat), the task and what kind the last steps
+    were; never what stands in a field, only how long that is, whether it has several lines (there a Return begins a new
+    one, but in a chat it sends), and of an address only the site and the length. That a document is saved is no reason to ask where the user's own words want it saved. It
+    answers yes or no and nothing more: others wrote what it reads, so no sentence of its own gets into a question. A model
+    on the user's own machine is not asked, they are: the ones that fit there let a "Send" or a "Publish" pass now and then.
   - *Free everywhere*: looking, scrolling, pointing and waiting; opening a folder or a plain document (a list of
     endings) in the usual folders with its usual app, an installed app, unless it came from the web and the user has
     never agreed to open it, and a `mailto:` link, which only makes a draft.
   - *Free outside those places*: a right click, except in a menu, where it chooses; moving around by key, and in a text
-    editing it so that it can be undone; copying and undoing; opening and closing windows and tabs; text into a text
-    field; words looked up in an address bar; buttons like Back, Close and Cancel; opening a menu; labels and links,
-    unless their names say one of the things above.
+    editing it so that it can be undone; copying and undoing; opening and closing windows and tabs; the three buttons at
+    the corner of a window; text into a text field; words looked up in an address bar; buttons like Back, Close and
+    Cancel; opening a menu; labels and links, unless their names say one of the things above.
   - *Refused, whatever the answer*: anything in a password manager; text, a paste or a drop into a password or code
-    field or into the system's dialogs; a click on one of Tishka's own windows; Tishka's own shortcuts, one of which
+    field or into the system's dialogs; a click on a window of Tishka's own, except that the island makes way; Tishka's own shortcuts, one of which
     turns the microphone on; and whatever takes a question too long to be shown to its last word. A question about a
     Return shows all that stands in the field, or says how much there is to read or that he cannot read it, and never a
     part as if it were the whole.
   - *The user's own command in so many words* ("press cmd+s", "quit Mail") needs no second yes, unless the key pastes or
     runs something in the places above, or quits, logs out or deletes, or the file or app he wants opened is none of the
-    free ones. Where the fast model would be asked, he is.
+    free ones. A Return in an address bar opens a plain web address without one, as "open example.com" does. Nor does a button he has named, whatever it does: that is his to know. It asks all the same where its name
+    says that it sends, pays, deletes, replies or signs in, because the voice may be anybody's; where it is a program or a
+    link that leads to another app; in the system's own dialogs; and in the places where a key can run something also if it
+    says "OK", "Run" or "Allow". Where the fast model would be asked, he is.
   - *What no rule can see*, and is accepted: a thing that Accessibility has no name for; an app missing from the lists of
     places and of password managers; a link or a label that does not say in English or Russian what it does; the name a
     page gives a button or a field, which the fast model reads; a page that shows another row in the element of the last
@@ -575,6 +672,12 @@ tokens or more) is set as the model is loaded:
 ```
 
 `localStrong` can name a larger one for his hands. Whichever does that work has to see pictures and call tools.
+
+What to expect of one: he talks, and `qwen3-vl:8b-instruct` led to a setting when it was asked where that is, in English and
+in Russian. Work is another matter. In December 2026 five models that fit on an ordinary Mac were given sums to work out in
+the Calculator and a form to fill in (`qwen3-vl` with 4 and 8 billion parameters, `gemma4:12b`, `mimo-v2.6:9b`,
+`ornith-1.5:9b`), and none got to the end; only `qwen3-vl` hits what it means to click. For that he needs Claude or Gemini.
+`Tests/TishkaCoreTests/Brain/RealModelTests.swift` puts the same questions to any model you name.
 
 ## 6. Privacy and security
 

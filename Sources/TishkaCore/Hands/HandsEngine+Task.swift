@@ -5,9 +5,17 @@ import CoreGraphics
 
 // A task the model carries out: permissions, then one fresh request per step.
 extension HandsEngine {
-    func model(_ run: HandsRun) async throws -> HandsOutcome {
+    /// Which model it is from here to the end, and what that one can do.
+    func choose(_ run: HandsRun) async -> LLMCapabilities {
         run.llm = await (llm as? LLMRouter)?.current() ?? llm
         let can = await run.llm.capabilities()
+        // The small ones that fit on a Mac of one's own let a "Send" or a "Publish" pass now and then.
+        run.checks = can.provider != .local
+        return can
+    }
+
+    func model(_ run: HandsRun) async throws -> HandsOutcome {
+        let can = await choose(run)
         if let problem = can.problem { throw HandsError(problem) }
         guard can.images, can.tools else {
             throw HandsError(tr("My hands need a model that sees the screen and can use tools: Claude, Gemini, or a local model with vision. Pick one in Settings.",
@@ -15,10 +23,15 @@ extension HandsEngine {
         }
         try await setup(run, needScreen: true)
         try await prepare(run)
-        desktop.begin(onStop: { [weak self] in self?.stop() }, onAct: { [weak run] in run?.cut?(true) })
-        run.acts = desktop.user.acts   // it counts anew
+        watch(run)
         status(tr("On it", "Приступаю"))
         return try await loop(run)
+    }
+
+    /// From here on Esc twice stops him, and whatever the user does themselves cuts short what his hands are at.
+    func watch(_ run: HandsRun) {
+        desktop.begin(onStop: { [weak self] in self?.stop() }, onAct: { [weak run] in run?.cut?(true) })
+        (run.acts, run.agreed) = (desktop.user.acts, 0)   // it counts anew
     }
 
     // MARK: - Permissions
@@ -145,7 +158,8 @@ extension HandsEngine {
                 return run.app = desktop.frontApp() ?? front   // typed, as a voice has only a no here: he goes on from where they are
             }
             guard back else {
-                stopped = run.added.count == said   // what they said beside the no is for the chat
+                run.unheard = run.added.count > said   // what they said beside the no is for the chat
+                stopped = !run.unheard
                 halt(run, .left)
                 throw CancellationError()
             }
@@ -160,20 +174,41 @@ extension HandsEngine {
 
     private func loop(_ run: HandsRun) async throws -> HandsOutcome {
         var needShot = true
+        var seen: HandsApp?
         var zoom: HandsShot?
         var circles = CircleDetector()
         var plans = 0   // steps in a row that wrote a plan and did nothing else
+        var begun = false   // the first look at a task takes more thought than what follows
         for step in 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
+            let start = clock.now
             try await yield(run)
             try await retarget(run)
             try checkpoint(run)
             run.acts = desktop.user.acts
             measure(run)
             let secretive = run.app.map(NeverRead.matches) == true
-            if let app = run.app, !secretive { run.list = await desktop.elements(of: app, toShow: run.showing) } else { run.list = HandsScreen() }
+            run.list = HandsScreen()
+            if let app = run.app, !secretive {
+                run.list = await desktop.elements(of: app, run.showing ? .toShow : .windows)
+                for _ in 0..<HandsLimits.wakeLooks where run.list.woken {
+                    try await pause(HandsLimits.comingPoll)
+                    run.list = await desktop.elements(of: app, run.showing ? .toShow : .windows)
+                }
+                // Another one than before may only be starting, and this one be busy with what it was just told. A step of the
+                // model's takes longer than waiting for that.
+                let new = seen.map { !$0.isSame(as: app) } ?? false
+                for _ in 0..<(new ? HandsLimits.startLooks : seen == nil ? 0 : HandsLimits.busyLooks) where run.list.silent || new && run.list.windowless {
+                    try await pause(HandsLimits.frontPoll)
+                    run.list = await desktop.elements(of: app, run.showing ? .toShow : .windows)
+                }
+            }
+            seen = run.app
             if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
+            // What he has typed can be read nowhere, so a picture has to tell whether it got there.
+            if let typed = run.typed, !typed.isEmpty, !run.list.elements.contains(where: { $0.value?.contains(typed) == true }) { needShot = true }
+            run.typed = nil
             let app = run.app?.name ?? "none", shown = run.app.map(RiskRules.shown) ?? app
             doing(tr("Looking at \(shown)", "Смотрю на \(shown)"), run)
 
@@ -190,8 +225,8 @@ extension HandsEngine {
             }
             run.known = run.added.count
             let table = secretive ? "(none: you never see a password manager, on a screenshot neither)" : HandsStepText.table(run.list, scale: run.scale)
-            let text = HandsStepText.block(task: run.task, added: run.added, plan: run.plan, history: run.history, app: app, screen: run.screen,
-                                           table: table, screenshot: shot != nil)
+            let text = HandsStepText.block(task: run.task, asked: run.asked, before: run.before, added: run.added, plan: run.plan, history: run.history, app: app,
+                                           screen: run.screen, time: NowNote.time(at: clock.now), table: table, screenshot: shot != nil)
             // The same step on another screen gets somewhere: a long page is read that way.
             // ponytail: a picture as long as the last one is the same picture; a blinking cursor makes it another, and then the steps run out.
             let saw = run.list.elements.count < HandsLimits.fewElements ? "\(shot?.jpeg.count ?? 0) bytes" : table
@@ -204,9 +239,12 @@ extension HandsEngine {
             // Some small models would plan for ever: whoever has written a plan twice running can only act on it.
             var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
                                      tools: plans > 1 ? run.tools.filter { $0.name != "plan" } : run.tools, maxTokens: HandsLimits.replyTokens)
-            request.effort = run.plan.isEmpty ? .medium : .low
+            request.effort = begun ? .low : .medium
             request.cacheSystem = true
+            let looked = clock.now
             guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
+            let thought = clock.now
+            begun = true
 
             let did: [Did]
             switch reply.stop {
@@ -226,6 +264,11 @@ extension HandsEngine {
                 }
             }
 
+            Log.info("hands: step \(step): looked \(milliseconds(since: start) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
+            if let result = run.result {
+                note(result, run)
+                return finish(run)
+            }
             plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.wantShot }
@@ -303,6 +346,10 @@ struct Did {
     var zoom: HandsShot?
     /// It did something to the Mac (a look, a question or an app that was not open did not).
     var changed = false
+    /// What it was in the end: a press may have become a click.
+    var action: HandsAction?
     /// The user said no to the model's own question: nothing else of this reply runs.
     var endsStep = false
+    /// They said no to the gate's; and what else went wrong.
+    var declined = false, error: HandsError?
 }

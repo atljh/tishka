@@ -48,7 +48,7 @@ import Testing
                                         app: "TextEdit"))
         #expect(rig.desktop.rings == [fiveLinks[0].frame, fiveLinks[2].frame], "one ring for a reply: the rest was thought out for the screen as it was")
         #expect(rig.desktop.left == [true, nil] && rig.desktop.stays && rig.desktop.ended == 1, "the last one outlives him")
-        #expect(rig.llm.requests.count == 2 && rig.llm.text(2).contains(#"show_element {"element":1,"text":"Open the File menu","last":false}: the user pressed it"#))
+        #expect(rig.llm.requests.count == 2 && rig.llm.text(2).contains(#"show_element {"element":1,"text":"Open the File menu","last":false}: the user clicked it"#))
         // He has eyes for this, and no hands.
         #expect(rig.llm.requests.allSatisfy { $0.tools == HandsTools.shows && $0.system == HandsTools.guide } && rig.llm.quickChecks.isEmpty)
         #expect(rig.desktop.reads == ["TextEdit and its menus", "TextEdit and its menus"] && rig.llm.images(2) == 1)
@@ -106,6 +106,21 @@ import Testing
         #expect(rig.desktop.left == [false, nil] && rig.llm.text(2).contains(": \(instead.rawValue.trimmingCharacters(in: .whitespaces))\n"))
         #expect(rig.desktop.reads.last == (instead == .wentElsewhere ? "Mail and its menus" : "TextEdit and its menus"), "he goes along, and fetches nobody back")
         #expect(rig.desktop.active == nil)
+    }
+
+    /// He may have asked for just that, and "clicked or typed" would send him back to where they are.
+    @Test func whatTheyDidIsToldAsItWas() async {
+        rig.llm.then(.calls(Tool.show(1, "Right-click the file")), .calls(Tool.show(1, "Scroll down")), .calls(Tool.show(1, "Scroll down")), .calls(Tool.show(2, last: true)))
+        async let running = show()
+        for n in 1...3 {
+            await ring(n)
+            if n == 1 { rig.desktop.user.right = true; click(1) } else { rig.desktop.user.scrolls += 3; rig.desktop.user.acts += n == 2 ? 3 : 4 }
+            await notice()
+            rig.clock.advance(by: HandsLimits.userPause)
+        }
+        #expect(await running.state == .done)
+        let told = [": the user right-clicked it\n", ": the user scrolled\n", ": not pressed: the user clicked or typed\n"]
+        #expect(told.indices.map { rig.llm.text($0 + 2).contains(told[$0]) } == [true, true, true])
     }
 
     /// Whoever types or scrolls is not there yet, and each look costs a request.
@@ -209,7 +224,7 @@ import Testing
         await notice()
         #expect(rig.desktop.left == [true])
         rig.clock.advance(by: HandsLimits.userPause)
-        #expect(await running.state == .done && rig.llm.text(2).contains(": the user pressed it\n"))
+        #expect(await running.state == .done && rig.llm.text(2).contains(": the user clicked it\n"))
     }
 
     // MARK: - Something else

@@ -33,6 +33,19 @@ public enum HandsLimits {
     /// He keeps still until the user's own hands have been for this long.
     public static let userPause: TimeInterval = 1
     public static let frontPoll: TimeInterval = 0.5
+    /// How often he looks whether what he has just done shows.
+    public static let glance: TimeInterval = 0.015
+    /// How long what is next to press may take to come up, how often he looks for it, and how long only the windows are
+    /// asked: a panel is on its way, and "Save" in the menus is another one.
+    public static let coming: TimeInterval = 2, comingPoll: TimeInterval = 0.1, windowsFirst: TimeInterval = 0.5
+    /// How many times more he looks, that often, at a page that is only just being described to him, before the model hears of it.
+    public static let wakeLooks = 5
+    /// How many times more he looks at an app that has just come up, before the model hears that it has nothing to say.
+    public static let startLooks = 6
+    /// The same for the app he works in: what he has just told it may keep it busy for a moment.
+    public static let busyLooks = 2
+    /// How long the last thing he did may take to show, before a model has to look whether the task is done.
+    public static let showing: TimeInterval = 1
     /// How often he looks whether the user has pressed what he shows.
     public static let showPoll: TimeInterval = 0.25
     /// Whoever has written something where he showed them to, and nothing more for this long, may be waiting for him.
@@ -42,9 +55,10 @@ public enum HandsLimits {
     /// Screenshots are squares of this many pixels a side, with the screen at the top left; the model's coordinates live in
     /// that space. Many models name a place in thousandths of the picture's sides, whatever they are told: here that is a pixel.
     public static let screenshotSide = 1000
-    public static let replyTokens = 2048
-    /// Roomy on purpose: the fast model may think first, and a cut-off verdict only means one more question.
-    public static let quickCheckTokens = 600
+    /// Both roomy on purpose: what a model thinks before it answers counts as well, Claude's cannot be told not to, and only
+    /// what is used costs anything. A step cut off runs nothing, and a verdict cut off is one more question.
+    public static let replyTokens = 8192
+    public static let quickCheckTokens = 2000
     public static let historyLines = 15
     public static let riskLines = 5
     public static let noteCharacters = 160
@@ -65,10 +79,13 @@ public enum HandsLimits {
 
 /// Pauses that let the screen catch up.
 public struct HandsPauses: Sendable, Equatable {
+    /// At the most, where it can be seen that he may go on.
     public var settle: TimeInterval = 0.25
     /// Between moving the pointer somewhere and looking what is there now.
     public var hover: TimeInterval = 0.1
-    // ponytail: a fixed wait after `open`; wait for the app's activation notification if 0.8 s proves too short or too long.
+    /// Until a click has got to the app it is meant for. Of a press the app itself says that it is over.
+    public var click: TimeInterval = 0.04
+    /// After `open`: at the most for an app or a file, and always for a page, which comes when its server answers.
     public var afterOpen: TimeInterval = 0.8
     /// Before looking again whether a stopped process let go of its port.
     public var afterStop: TimeInterval = 0.4
@@ -102,8 +119,14 @@ public struct HandsUser: Sendable, Equatable {
     /// How many of them were clicks, and where the last one was, in pt.
     public var clicks = 0
     public var clicked: CGPoint?
+    /// Whether that was one with the right button, or with Control held.
+    public var right = false
+    /// How many of them only scrolled.
+    public var scrolls = 0
     /// How many of them wrote something, or took a letter back.
     public var letters = 0
+    /// How many of them were only ⌘, ⌃ or ⌥ going down, or ⌘↩, the keys that say yes to him.
+    public var signs = 0
     /// They are writing to him: a window of his own has the keyboard for that.
     public var writing = false
     public init() {}
@@ -128,6 +151,28 @@ public struct HandsElement: Sendable, Equatable {
     public var center: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
     /// Something can be written in it.
     var isField: Bool { HandsTarget(role: role).isText }
+    /// Should it know no press, a click in its middle does what one would.
+    var takesClicks: Bool { role != "AXSlider" && role != "AXIncrementor" }
+    /// What to call it: a label is its own text, and a field without a name is told by what stands in it.
+    var label: String? { name ?? (role == "AXStaticText" || isField ? value : nil) }
+    /// What somebody who sees it can call it. A pop-up button without a name shows what is chosen.
+    var caption: String? { name ?? (role == "AXStaticText" || role == "AXPopUpButton" ? value : nil) }
+}
+
+/// Which elements of an app he wants to know.
+public enum HandsLook: Sendable, Equatable {
+    /// What is in its windows, for a model to work from.
+    case windows
+    /// The same once more, only to compare: the numbers of the last list stay good.
+    case again
+    /// He will put a ring round one of them: its menu bar as well, with what the menu that is open says, and only what is
+    /// really to be seen.
+    case toShow
+    /// Only what is called that: in the window in front, or else in the others and in the menus. The items of a closed menu
+    /// have no place on the screen, and can be pressed all the same.
+    case called(SpokenName)
+    /// Only that button of the window in front, by its subrole: every window has it, and none says its name.
+    case button(String)
 }
 
 public struct HandsWindow: Sendable, Equatable {
@@ -149,6 +194,8 @@ public struct HandsScreen: Sendable, Equatable {
     public var unseen = 0
     /// Why nothing is listed, where the app says so: it does not answer at all, or it has no window open.
     public var silent = false, windowless = false
+    /// It says what is on its pages only when somebody asks, and that has just begun: most of it is still to come.
+    public var woken = false
     public init(elements: [HandsElement] = [], windows: [HandsWindow] = []) { self.elements = elements; self.windows = windows }
 }
 
@@ -177,6 +224,8 @@ public struct HandsTarget: Sendable, Equatable {
 
 public enum MouseButton: String, Sendable, Equatable, CaseIterable { case left, right, middle }
 public enum ScrollDirection: String, Sendable, Equatable, CaseIterable { case up, down, left, right }
+/// Where in a field a text goes: after what stands there, before it, or in its place.
+public enum TextPlace: String, Sendable, Equatable, CaseIterable { case end, start, replace }
 
 /// Where `open` really goes: worked out once, judged, and then opened, so the three cannot disagree.
 public enum OpenPlace: Sendable, Equatable {

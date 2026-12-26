@@ -13,10 +13,12 @@ import TishkaCore
     ///   - llm: the user's model. A task needs one that takes images and tools.
     ///   - willAct: called right before keys go to another app. A window of Tishka's own that has the keyboard
     ///     gives it back then; one that still has it half a second later fails that step.
+    ///   - stepAside: called right before he presses what lies under the island, with the seconds it takes.
     ///   - isWriting: the user is in the middle of writing to Tishka; he sends no key until they are done.
-    public init(island: Island, llm: any LLMClient, willAct: @escaping @MainActor () -> Void = {}, isWriting: @escaping @MainActor () -> Bool = { false }) {
+    public init(island: Island, llm: any LLMClient, willAct: @escaping @MainActor () -> Void = {}, stepAside: @escaping @MainActor (Double) -> Void = { _ in },
+                isWriting: @escaping @MainActor () -> Bool = { false }) {
         let input = NativeInput()
-        engine = HandsEngine(llm: llm, desktop: MacDesktop(input: input, willAct: willAct, isWriting: isWriting, onPointing: { island.setPointing($0) }),
+        engine = HandsEngine(llm: llm, desktop: MacDesktop(input: input, willAct: willAct, stepAside: stepAside, isWriting: isWriting, onPointing: { island.setPointing($0) }),
                              mac: MacCommands(input: input),
                              work: { island.setWork($0) }, post: { island.post($0) })
         // A locked or dark screen, sleep, another user: nobody is there to see what he does, or to answer him.
@@ -37,8 +39,8 @@ import TishkaCore
         await engine.instant(text)
     }
 
-    public func run(task: String, asked: String) async -> HandsOutcome {
-        await engine.run(task: task, asked: asked)
+    public func run(task: String, asked: String, before: String = "") async -> HandsOutcome {
+        await engine.run(task: task, asked: asked, before: before)
     }
 
     public func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome {

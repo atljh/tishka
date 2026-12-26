@@ -27,11 +27,12 @@ public struct HandsShot: Sendable, Equatable {
     /// Bring it forward so keys reach it. false: it did not come forward, or is not running any more.
     func activate(_ app: HandsApp) async -> Bool
     /// Its windows and what is in them. Element ids are valid until the next call.
-    /// - Parameter toShow: he will put a ring round one of them: its menu bar as well, with what the menu that is open says, and
-    ///   only what is really to be seen.
-    func elements(of app: HandsApp, toShow: Bool) async -> HandsScreen
+    func elements(of app: HandsApp, _ look: HandsLook) async -> HandsScreen
     /// Where element #n of the last list is now, in pt; nil when it is gone.
     func frame(of element: Int) async -> CGRect?
+    /// Where a click (pt) does what a press of element #n would, if it knows no press. nil: it knows one. Throws `HandsError`
+    /// when something else lies there.
+    func clickSpot(of element: Int) async throws -> CGPoint?
     /// What is at a point (pt), or with nil what has the keyboard. The app is filled in whenever it is known.
     func inspect(at point: CGPoint?) async -> HandsTarget?
     /// The menu that is open. It takes every key, whatever the app says has the keyboard.
@@ -45,10 +46,10 @@ public struct HandsShot: Sendable, Equatable {
     /// Takes the keyboard from whichever window of Tishka's own has it, so that keys reach the app in front.
     /// false: a window kept it.
     func freeKeyboard() async -> Bool
-    /// Shows where he is about to act, in pt, and returns once that is shown. The pointer itself stays where it is.
-    func point(at point: CGPoint) async
-    /// Moves the pointer itself there, in pt, for whatever shows only under it.
-    func hover(at point: CGPoint)
+    /// Shows where he is about to act, in pt. Nothing waits for it to get there. The pointer itself stays where it is.
+    func point(at point: CGPoint)
+    /// Moves the pointer itself there, in pt, for whatever shows only under it. false: it was there already.
+    func hover(at point: CGPoint) -> Bool
     /// Puts the ring up with a line beside it, and returns once it is there.
     /// - Parameter stays: he is done with it, and the user may not be: after `end` it is still there, until its own fate, another
     ///   app or five minutes take it away.
@@ -58,7 +59,7 @@ public struct HandsShot: Sendable, Equatable {
     /// The main display or a part of it (pt), without Tishka's own windows, in a square of `side` pixels. Throws `HandsError`.
     func screenshot(region: CGRect?, side: Int) async throws -> HandsShot
     /// Gives element #n the keyboard, or throws `HandsError`.
-    func focus(element id: Int) async throws
+    func focus(element id: Int, at place: TextPlace) async throws
     /// What goes through the pointer, the keyboard or an element; the gate has already said yes to it.
     /// Throws `HandsError` with a reason the model can read. Ends early, with everything let go, when the task is cancelled,
     /// and for keys as soon as anything but `app` would get them: another app, or a window of Tishka's own.

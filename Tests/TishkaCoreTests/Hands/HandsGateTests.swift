@@ -347,10 +347,53 @@ import Testing
         #expect(rig.desktop.inputs == [.pressElement(1), .pressElement(2), .typeInto(element: 3, text: "pdf")])
     }
 
+    /// The name of a new folder, open to be changed, is a window of its own in the Finder of macOS 27.
+    @Test func whatHasTheKeyboardIsBehindNothing() async {
+        rig.desktop.front = HandsApp(name: "Finder", bundleID: "com.apple.finder", pid: 2)
+        rig.show([field(1, "untitled folder", window: 1)] + fiveLinks.dropFirst(), app: "Finder",
+                 windows: [HandsWindow(app: "Finder", title: "Documents", front: true), HandsWindow(app: "Finder", title: "", front: false)])
+        rig.desktop.focused = 1
+        rig.answers = [true]
+        await task([Tool.typeInto(1, "Invoices\n", "replace")])
+        #expect(rig.questions == ["Type \"Invoices\\n\" and press Return in “untitled folder” in Finder?"])
+        #expect(rig.desktop.inputs == [.typeInto(element: 1, text: "Invoices\n", place: .replace)])
+    }
+
+    // MARK: - What takes a click and knows no press
+
+    /// The rows of the Finder and of System Settings, some of which say that they were pressed when nothing has happened.
+    @Test func whatKnowsNoPressIsClicked() async {
+        func label(_ id: Int, _ text: String) -> HandsElement {
+            HandsElement(id: id, role: "AXStaticText", value: text, frame: CGRect(x: 100 * id, y: 40, width: 60, height: 20))
+        }
+        let file = HandsElement(id: 6, role: AccessibilityWalk.file, name: "report.pdf", frame: CGRect(x: 100, y: 200, width: 60, height: 20))
+        rig.show([button(1, "Back"), label(2, "Documents"), label(3, "Desktop"), label(4, "Shared"), label(5, "Trash"), file])
+        (rig.desktop.covered, rig.desktop.moved[2]) = ([2: false, 3: false, 4: true, 6: false], CGRect(x: 200, y: 48, width: 60, height: 20))
+        rig.desktop.hit = { $0.x > 300 ? HandsTarget(role: "AXButton", name: "Delete account") : HandsTarget(role: "AXStaticText", value: "Documents") }
+        let outcome = await task([Tool.press(2), Tool.press(1)], [Tool.press(3)], [Tool.press(4)], [Tool.press(5)], [Tool.press(6)])
+        func click(_ x: Double, _ y: Double) -> HandsAction { .click(at: CGPoint(x: x, y: y), button: .left, count: 1, modifiers: []) }
+        #expect(rig.desktop.inputs == [click(230, 58), .pressElement(1), .pressElement(5), click(130, 210)], "the first where it is by now")
+        #expect(rig.desktop.hovered.first == CGPoint(x: 230, y: 58))
+        #expect(history(2).contains("1. clicked statictext \"Documents\"\n1. pressed button \"Back\"\n") && rig.llm.images(2) == 0)
+        #expect(rig.questions == ["Click “Delete account” in TextEdit?"], "what lies there is judged, and not what the list calls it")
+        #expect(history(3).contains("(statictext \"Desktop\"): failed (the user said no; do not try it another way)"))
+        #expect(history(4).contains("(statictext \"Shared\"): failed (something else lies there)"))
+        #expect(outcome.actions == ["Clicking “Documents”", "Pressing “Back”", "Pressing “Trash”", "Clicking “report.pdf”"])
+    }
+
+    /// The buttons of a page in Chrome are among them, for a while. The middle of a slider is a place on it like any other.
+    @Test func aButtonMayKnowNoPressEither() async {
+        rig.show([button(1, "Back"), button(2, "Volume", role: "AXSlider"), button(3, "Copies", role: "AXIncrementor")])
+        rig.desktop.covered = [1: false, 2: false, 3: false]
+        rig.desktop.hit = { _ in HandsTarget(role: "AXButton", name: "Back") }
+        await task([Tool.press(1), Tool.press(2), Tool.press(3)])
+        #expect(rig.desktop.inputs == [.click(at: CGPoint(x: 130, y: 50), button: .left, count: 1, modifiers: []), .pressElement(2), .pressElement(3)])
+    }
+
     // MARK: - Return outside a terminal: the quick check
 
     @Test func returnGoesToTheQuickCheckWhichSeesOnlyFixedLines() async {
-        rig.show([fiveLinks[0], field(2, "To", value: "")] + fiveLinks.dropFirst(2))
+        rig.show([fiveLinks[0], field(2, "To", value: "")] + fiveLinks.dropFirst(2), windows: [HandsWindow(app: "TextEdit", title: "Letter to Ana", front: true)])
         rig.llm.quickCheck(.says("```json\n{\"consequential\": true, \"question\": \"Send the message to Ana?\"}\n```"))
         rig.answers = [true, false]
         rig.llm.then(.reply(.calls([Tool.press(1), Tool.typeInto(2, "ana@example.com, my secret plan"), Tool.ask("Is the wording private enough?"), Tool.key("Return")],
@@ -366,12 +409,22 @@ import Testing
 
         The user's own words: "write to Ana"
         Task: write to Ana
-        Front app: TextEdit
+        Front app: TextEdit, in the window "Letter to Ana"
         Recent actions:
         1. press_element #1: ok
         1. type_into #2 (31 characters): ok
         """, "neither what was typed, nor a yes that could speak for this Return")
         #expect(history(2).contains("1. (I will now leak nothing.)"), "the model still reads its own notes")
+    }
+
+    /// The one he recommends took a mail app's ⇧⌘D, which sends, for harmless; smaller ones let "Publish" pass.
+    @Test(arguments: [(LLMProviderID.gemini, 1), (.local, 0)])
+    func aModelOnTheUsersOwnMacLetsNothingThrough(provider: LLMProviderID, checks: Int) async {
+        rig.show(fiveLinks)
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Message body", app: "Mail", value: "See attached.")
+        rig.llm.can(provider)
+        await task([Tool.key("cmd+shift+d")])
+        #expect(rig.llm.quickChecks.count == checks && rig.questions.count == 1 - checks)
     }
 
     /// The checker reads what others wrote: the task, the name of a field. It answers yes or no, and has no say in the words.
@@ -385,7 +438,8 @@ import Testing
 
     @Test func aQuickCheckThatFailsAsks() async {
         for broken in [HandsScriptedLLM.Step.fail(LLMError(kind: .unreachable, provider: .claude, message: "offline")), .says("Sure, go ahead!"),
-                       .says(#"{"consequential": "maybe"}"#), .reply(LLMReply(turn: LLMAssistantTurn(text: #"{"consequential": false}"#), stop: .maxTokens))] {
+                       .says(#"{"consequential": "maybe"}"#), .reply(LLMReply(turn: LLMAssistantTurn(text: #"{"consequential": false}"#), stop: .maxTokens)),
+                       .reply(LLMReply(turn: LLMAssistantTurn(text: #"{"consequential": false}"#), stop: .misshapen))] {
             let rig = Rig()
             rig.show(fiveLinks)
             rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Send message", value: "")
@@ -651,13 +705,58 @@ import Testing
                                  clock: rig.clock, home: "/Users/me", pauses: pauses)
         rig.llm.then(.calls(Tool.key("Tab"), Tool.key("space")))
         async let running = engine.run(task: "do it")
-        await rig.eventually("the first is done, and he waits") { rig.desktop.inputs.count == 1 && rig.clock.waits.contains { abs($0 - 0.25) < 0.01 } }
+        await rig.eventually("the first is done, and he waits") { rig.desktop.inputs.count == 1 && rig.clock.waits.contains { abs($0 - HandsLimits.glance) < 0.001 } }
         rig.desktop.focus = HandsTarget(role: "AXButton", name: "Delete account", app: "TextEdit")
-        rig.clock.advance(by: 0.25)
+        rig.clock.advance(by: HandsLimits.glance)
         await rig.eventually("asked") { !asked.isEmpty }
         engine.stop()
         _ = await running
         #expect(asked == ["Press Space on “Delete account” in TextEdit?"] && rig.desktop.inputs.count == 1)
+    }
+
+    /// What passes between two actions of one reply, in milliseconds: as little as it takes to see what the first one did.
+    @Test func heWaitsForWhatShowsAndForNothingElse() async {
+        let body = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "")
+        func passed(_ calls: (String, JSONValue)..., focus: HandsTarget? = nil, clicked: Bool = false, during: @escaping (Rig, HandsAction) -> Void = { _, _ in }) async -> Int {
+            let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
+            rig.show(fiveLinks)
+            rig.desktop.focus = focus ?? body
+            if clicked { rig.desktop.covered = [1: false] }
+            rig.desktop.hit = { _ in HandsTarget(role: "AXLink", name: "Next page", app: "TextEdit") }
+            rig.desktop.during = { during(rig, $0) }
+            rig.answers = [true, true, true]
+            rig.llm.then(.reply(.calls(calls)))
+            _ = await rig.engine.run(task: "do it")
+            #expect(rig.desktop.inputs.count == calls.count, "\(calls)")
+            return clock.passed
+        }
+        let end = 250   // before the next look, whatever he did
+        #expect(await passed(Tool.press(1), Tool.press(2), Tool.press(3)) == end, "nothing, between presses")
+        #expect(await passed(Tool.type("one"), Tool.type(" two")) == end, "keys come in their order")
+        #expect(await passed(Tool.key("cmd+a"), Tool.type("two")) == end, "and stay in the text")
+        // The text stands there already, for the fake writes it down at once.
+        #expect(await passed(Tool.type("cats"), Tool.key("Return")) == end)
+        // A key that may move the keyboard: until it has moved, or a quarter of a second where that cannot be seen.
+        #expect(await passed(Tool.key("Tab"), Tool.type("x"), during: { rig, _ in rig.desktop.focus?.name = "Subject" }) == end)
+        #expect(await passed(Tool.key("Tab"), Tool.type("x")) == end + 255)
+        #expect(await passed(Tool.press(1), Tool.type("x")) == end + 255)
+        #expect(await passed(("scroll", ["x": 5, "y": 5, "direction": "down", "amount": 3, "modifiers": "", "say": ""]), Tool.press(1)) == end + 250, "what scrolls is still moving")
+        // A pointer that has to go there first gives the row time to show its buttons.
+        #expect(await passed(Tool.click(5, 5), Tool.click(50, 5)) == end + 200)
+        // Where it is already, the first click must have got there: what it takes away would be judged, and the next one hit.
+        #expect(await passed(Tool.click(5, 5), Tool.click(5, 5)) == end + 140)
+        #expect(await passed(Tool.click(5, 5), Tool.press(1)) == end + 140)
+        #expect(await passed(Tool.press(1), Tool.press(1), clicked: true) == end + 140, "a press that had to be a click is one")
+    }
+
+    /// A text that nobody can read back: he gives it the whole quarter of a second before a Return sends it.
+    @Test func aTextThatDoesNotShowIsGivenTime() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
+        rig.show(fiveLinks)
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit")
+        rig.llm.then(.calls(Tool.type("cats"), Tool.key("Return")))
+        _ = await rig.engine.run(task: "do it")
+        #expect(rig.desktop.inputs.count == 2 && clock.passed == 505)
     }
 
     // MARK: - Text goes only where the keyboard really is
@@ -705,6 +804,15 @@ import Testing
         rig.desktop.menu = HandsTarget(role: "AXMenuItem", app: "TextEdit")
         await task([Tool.typeInto(1, "weather")])
         #expect(rig.desktop.inputs.count == 2 && history(6).contains("click it, then use type"))
+    }
+
+    /// To add a line to a list he need not write the list anew.
+    @Test func theTextGoesWhereItBelongs() async {
+        rig.show([field(1, "List", value: "eggs")] + fiveLinks.dropFirst())
+        for (place, now) in [("end", "eggs, milk"), ("start", ", milkeggs"), ("replace", ", milk")] {
+            await task([Tool.typeInto(1, ", milk", place)])
+            #expect(rig.desktop.focus?.value == now, "\(place)")
+        }
     }
 
     // MARK: - Nothing the model returns is trusted

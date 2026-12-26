@@ -13,15 +13,148 @@ final class StandInPanel: IslandPanel {
     /// Something else is in front of all of it: a full-screen app, a locked or a dark display.
     var covered = false { didSet { NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self) } }
 
+    /// The window under him that a press at a point would hit.
+    var windows: (CGPoint) -> Int = { _ in 0 }
+
     override var pointer: CGPoint { place }
+    override func window(at point: CGPoint, below window: Int) -> Int { window == 0 && shown && frame.contains(point) ? windowNumber : windows(point) }
     override var isVisible: Bool { shown }
     override var occlusionState: NSWindow.OcclusionState { shown && !covered ? [.visible] : [] }
     override var isKeyWindow: Bool { key }
     override func orderFrontRegardless() { shown = true; log.append("front") }
-    override func orderOut(_ sender: Any?) { shown = false; key = false; log.append("out") }
+    override func orderOut(_ sender: Any?) { shown = false; key = false; log.append("out"); super.orderOut(sender) }
     override func makeKey() { key = true; log.append("key"); becomeKey() }
+    override func clicksElsewhere() -> Any? { nil }
+    override func freeKeys() { log.append("freed") }
+    /// Another app has opened a menu, and that has the keyboard now.
+    func menuOpens() { key = false }
     /// What AppKit says.
     var isReallyVisible: Bool { super.isVisible }
+}
+
+/// On the Mac whose camera sits in macOS' own island. How far that reaches he can only find out by asking whose window is there.
+@MainActor @Suite(.serialized, .enabled(if: !NSScreen.screens.isEmpty)) struct BesideTheSystemsIslandTests {
+    private let island = Island(stateFile: nil), panel = StandInPanel()
+    private let controller: IslandWindowController
+    private let close = CGRect(x: -72, y: 6, width: 34, height: 34), off = CGRect(x: -118, y: 6, width: 34, height: 34)
+    private var place: CGRect { controller.model.place.rect }
+    private var metrics: IslandMetrics { controller.model.ctx.metrics }
+
+    init() {
+        _ = NSApplication.shared
+        Self.reaches(30, 30, panel)
+        controller = IslandWindowController(island: island, settings: SettingsStore(file: nil), panel: panel) { _, _ in IslandRenderer.metrics(.island) }
+    }
+
+    /// macOS' island is as wide as this to either side, and the menu bar's window lies all round it.
+    private static func reaches(_ left: CGFloat, _ right: CGFloat, _ panel: StandInPanel) {
+        let camera = NSScreen.island("builtin")?.centreX ?? 0
+        panel.windows = { (camera - left...camera + right).contains($0.x) ? 1 : 2 }
+    }
+    private func reaches(_ left: CGFloat, _ right: CGFloat) { Self.reaches(left, right, panel) }
+
+    /// Two apps that control others, as macOS 27.3 tells; the microphone; an activity with something to show on one side only.
+    @Test func heSitsRightBesideItWhereverItEnds() {
+        controller.show()
+        #expect(place == close)
+        for (left, right) in [(59, 59), (66, 77), (100, 30), (30, 120)] as [(CGFloat, CGFloat)] {
+            reaches(left, right)
+            controller.look()
+            #expect(place == close.offsetBy(dx: 30 - left, dy: 0) && metrics.right == right + 8, "at once, and never further off than 8 pt")
+            reaches(30, 30)
+            controller.look()
+            controller.look()
+            #expect(place.maxX == -left - 8, "it may grow again in a moment")
+            controller.look()
+            #expect(place == close && metrics.right == 38)
+        }
+        reaches(59, 59)
+        controller.show()
+        #expect(place.maxX == -67, "grown before he came")
+    }
+
+    /// Under the pointer it is 4 pt longer at both ends, and shorter again when that has gone.
+    @Test(arguments: [30.0, 59]) func underThePointerItStaysTheSameToHim(_ end: CGFloat) {
+        reaches(end, end)
+        controller.show()
+        for more in [4.0, 0, 4, 0, 0, 0] {
+            reaches(end + more, end + more)
+            controller.look()
+            #expect(place.maxX == -end - 8)
+        }
+    }
+
+    /// The smaller circle macOS gives a second activity, and an app's own thing in the menu bar further off.
+    @Test func whatStandsALittleApartFromItIsItsOwn() {
+        let camera = NSScreen.island("builtin")?.centreX ?? 0
+        panel.windows = { let x = $0.x - camera; return abs(x) <= 59 || -100...(-67) ~= x || 95...130 ~= x ? 1 : 2 }
+        controller.show()
+        #expect(place.maxX == -108 && metrics.right == 67)
+    }
+
+    @Test func heDoesNotComeBackFromUnderThePointer() throws {
+        reaches(66, 77)
+        controller.show()
+        let grown = place
+        reaches(30, 30)
+        let screen = try #require(NSScreen.island("builtin"))
+        panel.place = screen.global(grown).center
+        controller.apply(IslandSnapshot(), animated: true)   // finds the pointer on him
+        for _ in 0..<5 { controller.look() }
+        #expect(metrics.left == 74)
+        panel.place = CGPoint(x: -10_000, y: -10_000)
+        controller.apply(IslandSnapshot(), animated: true)
+        for _ in 0..<3 { controller.look() }
+        #expect(place == close)
+    }
+
+    /// macOS shows both in its island, and he knows before it does.
+    @Test(arguments: ["hands-free", "chat-listening", "dictating", "work"]) func forHisOwnMicrophoneAndHandsHeMakesRoomAtOnce(_ name: String) throws {
+        controller.show()
+        #expect(place == close)
+        controller.apply(try #require(IslandFixtures.named(name, .en)).snapshot, animated: true)
+        #expect(metrics.left == 84 && metrics.right == 84)
+        // It takes macOS a moment to put its sign away again, and he goes back once, not bit by bit.
+        reaches(66, 77)
+        controller.look()
+        controller.apply(IslandSnapshot(), animated: true)
+        reaches(30, 30)
+        controller.look()
+        controller.look()
+        #expect(metrics.left == 84 && metrics.right == 85)
+        controller.look()
+        #expect(place == close)
+    }
+
+    /// A line or a card of his lies over the camera, and a press there would hit that.
+    @Test(arguments: ["message", "tiles-4"]) func hisOwnCardIsNotTheSystemsIslandGrown(_ name: String) throws {
+        controller.show()
+        controller.apply(try #require(IslandFixtures.named(name, .en)).snapshot, animated: true)
+        for _ in 0..<3 { controller.look() }
+        #expect(metrics.left == 38 && metrics.right == 38)
+        reaches(66, 77)
+        controller.look()
+        #expect(metrics.left == 74 && metrics.right == 85, "under it that still counts")
+    }
+
+    /// The menu bar's window, or a full-screen app's, for the camera and for the places beside it.
+    @Test func whereNothingIsToldHeKeepsHisDistance() {
+        panel.windows = { _ in 7 }
+        controller.show()
+        for _ in 0..<5 { controller.look() }
+        #expect(place == off)
+        reaches(59, 59)
+        controller.look()
+        #expect(place.maxX == -67)
+        // Somebody has opened macOS' island: it covers all of him, and he waits.
+        reaches(200, 200)
+        for _ in 0..<5 { controller.look() }
+        #expect(place.maxX == -67)
+    }
+}
+
+private extension CGRect {
+    var center: CGPoint { CGPoint(x: midX, y: midY) }
 }
 
 /// The panel at work: what it covers while the shape moves, what it makes of the pointer, whose the keyboard is.
@@ -73,6 +206,32 @@ final class StandInPanel: IslandPanel {
         #expect(!panel.isReallyVisible, "all of it without a window on the user's screen")
     }
 
+    /// macOS' own island lies over the card round it: a pointer on it has left the panel, and not the card.
+    @Test func aPointerOnTheSystemsIslandHasNotLeftTheCard() throws {
+        controller.show()
+        controller.model.ctx.metrics = IslandRenderer.metrics(.island)   // whatever display the test runs on
+        controller.apply(island.snapshot, animated: false)
+        let content = try #require(panel.contentView as? HoverView), screen = try #require(NSScreen.island("primary"))
+        let camera = CGPoint(x: screen.centreX, y: screen.frame.maxY - 20), rest = panel.frame
+        func pointer(_ on: Bool, at place: CGPoint) {
+            panel.place = place
+            content.onHover?(on)
+            time += 60
+            island.tick()
+            controller.apply(island.snapshot, animated: false)
+        }
+        pointer(true, at: CGPoint(x: rest.midX, y: rest.midY))
+        #expect(island.snapshot.revealed && panel.frame.contains(camera))
+        pointer(false, at: camera)
+        #expect(island.snapshot.revealed)
+        pointer(false, at: .zero)
+        #expect(!island.snapshot.revealed && panel.frame == rest)
+        // At rest the camera is beside him, and whoever goes there has left him.
+        content.onHover?(true)
+        pointer(false, at: camera)
+        #expect(!island.snapshot.revealed)
+    }
+
     /// A card opens under a resting pointer: the pointer is on the island now, and that reveals the tiles while the card
     /// is still being drawn. What was changed then must be drawn too.
     @Test func aChangeMadeWhileDrawingIsDrawn() async throws {
@@ -84,8 +243,7 @@ final class StandInPanel: IslandPanel {
     }
 
     /// The tiles fold; while they do, a working session reports its next tool, which moves nothing.
-    /// With Reduce Motion (GitHub's Macs have it on) nothing shrinks: the shape is small at once, and so is the panel.
-    @Test(.enabled(if: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) func aChangeThatMovesNothingDoesNotCutAShrinkShort() async throws {
+    @Test func aChangeThatMovesNothingDoesNotCutAShrinkShort() async throws {
         controller.show()
         controller.apply(try snapshot("tiles-8"), animated: false)
         let open = panel.frame
@@ -139,7 +297,7 @@ final class StandInPanel: IslandPanel {
         #expect(panel.isKeyWindow)
         // Tishka's hands are about to press keys in the app in front.
         controller.releaseKeyboard()
-        #expect(!panel.isKeyWindow && panel.log.suffix(3) == ["key", "out", "front"])
+        #expect(!panel.isKeyWindow && panel.log.suffix(4) == ["key", "out", "freed", "front"])
         #expect(panel.frame == (try landed(try snapshot("chat-typing"))), "the chat stays")
         #expect(panel.canBecomeKey)   // a click in the field takes the keyboard again
         // The reply does not take it back, and asking again does not make the panel blink.
@@ -151,6 +309,39 @@ final class StandInPanel: IslandPanel {
         #expect(!panel.canBecomeKey)
     }
 
+    /// His hands press what lies under the card.
+    @Test func heLeavesTheScreenForAPressAndComesBackByHimself() async throws {
+        controller.stepAside(for: 0.01)
+        #expect(panel.log.isEmpty, "he is not on the screen yet")
+        controller.show()
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        controller.stepAside(for: 0.05)
+        #expect(!panel.isVisible)
+        #expect(await eventually { panel.isVisible })
+        #expect(!panel.isKeyWindow, "the user's keys go where he has pressed")
+        // Between a look and a press he stays away, whatever he has to say. A question brings him back at once, and so
+        // does the user who wants to write to him.
+        controller.apply(try snapshot("rest"), animated: false)
+        for reason in ["confirm", "chat-typing"] {
+            controller.stepAside(for: 0.05)
+            controller.stepAside(for: 60)
+            controller.apply(try snapshot("chat-replying"), animated: false)
+            try await Task.sleep(for: .milliseconds(150))
+            #expect(!panel.isVisible)
+            controller.apply(try snapshot("rest"), animated: false)
+            controller.apply(try snapshot(reason), animated: false)
+            #expect(panel.isVisible && panel.isKeyWindow == (reason == "chat-typing"), "\(reason)")
+        }
+        controller.stepAside(for: 60)
+        controller.takeKeyboard()
+        #expect(panel.isVisible && panel.isKeyWindow, "the field was open all along")
+        // Hidden meanwhile, he stays hidden.
+        controller.stepAside(for: 0.05)
+        controller.hide()
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(!panel.isVisible)
+    }
+
     /// "Type to Tishka" in the menu, with the chat open all along and the keyboard in another app.
     @Test func theOpenChatTakesTheKeyboardAgain() throws {
         controller.show()
@@ -159,10 +350,42 @@ final class StandInPanel: IslandPanel {
         controller.apply(try snapshot("chat-typing"), animated: false)
         controller.releaseKeyboard()
         controller.takeKeyboard()
-        #expect(panel.isKeyWindow && panel.log == ["front", "key", "out", "front", "key"])
+        #expect(panel.isKeyWindow && panel.log == ["front", "key", "out", "freed", "front", "key"])
         controller.hide()
         controller.takeKeyboard()   // nobody sees it
-        #expect(!panel.isKeyWindow && panel.log == ["front", "key", "out", "front", "key", "out"])
+        #expect(!panel.isKeyWindow && panel.log == ["front", "key", "out", "freed", "front", "key", "out", "freed"])
+    }
+
+    /// On macOS 27 a menu of another app gives the keyboard back to the panel as it closes, and from then on the panel cannot
+    /// leave the screen without keeping it: every key was lost, the user's too. So it lets go at the click that opens the menu.
+    @Test func aClickElsewhereFreesTheKeyboardAtOnce() throws {
+        controller.show()
+        panel.onClickElsewhere?()
+        #expect(panel.log == ["front"], "it did not have it")
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        panel.menuOpens()   // may be heard of before the click is
+        panel.onClickElsewhere?()
+        #expect(panel.log == ["front", "key", "out", "freed", "front"])
+        panel.onClickElsewhere?()
+        #expect(panel.log.count == 5, "once is enough")
+        controller.takeKeyboard()
+        panel.onClickElsewhere?()
+        #expect(panel.log.suffix(4) == ["key", "out", "freed", "front"])
+    }
+
+    /// The menu was opened by a key, and the chat closes under it: then too the panel would get the keyboard back.
+    @Test func whateverHasTheKeyboardForNowItIsFreedWithTheField() throws {
+        controller.show()
+        controller.apply(try snapshot("chat-typing"), animated: false)
+        panel.menuOpens()
+        controller.apply(try snapshot("rest"), animated: false)
+        #expect(panel.log == ["front", "key", "out", "freed", "front"])
+    }
+
+    /// The call is AppKit's own and may go. Then this fails, and the keyboard needs another way back (docs/DESIGN.md, "Window").
+    @Test func whatFreesTheKeysIsThere() {
+        guard #available(macOS 26, *) else { return }   // nobody has looked on an older one
+        #expect(NSApplication.shared.responds(to: NSApplication.release))
     }
 
     /// It loses its place in the field on the way, as in every window that leaves the screen with the keyboard. The first
@@ -181,7 +404,7 @@ final class StandInPanel: IslandPanel {
         controller.show()
         controller.apply(try snapshot("chat-typing"), animated: false)
         controller.apply(try snapshot("rest"), animated: false)
-        #expect(!panel.isKeyWindow && panel.isVisible && panel.log == ["front", "key", "out", "front"])
+        #expect(!panel.isKeyWindow && panel.isVisible && panel.log == ["front", "key", "out", "freed", "front"])
     }
 
     /// At work, and something is in front of him: the display's beat is not even asked for.
@@ -364,9 +587,9 @@ final class StandInPanel: IslandPanel {
         let panel = StandInPanel(), controller = controller(panel: panel)
         controller.show()
         let screen = try #require(NSScreen.island("primary"))
-        let metrics = screen.islandMetrics()
-        #expect(panel.frame == screen.global(metrics.reach(metrics.closed(trailing: 0))))
-        #expect(panel.frame.maxY == screen.frame.maxY + IslandMetrics.overhang && panel.frame.midX.rounded() == screen.centreX)
+        let metrics = screen.islandMetrics(), rest = metrics.closed(trailing: 0)
+        #expect(panel.frame == screen.global(metrics.reach(rest)))
+        #expect(panel.frame.maxY == screen.frame.maxY + IslandMetrics.overhang && panel.frame.midX.rounded() == screen.centreX + rest.midX)
 
         for name in ["message", "question", "tiles-8", "chat-replying", "rest"] {
             let snapshot = try snapshot(name)

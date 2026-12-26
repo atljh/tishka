@@ -51,6 +51,9 @@ public struct HandsRing: Sendable {
         return acts > 0 ? .passed : there == frame ? nil : .gone
     }
 
+    /// Whatever they have done since was scrolling.
+    func onlyScrolled(_ user: HandsUser) -> Bool { user.acts > before.acts && user.scrolls - before.scrolls == user.acts - before.acts }
+
     /// A little beside it counts too: so it does for many a control. At the edge of the display it is all that lies between:
     /// the Apple menu opens under a pointer that is thrown into the corner, and an icon in the Dock takes a click below it.
     private func takes(_ point: CGPoint, on display: CGSize) -> Bool {
@@ -88,11 +91,11 @@ extension HandsEngine {
             try checkpoint(run)
             if fate == .pressed || fate == .written {
                 run.missed = 0
-                return fate == .pressed ? "the user pressed it" : "the user wrote there"
+                return fate == .written ? "the user wrote there" : desktop.user.right ? "the user right-clicked it" : "the user clicked it"
             }
             if let astray = astray(run, since: fate == .passed ? run.acts : desktop.user.acts) {
                 run.missed = run.added.count > run.known ? 0 : run.missed + 1
-                return "not pressed: \(astray)"
+                return ring.onlyScrolled(desktop.user) && run.added.count == run.known ? "the user scrolled" : "not pressed: \(astray)"
             }
             if fate == .gone { return "it moved or went away" }
             if last {

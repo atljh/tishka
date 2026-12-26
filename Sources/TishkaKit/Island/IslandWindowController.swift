@@ -6,7 +6,7 @@ import TishkaCore
 ///
 /// The panel is always exactly the shape's bounding box, carried up to the display's edge and one
 /// point past it (`IslandMetrics.reach`), so a click beside the island lands on whatever is under
-/// it and nothing has to watch the mouse. It is enlarged before the shape grows into new room and
+/// it and nothing has to watch the pointer. It is enlarged before the shape grows into new room and
 /// cut back once the shape has shrunk. Inside, SwiftUI draws on a stage that keeps its place on
 /// the display while the panel resizes around it.
 ///
@@ -28,7 +28,19 @@ public final class IslandWindowController {
     private var moves = 0
     private var shown = false
     private var hovering = false
+    /// Where macOS' own island ended the last few times he looked,
+    private var looks: [ClosedRange<CGFloat>] = []
+    /// and what he goes by. `nil` while nothing tells.
+    private var found: ClosedRange<CGFloat>? {
+        didSet {
+            if let found, found != oldValue { Log.info("macOS' island ends \(Int(-found.lowerBound)) pt left and \(Int(found.upperBound)) pt right of the camera") }
+        }
+    }
+    private var looking = false
+    private let metrics: @MainActor (NSScreen?, MascotForm) -> IslandMetrics
     private var pendingLayout: DispatchWorkItem?
+    /// Brings the panel back that has stepped aside.
+    private var coming: DispatchWorkItem?
 
     /// Which ways to talk the hint row may advertise. The wiring narrows this to what the Mac
     /// allows (the microphone, key monitoring); dictation also needs `Settings.dictation`.
@@ -39,12 +51,16 @@ public final class IslandWindowController {
     /// Called after the island came onto the screen or left it.
     public var onVisible: () -> Void = {}
 
-    /// - Parameter panel: tests bring one that never reaches the screen.
-    init(island: Island, settings: SettingsStore, panel: IslandPanel) {
+    /// - Parameters:
+    ///   - panel: tests bring one that never reaches the screen.
+    ///   - metrics: and the numbers of another display.
+    init(island: Island, settings: SettingsStore, panel: IslandPanel,
+         metrics: @escaping @MainActor (NSScreen?, MascotForm) -> IslandMetrics = IslandWindowController.metrics) {
         self.island = island
         self.settings = settings
         self.panel = panel
-        var ctx = IslandContext(metrics: Self.metrics(NSScreen.island(settings.value.display), settings.value.look.form))
+        self.metrics = metrics
+        var ctx = IslandContext(metrics: metrics(NSScreen.island(settings.value.display), settings.value.look.form))
         ctx.island = island
         ctx.send = { [weak island] in island?.handle($0) }
         ctx.live = true
@@ -54,11 +70,12 @@ public final class IslandWindowController {
         host.sizingOptions = []   // the stage has one size; SwiftUI's wishes must not resize the panel
 
         let content = HoverView(frame: .zero)
-        content.onHover = { [weak self] in self?.setHover($0) }
+        content.onHover = { [weak self] in self?.pointer(isOn: $0) }
         panel.contentView = content
         panel.title = AppInfo.name
         panel.onSecondaryClick = { [weak island] in island?.handle(.menu) }
         panel.onCancel = { [weak island] in island?.handle(.closeChat) }
+        panel.onClickElsewhere = { [weak self] in self?.releaseKeyboard() }
 
         refresh()
         track()
@@ -123,24 +140,33 @@ public final class IslandWindowController {
     /// Draws `snapshot`: makes room, lets the shape move, then fits the panel to it.
     func apply(_ snapshot: IslandSnapshot, animated: Bool) {
         let old = model.snapshot
+        var ctx = model.ctx
+        ctx.metrics.island = foreseen(found ?? ctx.metrics.wide, snapshot)
         // Not animated: another display or another form may be why, and the old shape means nothing there.
-        let place = IslandLayout.place(snapshot, ctx: model.ctx, current: animated ? model.place.rect : .null)
+        let place = IslandLayout.place(snapshot, ctx: ctx, current: animated ? model.place.rect : .null)
         let moved = place.rect != model.place.rect
         if moved { moves += 1 }
         let mine = moves
+        if snapshot.question?.awaited != nil || snapshot.chat?.typing == true && !panel.wantsKeyboard { comeBack() }
         keyboard(for: snapshot)
         if animated, panel.isVisible {
             cover(covered.union(place.rect))
-            withAnimation(.island, completionCriteria: .logicallyComplete) {
+            withAnimation(.island) {
+                if model.ctx.metrics != ctx.metrics { model.ctx.metrics = ctx.metrics }
                 model.snapshot = snapshot
                 model.place = place
-            } completion: { [weak self] in
-                // A change that moves nothing completes at once, maybe in the middle of an earlier shrink: it cuts nothing.
-                guard let self, moved, mine == self.moves else { return }
-                self.cover(self.model.place.rect)
-                self.checkPointer()
+            }
+            // By the clock: on macOS 27 SwiftUI often never says that its animation is over, and the panel stayed as large as
+            // the card had been. A change that moves nothing cuts nothing: an earlier shrink may still be on its way.
+            if moved {
+                DispatchQueue.main.asyncAfter(deadline: .now() + Dim.move + 0.05) { [weak self] in
+                    guard let self, mine == self.moves else { return }
+                    self.cover(self.model.place.rect)
+                    self.checkPointer()
+                }
             }
         } else {
+            model.ctx = ctx
             model.snapshot = snapshot
             model.place = place
             cover(place.rect)
@@ -159,19 +185,74 @@ public final class IslandWindowController {
     private func refresh() {
         screen = NSScreen.island(settings.value.display)
         var ctx = model.ctx
-        ctx.metrics = Self.metrics(screen, settings.value.look.form)
+        ctx.metrics = metrics(screen, settings.value.look.form)
         ctx.hints = hints
         ctx.settings = settings.value
         ctx.language = L10n.language
         model.ctx = ctx
         host.setFrameSize(CGSize(width: ctx.metrics.stage.width, height: ctx.metrics.stage.height + IslandMetrics.overhang))
+        found = measured()
+        looks = found.map { [$0] } ?? []
         apply(model.snapshot, animated: false)
+        lookLater()
     }
 
     private static func metrics(_ screen: NSScreen?, _ form: MascotForm) -> IslandMetrics {
         // No display at all (a headless session): any sane numbers, nothing is drawn anyway.
         screen?.islandMetrics(aspect: form.aspect)
             ?? NotchGeometry.metrics(for: ScreenFacts(size: CGSize(width: 1440, height: 900), menuBar: 24), aspect: form.aspect)
+    }
+
+    // MARK: - macOS' own island
+
+    /// Where macOS' island ends. It lies over his window, and nothing says how wide it is. But the window server tells which
+    /// window a press would hit, and names macOS' only where that island is. His own does not count: a line or a card of his
+    /// goes round the camera. `nil` where there is no end: one window answers for all of it, the menu bar's for one, or
+    /// somebody has opened the island, and that lasts a moment.
+    private func measured() -> ClosedRange<CGFloat>? {
+        let m = model.ctx.metrics
+        guard m.layout == .island, let screen else { return nil }
+        let window = { [panel] (x: CGFloat) in panel.window(at: CGPoint(x: screen.centreX + x, y: screen.frame.maxY - m.top - m.bar / 2)) }
+        let camera = window(0)
+        // Outwards, and then to the point. A second activity has a circle of its own, which may stand a little apart.
+        func end(_ side: CGFloat) -> CGFloat? {
+            var end = m.shortest
+            for x in stride(from: end + 8, through: m.farthest, by: 8) where x <= end + 24 && window(side * x) == camera { end = x }
+            guard end + 8 <= m.farthest else { return nil }
+            for step in [4, 2, 1] as [CGFloat] where window(side * (end + step)) == camera { end += step }
+            return end
+        }
+        guard let left = end(-1), let right = end(1) else { return nil }
+        return -left...right
+    }
+
+    /// He knows before macOS does what his own microphone and his look at the screen will make of its island.
+    private func foreseen(_ island: ClosedRange<CGFloat>, _ snapshot: IslandSnapshot) -> ClosedRange<CGFloat> {
+        IslandLayout.widensSystemsIsland(snapshot) ? island.joined(with: model.ctx.metrics.wide) : island
+    }
+
+    /// Once a second, while someone can see him. There is nothing to be told by.
+    private func lookLater() {
+        guard !looking, model.ctx.visible, model.ctx.metrics.layout == .island else { return }
+        looking = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            looking = false
+            look()
+            lookLater()
+        }
+    }
+
+    func look() {
+        guard let now = measured() else { return }
+        let metrics = model.ctx.metrics, old = found ?? metrics.wide
+        looks = (looks + [foreseen(now, model.snapshot)]).suffix(3)
+        // He gives way at once, and comes back once it has been smaller for a while. Not from under the pointer.
+        let new = (hovering ? looks + [old] : looks).reduce(now) { $0.joined(with: $1) }
+        // The pointer on it makes it 4 pt longer, all round: that is no reason to move.
+        guard max(abs(new.lowerBound - old.lowerBound), abs(new.upperBound - old.upperBound)) > 5 * metrics.unit else { return }
+        found = new
+        apply(model.snapshot, animated: true)
     }
 
     private func layoutSoon() {
@@ -198,13 +279,41 @@ public final class IslandWindowController {
         if shown { panel.orderFrontRegardless() }
     }
 
+    /// Off the screen for so many seconds: his hands are about to press what lies under the card. It comes back by itself,
+    /// whatever becomes of them, and at once with something the user has to see.
+    public func stepAside(for seconds: Double) {
+        guard shown else { return }
+        panel.orderOut(nil)
+        coming?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.comeBack() }
+        coming = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    private func comeBack() {
+        guard let coming else { return }
+        coming.cancel()
+        self.coming = nil
+        refront()
+        checkPointer()
+    }
+
     /// The mascot moves only while someone can see him.
     private func seen() {
         let visible = shown && panel.occlusionState.contains(.visible)
         if model.ctx.visible != visible { model.ctx.visible = visible }
+        lookLater()
     }
 
     // MARK: - Pointer and keyboard
+
+    /// What the window server says. macOS' own island lies over the card round it: a pointer that goes onto that has left the
+    /// panel, and not the card.
+    private func pointer(isOn on: Bool) {
+        if !on, let own = model.ctx.metrics.systemsIsland, let screen,
+           Self.pointer(panel.pointer, isOver: panel.frame.intersection(screen.global(own))) { return }
+        setHover(on)
+    }
 
     private func setHover(_ on: Bool) {
         guard on != hovering else { return }
@@ -244,7 +353,7 @@ public final class IslandWindowController {
     /// Hands the keyboard back to the app in front, at once. The chat stays as it is, and a click on its text field takes
     /// the keyboard again. For Tishka's hands: they press no key while a window of his own would get it.
     public func releaseKeyboard() {
-        guard panel.isKeyWindow else { return }
+        guard panel.holdsKeyboard else { return }
         // A key window hands the keyboard back only by leaving the screen.
         panel.orderOut(nil)
         refront()
@@ -258,6 +367,7 @@ public final class IslandWindowController {
     /// Gives the chat's text field the keyboard again, if the chat is open and the keyboard has gone elsewhere: released,
     /// or taken by an app the user clicked. For the menu's "Type to Tishka".
     public func takeKeyboard() {
+        comeBack()
         if panel.wantsKeyboard, panel.isVisible { panel.makeKey() }
     }
 

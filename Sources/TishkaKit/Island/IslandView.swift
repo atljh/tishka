@@ -8,7 +8,7 @@ struct IslandPlacement: Equatable {
     var rect: CGRect
     /// Grown: something hangs under the bar.
     var open = false
-    /// The bar row shows. Always with a notch; a capsule drops it when the face has moved into a card.
+    /// The bar row shows. Always round a camera; a capsule drops it when the face has moved into a card.
     var header = true
     var faceInCard = false
     /// The status line or the microphone's dot shows.
@@ -193,7 +193,7 @@ struct IslandView: View {
     }
 
     /// The mascot's box, in stage coordinates.
-    private func face(_ m: IslandMetrics, _ head: CGFloat) -> CGRect {
+    func face(_ m: IslandMetrics, _ head: CGFloat) -> CGRect {
         let rect = place.rect
         if place.faceInCard {
             let y = rect.minY + (place.header ? head : 0) + SectionsView.topPad(header: place.header)
@@ -201,15 +201,15 @@ struct IslandView: View {
         }
         let x: CGFloat
         switch m.layout {
-        case .notch: x = -m.notch / 2 - (m.ear + m.face.width) / 2
+        case .notch, .island: x = -m.left - (m.ear + m.face.width) / 2
         case .capsule: x = rect.minX + (place.open ? Dim.pad - 2 : place.trailing ? m.lead : (rect.width - m.face.width) / 2)
         }
         return CGRect(origin: CGPoint(x: x, y: rect.minY + (head - m.face.height) / 2), size: m.face)
     }
 
-    private func trailingX(_ m: IslandMetrics, _ rect: CGRect) -> CGFloat {
+    func trailingX(_ m: IslandMetrics, _ rect: CGRect) -> CGFloat {
         switch m.layout {
-        case .notch: return m.notch / 2 + m.gap
+        case .notch, .island: return m.right + m.gap
         case .capsule:
             let inset = place.open ? Dim.pad - 2 : m.lead
             return rect.minX + inset + (place.faceInCard ? 2 : m.face.width + m.gap)

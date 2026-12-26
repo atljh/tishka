@@ -43,8 +43,8 @@ public struct VoiceEffects {
     // MARK: The chat
     /// `ChatPort.isBusy`: a turn is running, and another cannot be sent.
     public var chatBusy: @MainActor () -> Bool = { false }
-    /// `ChatPort.send`: `onText` gets the reply in pieces, `onEnd` runs once when the turn is over.
-    /// It shows the message by itself.
+    /// `ChatPort.send`: `onText` gets the reply in pieces, an empty one for what is done and can be seen, and `onEnd` runs
+    /// once when the turn is over. It shows the message by itself.
     public var send: @MainActor (_ text: String, _ onText: @escaping @MainActor (String) -> Void,
                                  _ onEnd: @escaping @MainActor () -> Void) -> Void = { _, _, onEnd in onEnd() }
 

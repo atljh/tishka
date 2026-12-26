@@ -21,6 +21,8 @@ public struct LLMCapabilities: Sendable, Equatable {
     public var streams: Bool
     /// A sentence for the user when the provider cannot be used right now (no key, server not running). nil: ready.
     public var problem: String?
+    /// It can work on the Mac: it sees the screen and says what to do there.
+    var hasHands: Bool { problem == nil && images && tools }
     public init(provider: LLMProviderID, images: Bool, tools: Bool, streams: Bool = false, problem: String? = nil) {
         self.provider = provider; self.images = images; self.tools = tools; self.streams = streams; self.problem = problem
     }
@@ -116,6 +118,8 @@ public struct LLMReply: Sendable, Equatable {
         case maxTokens
         case refusal
         case other(String)
+        /// Claude's own word for a reply that never took the shape its tools or its schema ask for. Nothing in it counts.
+        static let misshapen = Self.other("schema_enforcement_failed")
     }
     public var turn: LLMAssistantTurn
     public var stop: Stop
@@ -173,6 +177,10 @@ public struct HandsOutcome: Sendable, Equatable {
     public var halted: Bool
     /// What the user said while it ran, each changing what was wanted.
     public var added: [String]
+    /// What he was to press or to write in was not there by that name, or there were several.
+    var lost = false
+    /// The last of `added` ended the task, and nobody has answered it.
+    var unheard = false
     public init(state: State, actions: [String] = [], notes: [String] = [], app: String? = nil, error: String? = nil, halted: Bool = false,
                 added: [String] = []) {
         self.state = state; self.actions = actions; self.notes = notes; self.app = app; self.error = error; self.halted = halted; self.added = added
@@ -181,11 +189,13 @@ public struct HandsOutcome: Sendable, Equatable {
 
 /// The answer to something done at once, without a model.
 public struct HandsReply: Sendable, Equatable {
-    /// The line to show (and to say).
+    /// The line to show, and to say unless `isSeen`.
     public var text: String
     /// It quotes what is on the user's screen: shown to the user, but kept out of what a model is later told.
     public var quotesScreen: Bool
-    public init(_ text: String, quotesScreen: Bool = false) { self.text = text; self.quotesScreen = quotesScreen }
+    /// It says no more than what has just happened before the user's eyes: shown, and not read out.
+    public var isSeen: Bool
+    public init(_ text: String, quotesScreen: Bool = false, isSeen: Bool = false) { self.text = text; self.quotesScreen = quotesScreen; self.isSeen = isSeen }
 }
 
 /// What the chat can ask of Tishka's hands. Implemented on macOS; the chat works without it.
@@ -195,8 +205,10 @@ public struct HandsReply: Sendable, Equatable {
     func instant(_ text: String) async -> HandsReply?
     /// Do something on the Mac. Reports progress to the island itself, asks before anything
     /// consequential, never throws.
-    /// - Parameter asked: the user's own words: the task is a model's.
-    func run(task: String, asked: String) async -> HandsOutcome
+    /// - Parameters:
+    ///   - asked: the user's own words: the task is a model's.
+    ///   - before: what was said last, when the task is their words too and may speak of it.
+    func run(task: String, asked: String, before: String) async -> HandsOutcome
     /// Show the user where something is, or the way to it: they press, his hands only point. Otherwise like `run`.
     /// - Parameter saying: gets the words beside each ring as it comes up, to read them aloud.
     func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome

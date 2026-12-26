@@ -85,6 +85,24 @@ import TishkaCore
         #expect(words == "and")
     }
 
+    /// What shows of a long message is as wide as the field. So it is for the next one, though his hands have set to work and
+    /// the empty field has another grey prompt.
+    @Test func aLongMessageDoesNotRunOverTheFieldsEdge() async throws {
+        await open()
+        let field = try #require(field), prompt = field.placeholderAttributedString?.string
+        /// How far what shows of the text goes beyond the field.
+        var over: CGFloat? { field.currentEditor()?.superview.map { $0.frame.width - field.bounds.width } }
+        let within = try #require(over)
+        type("Order what is on my list with the form on the right. My name is Ana Petrova")
+        #expect(await eventually { (field.currentEditor()?.frame.width ?? 0) > field.bounds.width + 100 })
+        #expect(over == within)
+        pressReturn()
+        island.setWork(WorkStatus(doing: "Looking at Google Chrome", task: "Order what is on my list", step: 1))
+        #expect(await eventually { field.placeholderAttributedString?.string != prompt })
+        type("Find out on Wikipedia when Ada Lovelace was born and write it in my note")
+        #expect(await stays { over == within })
+    }
+
     @Test func nothingButBlanksIsNotSent() async {
         await open()
         type("  ")

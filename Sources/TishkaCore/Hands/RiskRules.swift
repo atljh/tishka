@@ -33,8 +33,7 @@ enum RiskRules {
         default: return .allow   // Looking, scrolling, moving, waiting. `open` and `quit_app` are judged by what they name.
         }
         if scene.touched.contains(where: { NeverRead.matches(name: $0.app, bundleID: $0.appID) }) {
-            // Nothing of a password manager is ever read, so nobody could tell what this would press.
-            return .refuse(tr("I don't touch password managers, so you need to do that yourself.", "Я не трогаю менеджеры паролей: сделайте это сами."))
+            return .refuse(passwordManager)   // nothing of it is ever read, so nobody could tell what this would press
         }
         // A password typed one key at a time, pasted from a menu or dropped is still a password typed.
         let target = scene.target, into = scene.focus ?? target, pastes = Self.pastes(action, target), writes = Self.writes(action, scene)
@@ -46,13 +45,14 @@ enum RiskRules {
 
         let question = Self.question(action, scene), places = scene.touched.compactMap(place)
         if !places.isEmpty, !own || pastes || runs(action) { return place(target) == .lists && browses(action, target) ? .allow : .ask(question) }
+        if own, !action.usesKeyboard { return scene.behind == nil ? named(target, places, question) : .ask(question) }
         if places.contains(.terminal) { return .allow }   // the user's own words: whatever else he wants there
         if writes, !own, mayBeSecret(into) { return .ask(question) }
         // "Paste it here" is all a page has to write to get a password the user copied. Only his own copy, into a text field, is free.
         if pastes, !own, !(scene.copied && isText(into) && onlyPastes(action, target)) { return .ask(question) }
 
         let verdict: Verdict = switch action {
-        case .type(let text), .typeInto(_, let text): letters(target, question).or(text.contains("\n") ? returning(scene, text, question) : .allow)
+        case .type(let text), .typeInto(_, let text, _): letters(target, question).or(text.contains("\n") ? returning(scene, text, question) : .allow)
         case .key(let combo, _), .holdKey(let combo, _): key(combo, scene, own, question)
         // It only opens a menu, and what is chosen from it is judged by itself. In that menu either button chooses.
         case .click(_, .right, _, _) where target.role != "AXMenuItem": .allow
@@ -73,7 +73,8 @@ enum RiskRules {
     /// empty folder or shows another one. Neither opens a file, nor does it touch what is selected.
     private static func browses(_ action: HandsAction, _ target: HandsTarget) -> Bool {
         switch action {
-        case .click(_, .left, 1, []): ["AXRow", "AXCell", "AXStaticText", "AXTextField"].contains(target.role ?? "")
+        case .click(_, .left, 1, []) where ["AXRow", "AXCell", "AXStaticText", "AXTextField", AccessibilityWalk.file].contains(target.role ?? ""): true
+        case .click(_, .left, 1, []), .pressElement: target.role == AccessibilityWalk.page
         case .key(let combo, 1): browsing.matches(combo.normalized) && target.role?.hasPrefix("AXMenu") != true
         default: false
         }
@@ -113,24 +114,32 @@ enum RiskRules {
     private static func returning(_ scene: HandsScene, _ typed: String?, _ question: String, _ own: Bool = false) -> Verdict {
         let target = scene.target, bar = isAddress(target), button = scene.button.map { press($0, question) }
         guard isText(target) else { return press(target, question).or(button ?? .ask(question)) }
-        let doing = typed.map { "type \($0.count) characters, where every line break presses Return, into" } ?? "press Return in"
+        let doing = typed.map(typing) ?? "press Return in"
         // What is typed may go on from what stands there, or take its place: an address bar has to hold one of the two.
-        let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question) }
+        let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question, own) }
         let field: Verdict = bar && target.value?.isEmpty != (typed != nil) ? .ask(question)
             : (bar || own && target.role != "AXTextArea") && target.value != nil && !opens.contains(nil) ? .allow
             : .decide(description: "\(doing) \(described(target))", fallback: question)
         return opens.compactMap { $0 }.reduce(field) { $0.or($1) }.or(button ?? .allow)
     }
 
+    /// For the quick check: a text with line breaks, each of which presses Return. In a chat the first of them sends it off.
+    private static func typing(_ text: String) -> String {
+        let breaks = text.count(where: \.isNewline), ends = text.last?.isNewline == true
+        return breaks == 1 && ends ? "type \(text.count - 1) characters and press Return in"
+            : "type \(text.count) characters in \(ends ? breaks : breaks + 1) lines, pressing Return after each\(ends ? "" : " but the last"), in"
+    }
+
     /// A browser looks words up and opens an address. What its bar is called depends on the browser and the language, so every
     /// field of one line is judged by what stands in it: the name can only make that stricter.
+    /// - Parameter own: the user said to open it, and may open any page.
     /// - Returns: nil when it may be an address and may be none, such as "ana@example.com", or whatever stands in an address
     ///   bar that does not say.
-    private static func opening(_ field: HandsTarget, _ text: String?, _ question: String) -> Verdict? {
+    private static func opening(_ field: HandsTarget, _ text: String?, _ question: String, _ own: Bool = false) -> Verdict? {
         guard let line = text?.trimmingCharacters(in: .whitespacesAndNewlines) else { return isAddress(field) ? nil : .allow }
         // Browsers take "%2E", and every other character that looks like a dot, for a dot.
         if field.role == "AXTextArea" || line.isEmpty || words.matches(line.precomposedStringWithCompatibilityMapping) { return .allow }
-        if webAddress.matches(line) { return OpenRules.link(line.contains("://") ? line : "https://" + line) }
+        if webAddress.matches(line) { return own ? .allow : OpenRules.link(line.contains("://") ? line : "https://" + line) }
         return bareScheme.matches(line) || isAddress(field) ? .ask(question) : nil   // `javascript:` runs in the page
     }
     /// Also a date, a time and a price. A bare number can be a host too, but with nothing behind it that carries nothing away.
@@ -161,6 +170,10 @@ enum RiskRules {
     private static let common = HandsPattern(#"^(alt\+)?(shift\+)?space$|^cmd\+([acfghlmnotvwz0-9,+=\[\]`-]|space)$|^cmd\+shift\+[gz+=\[\]`]$"#)
     /// The Mac's own editing keys. Outside a text ctrl+d, ctrl+h and cmd+x take away what is selected.
     private static let editing = HandsPattern(#"^ctrl\+[abdefhknpty]$|^cmd\+x$"#)
+
+    /// In a text: a key after which the keyboard is still there, a letter or an arrow, and so is ⌘A.
+    static func stays(_ combo: KeyCombo) -> Bool { combo.isLetter || staying.matches(combo.normalized) }
+    private static let staying = HandsPattern(#"^(\w+\+)*(left|right|up|down|home|end|pageup|pagedown|delete)$|^cmd\+(shift\+z|[acvxz])$"#)
 
     private static func moves(_ combo: KeyCombo, _ target: HandsTarget) -> Bool { (isText(target) ? writing : moving).matches(combo.normalized) }
     private static func isHarmless(_ combo: KeyCombo, _ target: HandsTarget) -> Bool {
@@ -207,9 +220,23 @@ enum RiskRules {
         scene.focus.map { !isText(scene.target) && opening($0, $0.value, "") != .allow } ?? false
     }
 
+    /// The user has said what to press, and this is called that: what an unknown button does is theirs to know. What sends,
+    /// pays or deletes asks all the same, since a voice may be anybody's, and where a button runs things so does "OK".
+    private static func named(_ target: HandsTarget, _ places: [Place], _ question: String) -> Verdict {
+        if windowButtons.contains(target.subrole ?? "") { return .allow }
+        guard let name = target.name, !places.contains(.system), !leadsAway(target) else { return .ask(question) }
+        let runs = places.contains { $0 != .lists }
+        return RiskWords.isHarmless(name) || !RiskWords.matches(name, control: runs, named: true) && !RiskWords.isProgram(name) ? .allow : .ask(question)
+    }
+    /// The three at the corner of every window. They have no names, and no page can call itself that.
+    private static let windowButtons: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton"]
+
     private static func press(_ target: HandsTarget, _ question: String) -> Verdict {
+        if windowButtons.contains(target.subrole ?? "") { return .allow }
         let name = target.name ?? "", role = target.role ?? ""
-        // A tab is named after its page, whatever that page is about.
+        // A page and a window have their titles, whatever those are about, and a click on one is a click on nothing in it.
+        if ["AXWebArea", "AXWindow"].contains(role) { return .allow }
+        // A tab is named after its page as well.
         let tab = target.subrole == "AXTabButton", control = controlRoles.contains(role) && !tab, link = role == "AXLink"
         if RiskWords.isHarmless(name), !leadsAway(target) { return .allow }
         // One click opens a file in a browser's downloads and among the recent items.
@@ -313,6 +340,10 @@ enum RiskRules {
 
     // MARK: - Words
 
+    static var passwordManager: String {
+        tr("I don't touch password managers, so you need to do that yourself.", "Я не трогаю менеджеры паролей: сделайте это сами.")
+    }
+
     static var secretRefusal: String {
         tr("That looks like a password or code field, so you need to type that yourself.",
            "Похоже, это поле для пароля или кода: его нужно заполнить самому.")
@@ -334,7 +365,8 @@ enum RiskRules {
 
     /// The target as the quick check reads it: of what stands in a field, only how much that is.
     private static func described(_ target: HandsTarget) -> String {
-        (target.name?.clipped(60).jsonQuoted ?? "something without a name") + (target.value.map { ", which holds \($0.count) characters" } ?? "")
+        (target.name?.clipped(60).jsonQuoted ?? "something without a name") + (target.role == "AXTextArea" ? ", a field of several lines" : "")
+            + (target.value.map { ", which holds \($0.count) characters" } ?? "")
     }
 
     /// The whole question, whichever rule asks it: what he will do, to what, where, and what the user cannot tell from that.
@@ -349,7 +381,7 @@ enum RiskRules {
         let at = (name.map { control ? tr(" on \($0)", " на \($0)") : tr(" in \($0)", " в \($0)") } ?? "") + here
 
         var text = switch action {
-        case .type(let words), .typeInto(_, let words):
+        case .type(let words), .typeInto(_, let words, _):
             tr("Type \(words.jsonQuoted)", "Напечатать \(words.jsonQuoted)") + (returns ? tr(" and press Return", " и нажать Return") : "") + at
         case .key(let combo, _): tr("Press \(combo.shown)", "Нажать \(combo.shown)") + times + at
         case .holdKey(let combo, let seconds):
@@ -373,8 +405,9 @@ enum RiskRules {
             } else {
                 add(tr("I can't show you what that pastes.", "Я не могу показать, что при этом вставится."))
             }
-        } else if !places.isEmpty, returns || action.combo != nil {
-            // What the screen shows there is the truth, whoever wrote it.
+        } else if !places.isEmpty, danger == nil, returns ? !isText(target) || places.contains(where: { $0 != .lists }) : action.combo != nil {
+            // What the screen shows there is the truth, whoever wrote it. In a field of the Finder's a Return gives a name, looks for
+            // something or presses the button that is named below.
             add(returns && places.contains(.terminal) ? tr("It runs what is on the line there.", "Это выполнит то, что набрано там в строке.")
                 : tr("It can run or open what is typed or selected there.", "Это может запустить или открыть то, что там набрано или выбрано."))
         }
