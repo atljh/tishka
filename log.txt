@@ -144,3 +144,6 @@ Paper cups, a hundred
 1305.28     32 -> after 10.4 s:  show_area {"left": 274, "top": 116, "right": 410, "bottom": 440, "text": "Прокрутите чуть вверх: «Wallpaper» над «Notifications»", "last": false}
 1308.23     the ring is round #0 area 'Прокрутите чуть вверх: «Wallpaper» над «Notifications»' = None @342,278
 1314.01     33 step: System Settings, 36 elements | 3. show_area {"left":274,"top":116,"right":410,"bottom":440,"text":"Прокрутите чуть вверх: «Wallpaper» над «Notifications»","last":false}: the user scrolled
+1322.18     33 -> after 8.2 s:  show_element {"element": 23, "text": "Нажмите сюда и введите «Wallpaper»", "last": false}
+1325.08     the ring is round #23 textfield 'Search' = None @341,100
+1335.44     34 step: System Settings, 28 elements | 4. show_element {"element":23,"text":"Нажмите сюда и введите «Wallpaper»","last":false}: the user wrote there
