@@ -114,7 +114,7 @@ final class AccessibilityReader: @unchecked Sendable {
     }
 
     /// By what it is made of: there are many of Chrome's kind. nil: it is no browser that he knows.
-    private static func browser(_ pid: pid_t) -> String? {
+    static func browser(_ pid: pid_t) -> String? {
         let kind = NSRunningApplication(processIdentifier: pid)?.bundleURL.flatMap(Bundle.init(url:))?.object(forInfoDictionaryKey: "NSPrincipalClass") as? String
         return kind.flatMap { [chrome, "BrowserApplication", "GeckoNSApplication"].contains($0) ? $0 : nil }   // Safari, Firefox
     }

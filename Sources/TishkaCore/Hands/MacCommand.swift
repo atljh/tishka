@@ -4,12 +4,15 @@ import Foundation
 /// "pause the music", and the same in Russian.
 public enum MacCommand: Sendable, Equatable {
     case lock, screenText, screenCode, sleepDisplay, emptyTrash, eject
-    case dark, light, toggleDark, hideIcons, showIcons
+    case dark, light, toggleDark, hideIcons, showIcons, desktop
     case music(Music)
+    case sound(Sound)
     case port(Int)
     case stopPort(Int)
 
     public enum Music: String, Sendable, Equatable { case play, pause, next, previous }
+    /// How loud the Mac is; a level is in hundredths.
+    public enum Sound: Sendable, Equatable { case louder, quieter, off, on, level(Int) }
 
     /// nil: not one of them. "stop" alone is deliberately none (it may be meant for Tishka), and a
     /// port outside 1...65535 is no command at all.
@@ -17,7 +20,7 @@ public enum MacCommand: Sendable, Equatable {
         let t = bare(text).lowercased().replacingOccurrences(of: "ё", with: "е")
         for (pattern, make) in rules {
             guard let groups = pattern.groups(t) else { continue }
-            return make(groups.dropFirst().compactMap { $0 }.first.flatMap { Int($0) } ?? 0)
+            return make(groups.dropFirst().compactMap { $0 }.first)
         }
         return nil
     }
@@ -42,13 +45,13 @@ public enum MacCommand: Sendable, Equatable {
         + "|(?:and|then|now|и|а|затем|потом|теперь|дальше),?\\s+)")
     private static let trailingPlease = HandsPattern(#",?\s+(?:please|пожалуйста)$"#)
 
-    private static func port(_ make: @escaping @Sendable (Int) -> MacCommand) -> @Sendable (Int) -> MacCommand? {
-        { (1...65535).contains($0) ? make($0) : nil }
+    private static func port(_ make: @escaping @Sendable (Int) -> MacCommand) -> @Sendable (String?) -> MacCommand? {
+        { $0.flatMap { Int($0) }.flatMap { (1...65535).contains($0) ? make($0) : nil } }
     }
-    private static func just(_ command: MacCommand) -> @Sendable (Int) -> MacCommand? { { _ in command } }
+    private static func just(_ command: MacCommand) -> @Sendable (String?) -> MacCommand? { { _ in command } }
 
     /// The first rule that matches wins.
-    private static let rules: [(HandsPattern, @Sendable (Int) -> MacCommand?)] = [
+    private static let rules: [(HandsPattern, @Sendable (String?) -> MacCommand?)] = [
         (HandsPattern(#"^lock (?:the |my )?(?:screen|mac|computer)$|^(?:заблокируй|заблокировать|блокируй) (?:экран|мак|компьютер)$"#), just(.lock)),
         (HandsPattern(#"^(?:copy|grab) (?:the |all the |all )?text (?:on|from) (?:the |my )?screen$|^(?:скопируй|копируй|возьми) (?:весь )?текст (?:с|на) экран[ае]$"#), just(.screenText)),
         (HandsPattern(#"^(?:read|scan) (?:the |this )?(?:qr(?: code)?|barcode)(?: on (?:the |my )?screen)?$"#
@@ -62,12 +65,23 @@ public enum MacCommand: Sendable, Equatable {
         (HandsPattern(#"^toggle dark mode$|^(?:переключи|смени) (?:тему|оформление|темн(?:ую тему|ый режим))$"#), just(.toggleDark)),
         (HandsPattern(#"^(?:hide|clean up) (?:the |my )?desktop(?: icons)?$|^(?:скрой|спрячь|убери) (?:значки|иконки)(?: (?:с|на) рабоче(?:го|м) стол[ае])?$"#), just(.hideIcons)),
         (HandsPattern(#"^show (?:the |my )?desktop icons$|^(?:покажи|верни) (?:значки|иконки)(?: (?:с|на) рабоч(?:его|ем|ий) стола?е?)?$"#), just(.showIcons)),
-        (HandsPattern(#"^(?:pause(?: the)?(?: music| song| spotify)?|stop(?: the)? (?:music|song|spotify))$"#
-            + #"|^(?:пауза|поставь на паузу|(?:останови|приостанови) (?:музыку|песню|трек))$"#), just(.music(.pause))),
+        (HandsPattern(#"^show (?:me )?(?:the |my )?desktop$|^(?:minimi[sz]e|hide) (?:everything|all(?: (?:the |my )?(?:windows|apps))?)$"#
+            + #"|^(?:покажи|показать) (?:мне )?рабочий стол$|^(?:сверни|свернуть|скрой|спрячь) все(?: окна| программы| приложения)?$"#), just(.desktop)),
+        (HandsPattern(#"^(?:pause(?: the)?(?: music| song| spotify)?|(?:stop|turn off)(?: the)? (?:music|song|spotify))$"#
+            + #"|^(?:пауза|поставь на паузу|(?:останови|приостанови|выключи|отключи) (?:музыку|песню|трек))$"#), just(.music(.pause))),
         (HandsPattern(#"^(?:play|resume)(?: the)?(?: music| song| spotify)?$|^(?:играй|включи музыку|продолжи(?: музыку| песню)?|воспроизведи(?: музыку)?)$"#), just(.music(.play))),
         (HandsPattern(#"^(?:next|skip)(?: (?:song|track))?$|^skip (?:this )?(?:song|track)$"#
             + #"|^следующ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^пропусти(?: (?:эту )?песню| (?:этот )?трек)?$"#), just(.music(.next))),
         (HandsPattern(#"^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$|^предыдущ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^(?:вернись )?на (?:песню|трек) назад$"#), just(.music(.previous))),
+        (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) up|turn up the (?:volume|sound|music)|volume up|(?:make it )?louder)(?: a (?:bit|little))?$"#
+            + #"|^(?:сделай )?(?:звук |музыку )?(?:немного |чуть(?:-чуть)? )?(?:по)?громче$|^прибавь(?: звук| громкость)?$|^увеличь (?:звук|громкость)$"#), just(.sound(.louder))),
+        (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) down|turn down the (?:volume|sound|music)|volume down|(?:make it )?quieter)(?: a (?:bit|little))?$"#
+            + #"|^(?:сделай )?(?:звук |музыку )?(?:немного |чуть(?:-чуть)? )?(?:по)?тише$|^убавь(?: звук| громкость)?$|^уменьши (?:звук|громкость)$"#), just(.sound(.quieter))),
+        (HandsPattern(#"^mute(?: the (?:sound|volume|mac|speakers?))?$|^turn off the sound$|^(?:turn )?(?:the )?sound off$|^(?:выключи|отключи|убери|без) звука?$"#), just(.sound(.off))),
+        (HandsPattern(#"^unmute(?: the (?:sound|volume|mac|speakers?))?$|^turn on the sound$|^(?:turn )?(?:the )?sound (?:back )?on$|^(?:включи|верни) звук$"#), just(.sound(.on))),
+        (HandsPattern(#"^(?:(?:full|maximum|max) volume|volume to the max(?:imum)?)$|^(?:поставь |сделай )?(?:громкость|звук) на (?:максимум|полную)$"#), just(.sound(.level(100)))),
+        (HandsPattern(#"^(half) volume$|^(?:(?:set|turn) )?(?:the )?volume (?:to |at )?([^\s%]+)(?: ?%| percent)?$|^(?:поставь |сделай )?(?:громкость|звук) (?:на )?([^\s%]+)(?: ?%| процент(?:а|ов)?)?$"#),
+         { $0.flatMap { ["half", "половину"].contains($0) ? 50 : SpokenName.number($0) }.flatMap { (0...100).contains($0) ? .sound(.level($0)) : nil } }),
         (HandsPattern(#"^(?:what'?s|what is|who'?s) (?:running )?on port (\d{1,5})$|^(?:что|кто)(?: работает| запущено| слушает| висит)? на порту (\d{1,5})$"#), port { .port($0) }),
         (HandsPattern(#"^(?:kill|stop|free) (?:whatever'?s on |the process on )?port (\d{1,5})$"#
             + #"|^(?:убей|останови|освободи|заверши) (?:процесс на |то,? что на )?порт[уе]? (\d{1,5})$"#), port { .stopPort($0) }),

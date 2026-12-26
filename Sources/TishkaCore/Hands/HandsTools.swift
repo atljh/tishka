@@ -10,7 +10,7 @@ public enum HandsTools {
              [("element", integer("The #number from the element list."))]),
         tool("type_into", "Put the cursor in a text field from the element list and type into it: after what stands there (end), before it (start) or in its place (replace).",
              [("element", integer("The #number of the field.")), ("place", choice(TextPlace.allCases.map(\.rawValue))), ("text", string("A line break presses Return. No Tabs: press those with key."))]),
-        tool("open", "Open an app by name (\"Calendar\"), a web page or mailto: link, or a file or folder (~/Downloads).",
+        tool("open", "Open an app by name (\"Calendar\"), a page of System Settings (\"Sound settings\"), a web page or mailto: link, or a file or folder (~/Downloads).",
              [("target", string("An app name, a link or a path."))]),
         tool("quit_app", "Quit an app by name. Use it to close an app; never open an app just to quit it.",
              [("app", string("The app's name."))]),
