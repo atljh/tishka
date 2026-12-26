@@ -5,7 +5,7 @@ It plays both ends. As the model it answers the app's requests by a scenario, fr
 As the person at the Mac it presses the hot keys, types into the chat, answers questions and gets in the way.
 probes.py and film.py beside it use the same parts.
 """
-import base64, collections, http.server, json, os, pathlib, re, shutil, signal, subprocess, sys, threading, time, traceback
+import base64, collections, http.server, json, os, pathlib, platform, re, shutil, signal, subprocess, sys, threading, time, traceback
 
 if os.environ.get("CI") != "true":
     sys.exit("This takes over the mouse and the keyboard: it runs only on a machine that nobody uses.")
@@ -2335,7 +2335,7 @@ def a_reminder():
     note("   its little fields:", fields())
     holds = lambda *words: any(w in (user("tree", "Reminders", 30, quiet=True) or "") for w in words)
     check("a reminder: the day goes into its field", state == "done" and until(lambda: holds("12/28/26", "12/28/2026", "Dec 28"), 5), (state, ms, fields()))
-    name = next((n for n in ("Add Time", "Time") if any(re.search(rf"(title|desc)={n}\b", f) for f in fields())), "Time")
+    name = "Add Time" if platform.mac_ver()[0].startswith("26.") else "Time"   # what is written on it
     _, state, ms, _ = command(f"press {name} and type 10:00 AM and press enter")
     nap(1)
     picture("reminder-time")
@@ -2372,6 +2372,21 @@ def side_by_side():
     put("Safari on the left and TextEdit on the right", {"Safari": left, "TextEdit": right})
     picture("windows-two")
     put("сафари справа текст эдит слева", {"Safari": right, "TextEdit": left})
+    put("maximize Safari", {"Safari": full})
+    # An app that is not running yet, and of two windows the one that a command has just brought up.
+    close("Safari")
+    ready("TextEdit")
+    put("Safari on the left", {"Safari": left})
+    ready("TextEdit")
+    frames = lambda: [tuple(map(int, re.match(r"(-?\d+),(-?\d+) (\d+)x(\d+)", v.frame).groups())) for v in windows("TextEdit") if v.layer == "0"]
+    old = frames()
+    _, state, ms, _ = command("new window and move it to the right", seconds=25)
+    check("windows: only the new one is moved", state == "done" and until(lambda: len(frames()) > len(old) and near(frames()[0], right), 4) and all(o in frames() for o in old), (state, ms, old, frames()))
+    figure("windows: “new window and move it to the right”", ms, "ms")
+    picture("windows-new")
+    user("key", "cmd+w"); nap(1)
+    if len(frames()) > len(old): user("key", "cmd+d"); nap(1)   # it asks whether to keep an empty one
+    note("   and closed again:", frames(), "| in front:", user("front"))
     close("Calculator")
     put("open Calculator and center the window", {"Calculator": (None, None, None, None)})
     c = frame("Calculator")
