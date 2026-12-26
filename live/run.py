@@ -763,7 +763,7 @@ def main():
 
 def scenarios():
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
-                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, said_first, side_by_side, quits, guarded):
+                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, said_first, side_by_side, a_reminder, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -2314,6 +2314,32 @@ def said_first():
         if has: check(f"said first: “{words}”", state == "done" and wanted in now, (state, ms, now))
         else: note(f"   “{words}”:", state, ms, now, "| he says:", island()[-200:].replace("\n", " / "))
     close("Google Chrome")
+
+
+def a_reminder():
+    """The day and the time of a reminder: on macOS 27 the time calls itself a field, and takes text only once it has been pressed."""
+    note("== a reminder")
+    subprocess.run(["open", "-a", "Reminders"])
+    until(lambda: windows("Reminders"), 30)
+    nap(4)
+    for name in ("Continue", "Not Now", "Get Started", "Continue", "Not Now", "OK"):   # it introduces itself
+        if user("find", "Reminders", "AXButton", name, quiet=True): note("   Reminders for the first time:", name, user("press", "Reminders", "AXButton", name)); nap(1.5)
+    ready("Reminders")
+    fields = lambda: [l.strip()[:170] for l in (user("tree", "Reminders", 30, quiet=True) or "").splitlines() if re.search(r"AX(TextField|Button)\S* .*(Date|Time|QuickBar|Location)", l)]
+    user("key", "cmd+n"); nap(1.5)
+    user("type", "Call the dentist"); nap(0.7)
+    picture("reminder-new")
+    _, state, ms, _ = command("press Add Date and type 12/28/2026 and press enter")
+    note("   its little fields:", fields())
+    holds = lambda *words: any(w in (user("tree", "Reminders", 30, quiet=True) or "") for w in words)
+    check("a reminder: the day goes into its field", state == "done" and until(lambda: holds("12/28/26", "12/28/2026", "Dec 28"), 5), (state, ms, fields()))
+    name = next((n for n in ("Add Time", "Time") if any(re.search(rf"(title|desc)={n}\b", f) for f in fields())), "Time")
+    _, state, ms, _ = command(f"press {name} and type 10:00 AM and press enter")
+    nap(1)
+    picture("reminder-time")
+    check(f"a reminder: and so does the time, by “{name}”", state == "done" and until(lambda: holds("10:00"), 5), (state, ms, fields()))
+    figure(f"“press {name} and type 10:00 AM and press enter”", ms, "ms")
+    close("Reminders")
 
 
 def side_by_side():
