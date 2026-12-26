@@ -5,6 +5,15 @@ typealias InstantStep = (command: InstantCommand, action: HandsAction?)
 
 // Commands carried out at once, with no model: the hands' own ("open Safari", "press Save") and the Mac's ("lock the screen").
 extension HandsEngine {
+    /// Opens the app that a sentence begins with while the rest of it is still being said. Only where that takes no yes, and
+    /// only what may be opened twice: once it is over, all of the sentence is carried out. A page would get a second tab.
+    public func ahead(_ text: String) async {
+        guard obstacle == nil, case .open(let said)? = InstantCommand.opening(text)?.first, case .path(let path)? = try? await locate(said) else { return }
+        let opener = await desktop.opener(of: path)
+        guard await offMain({ [home] in OpenRules.check(path: path, home: home, opener: opener) }) == .allow, obstacle == nil else { return }
+        _ = try? await desktop.open(.path(path))
+    }
+
     /// nil: one of them reads like a command but names nothing he can find ("open Xyzzy", "quit the browser"). That is for a
     /// model to work out, not for an error.
     func resolve(_ commands: [InstantCommand]) async -> [InstantStep]? {

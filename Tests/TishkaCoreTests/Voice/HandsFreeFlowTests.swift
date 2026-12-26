@@ -87,6 +87,24 @@ import Testing
         #expect(rig.sent == ["Open Notes and press command N."] && rig.sessions.count == 1)
     }
 
+    /// What a sentence begins with need not wait for its end.
+    @Test func anAppIsOpenedWhileTheRestIsStillBeingSaid() async {
+        let rig = await VoiceRig.listening()
+        rig.transcripts = [.success("Open Notes and write a list."), .success("Open Mail and read it to me.")]
+        rig.quiet(0.3)
+        rig.speech(1)
+        for words in ["Open Notes", "Open Notes and"] { rig.partial?(words) }
+        #expect(rig.begun.isEmpty, "Notes may still be Notes Exporter")
+        for words in ["Open Notes and write", "Open Notes and write a", "Open Notes and write a list"] { rig.partial?(words) }
+        #expect(rig.begun == ["Open Notes and write"] && rig.sent.isEmpty)
+        rig.quiet(1.2)
+        await rig.settle()
+        #expect(rig.sent == ["Open Notes and write a list."])
+        rig.speech(1)
+        rig.partial?("Open Mail and read")
+        #expect(rig.begun.count == 1, "he is busy with the first")
+    }
+
     @Test(arguments: [8, 92, 93, 94, 95, 187, 1000])
     func nothingIsTranscribedUntilSomebodyTalks(silentFrames: Int) async {
         // Listening once began afresh every six seconds, and lost what was being said just then.

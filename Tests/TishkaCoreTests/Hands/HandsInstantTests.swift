@@ -67,6 +67,18 @@ import Testing
         #expect(OpenRules.target("x-apple.systempreferences:com.apple.Sound-Settings.extension", home: "/Users/me") == .app("x-apple.systempreferences:com.apple.Sound-Settings.extension"))
     }
 
+    /// While the rest of the sentence is still being said. At its end all of it is done, the opening included.
+    @Test func whatASentenceBeginsWithIsOpenedAheadOfIt() async {
+        rig.desktop.installed["YouTube"] = nil
+        for text in ["Open Safari and", "Open Xyzzy and look", "open YouTube and look", "open /nowhere/x.command and look", "press Save and look", "What is open and why"] { await rig.engine.ahead(text) }
+        #expect(rig.desktop.opened.isEmpty, "not known yet, not there, a second tab, a question, no opening")
+        await rig.engine.ahead("Open Safari and find")
+        #expect(rig.desktop.opened == [.path("/Applications/Test Safari.app")] && rig.questions.isEmpty && rig.events.isEmpty && !rig.engine.isBusy)
+        rig.engine.absence(.locked, true)
+        await rig.engine.ahead("Open Safari and find")
+        #expect(rig.desktop.opened.count == 1, "nobody is there")
+    }
+
     @Test func openingAProgramAsksExactlyAsTheModelsOpenWould() async {
         rig.desktop.opener = { _ in HandsOpener(name: "Terminal", usual: true) }
         #expect(await rig.tell("open /nowhere/x.command") == "I didn't open /nowhere/x.command.")

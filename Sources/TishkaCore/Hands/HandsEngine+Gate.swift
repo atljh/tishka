@@ -204,7 +204,7 @@ extension HandsEngine {
 
     /// Where an `open` really leads: a link, or a path with nothing left to resolve. The place that
     /// is judged is the place that is opened.
-    private func locate(_ text: String) async throws -> OpenPlace {
+    func locate(_ text: String) async throws -> OpenPlace {
         switch await offMain({ [home] in OpenRules.target(text, home: home) }) {
         case .url(let url): return .url(url)
         case .path(let path): return .path(path)
