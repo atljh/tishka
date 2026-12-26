@@ -6,10 +6,13 @@ public enum MacCommand: Sendable, Equatable {
     case lock, screenText, screenCode, sleepDisplay, emptyTrash, eject
     case dark, light, toggleDark, hideIcons, showIcons
     case music(Music)
+    case sound(Sound)
     case port(Int)
     case stopPort(Int)
 
     public enum Music: String, Sendable, Equatable { case play, pause, next, previous }
+    /// How loud the Mac is; a level is in hundredths.
+    public enum Sound: Sendable, Equatable { case louder, quieter, off, on, level(Int) }
 
     /// nil: not one of them. "stop" alone is deliberately none (it may be meant for Tishka), and a
     /// port outside 1...65535 is no command at all.
@@ -68,6 +71,15 @@ public enum MacCommand: Sendable, Equatable {
         (HandsPattern(#"^(?:next|skip)(?: (?:song|track))?$|^skip (?:this )?(?:song|track)$"#
             + #"|^следующ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^пропусти(?: (?:эту )?песню| (?:этот )?трек)?$"#), just(.music(.next))),
         (HandsPattern(#"^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$|^предыдущ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^(?:вернись )?на (?:песню|трек) назад$"#), just(.music(.previous))),
+        (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) up|turn up the (?:volume|sound|music)|volume up|(?:make it )?louder)(?: a (?:bit|little))?$"#
+            + #"|^(?:сделай )?(?:немного |чуть(?:-чуть)? )?(?:по)?громче$|^прибавь(?: звук| громкость)?$|^увеличь (?:звук|громкость)$"#), just(.sound(.louder))),
+        (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) down|turn down the (?:volume|sound|music)|volume down|(?:make it )?quieter)(?: a (?:bit|little))?$"#
+            + #"|^(?:сделай )?(?:немного |чуть(?:-чуть)? )?(?:по)?тише$|^убавь(?: звук| громкость)?$|^уменьши (?:звук|громкость)$"#), just(.sound(.quieter))),
+        (HandsPattern(#"^mute(?: the (?:sound|volume|mac|speakers?))?$|^turn off the sound$|^(?:выключи|отключи|убери) звук$"#), just(.sound(.off))),
+        (HandsPattern(#"^unmute(?: the (?:sound|volume|mac|speakers?))?$|^turn on the sound$|^(?:включи|верни) звук$"#), just(.sound(.on))),
+        (HandsPattern(#"^(?:(?:full|maximum|max) volume|volume to the max(?:imum)?)$|^(?:поставь |сделай )?(?:громкость|звук) на (?:максимум|полную)$"#), just(.sound(.level(100)))),
+        (HandsPattern(#"^(?:(?:set|turn) )?(?:the )?volume (?:to )?(\d{1,3})(?: ?%| percent)?$|^(?:поставь |сделай )?(?:громкость|звук) (?:на )?(\d{1,3})(?: ?%| процент(?:а|ов)?)?$"#),
+         { (0...100).contains($0) ? .sound(.level($0)) : nil }),
         (HandsPattern(#"^(?:what'?s|what is|who'?s) (?:running )?on port (\d{1,5})$|^(?:что|кто)(?: работает| запущено| слушает| висит)? на порту (\d{1,5})$"#), port { .port($0) }),
         (HandsPattern(#"^(?:kill|stop|free) (?:whatever'?s on |the process on )?port (\d{1,5})$"#
             + #"|^(?:убей|останови|освободи|заверши) (?:процесс на |то,? что на )?порт[уе]? (\d{1,5})$"#), port { .stopPort($0) }),

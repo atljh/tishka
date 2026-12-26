@@ -36,12 +36,15 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("следующая вкладка", key("ctrl+tab")), ("на предыдущую вкладку", key("ctrl+shift+tab")), ("закрой вкладку", key("cmd+w")), ("новая вкладка", key("cmd+t")),
         ("назад", key("cmd+[")), ("вперёд", key("cmd+]")), ("обнови страницу", key("cmd+r")), ("скопируй это", key("cmd+c")), ("вставь", key("cmd+v")),
         ("отмени последнее действие", key("cmd+z")), ("сохрани", key("cmd+s")), ("выдели всё", key("cmd+a")), ("в самое начало", key("home")),
-        ("закрой это окно", .window("AXCloseButton")), ("сверни", .window("AXMinimizeButton")), ("на весь экран", .window("AXFullScreenButton")),
+        ("закрой это окно", .window("AXCloseButton")), ("сверни", .window("AXMinimizeButton")), ("на весь экран", .window("AXFullScreenButton")), ("полный экран", .window("AXFullScreenButton")),
         ("нажми cmd+t", key("cmd+t")), ("нажми энтер", key("return")), ("нажми на ввод", key("return")), ("нажми пробел", key("space")),
         ("нажми стрелку вниз", key("down")), ("нажми эскейп", key("escape")), ("нажми команд шифт т", key("cmd+shift+т")),
         ("нажми ок", .press("ок")), ("Нажми на кнопку «Сохранить».", .press("кнопку «Сохранить»")), ("открой меню Правка", .press("Правка")),
         ("напечатай Привет, мир.", .type("Привет, мир", into: nil)), ("введи в поле поиска коты", nil), ("в поле поиск введи коты", .type("коты", into: "поиск")),
         ("введи Ана в поле имя", .type("Ана", into: "имя")), ("напечатай «сам текст.»", .type("сам текст.", into: nil)),
+        ("write \"as it is\"", .type("as it is", into: nil)), ("напиши «как есть»", .type("как есть", into: nil)), ("напиши слово привет", .type("привет", into: nil)),
+        ("enter", key("return")), ("Энтер.", key("return")), ("escape", key("escape")), ("пробел", key("space")), ("refresh", key("cmd+r")), ("обнови", key("cmd+r")),
+        ("zoom in", key("cmd+plus")), ("увеличь масштаб", key("cmd+plus")), ("отдали", key("cmd+minus")), ("take a screenshot", key("cmd+shift+3")), ("сделай скриншот", key("cmd+shift+3")),
     ] as [(String, InstantCommand?)])
     func instantCommands(said: String, command: InstantCommand?) {
         #expect(InstantCommand.match(said) == command)
@@ -53,6 +56,8 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         "type today's date", "close the tab with the news", "copy the first paragraph", "undo the last three changes", "save it as a PDF",
         "открой почту и напиши Ане", "открой файл в редакторе", "прокрути", "вкладка", "отмена", "нажми её", "нажми сюда", "напечатай мой адрес",
         "введи пароль", "напечатай текст этого письма", "закрой все окна, кроме этого", "скопируй первый абзац", "сохрани это в папку проекта",
+        "write a poem", "write hello", "напиши Ане", "напиши текст для открытки", "увеличь", "take a screenshot and send it to Ana",
+        "search for cats", "find the cheapest flight on Google", "google it", "google this error", "загугли это слово", "найди письмо от Ани", "найди в почте счёт", "youtube",
     ])
     func whatIsLeftToAModel(said: String) {
         #expect(InstantCommand.steps(said) == nil)
@@ -84,6 +89,18 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
     func severalInOneSentence(said: String, steps: [InstantCommand]) {
         #expect(InstantCommand.steps(said) == steps)
     }
+
+    /// The words go into an address as they are.
+    @Test(arguments: [
+        ("Google cats in Sofia.", "https://www.google.com/search?q=cats%20in%20Sofia"), ("search the web for \"a&b=c\"", "https://www.google.com/search?q=%22a%26b%3Dc%22"),
+        ("search Google for cats and dogs", "https://www.google.com/search?q=cats%20and%20dogs"), ("search YouTube for jazz", "https://www.youtube.com/results?search_query=jazz"),
+        ("загугли ёж", "https://www.google.com/search?q=%D1%91%D0%B6"), ("найди в гугле ёж", "https://www.google.com/search?q=%D1%91%D0%B6"),
+        ("Поищи мне в интернете ёж", "https://www.google.com/search?q=%D1%91%D0%B6"), ("найди ёж на ютубе", "https://www.youtube.com/results?search_query=%D1%91%D0%B6"),
+        ("найди на YouTube jazz", "https://www.youtube.com/results?search_query=jazz"),
+    ]) func whatIsSearchedForOnTheWeb(said: String, address: String) {
+        #expect(InstantCommand.steps(said) == [.open(address)])
+    }
+
     @Test func aLetterIsNoListOfCommands() {
         func dictated(_ count: Int) -> String { "type " + Array(repeating: "copy", count: count).joined(separator: ", ") }
         #expect(InstantCommand.steps(dictated(13))?.count == 13)
@@ -123,10 +140,16 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("следующий трек", .music(.next)), ("пропусти эту песню", .music(.next)), ("предыдущая песня", .music(.previous)),
         ("что на порту 3000?", .port(3000)), ("кто слушает на порту 8080", .port(8080)), ("освободи порт 3000", .stopPort(3000)),
         ("убей процесс на порту 5173", .stopPort(5173)), ("эй, Тишка, можешь заблокировать экран?", .lock),
+        ("volume up", .sound(.louder)), ("turn it up a bit", .sound(.louder)), ("turn down the music", .sound(.quieter)), ("quieter, please", .sound(.quieter)),
+        ("mute", .sound(.off)), ("mute the sound", .sound(.off)), ("unmute", .sound(.on)), ("set the volume to 30 percent", .sound(.level(30))), ("volume 5", .sound(.level(5))),
+        ("full volume", .sound(.level(100))), ("сделай погромче", .sound(.louder)), ("громче", .sound(.louder)), ("прибавь звук", .sound(.louder)), ("чуть тише", .sound(.quieter)),
+        ("убавь громкость", .sound(.quieter)), ("выключи звук", .sound(.off)), ("верни звук", .sound(.on)), ("звук на 30", .sound(.level(30))),
+        ("поставь громкость на 50 процентов", .sound(.level(50))), ("громкость на максимум", .sound(.level(100))),
         // Not commands.
         ("stop", nil), ("next tab", nil), ("turn dark mode on", nil), ("whats on port 99999", nil), ("kill port 0", nil), ("what's on port", nil),
         ("lock", nil), ("pause for a second and think", nil), ("play some jazz", nil), ("empty the trash and the downloads", nil),
         ("стоп", nil), ("следующая вкладка", nil), ("останови", nil),
+        ("volume 101", nil), ("turn the volume up when the song starts", nil), ("mute me", nil), ("mute Ana", nil), ("громкость", nil), ("выключи звук в Телеграме", nil),
     ] as [(String, MacCommand?)])
     func macCommands(said: String, command: MacCommand?) {
         #expect(MacCommand.match(said) == command)
@@ -185,6 +208,8 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("telegramm", "Telegram"), ("Safari.app", nil), ("xyzzy", nil), ("", nil), ("?!", nil), ("note", "Notes"), ("mial", nil),
         ("настройки", "System Settings"), ("Сафари", "Safari"), ("заметки", "Notes"), ("почту", "Mail"), ("калькулятор", "Calculator"),
         ("хром", "Google Chrome"), ("телеграм", "Telegram"),
+        // Said in Russian: by the sound of the name, and where that does not lead to it, by a list.
+        ("Ноушен", "Notion"), ("нотион", "Notion"), ("вс код", "Visual Studio Code"), ("ворд", "Microsoft Word"), ("ватсап", "WhatsApp"), ("зум", "zoom.us"), ("ссылку", nil),
     ] as [(String, String?)])
     func whichAppWasMeant(said: String, app: String?) {
         #expect(pick(said) == app)

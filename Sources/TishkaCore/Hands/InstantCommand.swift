@@ -44,7 +44,13 @@ public enum InstantCommand: Sendable, Equatable {
     /// more of the same may follow, as in a text to type.
     static func isWhole(_ text: String) -> Bool {
         if MacCommand.match(text) != nil { return true }
-        return !goesOn.matches(MacCommand.bare(text)) && steps(text)?.allSatisfy { if case .type = $0 { false } else { true } } == true
+        return !goesOn.matches(MacCommand.bare(text)) && steps(text)?.allSatisfy {
+            switch $0 {
+            case .type: false
+            case .open(let target): !target.hasPrefix(google) && !target.hasPrefix(youtube)
+            default: true
+            }
+        } == true
     }
     private static let goesOn = HandsPattern(#"\b(?:and|then|or|the|an?|to|on|in|и|а|или|затем|потом|в|во|на|с|по)$"#)
 
@@ -59,12 +65,27 @@ public enum InstantCommand: Sendable, Equatable {
         if let m = scroll.groups(t), let way = m[1] ?? m[2] {
             return .scroll(["up", "вверх", "выше"].contains(way.lowercased()) ? .up : .down, amount: little.matches(t) ? 2 : lot.matches(t) ? 20 : 6)
         }
+        if let address = search(t) { return .open(address) }
         if let what = pressing.group(1, in: t) { return pressed(what) }
         if let menu = menu.groups(t)?.dropFirst().compactMap({ $0 }).first { return .press(menu) }
         if let app = quit.group(1, in: t) ?? quitRU.group(1, in: t), !quitStops.matches(app) { return .quit(app) }
         if let target = open.group(1, in: t) ?? openRU.group(1, in: t), !openStops.matches(target) { return .open(tail.group(1, in: target) ?? target) }
         return nil
     }
+
+    // MARK: - On the web
+
+    /// Where the very words are searched for. nil: they point at something, and that only a model can work out.
+    private static func search(_ t: String) -> String? {
+        let there = placeFirst.groups(t).map { (place: $0[1] ?? $0[2] ?? "", words: $0[3]) } ?? placeLast.groups(t).map { (place: $0[2] ?? "", words: $0[1]) }
+        guard let there, let words = there.words, !points.matches(words), let query = words.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+        return (onYouTube.matches(there.place) ? youtube : google) + query
+    }
+    private static let google = "https://www.google.com/search?q=", youtube = "https://www.youtube.com/results?search_query="
+    private static let places = "google|гугле|интернете|сети|youtube|ютубе|ютьюбе|ютюбе"
+    private static let placeFirst = HandsPattern(#"^(?:google|(?:за|по|на)гугли|search (google|youtube|the web|the internet) for|(?:найди|поищи)(?: мне)? (?:в|на) (\#(places)))\s+(.+)$"#)
+    private static let placeLast = HandsPattern(#"^(?:найди|поищи)(?: мне)? (.+) (?:в|на) (\#(places))$"#)
+    private static let onYouTube = HandsPattern("^(?:you|ю)"), points = HandsPattern(#"^(?:it|this|that|these|those|them|его|е[её]|их|эт\w+)\b"#)
 
     // MARK: - Pressing
 
@@ -95,7 +116,8 @@ public enum InstantCommand: Sendable, Equatable {
     }
     private static let typing = HandsPattern(
         #"^(?:(?:in(?:to)?\s+(?:the\s+)?|в\s+(?:поле|строку|графу)\s+)(.+?)(?:\s+(?:field|box))?,?\s+(?:type|введи|напечатай|впечатай)(?::\s*|\s+)(.+)"#
-            + #"|(?:type(?:\s+in(?!\s+(?:the|my|this)\b))?|введи|напечатай|печатай|впечатай)(?::\s*|\s+)(.+))$"#)
+            // To write is to compose, unless the very words are there.
+            + #"|(?:type(?:\s+in(?!\s+(?:the|my|this)\b))?|введи|напечатай|печатай|впечатай|(?:write|напиши)(?=:?\s+(?:["“„«]|(?:the )?(?:words?|phrase)\s|(?:слов[оа]|фразу)\s)))(?::\s*|\s+)(.+))$"#)
     private static let intoField = HandsPattern(#"^(.+?)\s+(?:in(?:to)?\s+(?:the\s+)?(.+?)\s+(?:field|box)|в\s+(?:поле|строку|графу)\s+(.+?))[.!]?$"#)
     private static let quotation = HandsPattern(#"^["“„«](.+)["”“»][.!]?$"#)
     private static let textItself = HandsPattern(#"^(?:the\s+(?:text|words?|phrase):?|(?:text|words?|phrase|текст):|(?:слов[оа]|фразу):?)\s+(.+)$"#)
@@ -130,11 +152,15 @@ public enum InstantCommand: Sendable, Equatable {
         (#"(?:open )?(?:a )?new window|(?:(?:открой|создай) )?новое окно"#, shortcut(.command, "n")),
         (#"close (?:the |this )?(?:current )?window|закр(?:ой|ыть) (?:это |текущее )?окно"#, .window("AXCloseButton")),
         (#"minimi[sz]e(?: (?:the |this )?(?:current )?window)?|сверни(?:ть)?(?: (?:это |текущее )?окно)?"#, .window("AXMinimizeButton")),
-        (#"(?:(?:enter|exit|leave|toggle|go) )?full ?screen(?: mode)?|(?:(?:разверни|раскрой) (?:окно )?)?(?:на|во) весь экран|(?:включи )?полноэкранный режим|выйди из полноэкранного режима"#,
+        (#"(?:(?:enter|exit|leave|toggle|go) )?full ?screen(?: mode)?|(?:(?:разверни|раскрой) (?:окно )?)?(?:(?:на|во) весь|(?:на )?полный) экран|(?:включи )?полноэкранный режим|выйди из полноэкранного режима"#,
          .window("AXFullScreenButton")),
         (#"(?:go )?back|(?:(?:вернись|перейди|иди) )?назад"#, shortcut(.command, "[")),
         (#"(?:go )?forward|(?:(?:перейди|иди) )?впер[её]д"#, shortcut(.command, "]")),
-        (#"(?:reload|refresh) (?:the |this )?page|(?:обнови|обновить|перезагрузи) (?:эту )?страницу"#, shortcut(.command, "r")),
+        (#"(?:reload|refresh)(?: (?:the |this )?page)?|(?:обнови|обновить)(?: (?:эту )?страницу)?|перезагрузи (?:эту )?страницу"#, shortcut(.command, "r")),
+        (#"zoom in|(?:увеличь|увеличить) (?:масштаб|страницу)|приблизь"#, shortcut(.command, "+")),
+        (#"zoom out|(?:уменьши|уменьшить) (?:масштаб|страницу)|отдали"#, shortcut(.command, "-")),
+        (#"(?:take )?(?:a )?screen ?shot|(?:сделай )?(?:скриншот|снимок экрана)"#, shortcut([.command, .shift], "3")),
+        (#"enter|return|энтер|интер|ввод"#, shortcut([], "return")), (#"escape|эскейп"#, shortcut([], "escape")), (#"space|пробел"#, shortcut([], "space")), (#"tab|таб"#, shortcut([], "tab")),
         (#"copy(?: (?:this|that|it))?|с?копир(?:уй|овать)(?: это)?"#, shortcut(.command, "c")),
         (#"paste(?: (?:this|that|it))?|встав(?:ь|ить)(?: это)?"#, shortcut(.command, "v")),
         (#"cut(?: (?:this|that|it))?|вырежи(?: это)?|вырезать(?: это)?"#, shortcut(.command, "x")),

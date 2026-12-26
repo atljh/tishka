@@ -481,7 +481,10 @@ them, those in the background included, by their names.
   the page is in sight. What the command before has to bring up first is waited for, two seconds at the most, and so is a
   page that only begins to describe itself: the browser's own menus have a "History" as well. What is
   greyed out gets a quarter of a second and is then said to be so: a menu answers that it was pressed all the same.
-  "Delete" is a key as well, if nothing on the screen is called that. Each of them
+  "Delete" is a key as well, if nothing on the screen is called that. "Google cats" is an address made of the very words, a
+  link opens in the browser that is in front, and what has no app here of the name they say may be a site that everybody
+  calls by it ("open YouTube"). Apps are found by their sound too, for people say English names in Russian ("дискорд").
+  Each of them
   goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find goes to the
   model, with the record of what is done already; without a model he says what is missing. The permission is asked for
   before the first of them, and not in the middle.

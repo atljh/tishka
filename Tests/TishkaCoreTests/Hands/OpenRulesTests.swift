@@ -36,6 +36,9 @@ import Testing
         #expect(OpenRules.target("mailto:ana@x.com", home: home) == .url("mailto:ana@x.com"))
         #expect(OpenRules.target("www.example.com/a.sh", home: home) == .url("https://www.example.com/a.sh"))
         #expect(OpenRules.target(" \"Safari\" ", home: home) == .app("Safari"))
+        // An address as people say it, and names that look like one: files have such endings too.
+        for said in ["github.com", "GitHub.com", "news.ycombinator.com", "ya.ru", "claude.ai/new", "пример.рф"] { #expect(OpenRules.target(said, home: home) == .url("https://" + said), "\(said)") }
+        for said in ["Safari.app", "readme.md", "run.sh", "a.zip", "report.pages", "zoom.us", "hello.", ".com", "ana@x.com"] { #expect(OpenRules.target(said, home: home) == .app(said), "\(said)") }
         #expect(OpenRules.target("Google Chrome", home: home) == .app("Google Chrome") && OpenRules.target("Safari.app", home: home) == .app("Safari.app"))
         #expect(OpenRules.target("downloads", home: home) == .path(home + "/Downloads"))
         #expect(OpenRules.target("Рабочий стол", home: home) == .path(home + "/Desktop"))

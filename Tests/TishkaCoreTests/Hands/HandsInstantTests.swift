@@ -27,6 +27,26 @@ import Testing
         #expect(rig.questions.isEmpty)
     }
 
+    /// What has no app here is a page, and a search is one as well. Nobody reads "%D1%91%D0%B6".
+    @Test func whatHasNoAppHasASite() async {
+        #expect(await rig.tell("open YouTube") == "Opened YouTube.")
+        rig.desktop.installed["YouTube"] = "/Applications/Test YouTube.app"
+        #expect(await rig.tell("open YouTube") == "Opened YouTube.")
+        #expect(await rig.tell("open github.com and google ёж") == "Done.")
+        #expect(await rig.tell("загугли ёж") == "Opened https://www.google.com/search?q=ёж.")
+        let found = OpenPlace.url("https://www.google.com/search?q=%D1%91%D0%B6")
+        #expect(rig.desktop.opened == [.url("https://www.youtube.com"), .path("/Applications/Test YouTube.app"), .url("https://github.com"), found, found])
+        #expect(rig.questions.isEmpty && rig.llm.requests.isEmpty)
+        // A model that asks for it is judged by where it leads.
+        rig.desktop.installed = [:]
+        rig.llm.quickCheck(.fail(CocoaError(.fileNoSuchFile)))
+        rig.llm.then(.calls(Tool.open("YouTube")), .says("Then not."))
+        _ = await rig.engine.run(task: "find me something to watch")
+        #expect(rig.questions == ["Open “https://www.youtube.com”?"])
+        #expect(AppMatch.pick("ютуб", among: OpenRules.sites.map { ($0.key, $0.value) }) == "https://www.youtube.com")
+        #expect(OpenRules.sites.allSatisfy { $0.key == AppMatch.flat($0.key) && URL(string: $0.value)?.scheme == "https" })
+    }
+
     @Test func openingAProgramAsksExactlyAsTheModelsOpenWould() async {
         rig.desktop.opener = { _ in HandsOpener(name: "Terminal", usual: true) }
         #expect(await rig.tell("open /nowhere/x.command") == "I didn't open /nowhere/x.command.")
@@ -518,9 +538,11 @@ import Testing
         let replies = ["sleep the display": "Display off.", "eject all disks": "Ejected 2 disks.", "dark mode": "Dark mode.",
                        "Turn off dark mode": "Light mode.", "toggle dark mode": "Switched.",
                        "hide desktop icons": "Desktop icons hidden. Say “show desktop icons” to bring them back.",
-                       "show desktop icons": "Desktop icons are back."]
+                       "show desktop icons": "Desktop icons are back.", "louder": "Volume 40%.", "mute": "Sound off."]
         for (said, reply) in replies { #expect(await rig.tell(said) == reply) }
-        #expect(Set(rig.mac.calls) == ["sleep", "eject", "dark true", "dark false", "dark toggle", "icons false", "icons true"])
+        #expect(Set(rig.mac.calls) == ["sleep", "eject", "dark true", "dark false", "dark toggle", "icons false", "icons true", "sound louder", "sound off"])
+        rig.mac.volume = nil
+        #expect(await rig.tell("volume 30") == "What plays the sound here has no volume that I can set.")
         rig.mac.disks = 1
         #expect(await rig.tell("eject everything") == "Ejected 1 disk.")
         rig.mac.disks = 0

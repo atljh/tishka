@@ -12,7 +12,7 @@ public enum HandsDoing {
             let typing = tr("Typing “\(short(text))”", "Печатаю «\(short(text))»")
             return onto.map { tr("\(typing) into \($0)", "\(typing) в \($0)") } ?? typing
         case .key(let combo, _), .holdKey(let combo, _): return tr("Pressing \(combo.shown)", "Нажимаю \(combo.shown)")
-        case .open(let target): return tr("Opening \(short(target, 60))", "Открываю \(short(target, 60))")
+        case .open(let target): return tr("Opening \(short(OpenRules.shown(target), 60))", "Открываю \(short(OpenRules.shown(target), 60))")
         case .quitApp(let app): return tr("Quitting \(app)", "Закрываю \(app)")
         case .scroll(_, let direction, _, _):
             switch direction {

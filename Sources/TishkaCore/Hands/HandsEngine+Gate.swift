@@ -210,6 +210,7 @@ extension HandsEngine {
         case .path(let path): return .path(path)
         case .app(let name):
             guard let path = await desktop.locateApp(name) else {
+                if let site = OpenRules.sites[AppMatch.flat(name)] { return .url(site) }
                 throw HandsError(tr("I couldn't find an app called \(name.clipped(60)).", "Я не нашёл приложение «\(name.clipped(60))»."))
             }
             return .path(await offMain { [home] in OpenRules.real(path, home: home) })
