@@ -34,7 +34,7 @@ enum OpenRules {
         return .app(t)
     }
 
-    /// "github.com", as people say it. Only with endings that no file has: "readme.md" and "run.sh" could be addresses too.
+    /// "github.com", as people say it. Only with endings that are rare in names of files: "readme.md" and "run.sh" could be addresses too.
     private static let address = HandsPattern(#"^(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+(?:com|org|net|edu|gov|io|ai|dev|tv|me|info|eu|uk|de|fr|es|it|pl|bg|ua|by|kz|ru|su|рф)(?:/\S*)?$"#)
 
     /// What people call by its name, and what has no app on most Macs. An app of that name comes first.
@@ -50,9 +50,6 @@ enum OpenRules {
         "chatgpt": "https://chatgpt.com", "чатгпт": "https://chatgpt.com", "claude": "https://claude.ai", "клод": "https://claude.ai",
         "yandex": "https://ya.ru", "яндекс": "https://ya.ru", "вконтакте": "https://vk.com", "вк": "https://vk.com",
     ]
-
-    /// An address as people read it: «google.com/search?q=ёж», and not what a browser makes of it.
-    static func shown(_ target: String) -> String { target.removingPercentEncoding ?? target }
 
     private static let folders = [
         "desktop": "Desktop", "documents": "Documents", "downloads": "Downloads", "applications": "Applications",

@@ -474,15 +474,16 @@ them, those in the background included, by their names.
 - **Commands.** "Open Notes", "press Save", "type hello", "press cmd+n", "scroll down", "close the window", and up to
   twelve of them in one sentence, need no model, no key and no picture of the screen: only Accessibility, and
   milliseconds. All of the sentence has to be such commands; one that only begins like that ("open Calendar and move
-  standup to 3") is a model's. What is to be pressed or written in is found by the name they give it, in the windows of
+  standup to 3") is a model's, and so is a text or a search with something to do behind it ("type hello and send it",
+  "search YouTube for jazz and play the first video"): to do half of it would be worse than to wait. What is to be pressed or written in is found by the name they give it, in the windows of
   the app in front and then in its menus, closed ones too: by the very words; without "the" and "button"; in Russian with
   other endings; and where several fit, something to press before a mere label, and the window in front before those
   behind it. Of two that are alike in all of this he takes neither. In a web page the browser searches for him, as far as
   the page is in sight. What the command before has to bring up first is waited for, two seconds at the most, and so is a
   page that only begins to describe itself: the browser's own menus have a "History" as well. What is
   greyed out gets a quarter of a second and is then said to be so: a menu answers that it was pressed all the same.
-  "Delete" is a key as well, if nothing on the screen is called that. "Google cats" is an address made of the very words, a
-  link opens in the browser that is in front, and what has no app here of the name they say may be a site that everybody
+  "Delete" is a key as well, if nothing on the screen is called that. "Google cats" and "open YouTube and search for cats"
+  are one address each, made of the very words; a link opens in the browser that is in front, and what has no app here of the name they say may be a site that everybody
   calls by it ("open YouTube"). Apps are found by their sound too, for people say English names in Russian ("дискорд").
   Each of them
   goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find goes to the

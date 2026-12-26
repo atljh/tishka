@@ -57,7 +57,10 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         "открой почту и напиши Ане", "открой файл в редакторе", "прокрути", "вкладка", "отмена", "нажми её", "нажми сюда", "напечатай мой адрес",
         "введи пароль", "напечатай текст этого письма", "закрой все окна, кроме этого", "скопируй первый абзац", "сохрани это в папку проекта",
         "write a poem", "write hello", "напиши Ане", "напиши текст для открытки", "увеличь", "take a screenshot and send it to Ana",
-        "search for cats", "find the cheapest flight on Google", "google it", "google this error", "загугли это слово", "найди письмо от Ани", "найди в почте счёт", "youtube",
+        "search for cats", "find the cheapest flight on Google", "google it", "google this error", "загугли это слово",
+        // Text without an end that goes on with something to do.
+        "type hello and send it to Ana", "напечатай привет и отправь", "type hello, then submit", "search YouTube for jazz and play the first video",
+        "загугли рецепт борща и сохрани в заметки", "google hotels in Sofia, then book the cheapest", "открой ютуб, найди котов и включи первое видео", "open YouTube and find it", "найди письмо от Ани", "найди в почте счёт", "youtube",
     ])
     func whatIsLeftToAModel(said: String) {
         #expect(InstantCommand.steps(said) == nil)
@@ -72,6 +75,9 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("открой Заметки и нажми Command N", [.open("Заметки"), key("cmd+n")]), ("напечатай привет в поле Поиск", [.type("привет", into: "Поиск")]),
         ("открой Заметки, нажми Command N и напечатай молоко", [.open("Заметки"), key("cmd+n"), .type("молоко", into: nil)]),
         ("нажми Сохранить", [.press("Сохранить")]), ("прокрути вниз", [.scroll(.down, amount: 6)]), ("закрой окно", [.window("AXCloseButton")]),
+        ("google cats and scroll down", [.open("https://www.google.com/search?q=cats"), .scroll(.down, amount: 6)]),
+        ("type dear Ana and tell her I am late", [.type("dear Ana and tell her I am late", into: nil)]), ("напечатай привет и сохрани", [.type("привет", into: nil), key("cmd+s")]),
+        ("type «hello and send it»", [.type("hello and send it", into: nil)]),
         ("Open Notes, press command n, then type buy milk and eggs.", [.open("Notes"), key("cmd+n"), .type("buy milk and eggs", into: nil)]),
         ("type hello and press enter", [.type("hello", into: nil), key("return")]),
         ("type \"one and press two\" and press enter", [.type("one and press two", into: nil), key("return")]),
@@ -96,13 +102,17 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("search Google for cats and dogs", "https://www.google.com/search?q=cats%20and%20dogs"), ("search YouTube for jazz", "https://www.youtube.com/results?search_query=jazz"),
         ("загугли ёж", "https://www.google.com/search?q=%D1%91%D0%B6"), ("найди в гугле ёж", "https://www.google.com/search?q=%D1%91%D0%B6"),
         ("Поищи мне в интернете ёж", "https://www.google.com/search?q=%D1%91%D0%B6"), ("найди ёж на ютубе", "https://www.youtube.com/results?search_query=%D1%91%D0%B6"),
-        ("найди на YouTube jazz", "https://www.youtube.com/results?search_query=jazz"),
+        ("найди на YouTube jazz", "https://www.youtube.com/results?search_query=jazz"), ("search for jazz on YouTube", "https://www.youtube.com/results?search_query=jazz"),
+        ("open YouTube and search for jazz", "https://www.youtube.com/results?search_query=jazz"), ("Go to Google and look up jazz.", "https://www.google.com/search?q=jazz"),
+        ("открой ютуб и найди там ёж", "https://www.youtube.com/results?search_query=%D1%91%D0%B6"), ("зайди в гугл, поищи ёж", "https://www.google.com/search?q=%D1%91%D0%B6"),
+        // One word after it is no command here.
+        ("google copy and paste", "https://www.google.com/search?q=copy%20and%20paste"), ("Google Maps", "Google Maps"),
     ]) func whatIsSearchedForOnTheWeb(said: String, address: String) {
         #expect(InstantCommand.steps(said) == [.open(address)])
     }
 
     @Test func aLetterIsNoListOfCommands() {
-        func dictated(_ count: Int) -> String { "type " + Array(repeating: "copy", count: count).joined(separator: ", ") }
+        func dictated(_ count: Int) -> String { "type " + Array(repeating: "undo", count: count).joined(separator: ", ") }
         #expect(InstantCommand.steps(dictated(13))?.count == 13)
         #expect(InstantCommand.steps(dictated(14)) == [.type(String(dictated(14).dropFirst(5)), into: nil)])
     }
@@ -112,7 +122,7 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         for whole in ["Open Safari", "next tab", "Нажми Сохранить", "открой Заметки и нажми ввод", "пауза", "lock the screen", "вниз"] {
             #expect(InstantCommand.isWhole(whole), "\(whole)")
         }
-        for more in ["Open", "open Notes and", "open the", "press", "type hello", "напечатай привет", "открой Заметки и", "нажми на", "what is on my screen", ""] {
+        for more in ["google cats", "Open", "open Notes and", "open the", "press", "type hello", "напечатай привет", "открой Заметки и", "нажми на", "what is on my screen", ""] {
             #expect(!InstantCommand.isWhole(more), "\(more)")
         }
     }

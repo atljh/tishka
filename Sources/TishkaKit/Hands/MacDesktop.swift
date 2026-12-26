@@ -147,7 +147,7 @@ import UniformTypeIdentifiers
                 guard let url = URL(string: text) else { throw unopened }
                 // In the browser that they are in, be it the usual one or not: "open Chrome and go to github.com".
                 if url.scheme?.lowercased().hasPrefix("http") == true, let front = NSWorkspace.shared.frontmostApplication, let app = front.bundleURL,
-                   AccessibilityReader.browser(front.processIdentifier) != nil {
+                   await offMain({ [pid = front.processIdentifier] in AccessibilityReader.browser(pid) }) != nil {
                     opened = try await NSWorkspace.shared.open([url], withApplicationAt: app, configuration: configuration)
                 } else { opened = try await NSWorkspace.shared.open(url, configuration: configuration) }
             case .path(let path):

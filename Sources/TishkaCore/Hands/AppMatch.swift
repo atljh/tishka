@@ -20,6 +20,11 @@ public enum AppMatch {
         return nil
     }
 
+    /// Whether the app at `path` is called that, and not only something like it.
+    static func isCalled(_ said: String, _ path: String) -> Bool {
+        pick(said, among: [(URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent, ())], whole: true) != nil
+    }
+
     private static func find<T>(_ want: String, _ candidates: [(name: String, value: T)], _ whole: Bool) -> T? {
         guard !want.isEmpty, !pointing.contains(want) else { return nil }
         let all = candidates.map { app in

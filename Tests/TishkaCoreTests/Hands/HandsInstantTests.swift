@@ -32,10 +32,12 @@ import Testing
         #expect(await rig.tell("open YouTube") == "Opened YouTube.")
         rig.desktop.installed["YouTube"] = "/Applications/Test YouTube.app"
         #expect(await rig.tell("open YouTube") == "Opened YouTube.")
+        rig.desktop.installed["Google"] = "/Applications/Google Chrome.app"
+        #expect(await rig.tell("open Google") == "Opened Google.")
         #expect(await rig.tell("open github.com and google ёж") == "Done.")
-        #expect(await rig.tell("загугли ёж") == "Opened https://www.google.com/search?q=ёж.")
+        #expect(await rig.tell("загугли ёж") == "Searched for “ёж”.")
         let found = OpenPlace.url("https://www.google.com/search?q=%D1%91%D0%B6")
-        #expect(rig.desktop.opened == [.url("https://www.youtube.com"), .path("/Applications/Test YouTube.app"), .url("https://github.com"), found, found])
+        #expect(rig.desktop.opened == [.url("https://www.youtube.com"), .path("/Applications/Test YouTube.app"), .url("https://www.google.com"), .url("https://github.com"), found, found])
         #expect(rig.questions.isEmpty && rig.llm.requests.isEmpty)
         // A model that asks for it is judged by where it leads.
         rig.desktop.installed = [:]
@@ -145,6 +147,8 @@ import Testing
                                        .key(KeyCombo(modifiers: [.control, .shift], key: "tab"), repeats: 1),
                                        .key(KeyCombo(modifiers: .command, key: "t"), repeats: 1)])
         #expect(rig.desktop.active?.name == "TextEdit", "the app in front gets the keys, not Tishka")
+        for said in ["take a screenshot", "увеличь масштаб", "zoom out", "refresh"] { #expect(await rig.tell(said) == "Done.") }
+        #expect(rig.desktop.inputs.count == 7 && rig.questions.isEmpty && rig.llm.requests.isEmpty)
     }
 
     @Test func anInstantKeyPassesTheGateToo() async {

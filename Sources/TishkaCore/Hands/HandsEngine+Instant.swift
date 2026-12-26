@@ -22,12 +22,10 @@ extension HandsEngine {
         case .quit(let said):
             if let app = running(said) { return .quitApp(app.name) }
             // An app that is installed and not open is answered at once, if that is what they said: "note" is no app.
-            guard let path = await desktop.locateApp(said) else { return nil }
-            let name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-            return AppMatch.pick(said, among: [(name, name)], whole: true).map { _ in .quitApp(said) }
+            guard let path = await desktop.locateApp(said), AppMatch.isCalled(said, path) else { return nil }
+            return .quitApp(said)
         case .open(let said):
-            if case .app(let name) = await offMain({ [home] in OpenRules.target(said, home: home) }), OpenRules.sites[AppMatch.flat(name)] == nil,
-               await desktop.locateApp(name) == nil { return nil }
+            if case .app(let name) = await offMain({ [home] in OpenRules.target(said, home: home) }), await place(of: name) == nil { return nil }
             return .open(said)
         case .scroll(let direction, let amount): return .scroll(at: nil, direction: direction, amount: amount, modifiers: [])
         case .key(let combo): return .key(combo, repeats: 1)
@@ -96,7 +94,7 @@ extension HandsEngine {
 
     private func declined(_ action: HandsAction) -> String {
         switch action {
-        case .open(let said): tr("I didn't open \(OpenRules.shown(said)).", "Я не стал открывать \(OpenRules.shown(said)).")
+        case .open(let said): tr("I didn't open \(said).", "Я не стал открывать \(said).")
         case .quitApp(let said): tr("I left \(said) open.", "Не стал закрывать \(said).")
         default: tr("OK, I left it.", "Хорошо, не трогаю.")
         }
@@ -104,7 +102,9 @@ extension HandsEngine {
 
     private func done(_ action: HandsAction, _ did: Did, _ run: HandsRun) -> String {
         switch action {
-        case .open(let said): return tr("Opened \(OpenRules.shown(said)).", "Открыл \(OpenRules.shown(said)).")
+        case .open(let said):
+            if let words = InstantCommand.sought(said) { return tr("Searched for \(words.named).", "Ищу \(words.named).") }
+            return tr("Opened \(said).", "Открыл \(said).")
         case .quitApp(let said) where !did.changed: return tr("\(said) isn't open.", "Приложение \(said) не запущено.")
         case .quitApp(let said): return tr("Quit \(run.quitting?.name ?? said).", "Закрыл \(run.quitting?.name ?? said).")
         case .pressElement:
