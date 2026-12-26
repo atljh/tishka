@@ -165,9 +165,38 @@ func wake(_ name: String, _ way: String, _ title: String = "Many", _ there: Stri
     let (again, sm) = timed { text(web, "AXTitle") }; say("  title again:", again, sm, "ms")
 }
 
+// What a page says of itself to somebody who has asked the app for its role: ax dump <app name>. One line for each node, without a time, to be compared.
+func dump(_ name: String) {
+    let (it, e) = app(name)
+    it.activate()
+    func window() -> AXUIElement? { (copy(e, "AXFocusedWindow") ?? copy(e, "AXMainWindow")).map { $0 as! AXUIElement } ?? (copy(e, "AXWindows") as? [AXUIElement])?.first }
+    let t = Date()
+    while !(window().map { text($0, "AXTitle").contains("Form") } ?? false), Date().timeIntervalSince(t) < 30 { rest(0.2) }
+    let asked = Date()
+    _ = text(e, "AXRole")
+    var page: AXUIElement?
+    while Date().timeIntervalSince(asked) < 8 {
+        page = window().flatMap { all($0, 400).first { text($0, "AXRole") == "AXWebArea" && !((copy($0, "AXChildren") as? [AXUIElement])?.isEmpty ?? true) } }
+        if page != nil { break }
+        rest(0.03)
+    }
+    FileHandle.standardError.write(Data("\(name): the page \(page == nil ? "never came" : "came after \(Date().timeIntervalSince(asked)) s")\n".utf8))
+    rest(1)   // whatever comes later than the first of it
+    guard let page else { return }
+    func can(_ node: AXUIElement, _ attribute: String) -> String { var yes = DarwinBoolean(false); return AXUIElementIsAttributeSettable(node, attribute as CFString, &yes) == .success && yes.boolValue ? "yes" : "no" }
+    for node in all(page, 2000) {
+        var names: CFArray?
+        AXUIElementCopyActionNames(node, &names)
+        let role = text(node, "AXRole"), words = ["AXSubrole", "AXTitle", "AXDescription", "AXPlaceholderValue", "AXValue", "AXEnabled", "AXNumberOfCharacters"].map { "\($0.dropFirst(2))=\(text(node, $0))" }
+        let url = (copy(node, "AXURL") as? URL)?.absoluteString ?? "-", top = copy(node, "AXTopLevelUIElement").map { text($0 as! AXUIElement, "AXRole") } ?? "-"
+        print(role, words.joined(separator: " "), "url=\(url.prefix(40))", "acts=\((names as? [String] ?? []).joined(separator: ","))", "focus=\(can(node, "AXFocused"))", "range=\(can(node, "AXSelectedTextRange"))", "value=\(can(node, "AXValue"))", "top=\(top)")
+    }
+}
+
 guard AXIsProcessTrusted() else { say("not trusted"); exit(2) }
 switch CommandLine.arguments[1] {
 case "counter": counter()
+case "dump": dump(CommandLine.arguments[2])
 case "wake":
     let words = CommandLine.arguments
     wake(words[2], words[3], words.count > 4 ? words[4] : "Many", words.count > 5 ? words[5] : "Tick")

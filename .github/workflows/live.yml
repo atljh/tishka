@@ -61,33 +61,21 @@ jobs:
         if: matrix.parts == 'ask'
         timeout-minutes: 12
         run: |
-          mkdir -p /tmp/live/site && cp live/many.html /tmp/live/site/
-          for page in Other Third; do python3 -c "print('<title>$page</title><button>Tack</button>' + ''.join(f'<p><a href=#{n}>Word {n}</a>' for n in range(400)))" > /tmp/live/site/$page.html; done
-          (cd /tmp/live/site && python3 -m http.server 48211 >/dev/null 2>&1 &)
-          until curl -sf -o /dev/null http://127.0.0.1:48211/many.html; do sleep 0.5; done
-          ask() { /tmp/live/ax wake "$@" 2>&1 | tee -a "$LIVE_OUT/ax-wake.log"; }
-          open -a Safari http://127.0.0.1:48211/many.html; ask Safari look
-          open -a Safari http://127.0.0.1:48211/Other.html; ask Safari look Other Tack
-          open -a Safari http://127.0.0.1:48211/Third.html; ask Safari look Third Tack
-          screencapture -x "$LIVE_OUT/ax-safari.png" || true
-          killall Safari || true
-          open -a Firefox http://127.0.0.1:48211/many.html; ask Firefox look,role
-          open -a Firefox http://127.0.0.1:48211/Other.html; ask Firefox look,role Other Tack
-          screencapture -x "$LIVE_OUT/ax-firefox.png" || true
-          killall firefox || true
-          for app in "Google Chrome" "Microsoft Edge"; do
-            "/Applications/$app.app/Contents/MacOS/$app" --user-data-dir=/tmp/live/profile --no-first-run --no-default-browser-check --use-mock-keychain --hide-crash-restore-bubble http://127.0.0.1:48211/many.html >/dev/null 2>&1 &
-            sleep 2; ask "$app" role
-            open -a "$app" http://127.0.0.1:48211/Other.html; ask "$app" look Other Tack
-            screencapture -x "$LIVE_OUT/ax-$app.png" || true
-            killall "$app" || true; sleep 2; rm -rf /tmp/live/profile
-          done
-          mkdir -p /tmp/live/el && cd /tmp/live/el && npm init -y >/dev/null && npm i electron >/dev/null 2>&1
-          echo "const {app,BrowserWindow}=require('electron');app.whenReady().then(()=>new BrowserWindow({width:900,height:600}).loadURL('http://127.0.0.1:48211/many.html'))" > main.js
-          (npx electron main.js >/dev/null 2>&1 &)
-          ask Electron look,role,manual,sleep,manual,sleep,manual+
-          screencapture -x "$LIVE_OUT/ax-electron.png" || true
-          defaults read /tmp/live/el/node_modules/electron/dist/Electron.app/Contents/Info NSPrincipalClass || true
+          (cd live && python3 -m http.server 48211 >/dev/null 2>&1 &)
+          until curl -sf -o /dev/null http://127.0.0.1:48211/form.html; do sleep 0.5; done
+          chrome() {
+            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir=/tmp/live/profile --no-first-run --no-default-browser-check --use-mock-keychain --hide-crash-restore-bubble $2 http://127.0.0.1:48211/form.html >/dev/null 2>&1 &
+            sleep 2; /tmp/live/ax dump "Google Chrome" > "$LIVE_OUT/form-$1.txt" 2> >(tee -a "$LIVE_OUT/form.log")
+            screencapture -x "$LIVE_OUT/form-$1.png" || true
+            killall "Google Chrome" || true; sleep 2; rm -rf /tmp/live/profile
+          }
+          chrome asked ""
+          chrome forced --force-renderer-accessibility
+          chrome sonoma --enable-features=SonomaAccessibilityActivationRefinements
+          chrome plain --disable-features=SonomaAccessibilityActivationRefinements
+          open -a Safari http://127.0.0.1:48211/form.html; /tmp/live/ax dump Safari > "$LIVE_OUT/form-safari.txt" 2> >(tee -a "$LIVE_OUT/form.log")
+          for way in asked sonoma plain; do echo "== forced against $way"; diff "$LIVE_OUT/form-forced.txt" "$LIVE_OUT/form-$way.txt"; done | tee "$LIVE_OUT/form.diff"
+          wc -l "$LIVE_OUT"/form-*.txt
           for app in /Applications/*.app; do echo "$(basename "$app"): $(defaults read "$app/Contents/Info" NSPrincipalClass 2>/dev/null)"; done | tee "$LIVE_OUT/apps.log"
           screencapture -x "$LIVE_OUT/ax.png" || true
       - name: Probes
