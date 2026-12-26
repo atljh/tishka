@@ -157,11 +157,17 @@ extension HandsEngine {
     private func pick(_ command: InstantCommand, _ name: SpokenName?) -> (one: HandsElement?, several: Bool) {
         guard let list = run?.list.elements else { return (nil, false) }
         let writes = if case .type = command { true } else { false }
-        let ranked = list.filter { $0.isField || !writes }.compactMap { element in
-            (name.map { $0.distance(to: element.caption) } ?? 0).map { (element, rank: (element.role == "AXStaticText" ? 1000 : 0) + $0 * 10 + element.window) }
+        var those: [HandsElement] = [], best = Int.max
+        for element in list where element.isField || !writes {
+            var rank = element.window + (element.role == "AXStaticText" ? 1000 : 0)
+            if let name {
+                guard let distance = name.distance(to: element.caption) else { continue }
+                rank += distance * 10
+            }
+            if rank < best { (best, those) = (rank, []) }
+            if rank == best { those.append(element) }
         }
-        let best = ranked.map(\.rank).min(), those = ranked.filter { $0.rank == best }
-        return (those.count == 1 ? those[0].0 : nil, those.count > 1)
+        return (those.count == 1 ? those[0] : nil, those.count > 1)
     }
 
     // MARK: - Mac commands
