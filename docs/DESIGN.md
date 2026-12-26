@@ -458,7 +458,10 @@ them, those in the background included, by their names.
   He listens only while somebody is at the Mac: when the screen locks or goes dark, the Mac sleeps or another user takes
   over, he stops, and nothing starts again by itself. He also stops after 20 questions with no hand at the mouse or the
   keyboard between them: a television talks as loudly as a person. A question or a dictation outlives a change of
-  microphone. What is said is taken in the order it was said. The rest of a sentence that began before he listened (to
+  microphone. What is said is taken in the order it was said. A second of quiet ends it, and half of one where what has
+  been read is a whole command already ("open Notes", but not "open Notes and"): whoever goes on after that is heard as
+  well, because hands-free listens on while he carries a command out. What is done and can be seen ("Opened Notes.")
+  stands on the island and is not read out. The rest of a sentence that began before he listened (to
   somebody else while he was thinking, under a dictation, before a change of microphone) is let go by, up to the pause
   of a second that ends one. A microphone that does not open, or opens and gives no sound, is given up after five
   seconds, and two phrases in a row that could not be read are mentioned.
@@ -467,6 +470,17 @@ them, those in the background included, by their names.
   while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one
   line, because a line break there runs what stands before it. While the key is down nobody else listens, also after a
   refusal and after the minute's cap: what was meant for the caret never reaches the chat.
+- **Commands.** "Open Notes", "press Save", "type hello", "press cmd+n", "scroll down", "close the window", and up to
+  twelve of them in one sentence, need no model, no key and no picture of the screen: only Accessibility, and
+  milliseconds. All of the sentence has to be such commands; one that only begins like that ("open Calendar and move
+  standup to 3") is a model's. What is to be pressed or written in is found by the name they give it, in the windows of
+  the app in front and then in its menus, closed ones too: by the very words; without "the" and "button"; in Russian with
+  other endings; and where several fit, something to press before a mere label, and the window in front before those
+  behind it. Of two that are alike in all of this he takes neither. What the command before has to bring up first is
+  waited for, two seconds at the most. "Delete" is a key as well, if nothing on the screen is called that. Each of them
+  goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find goes to the
+  model, with the record of what is done already; without a model he says what is missing. The permission is asked for
+  before the first of them, and not in the middle.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.
@@ -484,7 +498,7 @@ them, those in the background included, by their names.
 
   He yields to the user's hands. While they are at the mouse or the keyboard, and while words stand in the chat's
   field, he presses nothing and leaves the pointer alone: he waits until they have been still for a second (only a
-  quick command, one key or one scroll that they have asked for in so many words, is carried out at once). A menu they
+  command that they have given in so many words is carried out at once). A menu they
   have opened is theirs until it closes, however long they read in it. Whatever they click, scroll or type outside his
   own windows ends the text he is typing or the key he is holding and drops the rest of the reply, and he looks again;
   so does another display. A yes holds for what it was asked about, whatever they did to make sure of it first, and the
@@ -495,6 +509,14 @@ them, those in the background included, by their names.
   for just that. An app that comes forward by itself is his own doing, and the task goes along, only right after
   something he pressed or opened, or when it was not running before that, and only if their hands have been still
   since.
+
+  He waits for what he did to show, and never for a time to pass: after a key that moves the keyboard until something
+  else has it, after a text that is to be sent until its end stands in the field, after a copy until the clipboard has
+  changed, after `open` until the app is in front and has the keyboard. Such things tell nobody that they are over, so he
+  looks every 15 ms, a quarter of a second at the most, and only between two actions of his own. Between two presses, or two
+  pieces of text, there is nothing to wait for. Where nothing can be seen (a scroll, a drag, a web page) the wait is a fixed
+  one, and before the next look at the screen it is there as well. The drop that shows where he is runs after his hand,
+  which does not wait for it.
 
   The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes
   back by itself after about half a second, or at once with a question or when the user wants to write to him. Another
@@ -590,9 +612,9 @@ them, those in the background included, by their names.
     endings) in the usual folders with its usual app, an installed app, unless it came from the web and the user has
     never agreed to open it, and a `mailto:` link, which only makes a draft.
   - *Free outside those places*: a right click, except in a menu, where it chooses; moving around by key, and in a text
-    editing it so that it can be undone; copying and undoing; opening and closing windows and tabs; text into a text
-    field; words looked up in an address bar; buttons like Back, Close and Cancel; opening a menu; labels and links,
-    unless their names say one of the things above.
+    editing it so that it can be undone; copying and undoing; opening and closing windows and tabs; the three buttons at
+    the corner of a window; text into a text field; words looked up in an address bar; buttons like Back, Close and
+    Cancel; opening a menu; labels and links, unless their names say one of the things above.
   - *Refused, whatever the answer*: anything in a password manager; text, a paste or a drop into a password or code
     field or into the system's dialogs; a click on a window of Tishka's own, except that the island makes way; Tishka's own shortcuts, one of which
     turns the microphone on; and whatever takes a question too long to be shown to its last word. A question about a
@@ -600,7 +622,10 @@ them, those in the background included, by their names.
     part as if it were the whole.
   - *The user's own command in so many words* ("press cmd+s", "quit Mail") needs no second yes, unless the key pastes or
     runs something in the places above, or quits, logs out or deletes, or the file or app he wants opened is none of the
-    free ones. Where the fast model would be asked, he is.
+    free ones. Nor does a button he has named, whatever it does: that is his to know. It asks all the same where its name
+    says that it sends, pays, deletes, replies or signs in, because the voice may be anybody's; where it is a program or a
+    link that leads to another app; in the system's own dialogs; and in the places where a key can run something also if it
+    says "OK", "Run" or "Allow". Where the fast model would be asked, he is.
   - *What no rule can see*, and is accepted: a thing that Accessibility has no name for; an app missing from the lists of
     places and of password managers; a link or a label that does not say in English or Russian what it does; the name a
     page gives a button or a field, which the fast model reads; a page that shows another row in the element of the last
