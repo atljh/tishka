@@ -492,8 +492,14 @@ them, those in the background included, by their names.
   cats" and "open YouTube and search for cats" are one address each, made of the very words, and a link opens in the
   browser that is in front. What they want open is a page of System Settings if it is called that ("the Sound
   settings"), else an app, and else a site that everybody calls by it ("YouTube"). Apps are found by their sound too,
-  for people say English names in Russian ("дискорд"). Each of them goes through the gate below, and the user's own
-  hands end them, as Esc twice does. What he cannot find goes to the model, with the record of what is done already;
+  for people say English names in Russian ("дискорд"). What the Mac does by itself (music, sound, dark mode, the desktop)
+  stands in one row with the rest; what ends his work, asks or has something to tell does not. "Safari on the left and
+  Notes on the right" opens each and puts its window there: half of what the menu bar and the Dock leave of the screen it
+  is on, through Accessibility and at once, with no mouse. "On the left" is a place, and whoever only answers "the window
+  on the left" moves nothing. While a sentence is still being said, the app or folder it begins with is opened as soon as
+  something other than "and" follows its name: only once, only what may be opened without a yes, and no page, which would
+  get a second tab. At its end the whole of it is carried out as ever. Each of them goes through the gate below, and the
+  user's own hands end them, as Esc twice does. What he cannot find goes to the model, with the record of what is done already;
   without a model he says what is missing. The permission is asked for before the first of them, and not in the middle.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in

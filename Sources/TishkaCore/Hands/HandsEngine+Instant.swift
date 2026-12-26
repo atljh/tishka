@@ -274,8 +274,8 @@ extension HandsEngine {
             guard desktop.permissions().accessibility else {
                 throw HandsError(tr("I can't move windows yet.", "Пока не могу двигать окна.") + " " + Permission.accessibility.allowIt)
             }
-            // An app that has just been opened may still be bringing its window up.
-            for _ in 0...Int(HandsLimits.coming / HandsLimits.comingPoll) {
+            // An app that has been opened in the same sentence may still be bringing its window up.
+            for _ in 0...(run == nil ? 0 : Int(HandsLimits.coming / HandsLimits.comingPoll)) {
                 if await mac.placeWindow(place) { return tr("There it is.", "Готово.") }
                 try await pause(HandsLimits.comingPoll)
             }
