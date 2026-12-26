@@ -48,6 +48,18 @@ import Testing
     }
 }
 
+/// A page as a browser describes it: what it shows, and what it finds when it is asked for a word.
+@MainActor private final class Page: NSView {
+    var finds: [NSView] = [], sought: [String] = []
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { NSAccessibility.Role(rawValue: "AXWebArea") }
+    override func accessibilityParameterizedAttributeNames() -> [NSAccessibility.ParameterizedAttribute] { [.init(rawValue: "AXUIElementsForSearchPredicate")] }
+    override func accessibilityAttributeValue(_ attribute: NSAccessibility.ParameterizedAttribute, forParameter parameter: Any?) -> Any? {
+        sought.append((parameter as? [String: Any])?["AXSearchText"] as? String ?? "-")
+        return finds.map { NSAccessibility.unignoredDescendant(of: $0) ?? $0 }
+    }
+}
+
 @MainActor @Suite(.serialized) struct MacDesktopTests {
     let sink = EventSink()
 
@@ -103,6 +115,27 @@ import Testing
         button.isEnabled = false
         defer { button.isEnabled = true }
         #expect(await reader.isOff(1))
+    }
+
+    /// A page may be far too big to walk through for one button, and the browser knows where it is.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func onAPageTheBrowserSearches() async throws {
+        let content = try #require(Offscreen.window.contentView), reader = AccessibilityReader(), page = Page(frame: CGRect(x: 100, y: 130, width: 110, height: 80))
+        for (row, title) in ["Sign in", "Sign out", "Reply"].enumerated() {
+            let button = NSButton(title: title, target: nil, action: nil)
+            button.frame = CGRect(x: 0, y: 26 * row, width: 100, height: 24)
+            page.addSubview(button)
+        }
+        content.addSubview(page)
+        defer { page.removeFromSuperview() }
+        func look(_ said: String) async -> HandsScreen { await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .called(SpokenName(said)), display: Offscreen.region) }
+        page.finds = Array(page.subviews.prefix(2))
+        #expect(await look("the sign in button").elements.map(\.name) == ["Sign in"] && page.sought == ["Sign"])
+        // It has found nothing that is called that: he walks through the page himself.
+        #expect(await look("reply").elements.map(\.name) == ["Reply"])
+        page.subviews.forEach { $0.removeFromSuperview() }
+        page.finds = []
+        #expect(await AccessibilityReader().elements(of: HandsApp(name: "Test", pid: getpid()), .windows, display: Offscreen.region).woken, "a page that says nothing yet is about to")
     }
 
     /// A press of one that is greyed out comes back as done, whether its menu is open or not.

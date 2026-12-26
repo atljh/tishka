@@ -149,8 +149,8 @@ public struct HandsElement: Sendable, Equatable {
     public var center: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
     /// Something can be written in it.
     var isField: Bool { HandsTarget(role: role).isText }
-    /// It may know no press, and a click does what a press would.
-    var takesClicks: Bool { role == "AXStaticText" || role == AccessibilityWalk.file || isField }
+    /// Should it know no press, a click in its middle does what one would.
+    var takesClicks: Bool { role != "AXSlider" && role != "AXIncrementor" }
     /// What to call it: a label is its own text, and a field without a name is told by what stands in it.
     var label: String? { name ?? (role == "AXStaticText" || isField ? value : nil) }
     /// What somebody who sees it can call it. A pop-up button without a name shows what is chosen.

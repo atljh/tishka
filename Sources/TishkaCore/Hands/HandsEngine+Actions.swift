@@ -39,7 +39,7 @@ extension HandsEngine {
             if let last { try await settle(after: last, before: call.action, run) }
             ran = true
             let did = try await perform(call, run)
-            last = did.changed ? call.action : nil
+            last = did.changed ? did.action : nil
             // The answer to the model's own question is not for the quick check: its yes would speak for whatever comes next.
             if case .ask = call.action { note(did, nil) } else {
                 note(did, HandsStepText.riskLine(tool: call.tool, action: call.action, failed: did.failed))
@@ -58,6 +58,7 @@ extension HandsEngine {
         var did = Did(line: "\(call.label): ok")
         do {
             action = try await reachable(action, run)
+            did.action = action
             if action != call.action, let element { did.line = "clicked \(HandsStepText.named(element))" }
             switch action {
             case .plan(let steps):
@@ -106,8 +107,8 @@ extension HandsEngine {
         return did
     }
 
-    /// A press as it reaches what it is meant for. A label, the name of a row, a file: some of them say that they were pressed
-    /// when nothing has happened, and get a click.
+    /// A press as it reaches what it is meant for. What offers none gets a click: a label, the name of a row, a file, a page in
+    /// Chrome. Some of them say that they were pressed when nothing has happened.
     func reachable(_ action: HandsAction, _ run: HandsRun) async throws -> HandsAction {
         guard case .pressElement(let id) = action, element(of: action, run)?.takesClicks == true, let at = try await desktop.clickSpot(of: id) else { return action }
         return .click(at: at, button: .left, count: 1, modifiers: [])

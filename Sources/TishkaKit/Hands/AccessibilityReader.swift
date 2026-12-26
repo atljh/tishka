@@ -13,9 +13,10 @@ final class AccessibilityReader: @unchecked Sendable {
     private var sights: [CGRect] = [], places: [CGRect] = []
     /// What had the keyboard when he began to type, and what that said of itself.
     private var writing: (element: AXUIElement, target: HandsTarget)?
-    /// The apps whose tree he asked for. Electron builds it only then, and works differently for as long as somebody asks.
-    private var woken: Set<pid_t> = []
-    private static let wake = "AXManualAccessibility"
+    /// The apps whose pages he asked for, each with the word for it. They work differently for as long as somebody asks.
+    private var woken: [pid_t: String] = [:]
+    /// When he first asked an app about anything. Its pages come a little later.
+    private var asked: [pid_t: ContinuousClock.Instant] = [:]
 
     private static let timeout: Float = 1
     private static let attributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute,
@@ -37,8 +38,10 @@ final class AccessibilityReader: @unchecked Sendable {
                 screen.silent = true
                 return screen
             }
-            let woken = Self.copy(element, Self.wake) as? Bool != true && AXUIElementSetAttributeValue(element, Self.wake as CFString, kCFBooleanTrue) == .success
-                && self.woken.insert(app.pid).inserted
+            let browser = Self.browser(app.pid)
+            self.wake(app.pid, element, chrome: browser == Self.chrome, fully: look == .windows || look == .toShow)
+            let first = self.asked[app.pid] ?? .now
+            self.asked[app.pid] = first
             var windows = list as? [AXUIElement] ?? []
             if let front = Self.element(Self.copy(element, kAXFocusedWindowAttribute) ?? Self.copy(element, kAXMainWindowAttribute)) {
                 windows.removeAll { CFEqual($0, front) }
@@ -64,10 +67,21 @@ final class AccessibilityReader: @unchecked Sendable {
                     Self.element(Self.copy(window.root, kind)).map { AccessibilityWalk.Window(root: $0, title: window.title, frame: window.frame) }
                 }
             }
+            var pages = 0, bare = 0, found: Set<AXUIElement> = []
             var (screen, nodes, sights) = AccessibilityWalk.list(windows: described, app: app.name, display: display, inSight: look == .toShow, called: name) { node in
-                silent ? AccessibilityInfo() : Self.read(node, silent: &silent)
+                guard !silent else { return AccessibilityInfo() }
+                var info = Self.read(node, silent: &silent)
+                if found.contains(node) { info.children = [] }   // what is in it was found as well
+                guard info.role == "AXWebArea" else { return info }
+                if info.children.isEmpty { bare += 1 } else { pages += 1 }
+                if let name, let these = Self.search(node, for: name, silent: &silent) {
+                    found.formUnion(these)
+                    info.children = these
+                }
+                return info
             }
-            screen.woken = woken
+            screen.woken = pages == 0 && !described.isEmpty && first.duration(to: .now) < .seconds(HandsLimits.coming)
+                && (bare > 0 || browser != nil || self.woken[app.pid] != nil)
             screen.windowless = answer == .success && windows.isEmpty
             screen.silent = silent && screen.elements.isEmpty
             (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame))
@@ -75,12 +89,46 @@ final class AccessibilityReader: @unchecked Sendable {
         }
     }
 
-    /// The tree goes back to sleep where he woke it.
+    /// What is made of pages says nothing of them until it is asked, each in its own way.
+    /// - Parameter fully: for a model, which has to know what is ticked as well.
+    private func wake(_ pid: pid_t, _ element: AXUIElement, chrome: Bool, fully: Bool) {
+        // A browser describes its pages as soon as somebody has asked the app itself what it is. Chrome takes a fifth of a second,
+        // tells only what is where and what it is called, and takes no press but says that it has: that has to be a click
+        // (`clickSpot`). All the rest comes two seconds after the word that VoiceOver says, and Chrome takes him for that.
+        _ = Self.copy(element, kAXRoleAttribute)
+        let word = chrome ? "AXEnhancedUserInterface" : "AXManualAccessibility"   // the second is Electron's, and others refuse it
+        guard woken[pid] == nil, !chrome || fully, Self.copy(element, word) as? Bool != true else { return }
+        // Chrome says that it cannot, and does it.
+        if AXUIElementSetAttributeValue(element, word as CFString, kCFBooleanTrue) == .success || chrome { woken[pid] = word }
+    }
+
+    /// They go back to sleep where he woke them.
     func rest() {
         queue.async {
-            for pid in self.woken { AXUIElementSetAttributeValue(Self.app(pid), Self.wake as CFString, kCFBooleanFalse) }
-            self.woken = []
+            for (pid, word) in self.woken {
+                AXUIElementSetAttributeValue(Self.app(pid), word as CFString, kCFBooleanFalse)
+                self.asked[pid] = nil
+            }
+            self.woken = [:]
         }
+    }
+
+    /// By what it is made of: there are many of Chrome's kind. nil: it is no browser that he knows.
+    private static func browser(_ pid: pid_t) -> String? {
+        let kind = NSRunningApplication(processIdentifier: pid)?.bundleURL.flatMap(Bundle.init(url:))?.object(forInfoDictionaryKey: "NSPrincipalClass") as? String
+        return kind.flatMap { [chrome, "BrowserApplication", "GeckoNSApplication"].contains($0) ? $0 : nil }   // Safari, Firefox
+    }
+    private static let chrome = "BrowserCrApplication"
+
+    /// What of a page may be called `name`, as far as it is in sight. The browser finds that in a few milliseconds; to walk
+    /// through a big page takes half a second, and one can be bigger than he walks through at all.
+    /// nil: nothing there is called that, or there may be more than it says.
+    private static func search(_ page: AXUIElement, for name: SpokenName, silent: inout Bool) -> [AXUIElement]? {
+        let most = 100, what: [String: Any] = ["AXSearchKey": "AXAnyTypeSearchKey", "AXSearchText": name.clue, "AXVisibleOnly": true, "AXResultsLimit": most]
+        var list: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, what as CFDictionary, &list) == .success,
+              let found = list as? [AXUIElement], found.count < most else { return nil }
+        return found.contains { name.distance(to: AccessibilityWalk.caption(read($0, silent: &silent))) != nil } ? found : nil
     }
 
     /// What is at `point` (pt), or with nil what has the keyboard.

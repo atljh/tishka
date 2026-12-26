@@ -79,7 +79,7 @@ extension HandsEngine {
                     throw error.refused ? error : HandsError(tr("That didn't work.", "Не получилось."))
                 }
             }
-            last = did.changed ? action : nil
+            last = did.changed ? did.action : nil
             sentence = done(action, did, run)
         }
         return ended(run, .done, steps.count == 1 ? sentence : tr("Done.", "Готово."))

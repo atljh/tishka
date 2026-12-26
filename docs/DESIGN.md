@@ -476,8 +476,10 @@ them, those in the background included, by their names.
   standup to 3") is a model's. What is to be pressed or written in is found by the name they give it, in the windows of
   the app in front and then in its menus, closed ones too: by the very words; without "the" and "button"; in Russian with
   other endings; and where several fit, something to press before a mere label, and the window in front before those
-  behind it. Of two that are alike in all of this he takes neither. What the command before has to bring up first is
-  waited for, two seconds at the most. "Delete" is a key as well, if nothing on the screen is called that. Each of them
+  behind it. Of two that are alike in all of this he takes neither. In a web page the browser searches for him, as far as
+  the page is in sight. What the command before has to bring up first is waited for, two seconds at the most. What is
+  greyed out gets a quarter of a second and is then said to be so: a menu answers that it was pressed all the same.
+  "Delete" is a key as well, if nothing on the screen is called that. Each of them
   goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find goes to the
   model, with the record of what is done already; without a model he says what is missing. The permission is asked for
   before the first of them, and not in the middle.
@@ -535,8 +537,15 @@ them, those in the background included, by their names.
   chat has made of them, and answers in their language. To add a line to a text it need not write the text anew: it says
   whether its words go after what stands there, before it or in its place. A text on a web page may take the keyboard and
   not the cursor's place; there he goes to it by ⌘↓, ⌘↑ or ⌘A. A label or the name of a row takes a click and
-  knows no press, and those in System Settings say that they were pressed when nothing has happened: so he asks them first,
-  and clicks where they are, unless something else lies there.
+  knows no press, and those in System Settings say that they were pressed when nothing has happened: so he asks everything
+  whether it knows one, and clicks where it is if not, unless something else lies there.
+
+  A browser describes its pages only once somebody has asked the app itself what it is, so he asks that of every app.
+  Chrome and its relatives do it a fifth of a second later, and tell what is where and what it is called, but not what is
+  ticked; nothing there knows a press, so a click it is. That will do for a command. For a task he says the word that
+  VoiceOver says, and two seconds later he has the rest; Electron has a word of its own. He takes both back when he is
+  done, for the apps work differently while somebody asks. As long as no page has come he looks again every tenth of a
+  second, and only in the first two seconds: half a second long before a step, and all of it for a name.
 
   An app that does not answer Accessibility gets one question and not fifty, and the model is told that it does not
   answer, which is another thing than an app that shares nothing or has no window: what is typed into one that hangs

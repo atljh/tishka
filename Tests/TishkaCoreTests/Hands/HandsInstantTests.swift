@@ -454,6 +454,15 @@ import Testing
         #expect(rig.llm.text(3).contains("0. type \"buy milk and eggs, bread, butter and cheese\": ok"))
     }
 
+    /// The model of the chat would begin with the whole sentence again, so it gets only one of which nothing is done yet.
+    @Test func whatIsHalfDoneIsNotBegunAgain() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.show(fiveLinks)
+        #expect(await rig.tell("press the gear and press Item 2") == nil && rig.desktop.inputs.isEmpty)
+        #expect(await rig.tell("press Item 2 and press the gear") == "I can't find “gear” in TextEdit. Before that I did: Pressing “Item 2”.")
+        #expect(rig.desktop.inputs.count == 1 && rig.llm.requests.isEmpty)
+    }
+
     /// He asked, and clicking Allow was the user's third act: the model is not to take that for somebody at the mouse for ever.
     @Test func aYesOnTheWayIsForgottenOnceTheModelGoesOn() async {
         let rig = Rig(clock: LeapingClock())

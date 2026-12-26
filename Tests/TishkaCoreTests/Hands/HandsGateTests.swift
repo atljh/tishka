@@ -381,6 +381,15 @@ import Testing
         #expect(outcome.actions == ["Clicking “Documents”", "Pressing “Back”", "Pressing “Trash”", "Clicking “report.pdf”"])
     }
 
+    /// The buttons of a page in Chrome are among them, for a while. The middle of a slider is a place on it like any other.
+    @Test func aButtonMayKnowNoPressEither() async {
+        rig.show([button(1, "Back"), button(2, "Volume", role: "AXSlider"), button(3, "Copies", role: "AXIncrementor")])
+        rig.desktop.covered = [1: false, 2: false, 3: false]
+        rig.desktop.hit = { _ in HandsTarget(role: "AXButton", name: "Back") }
+        await task([Tool.press(1), Tool.press(2), Tool.press(3)])
+        #expect(rig.desktop.inputs == [.click(at: CGPoint(x: 130, y: 50), button: .left, count: 1, modifiers: []), .pressElement(2), .pressElement(3)])
+    }
+
     // MARK: - Return outside a terminal: the quick check
 
     @Test func returnGoesToTheQuickCheckWhichSeesOnlyFixedLines() async {
@@ -708,10 +717,11 @@ import Testing
     /// What passes between two actions of one reply, in milliseconds: as little as it takes to see what the first one did.
     @Test func heWaitsForWhatShowsAndForNothingElse() async {
         let body = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "")
-        func passed(_ calls: (String, JSONValue)..., focus: HandsTarget? = nil, during: @escaping (Rig, HandsAction) -> Void = { _, _ in }) async -> Int {
+        func passed(_ calls: (String, JSONValue)..., focus: HandsTarget? = nil, clicked: Bool = false, during: @escaping (Rig, HandsAction) -> Void = { _, _ in }) async -> Int {
             let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
             rig.show(fiveLinks)
             rig.desktop.focus = focus ?? body
+            if clicked { rig.desktop.covered = [1: false] }
             rig.desktop.hit = { _ in HandsTarget(role: "AXLink", name: "Next page", app: "TextEdit") }
             rig.desktop.during = { during(rig, $0) }
             rig.answers = [true, true, true]
@@ -736,6 +746,7 @@ import Testing
         // Where it is already, the first click must have got there: what it takes away would be judged, and the next one hit.
         #expect(await passed(Tool.click(5, 5), Tool.click(5, 5)) == end + 140)
         #expect(await passed(Tool.click(5, 5), Tool.press(1)) == end + 140)
+        #expect(await passed(Tool.press(1), Tool.press(1), clicked: true) == end + 140, "a press that had to be a click is one")
     }
 
     /// A text that nobody can read back: he gives it the whole quarter of a second before a Return sends it.

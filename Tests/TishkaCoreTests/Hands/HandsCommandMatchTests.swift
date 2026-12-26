@@ -61,6 +61,12 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
     /// Several in one sentence, each of which has to be one: half of what somebody wants is not what they want.
     @Test(arguments: [
         ("open Notes and press cmd+n", [.open("Notes"), key("cmd+n")]),
+        // As the README has them.
+        ("open Notes and press Command N", [.open("Notes"), key("cmd+n")]), ("type hello in the Search field", [.type("hello", into: "Search")]),
+        ("open Notes, press Command N and type milk", [.open("Notes"), key("cmd+n"), .type("milk", into: nil)]),
+        ("открой Заметки и нажми Command N", [.open("Заметки"), key("cmd+n")]), ("напечатай привет в поле Поиск", [.type("привет", into: "Поиск")]),
+        ("открой Заметки, нажми Command N и напечатай молоко", [.open("Заметки"), key("cmd+n"), .type("молоко", into: nil)]),
+        ("нажми Сохранить", [.press("Сохранить")]), ("прокрути вниз", [.scroll(.down, amount: 6)]), ("закрой окно", [.window("AXCloseButton")]),
         ("Open Notes, press command n, then type buy milk and eggs.", [.open("Notes"), key("cmd+n"), .type("buy milk and eggs", into: nil)]),
         ("type hello and press enter", [.type("hello", into: nil), key("return")]),
         ("type \"one and press two\" and press enter", [.type("one and press two", into: nil), key("return")]),
@@ -77,6 +83,11 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
     ] as [(String, [InstantCommand])])
     func severalInOneSentence(said: String, steps: [InstantCommand]) {
         #expect(InstantCommand.steps(said) == steps)
+    }
+    @Test func aLetterIsNoListOfCommands() {
+        func dictated(_ count: Int) -> String { "type " + Array(repeating: "copy", count: count).joined(separator: ", ") }
+        #expect(InstantCommand.steps(dictated(13))?.count == 13)
+        #expect(InstantCommand.steps(dictated(14)) == [.type(String(dictated(14).dropFirst(5)), into: nil)])
     }
 
     /// While somebody still speaks: nobody has to wait for more of a sentence that is whole, and none may be cut in two.
@@ -137,7 +148,14 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("кнопку «Сохранить»", "Сохранить"), ("Ещё", "Еще"), ("корзину", "Корзина"), ("новую папку", "Новая папка"), ("вкладку Загрузки", "Загрузки"),
         ("настройки", "Настройка"), ("окна", "Окно"), ("the Wi-Fi switch", "Wi‑Fi"), ("option two", "Option 2"), ("семь", "7"),
     ])
-    func theSameThing(said: String, label: String) { #expect(distance(said, label) != nil) }
+    func theSameThing(said: String, label: String) {
+        #expect(distance(said, label) != nil)
+        // A page is searched for a part of that, and a number may stand there in figures.
+        #expect(RiskWords.fold(label).contains(RiskWords.fold(SpokenName(said).clue)) || said == "семь")
+    }
+    @Test func aPageIsSearchedForItsLongestWord() {
+        #expect(["the sign in button", "entry seven", "кнопку «Новую папку»", "три", "7", "да", "“…”"].map { SpokenName($0).clue } == ["sign", "entry", "Нов", "три", "7", "да", "…"])
+    }
 
     @Test(arguments: [
         ("Save", "Save As…"), ("Send", "Sender"), ("post", "Posts"), ("войти", "Выйти"), ("принять", "Принято"), ("удалить", "Удалит"), ("открыть", "Закрыть"),
