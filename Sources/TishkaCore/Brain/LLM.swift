@@ -175,6 +175,8 @@ public struct HandsOutcome: Sendable, Equatable {
     public var halted: Bool
     /// What the user said while it ran, each changing what was wanted.
     public var added: [String]
+    /// What he was to press or to write in was not there by that name, or there were several.
+    var lost = false
     public init(state: State, actions: [String] = [], notes: [String] = [], app: String? = nil, error: String? = nil, halted: Bool = false,
                 added: [String] = []) {
         self.state = state; self.actions = actions; self.notes = notes; self.app = app; self.error = error; self.halted = halted; self.added = added

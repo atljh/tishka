@@ -55,7 +55,7 @@ import Testing
     /// tests may keep for longer than the reader waits: it is asked again until all four of its controls are there.
     private func listed(by reader: AccessibilityReader, display: CGRect) async throws -> HandsScreen {
         for _ in 0..<20 {
-            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), toShow: false, display: display)
+            let screen = await reader.elements(of: HandsApp(name: "Test", pid: getpid()), .windows, display: display)
             if screen.elements.count >= 4 { return screen }
         }
         throw HandsError("the test process never answered for itself")
@@ -81,7 +81,7 @@ import Testing
         #expect(send.map { Offscreen.region.contains($0.frame) } == true, "frames are in screen points from the top left")
 
         // Only what is on the main display is listed: seen from the real one, this window is not there.
-        let real = await reader.elements(of: me, toShow: false, display: CGDisplayBounds(CGMainDisplayID()))
+        let real = await reader.elements(of: me, .windows, display: CGDisplayBounds(CGMainDisplayID()))
         #expect(!real.elements.contains { $0.name == "Send" })
         await #expect(throws: HandsError("no element #999 on screen now")) { try await reader.press(999) }
     }
@@ -163,7 +163,7 @@ import Testing
     @Test func tishkaNeverReadsOrQuitsHimself() async {
         let desktop = MacDesktop(input: sink.input())
         let me = HandsApp(name: "Tishka", pid: getpid())
-        #expect(await desktop.elements(of: me, toShow: false) == HandsScreen())
+        #expect(await desktop.elements(of: me, .windows) == HandsScreen())
         #expect(!desktop.quit(me))
         #expect(!desktop.runningApps().contains { $0.pid == getpid() })
         #expect(desktop.frontApp()?.pid != getpid())
@@ -227,7 +227,7 @@ import Testing
         sink.after = { _ in seen.append(panel.isVisible) }
         let at = CGPoint(x: panel.frame.midX, y: Offscreen.screenHeight - panel.frame.midY)
         // For the look already, and again for the press: it may be about to come back.
-        desktop.hover(at: at)
+        #expect(desktop.hover(at: at))
         try await desktop.perform(.click(at: at, button: .left, count: 1, modifiers: []), in: nil)
         #expect(sink.types == [.mouseMoved, .mouseMoved, .leftMouseDown, .leftMouseUp] && away == [MacDesktop.aside, MacDesktop.aside])
         try await desktop.perform(.drag(from: at, to: CGPoint(x: at.x + 2000, y: at.y), modifiers: []), in: nil)
@@ -235,7 +235,7 @@ import Testing
         #expect(!seen.contains(true) && away.count == 4 && away[2] > MacDesktop.aside && away[3] >= MacDesktop.aside + 0.5, "\(away)")
         // Nobody has to make way for what is elsewhere, or for what needs no pointer.
         let elsewhere = CGPoint(x: at.x, y: at.y + 2000)
-        desktop.hover(at: elsewhere)
+        #expect(desktop.hover(at: elsewhere))
         try await desktop.perform(.click(at: elsewhere, button: .left, count: 1, modifiers: []), in: nil)
         try await desktop.perform(.key(KeyCombo(modifiers: .command, key: "t"), repeats: 1), in: nil)
         #expect(away.count == 4)

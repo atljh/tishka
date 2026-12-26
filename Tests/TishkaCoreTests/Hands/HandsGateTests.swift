@@ -696,13 +696,53 @@ import Testing
                                  clock: rig.clock, home: "/Users/me", pauses: pauses)
         rig.llm.then(.calls(Tool.key("Tab"), Tool.key("space")))
         async let running = engine.run(task: "do it")
-        await rig.eventually("the first is done, and he waits") { rig.desktop.inputs.count == 1 && rig.clock.waits.contains { abs($0 - 0.25) < 0.01 } }
+        await rig.eventually("the first is done, and he waits") { rig.desktop.inputs.count == 1 && rig.clock.waits.contains { abs($0 - HandsLimits.glance) < 0.001 } }
         rig.desktop.focus = HandsTarget(role: "AXButton", name: "Delete account", app: "TextEdit")
-        rig.clock.advance(by: 0.25)
+        rig.clock.advance(by: HandsLimits.glance)
         await rig.eventually("asked") { !asked.isEmpty }
         engine.stop()
         _ = await running
         #expect(asked == ["Press Space on “Delete account” in TextEdit?"] && rig.desktop.inputs.count == 1)
+    }
+
+    /// What passes between two actions of one reply, in milliseconds: as little as it takes to see what the first one did.
+    @Test func heWaitsForWhatShowsAndForNothingElse() async {
+        let body = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "")
+        func passed(_ calls: (String, JSONValue)..., focus: HandsTarget? = nil, during: @escaping (Rig, HandsAction) -> Void = { _, _ in }) async -> Int {
+            let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
+            rig.show(fiveLinks)
+            rig.desktop.focus = focus ?? body
+            rig.desktop.hit = { _ in HandsTarget(role: "AXLink", name: "Next page", app: "TextEdit") }
+            rig.desktop.during = { during(rig, $0) }
+            rig.answers = [true, true, true]
+            rig.llm.then(.reply(.calls(calls)))
+            _ = await rig.engine.run(task: "do it")
+            #expect(rig.desktop.inputs.count == calls.count, "\(calls)")
+            return clock.passed
+        }
+        let end = 250   // before the next look, whatever he did
+        #expect(await passed(Tool.press(1), Tool.press(2), Tool.press(3)) == end, "nothing, between presses")
+        #expect(await passed(Tool.type("one"), Tool.type(" two")) == end, "keys come in their order")
+        #expect(await passed(Tool.key("cmd+a"), Tool.type("two")) == end, "and stay in the text")
+        // The text stands there already, for the fake writes it down at once.
+        #expect(await passed(Tool.type("cats"), Tool.key("Return")) == end)
+        // A key that may move the keyboard: until it has moved, or a quarter of a second where that cannot be seen.
+        #expect(await passed(Tool.key("Tab"), Tool.type("x"), during: { rig, _ in rig.desktop.focus?.name = "Subject" }) == end)
+        #expect(await passed(Tool.key("Tab"), Tool.type("x")) == end + 255)
+        #expect(await passed(Tool.press(1), Tool.type("x")) == end + 255)
+        #expect(await passed(("scroll", ["x": 5, "y": 5, "direction": "down", "amount": 3, "modifiers": "", "say": ""]), Tool.press(1)) == end + 250, "what scrolls is still moving")
+        // A pointer that has to go there first gives the row time to show its buttons.
+        #expect(await passed(Tool.click(5, 5), Tool.click(5, 5)) == end + 100, "and none where it is already")
+    }
+
+    /// A text that nobody can read back: he gives it the whole quarter of a second before a Return sends it.
+    @Test func aTextThatDoesNotShowIsGivenTime() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
+        rig.show(fiveLinks)
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit")
+        rig.llm.then(.calls(Tool.type("cats"), Tool.key("Return")))
+        _ = await rig.engine.run(task: "do it")
+        #expect(rig.desktop.inputs.count == 2 && clock.passed == 505)
     }
 
     // MARK: - Text goes only where the keyboard really is

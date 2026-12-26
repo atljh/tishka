@@ -14,15 +14,27 @@ public enum MacCommand: Sendable, Equatable {
     /// nil: not one of them. "stop" alone is deliberately none (it may be meant for Tishka), and a
     /// port outside 1...65535 is no command at all.
     public static func match(_ text: String) -> MacCommand? {
-        var t = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().replacingOccurrences(of: "ё", with: "е")
-        while let hello = lead.group(0, in: t), !hello.isEmpty { t.removeFirst(hello.count) }
-        while let last = t.last, ".!?".contains(last) { t.removeLast() }
-        if let polite = trailingPlease.group(0, in: t) { t.removeLast(polite.count) }
+        let t = bare(text).lowercased().replacingOccurrences(of: "ё", with: "е")
         for (pattern, make) in rules {
             guard let groups = pattern.groups(t) else { continue }
             return make(groups.dropFirst().compactMap { $0 }.first.flatMap { Int($0) } ?? 0)
         }
         return nil
+    }
+
+    /// What he was asked, without his name and "please" before it.
+    static func asked(_ text: String) -> String {
+        var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let hello = lead.group(0, in: t), !hello.isEmpty { t.removeFirst(hello.count) }
+        return t
+    }
+
+    /// Nor "please" and a full stop behind it.
+    static func bare(_ text: String) -> String {
+        var t = asked(text)
+        while let last = t.last, ".!?".contains(last) { t.removeLast() }
+        if let polite = trailingPlease.group(0, in: t) { t.removeLast(polite.count) }
+        return t
     }
 
     private static let name = AppInfo.name.lowercased()

@@ -5,12 +5,18 @@ import CoreGraphics
 
 // A task the model carries out: permissions, then one fresh request per step.
 extension HandsEngine {
-    func model(_ run: HandsRun) async throws -> HandsOutcome {
+    /// Which model it is from here to the end, and what that one can do.
+    func choose(_ run: HandsRun) async -> LLMCapabilities {
         run.llm = await (llm as? LLMRouter)?.current() ?? llm
         let can = await run.llm.capabilities()
-        if let problem = can.problem { throw HandsError(problem) }
         // The small ones that fit on a Mac of one's own let a "Send" or a "Publish" pass now and then.
         run.checks = can.provider != .local
+        return can
+    }
+
+    func model(_ run: HandsRun) async throws -> HandsOutcome {
+        let can = await choose(run)
+        if let problem = can.problem { throw HandsError(problem) }
         guard can.images, can.tools else {
             throw HandsError(tr("My hands need a model that sees the screen and can use tools: Claude, Gemini, or a local model with vision. Pick one in Settings.",
                                 "Моим рукам нужна модель, которая видит экран и умеет пользоваться инструментами: Claude, Gemini или локальная модель со зрением. Выберите её в настройках."))
@@ -169,6 +175,7 @@ extension HandsEngine {
         for step in 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
+            let begun = clock.now
             try await yield(run)
             try await retarget(run)
             try checkpoint(run)
@@ -177,13 +184,13 @@ extension HandsEngine {
             let secretive = run.app.map(NeverRead.matches) == true
             run.list = HandsScreen()
             if let app = run.app, !secretive {
-                run.list = await desktop.elements(of: app, toShow: run.showing)
+                run.list = await desktop.elements(of: app, run.showing ? .toShow : .windows)
                 // Another one than before may only be starting, and this one be busy with what it was just told. A step of the
                 // model's takes longer than waiting for that.
                 let new = seen.map { !$0.isSame(as: app) } ?? false
                 for _ in 0..<(new ? HandsLimits.startLooks : seen == nil ? 0 : HandsLimits.busyLooks) where run.list.silent || new && run.list.windowless {
                     try await pause(HandsLimits.frontPoll)
-                    run.list = await desktop.elements(of: app, toShow: run.showing)
+                    run.list = await desktop.elements(of: app, run.showing ? .toShow : .windows)
                 }
             }
             seen = run.app
@@ -223,7 +230,9 @@ extension HandsEngine {
                                      tools: plans > 1 ? run.tools.filter { $0.name != "plan" } : run.tools, maxTokens: HandsLimits.replyTokens)
             request.effort = run.plan.isEmpty ? .medium : .low
             request.cacheSystem = true
+            let looked = clock.now
             guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
+            let thought = clock.now
 
             let did: [Did]
             switch reply.stop {
@@ -243,6 +252,7 @@ extension HandsEngine {
                 }
             }
 
+            Log.info("hands: step \(step): looked \(milliseconds(since: begun) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
             plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.wantShot }
@@ -322,4 +332,6 @@ struct Did {
     var changed = false
     /// The user said no to the model's own question: nothing else of this reply runs.
     var endsStep = false
+    /// They said no to the gate's; and what else went wrong.
+    var declined = false, error: HandsError?
 }
