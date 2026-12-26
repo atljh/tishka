@@ -21,6 +21,11 @@ struct HandsPattern: @unchecked Sendable {   // NSRegularExpression is immutable
         return (0..<match.numberOfRanges).map { Range(match.range(at: $0), in: text).map { String(text[$0]) } }
     }
 
+    /// Every place it matches.
+    func ranges(in text: String) -> [Range<String.Index>] {
+        regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { Range($0.range, in: text) }
+    }
+
     /// Capture group `n` of the first match (0 is the whole match); nil when nothing matches or the group took no part.
     func group(_ n: Int, in text: String) -> String? {
         groups(text).flatMap { $0.indices.contains(n) ? $0[n] : nil }

@@ -33,6 +33,13 @@ public enum HandsLimits {
     /// He keeps still until the user's own hands have been for this long.
     public static let userPause: TimeInterval = 1
     public static let frontPoll: TimeInterval = 0.5
+    /// How often he looks whether what he has just done shows.
+    public static let glance: TimeInterval = 0.015
+    /// How long what is next to press may take to come up, how often he looks for it, and how long only the windows are
+    /// asked: a panel is on its way, and "Save" in the menus is another one.
+    public static let coming: TimeInterval = 2, comingPoll: TimeInterval = 0.1, windowsFirst: TimeInterval = 0.5
+    /// How many times more he looks, that often, at a page that is only just being described to him, before the model hears of it.
+    public static let wakeLooks = 5
     /// How many times more he looks at an app that has just come up, before the model hears that it has nothing to say.
     public static let startLooks = 6
     /// The same for the app he works in: what he has just told it may keep it busy for a moment.
@@ -70,10 +77,13 @@ public enum HandsLimits {
 
 /// Pauses that let the screen catch up.
 public struct HandsPauses: Sendable, Equatable {
+    /// At the most, where it can be seen that he may go on.
     public var settle: TimeInterval = 0.25
     /// Between moving the pointer somewhere and looking what is there now.
     public var hover: TimeInterval = 0.1
-    // ponytail: a fixed wait after `open`; wait for the app's activation notification if 0.8 s proves too short or too long.
+    /// Until a click has got to the app it is meant for. Of a press the app itself says that it is over.
+    public var click: TimeInterval = 0.04
+    /// After `open`: at the most for an app or a file, and always for a page, which comes when its server answers.
     public var afterOpen: TimeInterval = 0.8
     /// Before looking again whether a stopped process let go of its port.
     public var afterStop: TimeInterval = 0.4
@@ -139,10 +149,26 @@ public struct HandsElement: Sendable, Equatable {
     public var center: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
     /// Something can be written in it.
     var isField: Bool { HandsTarget(role: role).isText }
-    /// It may know no press, and a click does what a press would.
-    var takesClicks: Bool { role == "AXStaticText" || role == AccessibilityWalk.file || isField }
+    /// Should it know no press, a click in its middle does what one would.
+    var takesClicks: Bool { role != "AXSlider" && role != "AXIncrementor" }
     /// What to call it: a label is its own text, and a field without a name is told by what stands in it.
     var label: String? { name ?? (role == "AXStaticText" || isField ? value : nil) }
+    /// What somebody who sees it can call it. A pop-up button without a name shows what is chosen.
+    var caption: String? { name ?? (role == "AXStaticText" || role == "AXPopUpButton" ? value : nil) }
+}
+
+/// Which elements of an app he wants to know.
+public enum HandsLook: Sendable, Equatable {
+    /// What is in its windows, for a model to work from.
+    case windows
+    /// He will put a ring round one of them: its menu bar as well, with what the menu that is open says, and only what is
+    /// really to be seen.
+    case toShow
+    /// Only what is called that: in the window in front, or else in the others and in the menus. The items of a closed menu
+    /// have no place on the screen, and can be pressed all the same.
+    case called(SpokenName)
+    /// Only that button of the window in front, by its subrole: every window has it, and none says its name.
+    case button(String)
 }
 
 public struct HandsWindow: Sendable, Equatable {
@@ -164,6 +190,8 @@ public struct HandsScreen: Sendable, Equatable {
     public var unseen = 0
     /// Why nothing is listed, where the app says so: it does not answer at all, or it has no window open.
     public var silent = false, windowless = false
+    /// It says what is on its pages only when somebody asks, and that has just begun: most of it is still to come.
+    public var woken = false
     public init(elements: [HandsElement] = [], windows: [HandsWindow] = []) { self.elements = elements; self.windows = windows }
 }
 

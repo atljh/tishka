@@ -33,8 +33,7 @@ enum RiskRules {
         default: return .allow   // Looking, scrolling, moving, waiting. `open` and `quit_app` are judged by what they name.
         }
         if scene.touched.contains(where: { NeverRead.matches(name: $0.app, bundleID: $0.appID) }) {
-            // Nothing of a password manager is ever read, so nobody could tell what this would press.
-            return .refuse(tr("I don't touch password managers, so you need to do that yourself.", "Я не трогаю менеджеры паролей: сделайте это сами."))
+            return .refuse(passwordManager)   // nothing of it is ever read, so nobody could tell what this would press
         }
         // A password typed one key at a time, pasted from a menu or dropped is still a password typed.
         let target = scene.target, into = scene.focus ?? target, pastes = Self.pastes(action, target), writes = Self.writes(action, scene)
@@ -46,6 +45,7 @@ enum RiskRules {
 
         let question = Self.question(action, scene), places = scene.touched.compactMap(place)
         if !places.isEmpty, !own || pastes || runs(action) { return place(target) == .lists && browses(action, target) ? .allow : .ask(question) }
+        if own, !action.usesKeyboard { return scene.behind == nil ? named(target, places, question) : .ask(question) }
         if places.contains(.terminal) { return .allow }   // the user's own words: whatever else he wants there
         if writes, !own, mayBeSecret(into) { return .ask(question) }
         // "Paste it here" is all a page has to write to get a password the user copied. Only his own copy, into a text field, is free.
@@ -116,7 +116,7 @@ enum RiskRules {
         guard isText(target) else { return press(target, question).or(button ?? .ask(question)) }
         let doing = typed.map(typing) ?? "press Return in"
         // What is typed may go on from what stands there, or take its place: an address bar has to hold one of the two.
-        let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question) }
+        let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question, own) }
         let field: Verdict = bar && target.value?.isEmpty != (typed != nil) ? .ask(question)
             : (bar || own && target.role != "AXTextArea") && target.value != nil && !opens.contains(nil) ? .allow
             : .decide(description: "\(doing) \(described(target))", fallback: question)
@@ -132,13 +132,14 @@ enum RiskRules {
 
     /// A browser looks words up and opens an address. What its bar is called depends on the browser and the language, so every
     /// field of one line is judged by what stands in it: the name can only make that stricter.
+    /// - Parameter own: the user said to open it, and may open any page.
     /// - Returns: nil when it may be an address and may be none, such as "ana@example.com", or whatever stands in an address
     ///   bar that does not say.
-    private static func opening(_ field: HandsTarget, _ text: String?, _ question: String) -> Verdict? {
+    private static func opening(_ field: HandsTarget, _ text: String?, _ question: String, _ own: Bool = false) -> Verdict? {
         guard let line = text?.trimmingCharacters(in: .whitespacesAndNewlines) else { return isAddress(field) ? nil : .allow }
         // Browsers take "%2E", and every other character that looks like a dot, for a dot.
         if field.role == "AXTextArea" || line.isEmpty || words.matches(line.precomposedStringWithCompatibilityMapping) { return .allow }
-        if webAddress.matches(line) { return OpenRules.link(line.contains("://") ? line : "https://" + line) }
+        if webAddress.matches(line) { return own ? .allow : OpenRules.link(line.contains("://") ? line : "https://" + line) }
         return bareScheme.matches(line) || isAddress(field) ? .ask(question) : nil   // `javascript:` runs in the page
     }
     /// Also a date, a time and a price. A bare number can be a host too, but with nothing behind it that carries nothing away.
@@ -169,6 +170,10 @@ enum RiskRules {
     private static let common = HandsPattern(#"^(alt\+)?(shift\+)?space$|^cmd\+([acfghlmnotvwz0-9,+=\[\]`-]|space)$|^cmd\+shift\+[gz+=\[\]`]$"#)
     /// The Mac's own editing keys. Outside a text ctrl+d, ctrl+h and cmd+x take away what is selected.
     private static let editing = HandsPattern(#"^ctrl\+[abdefhknpty]$|^cmd\+x$"#)
+
+    /// In a text: a key after which the keyboard is still there, a letter or an arrow, and so is ⌘A.
+    static func stays(_ combo: KeyCombo) -> Bool { combo.isLetter || staying.matches(combo.normalized) }
+    private static let staying = HandsPattern(#"^(\w+\+)*(left|right|up|down|home|end|pageup|pagedown|delete)$|^cmd\+(shift\+z|[acvxz])$"#)
 
     private static func moves(_ combo: KeyCombo, _ target: HandsTarget) -> Bool { (isText(target) ? writing : moving).matches(combo.normalized) }
     private static func isHarmless(_ combo: KeyCombo, _ target: HandsTarget) -> Bool {
@@ -215,7 +220,19 @@ enum RiskRules {
         scene.focus.map { !isText(scene.target) && opening($0, $0.value, "") != .allow } ?? false
     }
 
+    /// The user has said what to press, and this is called that: what an unknown button does is theirs to know. What sends,
+    /// pays or deletes asks all the same, since a voice may be anybody's, and where a button runs things so does "OK".
+    private static func named(_ target: HandsTarget, _ places: [Place], _ question: String) -> Verdict {
+        if windowButtons.contains(target.subrole ?? "") { return .allow }
+        guard let name = target.name, !places.contains(.system), !leadsAway(target) else { return .ask(question) }
+        let runs = places.contains { $0 != .lists }
+        return RiskWords.isHarmless(name) || !RiskWords.matches(name, control: runs, named: true) && !RiskWords.isProgram(name) ? .allow : .ask(question)
+    }
+    /// The three at the corner of every window. They have no names, and no page can call itself that.
+    private static let windowButtons: Set<String> = ["AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton"]
+
     private static func press(_ target: HandsTarget, _ question: String) -> Verdict {
+        if windowButtons.contains(target.subrole ?? "") { return .allow }
         let name = target.name ?? "", role = target.role ?? ""
         // A page and a window have their titles, whatever those are about, and a click on one is a click on nothing in it.
         if ["AXWebArea", "AXWindow"].contains(role) { return .allow }
@@ -322,6 +339,10 @@ enum RiskRules {
             + #"|адресная строка|адрес и строка поиска|смарт-поиск|или (введите )?(адрес|url)"#)
 
     // MARK: - Words
+
+    static var passwordManager: String {
+        tr("I don't touch password managers, so you need to do that yourself.", "Я не трогаю менеджеры паролей: сделайте это сами.")
+    }
 
     static var secretRefusal: String {
         tr("That looks like a password or code field, so you need to type that yourself.",

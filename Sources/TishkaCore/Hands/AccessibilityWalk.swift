@@ -64,20 +64,25 @@ public enum AccessibilityWalk {
     ///   - windows: the app's windows in its own order, the focused one first; before them its menu bar, if that is wanted.
     ///   - display: the main display, in pt.
     ///   - inSight: without what is scrolled out of sight. He can press that all the same, but nobody can be shown it.
-    public static func list<Node: Equatable>(windows: [Window<Node>], app: String, display: CGRect, inSight: Bool = false,
+    ///   - name: only what is called that, up to the first window where a control is. The menu bar comes last then, and the
+    ///     items of its closed menus count, with no place at all.
+    public static func list<Node: Equatable>(windows: [Window<Node>], app: String, display: CGRect, inSight: Bool = false, called name: SpokenName? = nil,
                                              read: (Node) -> AccessibilityInfo<Node>) -> (screen: HandsScreen, nodes: [Node], sights: [CGRect]) {
         var screen = HandsScreen()
         var nodes: [Node] = [], sights: [CGRect] = []
         let open = windows.filter { !$0.minimized && ($0.frame?.width ?? 0) > 40 }
-        let shown = open.filter { $0.frame.flatMap { visible($0, on: display) } != nil }
+        // The menu bar of a full-screen app is out of sight, and can be asked all the same.
+        let shown = open.filter { $0.frame.flatMap { visible($0, on: display) } != nil || $0.menuBar && name != nil }
         screen.unseen = open.count { !$0.menuBar } - shown.count { !$0.menuBar }
         let bars = shown.prefix { $0.menuBar }.count
         // Some apps count a sheet among their windows, and it hangs from its window as well: it is listed where it is met first.
         var met: [Node] = []
-        for (index, window) in shown.prefix(bars + windowLimit).enumerated() where !met.contains(window.root) {
+        let menus = shown.dropFirst(bars + windowLimit).filter(\.menuBar)   // last, behind however many windows
+        for (index, window) in (shown.prefix(bars + windowLimit) + menus).enumerated() where !met.contains(window.root) {
+            if name != nil, screen.elements.contains(where: { $0.role != "AXStaticText" }) { break }
             let cap = caps(front: index <= bars)
             screen.windows.append(HandsWindow(app: app, title: tidy(window.title) ?? "", front: index == bars, menuBar: window.menuBar))
-            var count = 0, labels = 0, visited = 0
+            var count = 0, labels = 0, visited = 0, last = 0   // `last`: which of them was listed last
             let whole = window.frame.flatMap { inSight && !window.menuBar ? visible($0, on: display) : nil } ?? display
             var stack = [(node: window.root, sight: whole)]
             while let (node, sight) = stack.popLast(), count < cap.elements, visited < nodeLimit {
@@ -90,9 +95,11 @@ public enum AccessibilityWalk {
                 // A password field is not listed, and neither is anything inside it. A table's columns hold what its rows have shown.
                 if info.subrole == secureField || info.role == "AXColumn" { continue }
                 // A menu that is closed has all its items, and no size.
-                if info.role == "AXMenu", let size = info.frame?.size, size.width < 4 || size.height < 4 { continue }
-                if let role = role(info), let frame = info.frame.flatMap({ visible($0, on: sight) }), frame.width >= 4, frame.height >= 4 {
-                    let name = tidy(ownName(info))
+                let closed = name != nil && window.menuBar
+                if info.role == "AXMenu", let size = info.frame?.size, size.width < 4 || size.height < 4, !closed { continue }
+                let place = info.frame.flatMap { visible($0, on: sight) }.flatMap { $0.width >= 4 && $0.height >= 4 ? $0 : nil }
+                if let role = role(info), let frame = place ?? (closed ? .zero : nil) {
+                    let title = tidy(ownName(info))
                     // What a field named like a password or a code holds stays out too, a revealed password included.
                     let target = HandsTarget(role: role, name: ownName(info))
                     let value = RiskRules.mayBeSecret(target) ? nil : RiskRules.isText(target) ? lines(info.value, long: role == "AXTextArea") : tidy(info.value)
@@ -101,14 +108,23 @@ public enum AccessibilityWalk {
                     let label = role == "AXStaticText" && value != nil && !echo && labels < cap.labels
                     // A menu's dividers, and what an item turns into while ⌥ is held: it lies where the item does ("Restart"
                     // without a question, under "Restart…").
-                    let unseen = role == "AXMenuItem" && (name == nil || screen.elements.last.map { $0.role == role && $0.frame == frame } == true)
+                    // In a menu that is closed nothing lies anywhere: there it comes right after the item, and only its dots are missing.
+                    let unseen = role == "AXMenuItem" && (title == nil || screen.elements.last.map {
+                        $0.role == role && $0.frame == frame && (place != nil || last == visited - 1 && $0.name != title)
+                    } == true)
                     if actionable.contains(role) && !unseen || label {
-                        if role == "AXStaticText" { labels += 1 }
-                        count += 1
-                        nodes.append(node)
-                        sights.append(sight)
-                        screen.elements.append(HandsElement(id: nodes.count, window: screen.windows.count - 1, role: role, subrole: tidy(info.subrole),
-                                                            name: name, value: value == name ? nil : value, frame: frame))
+                        let element = HandsElement(id: nodes.count + 1, window: screen.windows.count - 1, role: role, subrole: tidy(info.subrole),
+                                                   name: title, value: value == title ? nil : value, frame: frame)
+                        // What is called the same inside of it is a part of it: the label of a link, the button in a tab.
+                        let part = place != nil && screen.elements.last.map { $0.window == element.window && $0.frame.contains(element.center) } == true
+                        if name.map({ $0.distance(to: element.caption) != nil && !part }) != false {
+                            if role == "AXStaticText" { labels += 1 }
+                            count += 1
+                            last = visited
+                            nodes.append(node)
+                            sights.append(sight)
+                            screen.elements.append(element)
+                        }
                     }
                 }
                 var within = sight
@@ -173,6 +189,11 @@ public enum AccessibilityWalk {
 
     static func ownName<Node>(_ info: AccessibilityInfo<Node>) -> String? {
         line(info.title) ?? line(info.description) ?? line(info.placeholder)
+    }
+
+    /// What somebody who sees it can call it, as in `HandsElement`.
+    public static func caption<Node>(_ info: AccessibilityInfo<Node>) -> String? {
+        ownName(info) ?? (info.role == "AXStaticText" || info.role == "AXPopUpButton" ? line(info.value) : nil)
     }
 
     /// Text read from an app: one line, nil when empty.

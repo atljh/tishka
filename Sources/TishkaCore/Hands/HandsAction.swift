@@ -36,6 +36,14 @@ public enum HandsAction: Sendable, Equatable {
         }
     }
 
+    /// Opening and quitting work in no app, and take no permission.
+    var isForNoApp: Bool {
+        switch self {
+        case .open, .quitApp: true
+        default: false
+        }
+    }
+
     /// Can bring another app forward. Text alone cannot.
     var bringsForward: Bool {
         switch self {

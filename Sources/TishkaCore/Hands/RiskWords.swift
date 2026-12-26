@@ -39,10 +39,12 @@ enum RiskWords {
     ])
 
     /// Whole words only: "Sender details" and "Posts" are not "send" and "post".
-    /// - Parameter control: it sits on a button, a menu item or a switch.
-    static func matches(_ name: String, control: Bool) -> Bool {
+    /// - Parameters:
+    ///   - control: it sits on a button, a menu item or a switch.
+    ///   - named: the user has said it himself, so that a short name alone is no sign of a button that nobody expects.
+    static func matches(_ name: String, control: Bool, named: Bool = false) -> Bool {
         let name = fold(name)
-        return anywhere.matches(name) || (control || name.split(separator: " ").count <= 3) && onControls.matches(name)
+        return anywhere.matches(name) || (control || !named && name.split(separator: " ").count <= 3) && onControls.matches(name)
     }
 
     /// Whole names of buttons that send, change and lose nothing: "Close" is one, "Close account" is not. A button whose

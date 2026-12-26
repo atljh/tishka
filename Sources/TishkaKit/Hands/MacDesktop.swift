@@ -212,9 +212,9 @@ import UniformTypeIdentifiers
 
     // MARK: - Looking
 
-    func elements(of app: HandsApp, toShow: Bool) async -> HandsScreen {
+    func elements(of app: HandsApp, _ look: HandsLook) async -> HandsScreen {
         guard app.pid != getpid(), AXIsProcessTrusted() else { return HandsScreen() }
-        return await reader.elements(of: app, toShow: toShow, display: display)
+        return await reader.elements(of: app, look, display: display)
     }
 
     func frame(of element: Int) async -> CGRect? { await reader.frame(of: element) }
@@ -233,10 +233,25 @@ import UniformTypeIdentifiers
     }
 
     func inspect(element id: Int) async -> HandsTarget? { await reader.inspect(id) }
-    func hasKeyboard(element id: Int) async -> Bool { await reader.hasKeyboard(id) }
+    func hasKeyboard(element id: Int) async -> Bool {
+        guard NSApplication.shared.keyWindow == nil else { return false }   // the user is writing to him
+        return await reader.hasKeyboard(id)
+    }
     func clickSpot(of element: Int) async throws -> CGPoint? {
         let there = await reader.frame(of: element).flatMap { owner(at: CGPoint(x: $0.midX, y: $0.midY)) }
-        return try await reader.clickSpot(of: element, owner: there)
+        guard let spot = try await reader.clickSpot(of: element, owner: there) else { return nil }
+        try await switchedOn(element)
+        return spot
+    }
+
+    /// A page may be about to switch it on: its "Continue" waits for the box that was ticked a moment ago.
+    // ponytail: polled, a quarter of a second at most; that long passed before every press once.
+    private func switchedOn(_ id: Int) async throws {
+        let until = ContinuousClock.now + .milliseconds(250)
+        while await reader.isOff(id) {
+            guard ContinuousClock.now < until else { throw HandsError(tr("That is greyed out right now.", "Сейчас это не нажимается."), refused: true) }
+            try await Task.sleep(for: .milliseconds(10))
+        }
     }
     func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
@@ -294,12 +309,14 @@ import UniformTypeIdentifiers
 
     // MARK: - Acting
 
-    func point(at point: CGPoint) async { await drop.glide(to: point) }
+    func point(at point: CGPoint) { drop.go(to: point) }
 
     /// Under his own card nothing would notice the pointer, so the card makes way for the look as well.
-    func hover(at point: CGPoint) {
+    func hover(at point: CGPoint) -> Bool {
+        let moves = hypot(pointer.x - point.x, pointer.y - point.y) >= 1
         if Self.own(NSApplication.shared.windows, at: [point], screenHeight: display.height).contains(where: { $0 is IslandPanel }) { stepAside(Self.aside) }
         try? input.move(to: point)
+        return moves
     }
 
     func focus(element id: Int, at place: TextPlace) async throws { try await reader.focus(id, at: place) }
@@ -330,6 +347,7 @@ import UniformTypeIdentifiers
         case .holdKey(let combo, let seconds):
             try await whileInFront(app) { try await self.input.hold(combo, seconds: seconds) }
         case .pressElement(let id):
+            try await switchedOn(id)
             try await reader.press(id)
         default: break   // nothing for the pointer, the keyboard or an element
         }

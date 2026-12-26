@@ -155,6 +155,13 @@ private final class DropView: NSView {
     /// Moves the tip to `point` and returns once it is there. While the drop is hidden nothing happens.
     func glide(to point: CGPoint) async {
         guard isShown else { return }
+        go(to: point)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { try? await Task.sleep(for: .seconds(DropGeometry.glide)) }   // not its own word for the end: see `leave`
+    }
+
+    /// The same without waiting for it. On the way somewhere else it turns to the new place.
+    func go(to point: CGPoint) {
+        guard isShown else { return }
         let target = CGRect(origin: origin(for: point), size: DropGeometry.size)
         place = target
         let beside = CGRect(origin: DropGeometry.bubbleOrigin(drop: target, size: bubble.frame.size, visible: visible), size: bubble.frame.size)
@@ -168,7 +175,6 @@ private final class DropView: NSView {
             drop.animator().setFrame(target, display: true)
             bubble.animator().setFrame(beside, display: true)
         }, completionHandler: nil)
-        try? await Task.sleep(for: .seconds(DropGeometry.glide))   // not its own word for the end: see `leave`
     }
 
     /// A line beside the drop for a few seconds. Text from a model is shown as it is, never as markup.

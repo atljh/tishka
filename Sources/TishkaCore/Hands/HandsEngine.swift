@@ -49,10 +49,12 @@ import CoreGraphics
     /// nothing of it but a question or a permission it takes.
     public func instant(_ text: String) async -> HandsReply? {
         if let command = MacCommand.match(text) { return await runMac(command, own: true).reply }
-        guard let quick = InstantCommand.match(text), let command = await resolve(quick) else { return nil }
+        guard let commands = InstantCommand.steps(text), let steps = await resolve(commands) else { return nil }
         if let obstacle { return HandsReply(obstacle) }
-        let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), asked: text, own: true) { try await self.instantly(command, $0) }
-        return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."))
+        let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), asked: text, own: true) { try await self.instantly(steps, $0) }
+        // Nothing has happened yet, and a model that sees the screen may know what is meant.
+        if outcome.lost, outcome.actions.isEmpty, await ((llm as? LLMRouter)?.current() ?? llm).capabilities().hasHands { return nil }
+        return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."), isSeen: outcome.state == .done && !outcome.actions.isEmpty)
     }
 
     /// Do something on the Mac, step by step, with a model that sees the screen. Never throws:
@@ -102,11 +104,12 @@ import CoreGraphics
             return ok ? HandsOutcome(state: .done, notes: [reply.text]) : HandsOutcome(state: .failed, error: reply.text)
         }
         return await lifecycle(task, asked: asked, own: false) { run in
-            if let quick = InstantCommand.match(task), let command = await self.resolve(quick) {
+            if let commands = InstantCommand.steps(task), let steps = await self.resolve(commands) {
+                let can = await self.choose(run)
                 run.instant = true
-                return try await self.instantly(command, run)
+                do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch { (run.instant, run.lost, run.goesNoFurther) = (false, false, false) }
             }
-            return try await self.model(run)
+            return try await self.model(run)   // where the rest is not what it is called, it takes somebody who sees it
         }
     }
 
@@ -142,13 +145,14 @@ import CoreGraphics
     /// ready", the last is that the work is over, on every way out.
     private func lifecycle(_ task: String, asked: String, own: Bool, saying: (@MainActor (String) -> Void)? = nil,
                            _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
-        let run = HandsRun(task: task, asked: asked, own: own, saying: saying, deadline: clock.now.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
+        let begun = clock.now
+        let run = HandsRun(task: task, asked: asked, own: own, saying: saying, deadline: begun.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
         self.run = run
         doing(tr("Getting ready", "Готовлюсь"), run)
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
         let job = Task {
             var outcome = await self.outcome(of: run, body)
-            outcome.added = run.added
+            (outcome.added, outcome.lost) = (run.added, run.lost)
             self.desktop.end()
             self.run = nil
             if !own {
@@ -171,7 +175,7 @@ import CoreGraphics
             Task { @MainActor in self.halt(run, .user) }
         }
         timer.cancel()
-        Log.info("hands: task \(outcome.state.rawValue) after \(run.step) steps")
+        Log.info("hands: \(own ? "command" : "task") \(outcome.state.rawValue) in \(milliseconds(since: begun)) ms, \(run.step) steps")
         return outcome
     }
 
@@ -216,6 +220,20 @@ import CoreGraphics
     func pause(_ seconds: TimeInterval) async throws {
         if seconds > 0 { try await clock.sleep(until: clock.now.addingTimeInterval(seconds)) }
     }
+
+    /// Waits until `done`, for `most` seconds at the longest: what he did shows after a few milliseconds nearly everywhere,
+    /// and he goes on as soon as it does.
+    // ponytail: polled, only in the moment between two things he does; Accessibility could tell by itself, app by app and attribute by attribute.
+    func until(_ most: TimeInterval, _ done: @MainActor () async -> Bool) async throws {
+        let end = clock.now.addingTimeInterval(most)
+        // Counted as well as timed: the clock may be set back.
+        for _ in 0...Int((most / HandsLimits.glance).rounded(.up)) {
+            if await done() || clock.now >= end { return }
+            try await pause(HandsLimits.glance)
+        }
+    }
+
+    func milliseconds(since start: Date) -> Int { Int((clock.now.timeIntervalSince(start) * 1000).rounded()) }
 
     /// What takes a while ends with the user's next word: it was begun without it. What his hands are at, a long text or a
     /// held key, ends with whatever theirs do as well.
@@ -316,6 +334,10 @@ import CoreGraphics
     var stop: Stop?
     /// A command that takes no model to work out.
     var instant = false
+    /// What he was to press or to write in is not there by that name, or there are several.
+    var lost = false
+    /// He is at the last step of such a command: nothing comes after it that would have to wait for it.
+    var goesNoFurther = false
 
     /// The app the task works in. It changes only when he opens or brings forward another one.
     var app: HandsApp?
@@ -351,6 +373,8 @@ import CoreGraphics
     /// Where the `open` being judged really leads, and which app the `quit_app` means. What was asked about is what happens.
     var opening: OpenPlace?
     var quitting: HandsApp?
+    /// What had the keyboard when he last looked, before he did anything.
+    var keyboard: HandsTarget?
     /// For the record: the title of the control a click landed on, and whether the user was asked about it and said yes.
     var hit: String?, allowed = false
     /// The end of what he typed since he last looked. Empty after a Return, which may have sent it off.

@@ -66,7 +66,7 @@ public final class Brain: ChatPort {
             guard turns == turn else { return }   // too late: another reply stands there now
             surface.append(piece)
             onText?(piece)
-        }, aloud: { onText?($0 + "\n") })
+        }, aloud: { onText?($0.isEmpty ? $0 : $0 + "\n") })
         task = Task {
             await stopped?.value
             // Stopped while it waited, it does nothing about what was asked: not even a command of his hands.
@@ -117,7 +117,10 @@ public final class Brain: ChatPort {
             let answer = await hands.instant(words)
             handsAtWork = false
             if let answer {
-                reply.say(answer.text)
+                if answer.isSeen {
+                    surface.append(answer.text)
+                    reply.aloud("")
+                } else { reply.say(answer.text) }
                 memory.rememberCommand(words, answer)
                 return
             }
