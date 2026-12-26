@@ -125,6 +125,9 @@ import Testing
         #expect(HandsDoing.phrase(.typeInto(element: 3, text: "milk"), element: list) == "Typing “milk” into “Eggs”")
         #expect(HandsDoing.phrase(.typeInto(element: 3, text: "milk"), element: list, window: "shopping.txt") == "Typing “milk” into “shopping.txt”")
         #expect(HandsDoing.phrase(.typeInto(element: 9, text: "hello")) == "Typing “hello”")
+        // It stands on the island for whoever looks at the screen.
+        let key = "sk-ant-api03-" + String(repeating: "Ab1", count: 20), secret = HandsElement(id: 4, window: 0, role: "AXStaticText", name: "Key \(key)", frame: .zero)
+        #expect(!HandsDoing.phrase(.pressElement(4), element: secret).contains("Ab1Ab1") && !HandsDoing.phrase(.typeInto(element: 3, text: "milk"), element: list, window: key).contains("Ab1Ab1"))
         #expect(HandsDoing.phrase(.type(String(repeating: "a", count: 30))) == "Typing “\(String(repeating: "a", count: 30))”")
         #expect(HandsDoing.phrase(.type(String(repeating: "a", count: 31) + "\nb")) == "Typing “\(String(repeating: "a", count: 29))…”")
         #expect(HandsDoing.phrase(.type("eggs\nbrown  bread\r\n")) == "Typing “eggs ⏎ brown bread ⏎”", "each on a line of its own, and Return at the end")

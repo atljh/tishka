@@ -117,6 +117,11 @@ import Testing
         #expect(chat.llm.requests.count == 1 && request.tools.isEmpty && request.messages.count == 1)
         #expect(request.messages[0].text.contains("Wrote the list.") && request.messages[0].text.contains("by the way, what is 7 times 8?"))
         #expect(chat.brain.memory.history.first?.text.contains("hands_report") == false)
+        // The same where the chat's model has passed on all of it.
+        let passed = try Chat(ScriptedLLM(.claude, [.calls("", useComputer("write a list in Notes")), .says("It is written, and 56.")]))
+        passed.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Wrote the list."], added: ["what is 7 times 8?"])]
+        await passed.say("write a list in Notes")
+        #expect(passed.screen.reply == "It is written, and 56." && passed.llm.requests.count == 2)
     }
 
     /// "Close enough, thanks" is an answer, and no app is called "enough".
