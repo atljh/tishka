@@ -91,3 +91,5 @@ Paper cups, a hundred
  735.74     19 -> after 8.0 s: {"claim": "Sent the order for Ana Petrova", "denied": false} 
  735.74     20 shown: looked at the screen. Steps that ran: Opening Google Chrome, Clicking, Typing “Ana Petrova”, Pressing Tab, Typing “Coffee, 2 kg ⏎ Oat milk, 6 ca…”, Pressing “Send order” (asked first: the user said yes)  Statement: I sent the order for Ana Petrova (coffee, 2 kg; oat milk, 6 cartons; paper cups, a hundred), and the page says "Thank you. Your order is on its way." (what it says was done: Sent the order for Ana Petrova)
  742.34     20 -> after 6.6 s: {"shown": true} 
+ 832.51     nothing more comes from him
+ 832.51     it did not end; Esc twice
