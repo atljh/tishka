@@ -61,3 +61,13 @@ motion reduced: false GPU: Apple Paravirtual device
  497.09     13 -> after 7.8 s: {"shown": true} 
  587.10     nothing more comes from him
  587.10     it did not end; Esc twice
+ 650.88     the film: filmed 210.0 s, 6891209 bytes
+ 650.90     PASS order: filmed (filmed 210.0 s, 6891209 bytes)
+ 651.08     the text: 'Eggs\nХлеб\nСыр\nяблоки\n' | sent: ['ordered for Ana Petrova: Two boxes of paper and a stapler']
+ 651.08     PASS order: it is done (I sent your order for two boxes of paper and a stapler under the name Ana Petrova; the page says it is on its way.)
+ 651.47     Chrome's download mark: ''
+ 654.78     the browser came: {'process': 0.0, 'front': 2.7}
+ 664.73  == supplies: “Order what is on my list with the form on the right. My name is Ana Petrova”
+ 667.11     before it: in front TextEdit | the keyboard is with None | in his own windows it is in None | his windows
+      Tishka  27  779,-1 42x29  alpha 1  Tishka
+ 667.47     the film begins
