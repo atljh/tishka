@@ -44,19 +44,24 @@ extension HandsEngine {
                 self.note(call.say, run)
             }
             if case .done(let result) = call.action {
-                if let latest, try await !shows(latest.action, since: latest.before) {
-                    note(Did(line: "done: not yet (the screen does not show what you did last: look at it first)", failed: true), "done: failed")
-                } else { run.result = result }
+                var shown = !ran   // of what he has asked or waited for in this reply the model has seen nothing yet
+                if let latest { shown = try await shows(latest.action, since: latest.before) }
+                var not = shown ? nil : "the screen does not show what you did last: look at it first"
+                try checkpoint(run)
+                // That took up to a second. Another app in front is no reason: a link may have brought it there.
+                if run.added.count > run.known || desktop.user.acts != run.acts { not = "the user said or did something: look again first" }
+                if let not { note(Did(line: "done: not yet (\(not))", failed: true), "done: failed") } else { run.result = result }
                 break
             }
             if let last { try await settle(after: last, before: call.action, run) }
             ran = true
             // What it looked like matters only for the last thing before "done".
-            let closes = !call.action.isLook && calls.dropFirst(index + 1).first { !HandsTools.looks.contains($0.name) }?.name == "done"
-            let before = closes ? await sight() : nil
+            run.closes = !call.action.isLook && calls.dropFirst(index + 1).first { !HandsTools.looks.contains($0.name) }?.name == "done"
+            run.sight = nil   // the gate takes it as it looks
+            if run.closes, last != nil { try await pause(pauses.settle) }   // what the one before did is not to pass for its doing
             let did = try await perform(call, run)
             last = did.changed ? did.action : nil
-            if let last { latest = (last, before) }
+            if !call.action.isLook { latest = (did.action ?? call.action, did.changed ? run.sight : nil) }
             // The answer to the model's own question is not for the quick check: its yes would speak for whatever comes next.
             if case .ask = call.action { note(did, nil) } else {
                 note(did, HandsStepText.riskLine(tool: call.tool, action: call.action, failed: did.failed))
@@ -165,12 +170,12 @@ extension HandsEngine {
         }
     }
 
-    /// How the screen looks right now, told as cheaply as can be.
-    private func sight() async -> HandsSight {
-        let app = desktop.frontApp()
-        guard let app, !NeverRead.matches(app) else { return HandsSight(app: app) }
+    /// How the screen looks right now, told as cheaply as can be. nil: nobody can tell.
+    func sight() async -> HandsSight? {
+        guard let app = desktop.frontApp() else { return HandsSight() }
+        if NeverRead.matches(app) { return nil }
         let screen = await desktop.elements(of: app, .again)
-        return HandsSight(app: app, windows: screen.windows, elements: screen.elements)
+        return screen.silent ? nil : HandsSight(app: app, windows: screen.windows, elements: screen.elements)
     }
 
     /// Whether the last thing he did can be seen by now. Only then is a task over that the model has called done without
@@ -179,9 +184,9 @@ extension HandsEngine {
     private func shows(_ last: HandsAction, since before: HandsSight?) async throws -> Bool {
         guard let before else { return false }
         for _ in 0...Int(HandsLimits.showing / HandsLimits.comingPoll) {
-            let there = if case .quitApp(let name) = last { running(name) == nil } else { await sight() != before }
+            let there = if case .quitApp(let name) = last { running(name) == nil } else { await sight().map { $0 != before } == true }
             if there {
-                if last.text != nil { return true }
+                if last.text != nil, !last.pressesReturn { return true }
                 try await pause(pauses.settle)   // a question takes a moment to come up
                 return await desktop.defaultButton() == nil
             }

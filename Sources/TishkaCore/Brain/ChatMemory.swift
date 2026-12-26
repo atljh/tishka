@@ -13,13 +13,15 @@ struct ChatMemory {
     private(set) var history: [LLMMessage] = []
     /// The last lines of what really ran, across turns: what a claim is checked against.
     private(set) var ran: [String] = []
-    /// The last turns in plain words, for his hands: "now write that down" speaks of them.
-    private(set) var lately: [String] = []
+    /// The last turns in plain words, for his hands: "now write that down" speaks of them. Commands are counted apart: three
+    /// of them would leave nothing of the talk.
+    var lately: [String] { recent.map(\.text) }
+    private var recent: [(text: String, isCommand: Bool)] = []
 
     /// Keeps one turn. `lines` is the app's own record of what ran in it; the model reads it
     /// back as `<what_ran>`, the only account of earlier actions it is told to trust.
     /// - Parameter words: what the user said, where `user` has a note in front of it.
-    mutating func remember(user: String, words: String? = nil, said: String, lines: [String]) {
+    mutating func remember(user: String, words: String? = nil, said: String, lines: [String], isCommand: Bool = false) {
         let record = lines.isEmpty ? "nothing" : lines.joined(separator: "\n")
         // Blank words would be turned down by a provider, and with them every message after.
         let said = said.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -27,7 +29,8 @@ struct ChatMemory {
         history.append(.assistant(said.isEmpty ? "(done)" : said))
         if history.count > ChatMemory.turns * 2 { history.removeFirst(2) }
         ran = Array((ran + lines).suffix(ChatMemory.recordLines))
-        lately = Array((lately + ["- The user: \((words ?? user).jsonQuoted)\n- You: \(said.jsonQuoted)"]).suffix(3))
+        recent.append(("- The user: \((words ?? user).jsonQuoted)\n- You: \(said.jsonQuoted)", isCommand))
+        if recent.count(where: { $0.isCommand == isCommand }) > 3, let first = recent.firstIndex(where: { $0.isCommand == isCommand }) { recent.remove(at: first) }
     }
 
     /// Keeps only what his hands did, for a turn whose words must not stay.
@@ -48,7 +51,7 @@ struct ChatMemory {
     /// program's name): it goes in the record, never in Tishka's own words.
     mutating func rememberCommand(_ text: String, _ answer: HandsReply) {
         let outcome = answer.quotesScreen ? "answered on screen (what the screen says is not kept)" : ChatMemory.plain(answer.text, 200)
-        remember(user: text, said: "OK.", lines: ["command \"\(ChatMemory.plain(text, 100))\": \(outcome)"])
+        remember(user: text, said: "OK.", lines: ["command \"\(ChatMemory.plain(text, 100))\": \(outcome)"], isCommand: true)
     }
 
     /// Outside text made safe to quote in a record: no angle brackets (it cannot close a tag

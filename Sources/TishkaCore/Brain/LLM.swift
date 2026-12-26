@@ -203,6 +203,8 @@ public struct HandsReply: Sendable, Equatable {
     /// Things done at once, without a model: "lock the screen", "open Safari", "next tab",
     /// "what's on port 3000?". nil if `text` is not one of them.
     func instant(_ text: String) async -> HandsReply?
+    /// Whether it begins with something that he can open here ("open Notes and write a list"), so that it is for his hands.
+    func opens(_ text: String) async -> Bool
     /// Do something on the Mac. Reports progress to the island itself, asks before anything
     /// consequential, never throws.
     /// - Parameters:

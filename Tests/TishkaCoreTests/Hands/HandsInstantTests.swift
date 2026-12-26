@@ -632,6 +632,18 @@ import Testing
         #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 4)
     }
 
+    /// The chat asks this before it hands a sentence over: only what is called just that is beyond doubt.
+    @Test func whatASentenceOpensHasToBeCalledThat() async {
+        rig.desktop.installed["Photos"] = "/System/Applications/Photos.app"
+        for said in ["Open Notes and write a list", "open YouTube and play the first video", "open example.com and read the news to me", "open the Sound settings and turn the alerts down"] {
+            #expect(await rig.engine.opens(said), "\(said)")
+        }
+        for said in ["open the photo and make it brighter", "open up about your day", "open a bottle and tell me how it was", "write a list", "what is Notes?"] {
+            #expect(await !rig.engine.opens(said), "\(said)")
+        }
+        #expect(rig.desktop.inputs.isEmpty && rig.llm.requests.isEmpty, "to ask is not to open")
+    }
+
     /// Without a model nobody would go on, and he does not begin with half of it.
     @Test func nothingIsOpenedWhereNobodyGoesOn() async {
         let rig = Rig(clock: LeapingClock())
