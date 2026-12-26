@@ -35,3 +35,5 @@ motion reduced: false GPU: Apple Paravirtual device
  265.72     7 -> after 6.7 s: {"claim": "I made a folder called Invoices in your Documents", "denied": false} 
  265.72     8 shown: s that ran: Typing “хлеб ⏎ сыр ⏎ яблоки ⏎” into “shopping.txt” This request: hands, asked for "make a folder called Invoices in my Documents": done. looked at the screen. Steps that ran: Opening ~/Documents, Pressing cmd+shift+n, Typing “Invoices ⏎” (asked first: the user said yes)  Statement: I made a folder called Invoices in your Documents. (what it says was done: I made a folder called Invoices in your Documents)
  272.64     8 -> after 6.9 s: {"shown": true} 
+ 362.73     nothing more comes from him
+ 362.73     it did not end; Esc twice
