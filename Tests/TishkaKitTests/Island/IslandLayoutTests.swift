@@ -316,7 +316,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
         for fixture in IslandFixtures.all(.en) {
             for layout in IslandMetrics.Layout.allCases {
                 var metrics = IslandRenderer.metrics(layout)
-                metrics.close = !IslandLayout.widensSystemsIsland(fixture.snapshot)
+                if !IslandLayout.widensSystemsIsland(fixture.snapshot) { metrics.island = -metrics.shortest...metrics.shortest }
                 let place = IslandLayout.place(fixture.snapshot, ctx: IslandContext(metrics: metrics))
                 let image = try bitmap(fixture.snapshot, layout, scale: 1)
                 #expect(image.pixelsWide == Int(place.rect.width) && image.pixelsHigh == Int(place.rect.height), "\(fixture.name)")

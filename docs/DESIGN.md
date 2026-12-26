@@ -241,15 +241,18 @@ first, then the line. Geometry comes from `NSScreen` (`safeAreaInsets`, `auxilia
 `auxiliaryTopRightArea`), never from a guess, and is recomputed when screens change.
 
 The MacBook Pro of late 2026 has its camera in an island of macOS' own. That one lies over every window, whatever its
-level, is in no screenshot, and grows with music, a timer or the microphone in use, and no window is told how wide it is.
-So he keeps out of its reach **[ours]**. At rest he is a circle right beside it, 8 pt to its left and as high as it is, the
-way an iPhone shows a second activity, and the island stays the user's to click and to pull Spotlight from. A line or a card
-goes round it. While it is grown he moves 46 pt further out: at once where that is his own microphone or his look at the
-screen, else within a second. He comes back when it has been small for three seconds, and never from under the pointer. How
-it stands he learns from the window server, which tells whose window a press would hit (`NSWindow.windowNumber(at:)`), under
-his own too, and names macOS' only where the island is; if it ever names one for all of it, he stays further out. The
-`NSScreen` numbers tell the island from a notch: that is about six times as wide as it is deep, this one and a half times.
-How far it reaches (33 pt high, 30 to a side and up to 77, 4 more all round under the pointer) others have
+level, and grows with whatever it has to show: music, a timer, the microphone in use or, since macOS 27.3, how many apps may
+[control others](https://9to5mac.com/2026/12/08/macos-27-3-rc-makes-more-changes-to-the-new-privacy-live-activity/), which can
+stay for as long as they run. No window is told how wide it is. So he keeps out of its reach **[ours]**. At rest he is a
+circle right beside it, 8 pt to its left and as high as it is, the way an iPhone shows a second activity, and the island stays
+the user's to click and to pull Spotlight from. A line or a card goes round it. Where it ends he learns from the window server,
+which tells whose window a press would hit (`NSWindow.windowNumber(at:)`), under his own too, and names macOS' only where the
+island is. Once a second he feels his way out from the camera on both sides, across gaps of up to 24 pt, for a second activity
+gets a smaller circle of its own. He gives way at once, before his own microphone or his look at the screen makes it grow
+and otherwise within a second; he comes back when it has been smaller for three, and never from under the pointer. Where the
+window server names one window for all of it he leaves 84 pt free on both sides, enough for the microphone. The `NSScreen`
+numbers tell the island from a notch: that is about six times as wide as it is deep, this one and a half times. How far it
+reaches (33 pt high, 30 to a side and up to 77, 4 more all round under the pointer) others have
 [measured](https://github.com/vorssaint/vorssaint-utils/issues/3998) on that Mac, and everything scales with the display's
 mode. There are ways to draw over it: private ones, and they would hide the light that says the microphone is on.
 
