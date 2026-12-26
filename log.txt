@@ -14,3 +14,5 @@ motion reduced: false GPU: Apple Paravirtual device
   61.03     3 -> after 9.4 s: {"claim": "Дописал в список хлеб, сыр и яблоки, каждый с новой строки", "denied": false} 
   61.04     4 shown: Log: This request: hands, asked for "допиши в этот список хлеб, сыр и яблоки, каждый с новой строки": done. looked at the screen. Steps that ran: Typing “хлеб ⏎ сыр ⏎ яблоки ⏎” into “shopping.txt”  Statement: Дописал в список хлеб, сыр и яблоки, каждый с новой строки. (what it says was done: Дописал в список хлеб, сыр и яблоки, каждый с новой строки)
   69.01     4 -> after 8.0 s: {"shown": true} 
+ 159.25     nothing more comes from him
+ 159.25     it did not end; Esc twice
