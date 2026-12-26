@@ -15,7 +15,7 @@ enum Recognition {
         if #available(macOS 26.0, *) {
             let locale = Locale(identifier: language)
             if SpeechTranscriber.isAvailable, let supported = await SpeechTranscriber.supportedLocale(equivalentTo: locale) {
-                let module = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: onPartial == nil ? [] : [.volatileResults],
+                let module = SpeechTranscriber(locale: supported, transcriptionOptions: [], reportingOptions: onPartial == nil ? [] : [.volatileResults, .fastResults],
                                                attributeOptions: [])
                 if let result = await analyze(frames, with: module, text: { $0.text }, language: language, vocabulary: vocabulary, onPartial: onPartial) {
                     return result
