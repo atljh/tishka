@@ -299,6 +299,11 @@ until something is clicked, and neither can he. So whenever the panel lets go, i
 free. That is private API, the only one here: it is looked up by name, where it is gone the rest works as
 before, and a test says so. The public way, coming to the front and going back, changes the app in front twice.
 
+Round every field that has got the keyboard AppKit looks for a login form, up to 0.2 s later, and on macOS 26 that has ended
+the app when the field was in no visible window by then: a chat opened and closed at once. Nobody logs in here, so the panel
+switches it off for the whole app before there is any field, by a default that AppKit reads once and does not document,
+`NSAutoFillHeuristicsEnabled`. Where it is unknown nothing changes.
+
 On macOS 27 the menu of the app in front, too, gives the keyboard back to the chat as it closes, and what the user writes
 next would stand there. So, from the moment the panel gets the keyboard until it lets go of it, and at no other time, a
 global monitor tells it that the user has clicked in another app, and it lets go at the click. Measured with real keys:
