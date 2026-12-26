@@ -532,8 +532,9 @@ them, those in the background included, by their names.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.
-  Every step is a request of its own: the task, what was said just before it, his plan, what he has done, the time, and the
-  screen as it is now. The model keeps nothing else, so what it will need from a screen it leaves goes into the plan.
+  Every step is a request of its own: the task, what was said just before it (unless the chat's model has put the task into
+  words of its own), his plan, what he has done, the time, and the screen as it is now. The model keeps nothing else, so
+  what it will need from a screen it leaves goes into the plan.
   Of the two it goes by the list where they differ: an app says at once what it has changed, and draws it a little later.
   Requests are what takes the time, so there are few of them. What a sentence begins with ("open Notes and …") is open
   before the model is asked, as a command is, if something is called just that: "the photo" is one of the user's, whatever

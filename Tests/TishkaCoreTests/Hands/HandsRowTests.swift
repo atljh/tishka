@@ -106,7 +106,10 @@ private let safari = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid:
     /// Whoever takes the mouse meanwhile has another window in hand.
     @Test func nothingIsMovedOnceTheUserIsAtItThemselves() async {
         let rig = rig()
-        rig.mac.whilePlacing = { _ in rig.mac.windowless = 1; rig.desktop.user.acts += 1 }
+        rig.mac.whilePlacing = { _ in   // there is no window yet, and at the next look it would be there
+            if rig.desktop.user.acts == 0 { rig.mac.windowless = 1 }
+            rig.desktop.user.acts += 1
+        }
         #expect(await rig.tell("open Safari and maximize it") == "You took over, so I stopped. Before that I did: Opening Safari." && rig.mac.calls.isEmpty)
     }
 
