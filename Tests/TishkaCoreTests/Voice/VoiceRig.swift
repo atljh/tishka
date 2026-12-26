@@ -91,6 +91,11 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     private var replies: [(onText: @MainActor (String) -> Void, onEnd: @MainActor () -> Void)] = []
     // The Mac.
     var problems: [VoiceProblem?] = []          // popped by each preflight; empty: no problem
+    /// What the user answers each time macOS asks for a permission, in order; then no.
+    var grants: [Bool] = []
+    var asked: [Permission] = []
+    var slowAnswer = false
+    private var answerWaiting: CheckedContinuation<Void, Never>?
     var micProblem: VoiceProblem?
     var slowMic = false
     private var micWaiting: CheckedContinuation<Void, Never>?
@@ -145,6 +150,11 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
             replies.append((onText, onEnd))
         }
         fx.problem = { [self] _ in problems.isEmpty ? nil : problems.removeFirst() }
+        fx.allow = { [self] permission in
+            asked.append(permission)
+            if slowAnswer { await withCheckedContinuation { answerWaiting = $0 } }
+            return grants.isEmpty ? false : grants.removeFirst()
+        }
         fx.openMic = { [self] in
             opens += 1
             if slowMic { await withCheckedContinuation { micWaiting = $0 } }
@@ -244,6 +254,19 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
         slowMic = false
         micWaiting?.resume()
         micWaiting = nil
+        await settle()
+    }
+
+    /// macOS shows its question (with `slowAnswer`), and nobody has answered it yet.
+    func untilAsked() async {
+        for _ in 0..<10_000 where answerWaiting == nil { await Task.yield() }
+    }
+
+    /// The user answers it.
+    func answerPrompt() async {
+        slowAnswer = false
+        answerWaiting?.resume()
+        answerWaiting = nil
         await settle()
     }
 

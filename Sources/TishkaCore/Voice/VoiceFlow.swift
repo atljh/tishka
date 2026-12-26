@@ -93,6 +93,11 @@ import Foundation
     /// What was said last, on its way to becoming text and being acted on.
     private var hearing: Task<Void, Never>?
 
+    /// macOS is asking the user for a permission.
+    private var asksAccess = false
+    /// The click that needed it, to go on with once it is given. nil: nobody waits for it any more.
+    private var whenAllowed: (@MainActor () -> Void)?
+
     var turn = 0
     /// The reply to the current turn is to be read out loud.
     var spoken = false
@@ -134,7 +139,7 @@ import Foundation
             }
             return
         }
-        if let problem = effects.problem(.listening) { return tell(problem) }
+        guard mayListen(else: { [weak self] in self?.talk() }) else { return }
         conversing = true
         silence()   // talking over him interrupts him
         startQuestion()
@@ -143,6 +148,7 @@ import Foundation
 
     /// The chat was tucked away, or the user began to type: stop listening to a question, stop talking.
     public func cancel() {
+        whenAllowed = nil
         conversing = false
         questionInFlight?.cancel()
         questionInFlight = nil
@@ -217,7 +223,7 @@ import Foundation
     /// drops what was being heard and stops him talking.
     public func setHandsFree(_ on: Bool) {
         guard on != handsFree else { return }
-        if on, let problem = effects.problem(.listening) { return tell(problem) }
+        if on, !mayListen(else: { [weak self] in self?.setHandsFree(true) }) { return }
         handsFree = on
         listenRun += 1
         effects.setHandsFree(on)
@@ -274,6 +280,28 @@ import Foundation
             await act(result)
             reconcile()
         }
+    }
+
+    /// Whether a click may open the microphone. If only a permission is missing it is asked for, and `again` runs once it is given:
+    /// there may be another one to ask for then.
+    private func mayListen(else again: @escaping @MainActor () -> Void) -> Bool {
+        whenAllowed = nil
+        guard let problem = effects.problem(.listening) else { return true }
+        guard let permission = problem.permission else {
+            tell(problem)
+            return false
+        }
+        whenAllowed = again
+        guard !asksAccess else { return false }
+        asksAccess = true
+        run { [self] in
+            let allowed = await effects.allow(permission)
+            asksAccess = false
+            guard let again = whenAllowed else { return }
+            whenAllowed = nil
+            if allowed { again() } else { tell(problem) }
+        }
+        return false
     }
 
     func tell(_ problem: VoiceProblem) { effects.chatNotice(problem.notice) }

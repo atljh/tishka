@@ -54,6 +54,9 @@ public struct VoiceEffects {
     // MARK: The Mac
     /// What stands in the way (a permission, a missing usage string). nil: go ahead.
     public var problem: @MainActor (VoiceUse) -> VoiceProblem? = { _ in nil }
+    /// Ask for a permission that is missing: macOS's own question, or System Settings where only they can change the answer.
+    /// Only ever for a click. Returns whether he has it now.
+    public var allow: @MainActor (Permission) async -> Bool = { _ in false }
     /// Open the microphone; frames then arrive through `VoiceFlow.frame`. Returns once it is
     /// open, or with the reason it is not.
     public var openMic: @MainActor () async -> VoiceProblem? = { nil }
