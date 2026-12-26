@@ -44,6 +44,8 @@ import TishkaCore
         Task { await engine.ahead(text) }
     }
 
+    public func opens(_ text: String) async -> Bool { await engine.opens(text) }
+
     public func run(task: String, asked: String, before: String = "") async -> HandsOutcome {
         await engine.run(task: task, asked: asked, before: before)
     }

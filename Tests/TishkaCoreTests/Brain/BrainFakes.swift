@@ -34,6 +34,13 @@ import Testing
         return HandsReply(line, quotesScreen: quotesScreen, isSeen: isSeen)
     }
 
+    /// What there is to open here.
+    var apps: Set<String> = ["notes", "mail", "maps", "заметки", "почту", "карты"]
+    func opens(_ text: String) async -> Bool {
+        guard case .open(let app, _)? = InstantCommand.opening(text)?.first else { return false }
+        return apps.contains(app.lowercased())
+    }
+
     func hear(_ words: String) -> Bool {
         if isBusy { heard.append(words) }
         return isBusy

@@ -67,6 +67,13 @@ import CoreGraphics
         return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."), isSeen: outcome.state == .done && !outcome.actions.isEmpty)
     }
 
+    /// Whether a sentence begins with opening something that is called just that on this Mac. Then it is for his hands,
+    /// whatever comes after.
+    public func opens(_ text: String) async -> Bool {
+        guard let first = InstantCommand.opening(text) else { return false }
+        return await resolve(first, byName: true) != nil
+    }
+
     /// Do something on the Mac, step by step, with a model that sees the screen. Never throws:
     /// whatever happens comes back as the outcome, and the island has been told already.
     /// - Parameters:
@@ -123,7 +130,7 @@ import CoreGraphics
             run.before = before
             let whole = InstantCommand.steps(task)
             // What is done of it already is not done twice.
-            if let half { (run.history, run.acted) = (half.history, half.acted) } else if let commands = whole ?? InstantCommand.opening(task), let steps = await self.resolve(commands) {
+            if let half { (run.history, run.acted) = (half.history, half.acted) } else if let commands = whole ?? InstantCommand.opening(task), let steps = await self.resolve(commands, byName: whole == nil) {
                 let can = await self.choose(run)
                 run.instant = whole != nil
                 if whole != nil {
@@ -337,6 +344,8 @@ import CoreGraphics
     /// What the user said, in their own words; and what was said last before that, where the task may speak of it.
     let asked: String
     var before = ""
+    /// "Done" comes right after the action at hand; and how the screen looked before that.
+    var closes = false, sight: HandsSight?
     /// What they have said since, and how much of it the model knew when it last answered.
     var added: [String] = [], known = 0
     /// The last of it came beside a no that ended the task, and no model has read it.

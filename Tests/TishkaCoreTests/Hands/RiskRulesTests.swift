@@ -244,12 +244,14 @@ import Testing
     @Test func inADocumentAReturnIsANewLine() {
         let list = HandsAction.typeInto(element: 1, text: "bread\ncheese\n"), text = named(nil, "AXTextArea", app: "TextEdit", id: "com.apple.TextEdit")
         for action in [list, .type("bread\ncheese\n"), key("Return")] {
-            #expect(check(action, text) == .allow && check(action, text, own: true) == .allow, "\(action)")
+            #expect(check(action, text, own: true) == .allow && (check(action, text) == .allow) == (action.text != nil), "\(action)")
             #expect(fallback(check(action, named("Search", "AXTextField", app: "Notes", id: "com.apple.Notes"))) ?? question(check(action, named("Search", "AXTextField", app: "Notes", id: "com.apple.Notes"))) != nil, "a field of one line is none")
             #expect(description(check(action, named("Message", "AXTextArea", app: "Notes", id: "com.example.notes"))) != nil, "by its name any app can be one")
             #expect(question(check(action, text, button: named("Delete"))) != nil, "and a button that a Return presses is one there as well")
         }
         #expect(check(key("cmd+Return"), text) != .allow)
+        // The sheet that cmd+p brings takes half a second, and a Return behind it is meant for that.
+        #expect(description(check(key("Return"), text)) != nil)
     }
 
     /// What is called "Filter" checks out a branch in GitHub Desktop, "Search the menus" runs what it finds, and "Message #search" sends.
@@ -258,6 +260,11 @@ import Testing
         for name in ["Search Mail", "Find", "Filter", "Поиск", "Search the menus", "Message #search", "Email address", "Адрес доставки", "Website URL", "Type a command or search…"] {
             #expect(description(check(key("Return"), box(name))) == "press Return in \(name.jsonQuoted), which holds 4 characters", "\(name)")
             #expect(check(key("Return"), box(name), own: true) == .allow, "\(name): the user's own word")
+        }
+        // In several lines it is a chat, unless it is there to search: Google's own field is one of those.
+        for (name, free) in [("Search", true), ("Найти", true), ("Enter your search here", true), ("Message #search", false), ("Сообщение", false), (nil, false)] {
+            let lines = HandsTarget(role: "AXTextArea", name: name, app: "Chrome", value: "cats")
+            #expect((check(key("Return"), lines, own: true) == .allow) == free && check(key("Return"), lines) != .allow, "\(name ?? "-")")
         }
         #expect(QuickCheck.system.contains("takes the first thing it finds"))
         #expect(description(check(key("cmd+Return"), named("Search", "AXTextField"))) != nil, "with a key held it may do anything")

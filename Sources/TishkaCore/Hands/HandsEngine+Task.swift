@@ -255,20 +255,17 @@ extension HandsEngine {
                 did = [Did(line: "(your reply was cut off before it ended, so nothing ran: write less)", failed: true)]
                 run.history.did(step: step, did[0].line, risk: "a reply was cut off: nothing ran")
             case .end, .toolUse:
-                keep(reply.text.trimmingCharacters(in: .whitespacesAndNewlines), run)
-                if reply.turn.toolCalls.isEmpty { return finish(run) }
+                let said = keep(reply.text.trimmingCharacters(in: .whitespacesAndNewlines), run)
+                if reply.turn.toolCalls.isEmpty { return finish(run, said: said) }
                 did = try await perform(reply.turn.toolCalls, run)
-                if run.shown { return finish(run) }
+                if run.shown { return finish(run, said: true) }
                 if run.missed == HandsLimits.passedBy {
                     return ended(run, .stopped, tr("You went on without me, so I stopped.", "Вы пошли дальше без меня, поэтому я остановился."))
                 }
             }
 
             Log.info("hands: step \(step): looked \(milliseconds(since: start) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
-            if let result = run.result {
-                note(result, run)
-                return finish(run)
-            }
+            if let result = run.result { return finish(run, said: keep(result, run)) }
             plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first
             needShot = did.contains { $0.failed || $0.wantShot }
@@ -288,24 +285,29 @@ extension HandsEngine {
         return run.added.count > run.known ? nil : try reply.get()
     }
 
-    /// The model stopped calling tools: what it said last is the result.
-    private func finish(_ run: HandsRun) -> HandsOutcome {
-        if run.notes.isEmpty, run.acted.isEmpty {
+    /// The model stopped calling tools: what it said last is the result. Without a word from it he tells what he did, for the
+    /// words before that are what he was about to do.
+    private func finish(_ run: HandsRun, said: Bool) -> HandsOutcome {
+        if said { return HandsOutcome(state: .done, actions: run.acted.suffix(10), notes: run.notes.suffix(6), app: run.app?.name) }
+        guard !run.acted.isEmpty else {
             return ended(run, .stopped, tr("I didn't do anything on your Mac for that one.", "В этот раз я ничего не сделал на вашем Mac."))
         }
-        return HandsOutcome(state: .done, actions: run.acted.suffix(10), notes: run.notes.suffix(6), app: run.app?.name)
+        let did = run.acted.suffix(5).joined(separator: ", ")
+        return ended(run, .done, tr("What I did: \(did).", "Что я сделал: \(did)."))
     }
 
-    /// Text beside the tool calls: a plan, or a sentence for the status line.
-    private func keep(_ text: String, _ run: HandsRun) {
-        guard !text.isEmpty else { return }
+    /// Text beside the tool calls, or behind the last of them: a plan, or a sentence for the status line.
+    /// - Returns: whether there is one for the user.
+    @discardableResult private func keep(_ text: String, _ run: HandsRun) -> Bool {
+        guard !text.isEmpty else { return false }
         if let (plan, said) = HandsStepText.plan(in: text) {
             run.plan = plan.clipped(2000)
             if !said.isEmpty { note(said, run) }
-        } else {
-            run.history.note(step: run.step, text)
-            note(text, run)
+            return !said.isEmpty
         }
+        run.history.note(step: run.step, text)
+        note(text, run)
+        return true
     }
 
     /// Something the model said for the user: kept as a note, shown as the status.

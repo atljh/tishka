@@ -628,8 +628,22 @@ import Testing
         #expect(rig.llm.text(1).contains("Front app: Notes.") && rig.llm.text(1).contains("Done so far:\n0. opened Notes\n"))
         #expect(rig.last?.icon == nil && rig.desktop.meant == ["Notes"], "a model was at it")
         // Of what is no app, and of what opens nothing, only the model can tell.
-        for task in ["Open Xyzzy and write a poem", "write a poem and open Notes"] { _ = await rig.engine.run(task: task) }
-        #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 4)
+        for task in ["Open Xyzzy and write a poem", "write a poem and open Notes", "Open note 5 and write a poem", "Open the note and write a poem", "Open the note"] {
+            _ = await rig.engine.run(task: task)
+        }
+        #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 7, "\(rig.desktop.meant)")
+    }
+
+    /// The chat asks this before it hands a sentence over: only what is called just that is beyond doubt.
+    @Test func whatASentenceOpensHasToBeCalledThat() async {
+        rig.desktop.installed["Photos"] = "/System/Applications/Photos.app"
+        for said in ["Open Notes and write a list", "open YouTube and play the first video", "open example.com and read the news to me", "open the Sound settings and turn the alerts down"] {
+            #expect(await rig.engine.opens(said), "\(said)")
+        }
+        for said in ["open the photo and make it brighter", "open up about your day", "open a bottle and tell me how it was", "write a list", "what is Notes?"] {
+            #expect(await !rig.engine.opens(said), "\(said)")
+        }
+        #expect(rig.desktop.inputs.isEmpty && rig.llm.requests.isEmpty, "to ask is not to open")
     }
 
     /// Without a model nobody would go on, and he does not begin with half of it.
