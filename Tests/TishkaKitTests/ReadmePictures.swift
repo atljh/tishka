@@ -101,9 +101,9 @@ import Testing
                 options.now = IslandFixtures.now
                 var snapshot = try #require(IslandFixtures.named(state)).snapshot
                 if name == "talks" {   // something the chat does know: the sessions, and not the calendar
-                    snapshot.chat?.heard = tr("how is the chat limit coming along?", "как там лимит запросов в чате?")
-                    snapshot.chat?.reply = tr("Claude Code is still on it in api: it edited limiter.ts two minutes ago.",
-                                              "Claude Code ещё работает над ним в api: две минуты назад правил limiter.ts.")
+                    snapshot.chat?.heard = tr("what is api up to?", "чем занят api?")
+                    snapshot.chat?.reply = tr("Claude Code is working there. The last thing it did was editing limiter.ts, two minutes ago.",
+                                              "Там работает Claude Code. Последнее, что он делал, — правил limiter.ts, две минуты назад.")
                 }
                 let island = try #require(IslandRenderer.image(snapshot, .notch, scale: 2, backdrop: false, options: options))
                 let renderer = ImageRenderer(content: ZStack(alignment: .top) {

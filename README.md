@@ -235,8 +235,9 @@ it. <sub>Tishka has nothing to do with OpenAI. The right column is from its help
 ## Privacy
 
 - **No analytics, no update checks, no account.** All that ever leaves the Mac is what he sends to a model in the cloud, and
-  only if you give him a key for one: your words, what the windows of the app he works in say, and a picture of the screen
-  when he has to look. With a model on your own machine nothing leaves it.
+  only if you give him a key for one: your message with the chat before it, the time, the state of your sessions and of the
+  Mac, what you wrote in `me.md` and `soul.md`, what the windows of the app he works in say, a picture of the screen when he
+  has to look, and dictated text to tidy up. With a model on your own machine nothing leaves it.
 - **Passwords are not his business.** He never types into a password field and never touches a password manager, whatever
   anybody answers.
 - **What a page or a mail says to him is no order of yours.** That is why he asks: a model can be talked into things, and the
@@ -244,7 +245,7 @@ it. <sub>Tishka has nothing to do with OpenAI. The right column is from its help
 - **Speech is recognised on this Mac.**
 
 <details>
-<summary><b>What goes to the model, to the last item</b></summary>
+<summary><b>What goes to the model, and when</b></summary>
 <br>
 
 - Your message with the chat before it, the time, the state of your sessions and of the Mac, and what you wrote in `me.md`
