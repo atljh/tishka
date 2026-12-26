@@ -141,17 +141,16 @@ public final class Brain: ChatPort {
         /// Keeps a turn that did not come to its end. Once his hands have acted every such turn is
         /// kept (of a declined one only that): forgotten, he would deny it and do it twice.
         func keep(unsaid: String = "(something broke before I could answer)") {
-            memory.remember(user: turn.user, said: reply.said.isEmpty ? unsaid : reply.said, lines: turn.lines)
+            memory.remember(user: turn.user, words: words, said: reply.said.isEmpty ? unsaid : reply.said, lines: turn.lines)
         }
-        let more = !memory.history.isEmpty || !files.me.allSatisfy(\.isWhitespace)
         do {
-            if let hands, !tools.isEmpty, abilities.provider != .local, InstantCommand.isForHands(words, more: more) {
-                if let next = try await straight(to: hands, turn, reply) { await answer(next, reply) }
+            if let hands, !tools.isEmpty, abilities.provider != .local, InstantCommand.isForHands(words, me: files.me) {
+                if let next = try await straight(to: hands, turn, llm, reply) { await answer(next, reply) }
                 return
             }
             try await converse(turn, llm, reply)
             declined = false
-            memory.remember(user: turn.user, said: reply.said, lines: turn.lines)
+            memory.remember(user: turn.user, words: words, said: reply.said, lines: turn.lines)
         } catch is Refused {
             reply.tell(tr("I'd rather not get into that one.", "На это я лучше не буду отвечать."))
             // Nothing that was said is kept: a declined request that stays in the history gets the next
@@ -180,10 +179,10 @@ public final class Brain: ChatPort {
     /// What is for his hands beyond doubt goes to them as it was said, and what they say in the end is the answer. The chat's
     /// model would only pass on both, and the user would wait for it twice.
     /// - Returns: what the user said beside a no that ended it. Nobody has answered that.
-    private func straight(to hands: any HandsPort, _ turn: Turn, _ reply: Reply) async throws -> String? {
+    private func straight(to hands: any HandsPort, _ turn: Turn, _ llm: any LLMClient, _ reply: Reply) async throws -> String? {
         handsAtWork = true
         let ran = await ChatTools.run(LLMToolCall(id: "", name: ChatTools.useComputer.name, arguments: ["task": .string(turn.words)]),
-                                      asked: turn.words, with: hands, saying: reply.aloud)
+                                      asked: turn.words, before: String(memory.lately.joined(separator: "\n").suffix(6000)), with: hands, saying: reply.aloud)
         handsAtWork = false
         turn.lines.append(ran.line)
         turn.steps += ran.steps
@@ -192,9 +191,20 @@ public final class Brain: ChatPort {
         if ran.outcome?.state == .refused { throw Refused() }
         declined = false
         let next = ran.outcome.flatMap { $0.unheard ? $0.added.last : nil }
-        if let error = ran.error { reply.tell(error) } else if next == nil { reply.say(ran.outcome?.notes.last ?? tr("Done.", "Готово.")) }
-        memory.remember(user: turn.user, said: ran.error != nil ? "(that failed)" : next != nil ? "(stopped)" : reply.said, lines: turn.lines)
+        if let error = ran.error { reply.tell(error) } else if next == nil {
+            let last = ran.outcome?.notes.last ?? tr("Done.", "Готово.")
+            reply.say(try await isDoubtful(last, turn, llm) ? ClaimsCheck.doubt(last, steps: turn.steps) : last)
+        }
+        memory.remember(user: turn.user, words: turn.words, said: ran.error != nil ? "(that failed)" : next != nil ? "(stopped)" : reply.said, lines: turn.lines)
         return next
+    }
+
+    /// Whether he says he has done what he has not. What streams is on the screen before anybody could look.
+    private func isDoubtful(_ last: String, _ turn: Turn, _ llm: any LLMClient) async throws -> Bool {
+        guard !turn.streams else { return false }
+        let doubtful = await ClaimsCheck.unsupported(last, record: turn.lines, earlier: memory.ran, asked: turn.words, around: turn.now, llm: llm)
+        try Task.checkCancellation()
+        return doubtful
     }
 
     /// The rounds of one turn: ask, run what the model asks for, ask again.
@@ -235,10 +245,7 @@ public final class Brain: ChatPort {
                     // has run that they could misreport. Later ones wait, in case no answer follows.
                     if round == 1 { reply.say(text) } else if !text.isEmpty { unsaid = text }
                 } else if case let last = text.isEmpty ? unsaid : text, !last.isEmpty {
-                    let doubtful = await ClaimsCheck.unsupported(last, record: turn.lines, earlier: memory.ran, asked: turn.words,
-                                                                 around: turn.now, llm: llm)
-                    try Task.checkCancellation()
-                    reply.say(!doubtful ? last : failed.isEmpty ? ClaimsCheck.doubt(last, steps: turn.steps) : Brain.couldNotFinish(failed),
+                    reply.say(try await !isDoubtful(last, turn, llm) ? last : failed.isEmpty ? ClaimsCheck.doubt(last, steps: turn.steps) : Brain.couldNotFinish(failed),
                               after: " ")
                 }
             }

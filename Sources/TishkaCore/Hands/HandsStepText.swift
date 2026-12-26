@@ -62,18 +62,22 @@ public enum HandsStepText {
     static func named(_ element: HandsElement) -> String { "\(role(element.role)) \(element.label?.clipped(80).jsonQuoted ?? "#\(element.id)")" }
 
     /// The six paragraphs of a step. `screen` is the screenshot's size in px, `added` what the user has said since the task began.
-    /// - Parameter asked: the user's own words. The task is the chat model's, which may have put it into another language.
-    public static func block(task: String, asked: String = "", added: [String] = [], plan: String, history: HandsHistory, app: String, screen: CGSize, table: String, screenshot: Bool) -> String {
+    /// - Parameters:
+    ///   - asked: the user's own words. The task is the chat model's, which may have put it into another language.
+    ///   - before: what was said last in the chat, when nobody has put the task into words of its own.
+    public static func block(task: String, asked: String = "", before: String = "", added: [String] = [], plan: String, history: HandsHistory, app: String, screen: CGSize,
+                             time: String = "", table: String, screenshot: Bool) -> String {
         let done = history.forModel, words = asked.trimmingCharacters(in: .whitespacesAndNewlines)
         var wish = "Task: \(task)"
         if !words.isEmpty, words != task { wish += "\nThe user's own words: \(words.clipped(2000).jsonQuoted)" }
         if !added.isEmpty { wish += "\nSince then the user has said, newest last:" }
         for said in added { wish += "\n- " + said.jsonQuoted }
+        if !before.isEmpty { wish += "\n\nSaid before the task, oldest first. All of it is done with: it only tells what the task may speak of.\n" + before }
         return [
             wish,
             "Your plan:\n\(plan.isEmpty ? "(none yet)" : plan)",
             "Done so far:\n\(done.isEmpty ? "(nothing yet)" : done)",
-            "Front app: \(app). Screen: \(Int(screen.width))x\(Int(screen.height)) pixels.",
+            "Front app: \(app). Screen: \(Int(screen.width))x\(Int(screen.height)) pixels." + (time.isEmpty ? "" : " \(time)."),
             "Windows and their elements:\n\(table)",
             screenshot ? "Screenshot, with the screen at its top left (the black beyond it is not the screen):" : "No screenshot this step.",
         ].joined(separator: "\n\n")

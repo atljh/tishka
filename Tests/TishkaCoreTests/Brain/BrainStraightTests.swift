@@ -22,27 +22,53 @@ import Testing
     }
 
     @Test(arguments: [
-        ("what should I open?", false, false, LLMProviderID.claude), ("write a list in Notes", false, false, .claude),   // no such word, or a question
-        ("open it", true, false, .claude), ("open my list", false, true, .claude),   // it takes to know what was said, or who they are
-        ("open Notes and write a list", false, false, .local),   // a small model says of itself that it has done what it has not
+        ("what should I open?", LLMProviderID.claude), ("write a list in Notes", .claude), ("open my list", .claude),
+        ("open Notes and write a list", .local),   // a small model says of itself that it has done what it has not
     ])
-    func whatTheChatsModelHasToMakeOut(said: String, before: Bool, known: Bool, provider: LLMProviderID) async throws {
-        let chat = try Chat(ScriptedLLM(provider, (before ? [.says("Hello.")] : []) + [.says("Which one?"), fine]))
-        if before { await chat.say("hello") }
-        if known { try Data("The list is the one called Food.".utf8).write(to: chat.brain.meFile) }
+    func whatTheChatsModelHasToMakeOut(said: String, provider: LLMProviderID) async throws {
+        let chat = try Chat(ScriptedLLM(provider, [.says("Which one?"), fine]))
+        try Data("The list is the one called Food.".utf8).write(to: chat.brain.meFile)
         await chat.say(said)
-        #expect(chat.asked.count == (before ? 2 : 1) && chat.hands?.tasks == [] && chat.screen.reply == "Which one?")
+        #expect(chat.asked.count == 1 && chat.hands?.tasks == [] && chat.screen.reply == "Which one?")
     }
 
-    @Test func withoutThatItGoesStraightThere() async throws {
-        let chat = try Chat(ScriptedLLM(.gemini, [.says("Hello."), fine]))
-        for said in ["hello", list] { await chat.say(said) }
-        #expect(chat.asked.count == 1 && chat.hands?.tasks == [list] && chat.screen.reply == "Done.")
-        // Nothing of the user's is in a file that is empty.
-        let other = try Chat(ScriptedLLM(.claude))
-        try Data(" \n".utf8).write(to: other.brain.meFile)
-        await other.say("open my list")
-        #expect(other.hands?.tasks == ["open my list"])
+    /// "Now write that down" speaks of what was said before, and his hands were not there.
+    @Test func theyLearnWhatWasSaidLast() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.says("One."), .says("Milk and \"eggs\".")]))
+        chat.hands?.commands = ["next tab": "Done."]
+        chat.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Wrote it down."]), HandsOutcome(state: .failed, error: "No.")]
+        for said in ["first", "what do I need?", "next tab", "Open Notes and write that down", "click it again", "open Mail for me"] { await chat.say(said) }
+        #expect(chat.hands?.tasks == ["Open Notes and write that down", "click it again", "open Mail for me"])
+        #expect(chat.hands?.before[0] == """
+            - The user: "first"
+            - You: "One."
+            - The user: "what do I need?"
+            - You: "Milk and \\"eggs\\"."
+            - The user: "next tab"
+            - You: "OK."
+            """)
+        #expect(chat.hands?.before[2].hasSuffix("""
+            - The user: "Open Notes and write that down"
+            - You: "Wrote it down."
+            - The user: "click it again"
+            - You: "(that failed)"
+            """) == true)
+        // A long answer is cut at its beginning, and what the chat's own model asks for says what it means itself.
+        let long = try Chat(ScriptedLLM(.claude, [.says(String(repeating: "a", count: 9000)), .calls("", useComputer("write it")), .says("Yes.")]))
+        for said in ["tell me everything", "open Notes and write it", "and send it to her"] { await long.say(said) }
+        #expect(long.hands?.before.map(\.count) == [6000, 0])
+    }
+
+    /// A model that does not stream is not believed at once: he is asked whether it is so, as after an answer of the chat.
+    @Test func whatTheHandsClaimIsCheckedWhereItCanBe() async throws {
+        let says = ScriptedLLM.Step.verdict(#"{"claim": "sent the draft", "denied": false}"#)
+        let chat = try Chat(ScriptedLLM(.gemini, [says, .verdict(#"{"shown": true}"#), says, .verdict(#"{"shown": false}"#)]))
+        chat.hands?.outcomes = Array(repeating: HandsOutcome(state: .done, actions: ["Opening Mail"], notes: ["I sent it."]), count: 2)
+        await chat.say("open Mail and send the draft")
+        #expect(chat.screen.reply == "I sent it.")
+        await chat.say("open Mail and send the other draft")
+        #expect(chat.screen.reply == "I can't confirm this. What I really did: Opening Mail. My answer was: “I sent it.”")
+        #expect(chat.checks.count == 4 && chat.asked.isEmpty)
     }
 
     @Test func whatWentWrongIsToldAsItIs() async throws {

@@ -205,8 +205,10 @@ public struct HandsReply: Sendable, Equatable {
     func instant(_ text: String) async -> HandsReply?
     /// Do something on the Mac. Reports progress to the island itself, asks before anything
     /// consequential, never throws.
-    /// - Parameter asked: the user's own words: the task is a model's.
-    func run(task: String, asked: String) async -> HandsOutcome
+    /// - Parameters:
+    ///   - asked: the user's own words: the task is a model's.
+    ///   - before: what was said last, when the task is their words too and may speak of it.
+    func run(task: String, asked: String, before: String) async -> HandsOutcome
     /// Show the user where something is, or the way to it: they press, his hands only point. Otherwise like `run`.
     /// - Parameter saying: gets the words beside each ring as it comes up, to read them aloud.
     func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome

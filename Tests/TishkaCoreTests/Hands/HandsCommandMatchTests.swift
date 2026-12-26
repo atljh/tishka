@@ -96,15 +96,16 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
                      "close all the windows", "turn off Bluetooth", "scroll down until you see the comments", "Double-click the first file", "quit whatever is slow",
                      "открой Заметки и напиши список покупок", "Тишка, нажми на третью ссылку", "Включите Bluetooth", "закрой все окна", "перетащи файл отчёт в папку Работа",
                      "введи в форму адрес", "можешь открыть почту и ответить Ане"] {
-            #expect(InstantCommand.isForHands(said, more: true), "\(said)")
+            #expect(InstantCommand.isForHands(said, me: "I like tea."), "\(said)")
         }
-        for said in ["what should I open", "open source licences: which is best?", "find a flight to Berlin", "write to Ana", "select a name for the cat", "typewriters are fun",
+        for said in ["what should I open", "open the one that is cheaper?", "find a flight to Berlin", "write to Ana", "select a name for the cat", "typewriters are fun",
+                     "open source licences", "type of fish without bones", "press release for the launch", "close friends of Napoleon", "Close to a hundred people came",
                      "switch to English", "перейди на русский", "выбери имя коту", "выдели главное", "напиши Ане", "открытки к празднику", "нажмите ли вы это?", "hello", ""] {
-            #expect(!InstantCommand.isForHands(said, more: false), "\(said)")
+            #expect(!InstantCommand.isForHands(said, me: ""), "\(said)")
         }
-        // Who speaks of something that was said before, or of themselves, is understood by whoever knows of it.
-        for said in ["open it", "click that again", "type my address", "open the first one", "paste them there", "открой её", "закрой это", "введи мой адрес", "нажми туда же", "открой тот же файл"] {
-            #expect(InstantCommand.isForHands(said, more: false) && !InstantCommand.isForHands(said, more: true), "\(said)")
+        // What is the user's, and who somebody is, stands in the file about them, which only the chat's model reads.
+        for said in ["type my address", "Open Mail and write to Ana", "введи мой адрес", "открой Почту и напиши Ане", "открой наш сайт"] {
+            #expect(InstantCommand.isForHands(said, me: " \n") && !InstantCommand.isForHands(said, me: "I live in Lisbon. My sister is ana@x.com, Аня."), "\(said)")
         }
     }
 

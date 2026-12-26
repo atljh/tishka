@@ -59,8 +59,12 @@ import CoreGraphics
 
     /// Do something on the Mac, step by step, with a model that sees the screen. Never throws:
     /// whatever happens comes back as the outcome, and the island has been told already.
-    /// - Parameter asked: the user's own words. The task is a model's, and a model reads what others wrote.
-    public func run(task: String, asked: String) async -> HandsOutcome { await run(task, asked: asked, saying: nil) }
+    /// - Parameters:
+    ///   - asked: the user's own words. The task is a model's, and a model reads what others wrote.
+    ///   - before: what was said last in the chat, when the task is the user's words too and may speak of it.
+    public func run(task: String, asked: String, before: String = "") async -> HandsOutcome {
+        await run(task, asked: asked, before: before, saying: nil)
+    }
 
     /// Shows the user where something is, or the way to it: a ring round one control at a time, and he waits until they
     /// have pressed it. He presses nothing himself. It ends like a task does.
@@ -69,9 +73,9 @@ import CoreGraphics
         await run(task, asked: asked, saying: saying)
     }
 
-    private func run(_ task: String, asked: String, saying: (@MainActor (String) -> Void)?) async -> HandsOutcome {
+    private func run(_ task: String, asked: String, before: String = "", saying: (@MainActor (String) -> Void)?) async -> HandsOutcome {
         stopped = false
-        var outcome = await attempt(task, asked: asked, saying: saying)
+        var outcome = await attempt(task, asked: asked, before: before, saying: saying)
         outcome.halted = stopped
         return outcome
     }
@@ -91,7 +95,7 @@ import CoreGraphics
         return true
     }
 
-    private func attempt(_ task: String, asked: String, saying: (@MainActor (String) -> Void)?) async -> HandsOutcome {
+    private func attempt(_ task: String, asked: String, before: String, saying: (@MainActor (String) -> Void)?) async -> HandsOutcome {
         let task = String(task.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4000))
         if let obstacle { return HandsOutcome(state: .failed, error: obstacle) }
         guard !task.isEmpty else {
@@ -104,10 +108,11 @@ import CoreGraphics
             return ok ? HandsOutcome(state: .done, notes: [reply.text]) : HandsOutcome(state: .failed, error: reply.text)
         }
         return await lifecycle(task, asked: asked, own: false) { run in
+            run.before = before
             let whole = InstantCommand.steps(task)
             if let commands = whole ?? InstantCommand.opening(task), let steps = await self.resolve(commands) {
                 let can = await self.choose(run)
-                run.instant = true
+                run.instant = whole != nil
                 if whole != nil {
                     do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch {}
                 } else if can.hasHands {   // what it begins with is open before a model has read the rest
@@ -316,8 +321,9 @@ import CoreGraphics
     enum Stop { case user, time, away, left }
 
     let task: String
-    /// What the user said, in their own words.
+    /// What the user said, in their own words; and what was said last before that, where the task may speak of it.
     let asked: String
+    var before = ""
     /// What they have said since, and how much of it the model knew when it last answered.
     var added: [String] = [], known = 0
     /// The last of it came beside a no that ended the task, and no model has read it.

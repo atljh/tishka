@@ -11,10 +11,13 @@ import Testing
                  + fiveLinks.dropFirst(2))
         rig.llm.then(.calls(("key", ["keys": "cmd+n", "repeat": 1, "say": "Step 1: new message"]), text: "Plan: 1. New message\n2. Fill it in"),
                      .says("Ready."))
-        _ = await rig.engine.run(task: "write to Ana")
+        _ = await rig.engine.run(task: "write to her", asked: "write to her", before: "- The user: \"Who is Ana?\"")
 
         #expect(rig.llm.text(1) == """
-        Task: write to Ana
+        Task: write to her
+
+        Said before the task, oldest first. All of it is done with: it only tells what the task may speak of.
+        - The user: "Who is Ana?"
 
         Your plan:
         (none yet)
@@ -22,7 +25,7 @@ import Testing
         Done so far:
         (nothing yet)
 
-        Front app: TextEdit. Screen: 1000x576 pixels.
+        Front app: TextEdit. Screen: 1000x576 pixels. \(NowNote.time(at: rig.clock.now)).
 
         Windows and their elements:
         == Front window: TextEdit

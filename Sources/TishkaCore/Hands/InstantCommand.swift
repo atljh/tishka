@@ -47,22 +47,24 @@ public enum InstantCommand: Sendable, Equatable {
         return [.open(target)]
     }
 
-    /// Whether a sentence is for his hands beyond doubt, by the word it begins with. Not a question, and with `more` to know
-    /// than what the sentence says (what was said before, who the user is) not one that may speak of that.
-    static func isForHands(_ text: String, more: Bool) -> Bool {
+    /// Whether a sentence is for his hands beyond doubt, by the word it begins with. Not a question; and not one that speaks
+    /// of what the file about the user may tell, `me`: of something of theirs, or of somebody whose name stands in it.
+    static func isForHands(_ text: String, me: String) -> Bool {
         let t = MacCommand.asked(text)
-        return byHand.matches(t) && !t.contains("?") && !(more && known.matches(t))
+        guard byHand.matches(t), !t.contains("?") else { return false }
+        if me.allSatisfy(\.isWhitespace) { return true }
+        // In Russian a name ends differently from case to case.
+        let names = t.split { !$0.isLetter }.dropFirst().filter { $0.count > 2 && $0.first?.isUppercase == true }.map { String($0.dropLast()) }
+        return !theirs.matches(t) && !names.contains { me.localizedCaseInsensitiveContains($0) }
     }
     private static let byHand = HandsPattern(
-        #"^(?:open|launch|press|click|tap|(?:double|right|triple)[- ]click|type|scroll|close|quit|minimi[sz]e|maximi[sz]e|drag|paste"#
+        #"^(?!open[- ]source\b|type\s+of\b|press\s+(?:release|conference)|close\s+(?:to\b|friend|relative))"#
+            + #"(?:open|launch|press|click|tap|(?:double|right|triple)[- ]click|type|scroll|close|quit|minimi[sz]e|maximi[sz]e|drag|paste"#
             + #"|turn\s+(?:on|off)|enable|disable"#
             + #"|откр(?:ой|ыть)|запуст(?:и|ить)|наж(?:ми|ать)|жми|клик(?:ни|нуть)|щ[её]лкн(?:и|уть)|тапни|ткни|введи|ввести|(?:на|в)печата(?:й|ть)"#
             + #"|прокрути(?:ть)?|пролиста(?:й|ть)|листай|промота(?:й|ть)|закр(?:ой|ыть)|сверн(?:и|уть)|разверн(?:и|уть)|включи(?:ть)?|выключи(?:ть)?"#
             + #"|отключи(?:ть)?|перетащи(?:ть)?|встав(?:ь|ить))(?:те)?\s"#)
-    private static let known = HandsPattern(
-        #"\b(?:it|its|this|that|these|those|them|there|ones?|same|again|before|earlier|previous|my|mine|our"#
-            + #"|эт(?:о|от|а|у|и|ой|ого|ому|им|их)|т(?:от|а|у|о|е|ой|ого|ому|ех)|его|е[её]|их|ему|ей|им|него|не[её]|них|там|туда|оттуда|так(?:ой|ая|ую|ое|ие|же)"#
-            + #"|снова|опять|предыдущ\w+|мо(?:й|я|[её]|ю|и|его|ей|ему|им|их)|наш\w*|сво\w+)\b"#)
+    private static let theirs = HandsPattern(#"\b(?:my|mine|our|мо(?:й|я|[её]|ю|и|его|ей|ему|им|их)|наш\w*|сво\w+)\b"#)
 
     /// Whether what has been said so far is such a sentence already, so that nobody has to wait for more of it. Not where
     /// more of the same may follow, as in a text to type.
