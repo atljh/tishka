@@ -16,3 +16,12 @@ motion reduced: false GPU: Apple Paravirtual device
   69.01     4 -> after 8.0 s: {"shown": true} 
  159.25     nothing more comes from him
  159.25     it did not end; Esc twice
+ 223.15     the film: filmed 201.0 s, 12078558 bytes
+ 223.16     PASS list: filmed (filmed 201.0 s, 12078558 bytes)
+ 223.60     the text: 'Eggs\nХлеб\nСыр\nяблоки\n' | sent: []
+ 223.63     PASS list: it is done (Дописал в список хлеб, сыр и яблоки, каждый с новой строки.)
+ 223.71  == folder: “make a folder called Invoices in my Documents”
+ 226.96     before it: in front Finder | the keyboard is with None | in his own windows it is in None | his windows
+      Tishka  27  779,-1 42x29  alpha 1  Tishka
+ 227.16     the film begins
+ 228.17     the chat's field after 0.56 s, press 1
