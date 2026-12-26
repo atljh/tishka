@@ -57,6 +57,7 @@ import TishkaCore
         brain = Brain(llm: router, island: island)
         hands = Hands(island: island, llm: router, willAct: window.releaseKeyboard, stepAside: window.stepAside, isWriting: { window.isWriting })
         voice = Voice(island: island, settings: settings, chat: brain, llm: router)
+        voice.ahead = { [hands] in hands.ahead($0) }
         server = EventServer(mapper: hooks) { events in
             // A queue rather than a task for each: what happened first is shown first.
             DispatchQueue.main.async { MainActor.assumeIsolated { events.forEach { island.post(claude.heard($0)) } } }

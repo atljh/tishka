@@ -80,6 +80,21 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("take a screenshot and paste it", [key("cmd+ctrl+shift+3"), key("cmd+v")]), ("take a screenshot, open Notes and paste it", [key("cmd+ctrl+shift+3"), .open("Notes"), key("cmd+v")]),
         ("take a screenshot and copy it", [key("cmd+ctrl+shift+3")]), ("Сделай скриншот и сохрани.", [key("cmd+shift+3")]),
         ("сделай скриншот, открой Заметки и вставь", [key("cmd+ctrl+shift+3"), .open("Заметки"), key("cmd+v")]), ("take a screenshot and open Notes", [key("cmd+shift+3"), .open("Notes")]),
+        ("next song and volume 30", [.mac(.music(.next)), .mac(.sound(.level(30)))]), ("открой Заметки и сделай потише", [.open("Заметки"), .mac(.sound(.quieter))]),
+        ("Safari on the left and Notes on the right", [.open("Safari", whole: true), .mac(.place(.left)), .open("Notes", whole: true), .mac(.place(.right))]),
+        ("поставь Сафари слева, а Заметки справа", [.open("Сафари", whole: true), .mac(.place(.left)), .open("Заметки", whole: true), .mac(.place(.right))]),
+        ("Put Safari and Notes side by side.", [.open("Safari", whole: true), .mac(.place(.left)), .open("Notes", whole: true), .mac(.place(.right))]),
+        ("открой Сафари и Заметки рядом", [.open("Сафари", whole: true), .mac(.place(.left)), .open("Заметки", whole: true), .mac(.place(.right))]),
+        ("сафари слева заметки справа", [.open("сафари", whole: true), .mac(.place(.left)), .open("заметки", whole: true), .mac(.place(.right))]),
+        ("put Safari left and Notes right", nil), ("put Safari left and Notes to the right", [.open("Safari", whole: true), .mac(.place(.left)), .open("Notes", whole: true), .mac(.place(.right))]),
+        ("поставь рядом Сафари и Заметки", [.open("Сафари", whole: true), .mac(.place(.left)), .open("Заметки", whole: true), .mac(.place(.right))]),
+        ("Safari next to Notes", [.open("Safari", whole: true), .mac(.place(.left)), .open("Notes", whole: true), .mac(.place(.right))]),
+        ("click the button next to the price", [.press("the button next to the price")]), ("what is on the left", nil), ("кто слева", nil), ("the text on the left is wrong", nil),
+        ("open Safari and maximize it", [.open("Safari"), .mac(.place(.full))]), ("open Notes, then move it to the left and type hello", [.open("Notes"), .mac(.place(.left)), .type("hello", into: nil)]),
+        ("открой Заметки и разверни их", [.open("Заметки"), .mac(.place(.full))]), ("open Pages and make it bold", nil), ("открой Сафари на весь экран", nil),
+        ("open Keynote and play", nil), ("press Tab, next", [.press("Tab, next")]), ("open Zoom and mute", nil),   // for the app in front, if anything
+        ("pause and open Safari", [.mac(.music(.pause)), .open("Safari")]), ("разверни на весь экран", [.window("AXFullScreenButton")]),
+        ("next song and lock the screen", nil), ("press the button on the right", [.press("the button on the right")]), ("scroll to the left", nil), ("turn to the left", nil),
         ("new note", [.open("Notes"), key("cmd+n")]), ("Создай заметку", [.open("Notes"), key("cmd+n")]), ("новая заметка и напечатай молоко", [.open("Notes"), key("cmd+n"), .type("молоко", into: nil)]),
     ] as [(String, [InstantCommand]?)])
     func whatTakesSeveral(said: String, steps: [InstantCommand]?) {
@@ -88,7 +103,7 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
 
     @Test(arguments: [
         "quit", "open", "open Calendar and move standup to 3", "open my email to Ana", "send it", "open terminal in this folder", "press fn+f5",
-        "scroll sideways", "what is open", "reopen Safari", "next", "stop", "press it", "click this", "type my address", "type the password", "type it again",
+        "scroll sideways", "what is open", "reopen Safari", "stop", "press it", "click this", "type my address", "type the password", "type it again",
         "type today's date", "close the tab with the news", "copy the first paragraph", "undo the last three changes", "save it as a PDF",
         "открой почту и напиши Ане", "открой файл в редакторе", "ещё", "дальше", "more", "вкладка", "отмена", "нажми её", "нажми сюда", "напечатай мой адрес",
         "введи пароль", "напечатай текст этого письма", "закрой все окна, кроме этого", "скопируй первый абзац", "сохрани это в папку проекта",
@@ -163,6 +178,9 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("открой ютуб и найди там ёж", "https://www.youtube.com/results?search_query=%D1%91%D0%B6"), ("зайди в гугл, поищи ёж", "https://www.google.com/search?q=%D1%91%D0%B6"),
         // One word after it is no command here.
         ("google copy and paste", "https://www.google.com/search?q=copy%20and%20paste"), ("Google Maps", "Google Maps"),
+        // A side is one of the words there, and no place for a window.
+        ("google hotels next to the Eiffel Tower", "https://www.google.com/search?q=hotels%20next%20to%20the%20Eiffel%20Tower"), ("google pain on the left side", "https://www.google.com/search?q=pain%20on%20the%20left%20side"),
+        ("search YouTube for parking on the right", "https://www.youtube.com/results?search_query=parking%20on%20the%20right"), ("загугли ёж справа", "https://www.google.com/search?q=%D1%91%D0%B6%20%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%B0"),
         ("google things to do this weekend", "https://www.google.com/search?q=things%20to%20do%20this%20weekend"), ("google is it safe to eat", "https://www.google.com/search?q=is%20it%20safe%20to%20eat"),
         ("загугли этапы ёж", "https://www.google.com/search?q=%D1%8D%D1%82%D0%B0%D0%BF%D1%8B%20%D1%91%D0%B6"), ("search YouTube for My Way", "https://www.youtube.com/results?search_query=My%20Way"),
     ]) func whatIsSearchedForOnTheWeb(said: String, address: String) {
@@ -215,7 +233,7 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         #expect(InstantCommand.opening("Tishka, open example.com then read the news to me") == [.open("example.com")])
         #expect(InstantCommand.opening("open Mail, write a letter to Ana and send it") == [.open("Mail")] && InstantCommand.opening("Open the message and reply") == [.open("message", whole: true)])
         // One of theirs, whatever app is called so.
-        for said in ["Open the photo and rotate it", "Open the screenshot and then crop it", "открой фото и обрежь его"] { #expect(InstantCommand.opening(said) == nil, "\(said)") }
+        for said in ["Open the photo and rotate it", "Open the screenshot and then crop it", "открой фото и обрежь его", "Photos on the left, but nobody can see them"] { #expect(InstantCommand.opening(said) == nil, "\(said)") }
         for said in ["open Notes", "press Save and write a list", "find Notes and open it", "write a list, open Notes", "open my email to Ana and answer it", ""] {
             #expect(InstantCommand.opening(said) == nil || InstantCommand.opening(said) == [.open("my email")], "\(said)")
         }
@@ -226,7 +244,8 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         for whole in ["Open Safari", "next tab", "Нажми Сохранить", "открой Заметки и нажми ввод", "пауза", "lock the screen", "вниз"] {
             #expect(InstantCommand.isWhole(whole), "\(whole)")
         }
-        for more in ["google cats", "Open", "open Notes and", "open the", "press", "type hello", "напечатай привет", "открой Заметки и", "нажми на", "what is on my screen", ""] {
+        for more in ["google cats", "Open", "open Notes and", "open the", "press", "type hello", "напечатай привет", "открой Заметки и", "нажми на", "what is on my screen", "",
+                     "Safari on the left", "my back hurts on the right"] {
             #expect(!InstantCommand.isWhole(more), "\(more)")
         }
     }
@@ -260,6 +279,11 @@ private func inBrowser(_ text: String) -> InstantCommand { .inBrowser(try! KeyCo
         ("turn the sound off", .sound(.off)), ("sound off", .sound(.off)), ("sound on", .sound(.on)), ("turn the sound back on", .sound(.on)), ("без звука", .sound(.off)), ("сделай звук потише", .sound(.quieter)), ("volume fifty percent", .sound(.level(50))), ("half volume", .sound(.level(50))),
         ("громкость тридцать", .sound(.level(30))), ("звук на половину", .sound(.level(50))), ("громкость сто", .sound(.level(100))), ("громкость на пять", .sound(.level(5))), ("volume purple", nil),
         ("turn off the music", .music(.pause)), ("выключи музыку", .music(.pause)),
+        ("move the window to the left", .place(.left)), ("put it on the right side of the screen", nil), ("put the window on the right side of the screen", .place(.right)), ("snap left", .place(.left)), ("Top half.", .place(.top)),
+        ("maximize", .place(.full)), ("maximize the window", .place(.full)), ("center the window", .place(.center)), ("center the window on the screen", .place(.center)), ("передвинь окно правее", nil), ("отправь окно Лёве", nil), ("window left", .place(.left)),
+        ("окно влево", .place(.left)), ("поставь окно справа", .place(.right)), ("перемести окно в правую половину экрана", .place(.right)), ("левая половина", .place(.left)),
+        ("прижми окно к нижнему краю", .place(.bottom)), ("разверни окно", .place(.full)), ("окно по центру", .place(.center)), ("the window to the left is closed", nil), ("the window on the right", nil), ("it left", nil), ("его слева", nil), ("окно справа", nil), ("в правой половине", nil),
+        ("окно налево", .place(.left)), ("make it fill the screen", nil), ("make the window fill the screen", .place(.full)), ("center", nil), ("center it", nil), ("maximize it", nil), ("left", nil), ("слева", nil),
         ("bring the windows back", .desktop), ("верни окна", .desktop), ("show the desktop", .desktop), ("minimize everything", .desktop), ("hide all windows", .desktop), ("покажи рабочий стол", .desktop), ("сверни все окна", .desktop), ("сверни всё", .desktop),
         ("убавь громкость", .sound(.quieter)), ("выключи звук", .sound(.off)), ("верни звук", .sound(.on)), ("звук на 30", .sound(.level(30))),
         ("поставь громкость на 50 процентов", .sound(.level(50))), ("громкость на максимум", .sound(.level(100))),

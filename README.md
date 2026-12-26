@@ -180,7 +180,7 @@ allow it.
 | | What he does |
 |---|---|
 | **Chat** | Without a key he answers with Apple's on-device model (macOS 26 and later, with Apple Intelligence on), which can only talk. What he should know about you goes into `~/.tishka/me.md`, how he should talk into `soul.md`. |
-| **At once, with no model and no key** | "open Notes", "press Save", "type hello in the Search field", "scroll down", "close the window", and several of them in one sentence: "open Notes, press Command N and type milk". Also "press Tab three times", "second tab", "new note", "google cats in Sofia", "open YouTube", "open the Sound settings", "show the desktop", "volume 30", "dark mode", "next song", "lock the screen", "copy the text on screen", "what's on port 3000?" |
+| **At once, with no model and no key** | "open Notes", "press Save", "type hello in the Search field", "scroll down", "close the window", and several of them in one sentence: "open Notes, press Command N and type milk". Also "press Tab three times", "second tab", "new note", "google cats in Sofia", "open YouTube", "open the Sound settings", "Safari on the left and Notes on the right", "show the desktop", "volume 30", "dark mode", "next song", "lock the screen", "copy the text on screen", "what's on port 3000?" |
 | **Dictation** | Hold <kbd>fn</kbd> and speak: the text goes into any app, tidied up on the way if you like. |
 | **Your day** | The next meeting with its link, the song that is playing, a focus timer, and a word when the battery, the memory or the disk runs low, or it is time for bed. What you do not want can be switched off. |
 | **Awake while they work** | The Mac does not fall asleep by itself in the middle of a session, as long as its lid is open. |
@@ -235,7 +235,8 @@ command that lists its sessions, some 70 ms each time he asks.</sub>
 
 A click is the quick part. What takes time in a task of several steps is the model's thinking: Tishka shows it the screen
 and waits for an answer, while Skydive's [watches it as live video](https://openai.com/index/meet-skydive/) and begins
-before you have finished your sentence. How the two compare there nobody has measured.
+before you have finished your sentence. By then Tishka has only opened the app you named. How the two compare there nobody
+has measured.
 
 What else Skydive has and he does not: Windows, drawings and notes on the screen, a choice of speeds, and a company that
 tests it. <sub>Tishka has nothing to do with OpenAI. The right column is from its help pages, except where it links

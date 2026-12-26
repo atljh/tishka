@@ -54,11 +54,12 @@ import Testing
             - You: "(that failed)"
             """) == true)
         #expect(chat.hands?.before[2].contains("first") == false && chat.hands?.before[2].contains("eggs") == true, "three turns of the talk, and the commands beside them")
-        // A long answer is cut at its beginning, and what the chat's own model asks for says what it means itself.
-        let long = try Chat(ScriptedLLM(.claude, [.says(String(repeating: "a", count: 9000)), .calls("", useComputer("write it")), .says("Yes.")]))
-        long.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Wrote it."])]
-        for said in ["tell me everything", "open Notes and write it", "and send it to her"] { await long.say(said) }
-        #expect(long.hands?.before.map(\.count) == [6000, 0])
+        // A long answer is cut at its beginning. What the chat's own model asks for says what it means itself, unless the model
+        // only passes the user's words on.
+        let long = try Chat(ScriptedLLM(.claude, [.says(String(repeating: "a", count: 9000)), .calls("", useComputer("write it")), .says("Yes."), .calls("", useComputer("in Spanish, please"))]))
+        long.hands?.outcomes = Array(repeating: HandsOutcome(state: .done, notes: ["Wrote it."]), count: 3)
+        for said in ["tell me everything", "open Notes and write it", "and send it to her", "In Spanish, please."] { await long.say(said) }
+        #expect(long.hands?.before.map(\.count) == [6000, 0, 6000])
     }
 
     /// A model that does not stream is not believed at once: he is asked whether it is so, as after an answer of the chat.

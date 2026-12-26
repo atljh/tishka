@@ -348,6 +348,28 @@ final class AccessibilityReader: @unchecked Sendable {
         return values
     }
 
+    /// Puts the window in front of an app in its place on the screen that has most of it. false: there is none, or it stays where it was.
+    static func put(_ place: WindowPlace, windowOf pid: pid_t, on screens: [CGRect]) -> Bool {
+        let app = app(pid)
+        guard let window = element(copy(app, kAXFocusedWindowAttribute) ?? copy(app, kAXMainWindowAttribute)) else { return false }
+        // While an app is told that somebody reads its screen, its windows glide, and take no second word on the way.
+        let read = "AXEnhancedUserInterface" as CFString, isRead = copy(app, read as String) as? Bool == true
+        if isRead { AXUIElementSetAttributeValue(app, read, kCFBooleanFalse) }
+        defer { if isRead { AXUIElementSetAttributeValue(app, read, kCFBooleanTrue) } }
+        func now() -> CGRect? { copy(window, kAXPositionAttribute).flatMap { position in copy(window, kAXSizeAttribute).flatMap { frame(position, $0) } } }
+        func shared(_ screen: CGRect, _ frame: CGRect) -> CGFloat { let part = screen.intersection(frame); return part.width * part.height }
+        guard let was = now(), let screen = screens.max(by: { shared($0, was) < shared($1, was) }) else { return false }
+        var goal = place.frame(of: was, in: screen)
+        func size() { if let value = AXValueCreate(.cgSize, &goal.size) { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value) } }
+        size()
+        // Some keep a least size of their own: then it stands at the edge it was meant for, and not beyond it.
+        var origin = CGPoint(x: max(screen.minX, min(goal.minX, screen.maxX - (now()?.width ?? 0))), y: max(screen.minY, min(goal.minY, screen.maxY - (now()?.height ?? 0))))
+        guard let value = AXValueCreate(.cgPoint, &origin), AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, value) == .success else { return false }
+        size()   // where it stood there may not have been room for it
+        // One that fills the screen says yes to all of it, and does not move.
+        return now().map { abs($0.minX - origin.x) < 2 && abs($0.minY - origin.y) < 2 } == true
+    }
+
     private static func app(_ pid: pid_t) -> AXUIElement {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, timeout)

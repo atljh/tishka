@@ -224,13 +224,14 @@ import Testing
 
     /// "Delete" may be a button. Once it has turned out to be a key nobody looks for one again.
     @Test func aNameThatIsAKeyIsLookedForOnce() async {
-        let clock = LeapingClock(), rig = Rig(clock: clock)
+        let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
         rig.desktop.focus = HandsTarget(role: "AXTextArea", name: "Body", app: "TextEdit", value: "hello")
         #expect(await rig.tell("press End and press Delete 5 times") == "Done.")
         #expect(rig.desktop.inputs.compactMap(\.combo?.plain) == ["end"] + Array(repeating: "delete", count: 5) && clock.passed < 5000, "\(clock.passed)")
-        // A menu has a Delete as well, and there it is not meant.
-        rig.show([HandsElement(id: 1, role: "AXMenuItem", name: "Delete", frame: .zero)], windows: [HandsWindow(app: "TextEdit", front: true, menuBar: true)])
-        #expect(await rig.tell("press Delete") == "Done." && rig.desktop.inputs.count == 7 && rig.questions.isEmpty)
+        // Keys come in their order, so in a text none of them waits for the one before.
+        let begun = clock.passed
+        #expect(await rig.tell("press Delete 5 times") == "Done." && rig.desktop.inputs.count == 11 && rig.questions.isEmpty)
+        #expect(clock.passed - begun < 100, "\(clock.passed - begun)")
     }
 
     /// Not every Cyrillic letter has a Latin one, and a part of a name that only sounds like it says nothing.
@@ -238,6 +239,13 @@ import Testing
         let apps = ["Discord", "Obsidian", "Spotify", "Logi Options+", "Disk Utility", "Google Chrome"].map { ($0, $0) }
         #expect(["дискорд", "обсидиан", "спотифай", "гугл хром"].map { AppMatch.pick($0, among: apps) } == ["Discord", "Obsidian", "Spotify", "Google Chrome"])
         for said in ["Җырлар", "ҳисоб", "логи", "диск", "ѣ"] { #expect(AppMatch.pick(said, among: apps) == nil, "\(said)") }
+        // Where only the app's own name will do, a name that was heard is still never spelled quite right.
+        for (said, app) in [("текст эдит", "TextEdit"), ("телеграмм", "Telegram"), ("фигму", "Figma"), ("спотифай", "Spotify"), ("ворд", "Microsoft Word")] {
+            #expect(AppMatch.isCalled(said, "/Applications/\(app).app"), "\(said)")
+        }
+        for (said, app) in [("текст", "TextEdit"), ("заметку", "Notes"), ("note", "Notes"), ("text", "TextEdit"), ("логи", "Logi Options+")] {
+            #expect(!AppMatch.isCalled(said, "/Applications/\(app).app"), "\(said)")
+        }
     }
 
     @Test func anInstantKeyPassesTheGateToo() async {

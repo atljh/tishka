@@ -14,6 +14,8 @@ public enum InstantCommand: Sendable, Equatable {
     case window(String)
     /// Word for word: into the field of that name, or into what has the keyboard.
     case type(String, into: String?)
+    /// What the Mac does by itself, in a row with others: "next song and volume 30".
+    case mac(MacCommand)
     /// Word for word into the search field that ⌘F has just brought up, and nowhere else.
     case seek(String)
     /// A key that brings up a tab or loads the page again. Elsewhere the same one answers a mail or fills the cells of a table.
@@ -26,6 +28,9 @@ public enum InstantCommand: Sendable, Equatable {
         default: false
         }
     }
+    var byMac: MacCommand? { if case .mac(let command) = self { command } else { nil } }
+    /// It moves a window, and that takes a permission and the right one in front.
+    var places: Bool { if case .mac(.place) = self { true } else { false } }
 
     /// A sentence that is nothing but such commands, one after the other: "open Notes and press cmd+n". nil: it is none, or
     /// only a part of it is one ("open Calendar and move standup to 3"), and that is for a model.
@@ -40,7 +45,8 @@ public enum InstantCommand: Sendable, Equatable {
         for first in starts.indices.reversed() {
             for last in first..<ends.count where after[first] == nil {
                 let said = String(text[starts[first]..<ends[last]])
-                guard let rest = after[last + 1], let these = match(said) else { continue }
+                // Behind something else "play" and "next" are for the app that is in front by then: "open Keynote and play".
+                guard let rest = after[last + 1], first == 0 || !alone.matches(MacCommand.bare(said)), let these = match(said) else { continue }
                 // "Google copy and paste", "type go up and down": a text that nothing ends goes on, unless they plainly say what to do.
                 if last + 1 < ends.count, isOpen(said, these[these.count - 1]), !plainly.matches(String(text[starts[last + 1]..<ends[last + 1]])) { continue }
                 after[first] = these + rest
@@ -62,6 +68,7 @@ public enum InstantCommand: Sendable, Equatable {
         default: false
         }
     }
+    private static let alone = HandsPattern(#"^(?:play|resume|next|skip|previous|pause|(?:un)?mute|играй|продолжи|воспроизведи|пауза|пропусти|(?:следующ|предыдущ)\w+)$"#)
     private static let direction = HandsPattern(#"\b(?:up|down|left|right|вверх|вниз|влево|вправо)$"#)
     private static let plainly = HandsPattern(
         #"^(?:(?:please|now|пожалуйста|теперь),?\s+)*(?:(?:save|undo|redo|сохрани|энтер|интер)\b|(?:press|click|tap|hit|choose|select|open|launch|switch|go to|close|quit|exit|scroll"#
@@ -82,15 +89,22 @@ public enum InstantCommand: Sendable, Equatable {
 
     /// What a sentence opens before it goes on with something that takes a model: "open Notes and write a list". Not "open
     /// the photo and crop it": that is one of their photos, whatever app is called so. An address and a path are what they are.
-    static func opening(_ text: String) -> [InstantCommand]? {
+    /// And "Photos on the left, but nobody sees them" may be talk about a page.
+    /// - Parameter soFar: more is still being said, and "open the photos and send" may go on with "them".
+    static func opening(_ text: String, soFar: Bool = false) -> [InstantCommand]? {
         let text = MacCommand.asked(text)
         guard let cut = joint.ranges(in: text).first, let first = match(String(text[..<cut.lowerBound])), case .open(let place, _)? = first.first,
-              sought(place) == nil, place.contains(where: { "./".contains($0) }) || !doneToIt.matches(String(text[cut.upperBound...])) else { return nil }
+              !first.contains(where: \.places), sought(place) == nil,
+              place.contains(where: { "./".contains($0) }) || !(soFar ? mayBeDoneToIt : doneToIt).matches(String(text[cut.upperBound...])) else { return nil }
         return first
     }
     /// "Write it" speaks of something that was said before.
-    private static let doneToIt = HandsPattern(
-        #"^(?:(?:and|then|и|затем|потом)\s+)*(?!write|type|put|note|paste|add|enter|(?:за|на|в)пиши|добавь|вставь|внеси)\S+\s+(?:it|them|его|е[её]|их)\b"#)
+    private static let done = #"^(?:(?:and|then|и|затем|потом)\s+)*(?!write|type|put|note|paste|add|enter|(?:за|на|в)пиши|добавь|вставь|внеси)\S+"#
+    private static let doneToIt = HandsPattern(done + #"\s+(?:it|them|его|е[её]|их)\b"#), mayBeDoneToIt = HandsPattern(done + #"(?:\s*$|\s+(?:it|them|его|е[её]|их)\b)"#)
+
+    /// From when on what it opens first can be opened while the rest is still being said. 1: however it goes on. 2: and none of
+    /// it takes a model, so far.
+    static func begun(_ text: String) -> Int { opening(text, soFar: true) == nil ? 0 : steps(text) == nil ? 1 : 2 }
 
     /// Whether a sentence is for his hands beyond doubt, by what it begins with: a press, or something that only a computer has.
     /// "Close enough" is none, and what is wrongly taken for one gets no answer from the chat.
@@ -138,7 +152,7 @@ public enum InstantCommand: Sendable, Equatable {
         if MacCommand.match(text) != nil { return true }
         return !goesOn.matches(MacCommand.bare(text)) && steps(text)?.allSatisfy {
             switch $0 {
-            case .type, .seek: false
+            case .type, .seek, .mac(.place): false   // "my back hurts on the right" is made like "Safari on the right"
             case .open(let place, _): sought(place) == nil
             default: true
             }
@@ -146,14 +160,33 @@ public enum InstantCommand: Sendable, Equatable {
     }
     private static let goesOn = HandsPattern(#"\b(?:and|then|or|the|an?|to|on|in|и|а|или|затем|потом|в|во|на|с|по)$"#)
 
-    /// One of them, or a few words that take several: "press Tab three times", "new note".
+    /// One of them, or a few words that take several: "press Tab three times", "new note", "Safari on the left".
     static func match(_ text: String) -> [InstantCommand]? {
         let t = MacCommand.bare(text)
         if newNote.matches(t) { return [.open("Notes"), shortcut(.command, "n")] }
         if let what = onPage.groups(t)?.dropFirst().compactMap({ $0 }).first { return sought(onPage: what).map { [shortcut(.command, "f"), .seek($0)] } }
-        guard let m = again.groups(t), let one = m[1].flatMap(one), one.canRepeat else { return one(text).map { [$0] } }
+        if let command = MacCommand.match(text), command.joins { return [.mac(command)] }
+        if let place = search(t) { return [.open(place)] }   // "google hotels next to the station"
+        if let m = itsWindow.groups(t)?.dropFirst().compactMap({ $0 }), let open = one(m[0]), open.bringsWindow,
+           let place = MacCommand.match("\(m[1]) window\(m[2])") ?? MacCommand.match("\(m[1]) окно\(m[2])"), case .place = place { return [open, .mac(place)] }
+        if let m = aside.groups(t)?.dropFirst().compactMap({ $0 }), let side = WindowPlace(said: m[1]), !isThing(m[0]),
+           let more = m.count < 3 ? [] : match(m[2]) {   // nobody hears a comma between them
+            return [.open(m[0], whole: true), .mac(.place(side))] + more   // "the text on the left" is not TextEdit
+        }
+        if let m = beside.groups(t)?.dropFirst().compactMap({ $0 }) {
+            return [.open(m[0], whole: true), .mac(.place(.left)), .open(m[1], whole: true), .mac(.place(.right))]
+        }
+        guard let m = again.groups(t), let one = m[1].flatMap(one), one.canRepeat else { return one(text).map { [$0] } ?? window(of: t) }
         let times = m[2].map { SpokenName.number($0) ?? 0 } ?? (m[3] == nil ? 3 : 2)
         return (1...20).contains(times) ? Array(repeating: one, count: times) : nil
+    }
+    /// An opening, and ⌘N: behind them "it" is the window.
+    var bringsWindow: Bool {
+        switch self {
+        case .open: true
+        case .key(let combo): combo.key == "n" && combo.modifiers.contains(.command)
+        default: false
+        }
     }
     private var canRepeat: Bool {
         switch self {
@@ -163,6 +196,38 @@ public enum InstantCommand: Sendable, Equatable {
     }
     private static let again = HandsPattern(#"^(.+?)\s+(?:(\S+)\s+(?:times|раза?)|(twice|дважды)|thrice|трижды)$"#)
     private static let newNote = HandsPattern(#"^(?:(?:make |create |start )?(?:a )?new note|(?:make|create|start) a note|нов(?:ая|ую) заметк[ау]|(?:создай|сделай|начни|добавь) (?:новую )?заметку)$"#)
+
+    /// Whatever may be told of a window, with the name of an app in its place: "maximize Safari", «поставь Сафари по центру».
+    private static func window(of t: String) -> [InstantCommand]? {
+        let words = t.split(separator: " ").map(String.init)
+        guard words.count > 1, moving.matches(words[0]) else { return nil }
+        let it = words[0].unicodeScalars.allSatisfy(\.isASCII) ? "window" : "окно", from = words[1].lowercased() == "the" ? 2 : 1
+        for end in from + 1..<max(from + 1, min(words.count, from + 3) + 1) {
+            guard case .place(let place)? = MacCommand.match(([words[0], it] + words[end...]).joined(separator: " ")) else { continue }
+            let name = words[from..<end].joined(separator: " ")
+            return isThing(name) ? nil : [.open(name, whole: true), .mac(.place(place))]
+        }
+        return nil
+    }
+    private static let moving = HandsPattern(#"^(?:put|move|place|snap|tile|send|push|make|maximi[sz]e|cent(?:er|re)|поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести|разверни|раскрой)$"#)
+    /// «Фото слева» is a photo at least as often as the app.
+    private static func isThing(_ name: String) -> Bool { AppMatch.pointing.contains(name.lowercased()) || name.lowercased() == "фото" }
+
+    /// An app and where its window goes. "Press the button on the right" names no app, "what is on the left" is a question, and
+    /// "the word on the left" is one of the things on the screen.
+    private static let aside = HandsPattern(
+        #"^\#(named.en)(?!(?:(?:open|show) )?the\b)(?:(?:open|show) )?"#
+            + #"(?:(?:put|move|place|snap|tile|send|push) (?:the )?(.+?) (?:(?:to|on|at) the )?|(.+?) (?:to|on|at) the )(left|right|top|bottom)(?: (?:half|side))?(?: of the screen)?(?:,? (?:and )?(.+))?$"#
+            + #"|^\#(named.ru)(?:(?:поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести|размести|открой|покажи) )?(.+?) (слева|справа|сверху|снизу|влево|вправо|налево|направо)(?:,? (?:(?:а|и) )?(.+))?$"#)
+    private static let beside = HandsPattern(
+        #"^\#(named.en)(?:(?:put|open|show|place|tile|arrange) )?(?:(.+?) and (.+?) side by side|(.+?) next to (.+))$|^split (?:the )?screen (?:between |with )?(.+?) and (.+)$"#
+            + #"|^\#(named.ru)(?:(?:открой|поставь|покажи|размести|расположи) )?(?:(.+?) и (.+?) (?:рядом|бок о бок)|рядом (.+?) и (.+))$"#)
+    /// "Move it to the left" may be about a picture in a document. Behind "open Notes" it is the window.
+    private static let itsWindow = HandsPattern(
+        #"^(.+?),? (?:(?:and|then) )+((?:put|move|place|snap|tile|send|push|make)|maximi[sz]e|cent(?:er|re)) it(| .+)$"#
+            + #"|^(.+?),? (?:(?:и|потом|затем) )+(поставь|перемести|передвинь|сдвинь|подвинь|двигай|прижми|отправь|помести|разверни|раскрой) (?:его|е[её]|их)(| .+)$"#)
+    private static let named = (en: #"(?!(?:press|click|tap|hit|choose|select|type|write|scroll|look|go|turn|align|compare|what|who|which|where|it|is)\b)"#,
+                                ru: #"(?!(?:наж|жм|клик|щ[её]лк|тапн|ткн|выб|введ|напеч|напиш|прокр|лист|посм|повер|срав|ид|что|кто|как|где|это)\w*)"#)
 
     /// Only where words are meant: "find the cheapest one on this page" takes a model.
     private static let onPage = HandsPattern(
@@ -337,8 +402,8 @@ public enum InstantCommand: Sendable, Equatable {
         (#"(?:open )?(?:a )?new window|(?:(?:открой|создай) )?новое окно"#, shortcut(.command, "n")),
         (#"close (?:the |this )?(?:current )?window|закр(?:ой|ыть) (?:это |текущее )?окно"#, .window("AXCloseButton")),
         (#"minimi[sz]e(?: (?:the |this )?(?:current )?window)?|сверни(?:ть)?(?: (?:это |текущее )?окно)?"#, .window("AXMinimizeButton")),
-        (#"(?:(?:enter|exit|leave|toggle|go|make (?:it|(?:the|this) window)) )?full ?screen(?: mode)?|maximi[sz]e(?: (?:the |this )?window)?|(?:включи )?полноэкранный режим"#
-            + #"|(?:(?:разверни|раскрой) )?(?:окно )?(?:(?:на|во) весь|(?:на )?полный) экран|разверни(?: (?:это )?окно)?|выйди из (?:полноэкранного режима|полного экрана)"#,
+        (#"(?:(?:enter|exit|leave|toggle|go|make (?:it|(?:the|this) window)) )?full ?screen(?: mode)?|(?:включи )?полноэкранный режим"#
+            + #"|(?:(?:разверни|раскрой) )?(?:окно )?(?:(?:на|во) весь|(?:на )?полный) экран|выйди из (?:полноэкранного режима|полного экрана)"#,
          .window("AXFullScreenButton")),
         (#"mission control|show (?:me )?all (?:(?:the|my|open) )*windows|покажи все (?:открытые )?окна"#, .open("Mission Control")),
         (#"(?:go )?back|(?:(?:вернись|перейди|иди) )?назад"#, shortcut(.command, "[")),

@@ -421,6 +421,16 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     func setDesktopIcons(shown: Bool) async throws { try note("icons \(shown)") }
     var volume: Int? = 40
     func showDesktop() { calls.append("desktop") }
+    /// How often there is no window yet.
+    var windowless = 0
+    /// Runs each time a window is to be put somewhere.
+    var whilePlacing: (WindowPlace) -> Void = { _ in }
+    func placeWindow(_ place: WindowPlace) async -> Bool {
+        whilePlacing(place)
+        windowless -= 1
+        if windowless < 0 { calls.append("window \(place)") }
+        return windowless < 0
+    }
     func setSound(_ sound: MacCommand.Sound) async throws -> Int? { try note("sound \(sound)"); return volume }
     /// Each call takes the next list; the last one repeats.
     func listeners(on port: Int) async throws -> [PortListener] {

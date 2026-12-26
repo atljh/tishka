@@ -87,6 +87,77 @@ import Testing
         #expect(rig.sent == ["Open Notes and press command N."] && rig.sessions.count == 1)
     }
 
+    /// What a sentence begins with need not wait for its end.
+    @Test func anAppIsOpenedWhileTheRestIsStillBeingSaid() async {
+        let rig = await VoiceRig.listening()
+        rig.transcripts = [.success("Open Notes and write a list."), .success("Open Mail and read it to me.")]
+        rig.quiet(0.3)
+        rig.speech(1)
+        for words in ["Open Notes", "Open Notes and"] { rig.partial?(words) }
+        #expect(rig.begun.isEmpty, "Notes may still be Notes Exporter")
+        for words in ["Open Notes and write", "Open Notes and write a", "Open Notes and write a list"] { rig.partial?(words) }
+        #expect(rig.begun == ["Open Notes and write"] && rig.sent.isEmpty)
+        rig.quiet(1.2)
+        await rig.settle()
+        #expect(rig.sent == ["Open Notes and write a list."])
+        rig.speech(1)
+        rig.partial?("Open Mail and read it")
+        #expect(rig.begun.count == 1, "he is busy with the first")
+    }
+
+    /// Where no model has hands it may be opened only once all of it are commands, and the hands are asked again then.
+    @Test func theHandsAreAskedAgainOnceItIsAWholeCommand() async {
+        let rig = await VoiceRig.listening()
+        rig.quiet(0.3)
+        rig.speech(1)
+        for words in ["Open Notes and", "Open Notes and type", "Open Notes and type hello", "Open Notes and type hello there"] { rig.partial?(words) }
+        #expect(rig.begun == ["Open Notes and type", "Open Notes and type hello"])
+    }
+
+    /// Nothing of a voice that is too soft or too short is sent. So nothing is opened for it either.
+    @Test func whatIsNotHeardOpensNothing() async {
+        let rig = await VoiceRig.listening()
+        rig.transcripts = [.success("Open Notes and write a list.")]
+        rig.quiet(2)
+        rig.frames(3, rms: 0.05)   // 0.2 s of it stand out from the room
+        rig.partial?("Open Notes and write a list")
+        rig.quiet(7)
+        await rig.settle()
+        #expect(rig.sent.isEmpty && rig.begun.isEmpty)
+    }
+
+    /// The first sentence is still becoming text, and it is meant for the app that is in front.
+    @Test func oneSentenceComesAfterTheOther() async {
+        let rig = await VoiceRig.listening()
+        rig.transcripts = [.success("Press Save."), .success("Open Mail and write to Ana.")]
+        rig.slowTranscripts = true
+        rig.quiet(0.3)
+        rig.speech(1)
+        rig.partial?("Press Save")
+        rig.quiet(0.6)
+        rig.speech(1)
+        rig.partial?("Open Mail and write")
+        #expect(rig.sent.isEmpty && rig.begun.isEmpty, "Mail would come forward, and Save be pressed there")
+        rig.sessions.forEach { $0.deliver() }
+        await rig.settle()
+    }
+
+    /// "My back hurts on the right" is made like "Safari on the right", and half a second is a breath.
+    @Test(arguments: ["My back hurts on the right", "I live next to the station", "У меня болит спина справа", "Мама и папа рядом"])
+    func whoOnlyTalksIsHeardOut(said: String) async {
+        let rig = await VoiceRig.listening()
+        rig.transcripts = [.success(said)]
+        rig.quiet(0.3)
+        rig.speech(1)
+        rig.partial?(said)
+        rig.quiet(0.6)
+        await rig.settle()
+        #expect(rig.sent.isEmpty)
+        rig.quiet(0.6)
+        await rig.settle()
+        #expect(rig.sent == [said])
+    }
+
     @Test(arguments: [8, 92, 93, 94, 95, 187, 1000])
     func nothingIsTranscribedUntilSomebodyTalks(silentFrames: Int) async {
         // Listening once began afresh every six seconds, and lost what was being said just then.
