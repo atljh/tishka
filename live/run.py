@@ -2341,6 +2341,11 @@ def a_reminder():
     picture("reminder-time")
     check(f"a reminder: and so does the time, by “{name}”", state == "done" and until(lambda: holds("10:00"), 5), (state, ms, fields()))
     figure(f"“press {name} and type 10:00 AM and press enter”", ms, "ms")
+    # ⌘N makes a reminder and no window: the one that is there stays where it is.
+    frames = lambda: [w.frame for w in windows("Reminders") if w.layer == "0"]
+    was = frames()
+    _, state, ms, _ = command("new window and move it to the right", seconds=25)
+    check("a reminder: no new window came up, and the old one was not moved", state != "done" and frames() == was, (state, ms, was, frames(), island()[-200:].replace("\n", " / ")))
     close("Reminders")
 
 
@@ -2421,6 +2426,39 @@ def side_by_side():
     if (frame("TextEdit") or full)[2] >= width(): user("key", "ctrl+cmd+f"); nap(3)
     note("   out of it:", frame("TextEdit"))
     user("place", "TextEdit", *was)
+
+
+def in_russian():
+    """As it is dictated: no commas, the letters of a shortcut as they sound, and Russian names for what stands there in English."""
+    note("== in Russian, on a Mac in English")
+    ready("TextEdit")
+    says = lambda: " / ".join(re.findall(r"AXStaticText/- title=.*? value=(.*?) @", island())[-2:])
+    def told(words, good, what):
+        _, state, ms, _ = command(words, seconds=25)
+        ok = until(good, 8)
+        check(f"in Russian: «{words}» {what}", state == "done" and ok, (state, ms, user("front"), text()[-60:], says()))
+        figure(f"«{words}»", ms, "ms")
+        picture(f"russian-{len(figures)}")
+    has = lambda name: user("find", "TextEdit", "AXButton", name, quiet=True)
+    count = lambda: len([w for w in windows("TextEdit") if w.layer == "0"])
+    was = count()
+    told("создай новый напечатать молоко и хлеб", lambda: count() > was and text() == "молоко и хлеб", "makes a document and writes in it")
+    told("нажми энтер напечатай сыр", lambda: text() == "молоко и хлеб\nсыр", "goes to the next line")
+    told("команд цэ", lambda: True, "is a shortcut")
+    told("команд эф", lambda: has("Done"), "opens the bar that finds")
+    told("нажми готово", lambda: not has("Done"), "presses Done")
+    told("сотри всё", lambda: text() == "", "empties the document")
+    shown = count()
+    told("сверни текст эдит", lambda: count() == shown - 1, "puts its window into the Dock")
+    subprocess.run(["open", "-a", "TextEdit"]); nap(2)
+    ready("TextEdit")
+    user("key", "cmd+w"); nap(1)
+    if has("Delete"): user("press", "TextEdit", "AXButton", "Delete"); nap(1)
+    address = lambda: next((l.strip()[:200] for l in (user("tree", "Safari", 12, quiet=True) or "").splitlines() if "google.com/" in l), "")
+    told("открой сафари найди рецепт борща", lambda: user("front") == "Safari" and address(), "searches in Safari")
+    note("   its address:", address())
+    told("закрой вкладку в сафари", lambda: not address(), "closes the tab")
+    ready("TextEdit")
 
 
 def quits():
