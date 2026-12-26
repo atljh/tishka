@@ -42,7 +42,27 @@ func short(_ e: AXUIElement?) -> String {
     if let v = copy(e, kAXSelectedTextRangeAttribute) { var r = CFRange(); AXValueGetValue(v as! AXValue, .cfRange, &r); range = "\(r.location),\(r.length)" }
     return "\(string(e, kAXRoleAttribute) ?? "?") “\(string(e, kAXTitleAttribute) ?? "")|\(string(e, kAXDescriptionAttribute) ?? "")|\(string(e, kAXPlaceholderValueAttribute) ?? "")” value “\(string(e, kAXValueAttribute) ?? "nil")” chars \(copy(e, kAXNumberOfCharactersAttribute).map { "\($0)" } ?? "none") range \(range)"
 }
+/// Every field in the windows of an app, and what its value is said to be: the text, or the code of an error.
+func codes(_ e: AXUIElement, _ depth: Int = 0) {
+    guard depth < 40 else { return }
+    let role = string(e, kAXRoleAttribute) ?? ""
+    if ["AXTextField", "AXTextArea", "AXComboBox"].contains(role) {
+        var result: CFArray?
+        let all = AXUIElementCopyMultipleAttributeValues(e, [kAXRoleAttribute, kAXValueAttribute, kAXSelectedTextRangeAttribute] as CFArray, [], &result)
+        let said = (result as? [Any] ?? []).dropFirst().map { any -> String in
+            if let text = any as? String { return "“\(text.prefix(30))”" }
+            let value = any as CFTypeRef
+            guard CFGetTypeID(value) == AXValueGetTypeID() else { return "something else" }
+            var error = AXError.success
+            if AXValueGetType(value as! AXValue) == .axError, AXValueGetValue(value as! AXValue, .axError, &error) { return "error \(error.rawValue)" }
+            return "a range"
+        }
+        print("  ", role, [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute, kAXIdentifierAttribute].compactMap { string(e, $0) }.filter { !$0.isEmpty }.joined(separator: "|").prefix(70), "->", all.rawValue, said.joined(separator: ", "))
+    }
+    for child in copy(e, kAXChildrenAttribute) as? [AXUIElement] ?? [] where string(child, kAXRoleAttribute) != "AXMenuBar" { codes(child, depth + 1) }
+}
 switch arg(1) {
+case "codes": let it = app(arg(2)); _ = string(it, kAXRoleAttribute); codes(it)
 case "about": print(about(need()))
 case "short": print(short(need()))
 case "has": print(short(has())); if let e = has() { print("     ", about(e)) }
