@@ -46,8 +46,8 @@ public enum InstantCommand: Sendable, Equatable {
     /// What a sentence opens before it goes on with something that takes a model: "open Notes and write a list".
     static func opening(_ text: String) -> [InstantCommand]? {
         let text = MacCommand.asked(text)
-        guard let cut = joint.ranges(in: text).first, case .open(let target)? = match(String(text[..<cut.lowerBound])) else { return nil }
-        return [.open(target)]
+        guard let cut = joint.ranges(in: text).first, let first = match(String(text[..<cut.lowerBound])), case .open(let place)? = first.first, sought(place) == nil else { return nil }
+        return first
     }
 
     /// Whether a sentence is for his hands beyond doubt, by the word it begins with. Not a question; and not one that speaks
