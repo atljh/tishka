@@ -116,7 +116,7 @@ enum RiskRules {
         guard isText(target) else { return press(target, question).or(button ?? .ask(question)) }
         let doing = typed.map(typing) ?? "press Return in"
         // What is typed may go on from what stands there, or take its place: an address bar has to hold one of the two.
-        let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question) }
+        let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question, own) }
         let field: Verdict = bar && target.value?.isEmpty != (typed != nil) ? .ask(question)
             : (bar || own && target.role != "AXTextArea") && target.value != nil && !opens.contains(nil) ? .allow
             : .decide(description: "\(doing) \(described(target))", fallback: question)
@@ -132,13 +132,14 @@ enum RiskRules {
 
     /// A browser looks words up and opens an address. What its bar is called depends on the browser and the language, so every
     /// field of one line is judged by what stands in it: the name can only make that stricter.
+    /// - Parameter own: the user said to open it, and may open any page.
     /// - Returns: nil when it may be an address and may be none, such as "ana@example.com", or whatever stands in an address
     ///   bar that does not say.
-    private static func opening(_ field: HandsTarget, _ text: String?, _ question: String) -> Verdict? {
+    private static func opening(_ field: HandsTarget, _ text: String?, _ question: String, _ own: Bool = false) -> Verdict? {
         guard let line = text?.trimmingCharacters(in: .whitespacesAndNewlines) else { return isAddress(field) ? nil : .allow }
         // Browsers take "%2E", and every other character that looks like a dot, for a dot.
         if field.role == "AXTextArea" || line.isEmpty || words.matches(line.precomposedStringWithCompatibilityMapping) { return .allow }
-        if webAddress.matches(line) { return OpenRules.link(line.contains("://") ? line : "https://" + line) }
+        if webAddress.matches(line) { return own ? .allow : OpenRules.link(line.contains("://") ? line : "https://" + line) }
         return bareScheme.matches(line) || isAddress(field) ? .ask(question) : nil   // `javascript:` runs in the page
     }
     /// Also a date, a time and a price. A bare number can be a host too, but with nothing behind it that carries nothing away.

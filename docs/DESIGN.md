@@ -622,7 +622,7 @@ them, those in the background included, by their names.
     part as if it were the whole.
   - *The user's own command in so many words* ("press cmd+s", "quit Mail") needs no second yes, unless the key pastes or
     runs something in the places above, or quits, logs out or deletes, or the file or app he wants opened is none of the
-    free ones. Nor does a button he has named, whatever it does: that is his to know. It asks all the same where its name
+    free ones. A Return in an address bar opens a plain web address without one, as "open example.com" does. Nor does a button he has named, whatever it does: that is his to know. It asks all the same where its name
     says that it sends, pays, deletes, replies or signs in, because the voice may be anybody's; where it is a program or a
     link that leads to another app; in the system's own dialogs; and in the places where a key can run something also if it
     says "OK", "Run" or "Allow". Where the fast model would be asked, he is.

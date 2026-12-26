@@ -267,6 +267,10 @@ import Testing
                     "evil.example\\@good.example", "4711@evil.example", "16909060/4711", "16909060?4711", "4711@16909060", "evil\t.example",
                     "javascript:alert(document.cookie)", "data:text/html,x", "file:///etc/hosts", "chrome://settings/reset", "good.example\nevil.example"] {
             #expect(enter(odd) == .ask("Press Return in “Address and search bar” in Chrome? It says \(odd.jsonQuoted)."), "\(odd)")
+            #expect(question(check(key("Return"), bar(odd), own: true)) != nil, "\(odd): the user's own word")
+        }
+        for address in ["https://example.com", "example.com/a?b=c", "127.0.0.1:8080/x.html"] {
+            #expect(check(key("Return"), bar(address), own: true) == .allow, "\(address): the user's own word opens it, as \"open \(address)\" does")
         }
         #expect(question(enter("")) != nil && question(enter(nil))?.contains("I can't read what stands there") == true)
         // Typed with its line break: judged the same way in an empty bar. In any other, nobody knows what becomes of what stands there.
