@@ -178,3 +178,5 @@ Paper cups, a hundred
 1455.26     43 -> after 8.0 s: {"claim": "Wrote Ada Lovelace's birth date in your note", "denied": false} 
 1455.27     44 shown:  "Find out on Wikipedia when Ada Lovelace was born and write it in my note": done. looked at the screen. Steps that ran: Opening https://en.wikipedia.org/wiki/Ada_Lovelace, Opening TextEdit, Pressing cmd+Down, Typing “Born 10 December 1815”  Statement: Ada Lovelace was born on 10 December 1815, according to Wikipedia, and I wrote that in your note. (what it says was done: Wrote Ada Lovelace's birth date in your note)
 1462.02     44 -> after 6.8 s: {"shown": true} 
+1552.17     nothing more comes from him
+1552.17     it did not end; Esc twice
