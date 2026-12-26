@@ -1,0 +1,1 @@
+{"text": "", "calls": [{"name": "plan", "arguments": {"steps": "1. Правый клик по пустому месту рабочего стола\n2. Выбрать «Change Wallpaper…» в меню"}}, {"name": "show_area", "arguments": {"left": 15, "top": 250, "right": 70, "bottom": 305, "text": "Щёлкните здесь правой кнопкой по рабочему столу", "last": false}}]}
