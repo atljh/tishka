@@ -1,0 +1,112 @@
+import AppKit
+import ApplicationServices
+
+// What Accessibility says and does by itself, without the app: a menu that nobody has opened, a field that is given the
+// keyboard, and the first looks into a page. ax counter | ax page <app name> [wake]
+setvbuf(stdout, nil, _IOLBF, 0)
+let start = Date()
+func say(_ items: Any...) { print(String(format: "%7.3f ", Date().timeIntervalSince(start)) + items.map { "\($0)" }.joined(separator: " ")) }
+func timed<T>(_ work: () -> T) -> (T, Double) { let t = Date(); let r = work(); return (r, (Date().timeIntervalSince(t) * 10000).rounded() / 10) }
+func copy(_ e: AXUIElement, _ a: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, a as CFString, &v) == .success ? v : nil }
+func text(_ e: AXUIElement, _ a: String) -> String { copy(e, a).map { "\($0)" } ?? "-" }
+func kids(_ e: AXUIElement) -> [AXUIElement] { copy(e, "AXChildren") as? [AXUIElement] ?? [] }
+func set(_ e: AXUIElement, _ a: String, _ v: Bool) -> Int32 { AXUIElementSetAttributeValue(e, a as CFString, v as CFBoolean).rawValue }
+func press(_ e: AXUIElement) -> Int32 { AXUIElementPerformAction(e, "AXPress" as CFString).rawValue }
+func all(_ root: AXUIElement, _ limit: Int = 12000) -> [AXUIElement] {
+    var stack = [root], out: [AXUIElement] = []
+    while let e = stack.popLast(), out.count < limit { out.append(e); stack += kids(e).reversed() }
+    return out
+}
+func named(_ root: AXUIElement, _ role: String, _ name: String) -> AXUIElement? { all(root).first { text($0, "AXRole") == role && (text($0, "AXTitle") == name || text($0, "AXDescription") == name) } }
+func short(_ e: AXUIElement) -> String { "\(text(e, "AXRole"))/\(text(e, "AXTitle").prefix(24))/\(text(e, "AXDescription").prefix(24))/\(text(e, "AXValue").prefix(24))" }
+func app(_ name: String) -> (NSRunningApplication, AXUIElement) {
+    for _ in 0..<200 {
+        if let it = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name && $0.activationPolicy == .regular }) {
+            let e = AXUIElementCreateApplication(it.processIdentifier)
+            AXUIElementSetMessagingTimeout(e, 2)
+            if (copy(e, "AXWindows") as? [AXUIElement])?.isEmpty == false { return (it, e) }
+        }
+        RunLoop.main.run(until: Date() + 0.1)
+    }
+    say("NO", name); exit(1)
+}
+func rest(_ s: Double) { RunLoop.main.run(until: Date() + s) }
+
+func counter() {
+    let (it, e) = app("Counter")
+    it.activate(); rest(1)
+    let log = { (try? String(contentsOfFile: "/tmp/live/counter.log", encoding: .utf8))?.split(separator: "\n").suffix(2).joined(separator: " ; ") ?? "" }
+    let bar = copy(e, "AXMenuBar") as! AXUIElement, lab = kids(bar).first { text($0, "AXTitle") == "Lab" }!
+    func item(_ n: String) -> AXUIElement { kids(kids(lab)[0]).first { text($0, "AXTitle") == n }! }
+    func states(_ when: String) { say(when, ["Stamp", "Shy", "Never"].map { "\($0) \(text(item($0), "AXEnabled"))" }.joined(separator: ", "), "| the log:", log()) }
+    states("nobody has opened it:")
+    for n in ["Never", "Shy", "Stamp"] { let (c, ms) = timed { press(item(n)) }; states("AXPress on \(n) said \(c) in \(ms) ms:"); rest(0.2); states("  and later:") }
+    let (c, ms) = timed { press(lab) }; say("AXPress on Lab said", c, "in", ms, "ms"); rest(0.4)
+    states("it is open:")
+    let (d, ds) = timed { press(item("Never")) }; say("AXPress on Never in the open menu said", d, "in", ds, "ms"); rest(0.3); states("after it:")
+    say("a menu is up:", (CGWindowListCopyWindowInfo([.optionOnScreenOnly], 0) as? [[String: Any]] ?? []).contains { $0["kCGWindowLayer"] as? Int == 101 })
+    _ = AXUIElementPerformAction(kids(lab)[0], "AXCancel" as CFString); rest(0.4)
+    states("closed again:")
+    let window = (copy(e, "AXWindows") as! [AXUIElement])[0]
+    say("Later:", press(named(window, "AXButton", "Later")!)); rest(0.2)
+    states("Shy can be chosen since, and nobody opened the menu:")
+    let (s, ss) = timed { press(item("Shy")) }; states("AXPress on Shy said \(s) in \(ss) ms:")
+
+    let field = named(window, "AXTextField", "City")!, whole = AXUIElementCreateSystemWide()
+    say("the field:", short(field), "| settable:", { var b = DarwinBoolean(false); AXUIElementIsAttributeSettable(field, "AXFocused" as CFString, &b); return b.boolValue }())
+    say("focused before:", (copy(whole, "AXFocusedUIElement").map { short($0 as! AXUIElement) }) ?? "nobody")
+    let (f, fs) = timed { set(field, "AXFocused", true) }; say("AXFocused said", f, "in", fs, "ms")
+    for n in 0..<14 {
+        let now = copy(whole, "AXFocusedUIElement").map { $0 as! AXUIElement }, its = copy(e, "AXFocusedUIElement").map { $0 as! AXUIElement }
+        say("  \(n):", now.map(short) ?? "nobody", "the same:", now.map { CFEqual($0, field) } ?? false, "| by the app:", its.map(short) ?? "nobody", its.map { CFEqual($0, field) } ?? false, "| its own word:", text(field, "AXFocused"))
+        rest(0.03)
+    }
+}
+
+func search(_ web: AXUIElement, _ words: String, visible: Bool) {
+    let query: [String: Any] = ["AXSearchKey": "AXAnyTypeSearchKey", "AXDirection": "AXDirectionNext", "AXResultsLimit": 20, "AXSearchText": words, "AXVisibleOnly": visible, "AXImmediateDescendantsOnly": false]
+    var found: CFTypeRef?
+    let (code, ms) = timed { AXUIElementCopyParameterizedAttributeValue(web, "AXUIElementsForSearchPredicate" as CFString, query as CFDictionary, &found) }
+    let list = found as? [AXUIElement] ?? []
+    say("  search “\(words)”\(visible ? ", visible" : ""): said", code.rawValue, "in", ms, "ms,", list.count, list.prefix(4).map(short))
+}
+
+func page(_ name: String, wake: Bool) {
+    let (it, e) = app(name)
+    it.activate(); rest(wake ? 3 : 1)
+    func look(_ when: String) -> AXUIElement? {
+        guard let window = (copy(e, "AXFocusedWindow") ?? copy(e, "AXMainWindow")).map({ $0 as! AXUIElement }) ?? (copy(e, "AXWindows") as? [AXUIElement])?.first else { say(when, "no window"); return nil }
+        let (nodes, ms) = timed { all(window, 5000) }
+        let webs = nodes.filter { text($0, "AXRole") == "AXWebArea" }
+        say(when, nodes.count, "nodes in", ms, "ms; pages:", webs.map { "\(text($0, "AXTitle"))/\(kids($0).count) children" }, "| Tick:", nodes.contains { text($0, "AXTitle") == "Tick" })
+        return webs.first
+    }
+    var web = look("first look:")
+    for n in 1...4 { rest(0.1); web = look("  look \(n + 1):") ?? web }
+    if wake {
+        say("the app's role:", text(e, "AXRole"))
+        for s in [0.1, 0.3, 0.6, 1.0, 2.0] { rest(s); web = look("  \(s) s later:") ?? web }
+        say("AXManualAccessibility said", set(e, "AXManualAccessibility", true), "and reads", text(e, "AXManualAccessibility")); rest(1); web = look("  1 s later:") ?? web
+        for turn in 1...2 {
+            say("AXEnhancedUserInterface said", set(e, "AXEnhancedUserInterface", true), "and reads", text(e, "AXEnhancedUserInterface"))
+            let t = Date(); var there = false
+            while !there, Date().timeIntervalSince(t) < 8 {
+                rest(0.05)
+                if let window = copy(e, "AXFocusedWindow").map({ $0 as! AXUIElement }) { there = all(window, 400).contains { text($0, "AXTitle") == "Tick" } }
+            }
+            say("  Tick is there:", there, "after", Date().timeIntervalSince(t))
+            web = look("  a look:") ?? web
+            if turn == 1 {
+                say("switched off:", set(e, "AXEnhancedUserInterface", false))
+                for s in [0.1, 1.0] { rest(s); _ = look("  \(s) s later:") }
+            }
+        }
+    }
+    guard let web = look("before the searches:") ?? web else { return }
+    for words in ["Tick", "tick", "Entry 7", "Entry 1500", "Tock", "Nowhere"] { search(web, words, visible: false); search(web, words, visible: true) }
+    let window = copy(e, "AXFocusedWindow").map { $0 as! AXUIElement } ?? web
+    say("asked of the window:"); search(window, "Tick", visible: true)
+}
+
+guard AXIsProcessTrusted() else { say("not trusted"); exit(2) }
+if CommandLine.arguments[1] == "counter" { counter() } else { page(CommandLine.arguments[2], wake: CommandLine.arguments.count > 3) }

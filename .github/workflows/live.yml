@@ -17,7 +17,8 @@ jobs:
         machine: [xcode-27, macos-latest]   # macOS 27 and macOS 26
         # The parts of live/run.py to run, by the names of their functions; with "" it is all of them, the probes and the films as well.
         # "old": only how fast he was before he could do anything by himself.
-        parts: [old]
+        # "ask": only live/ax.swift, which asks other apps what they say of themselves.
+        parts: [ask]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 75
     env:
@@ -36,11 +37,12 @@ jobs:
       - name: Let the drop and the ring be filmed, him say what the system tells him, and the script judge
         run: live/patch.sh
       - run: scripts/build-app.sh
+        if: matrix.parts != 'ask'
       - run: xcrun vtool -show-build "$LIVE_APP/Contents/MacOS/tishka" || true   # which SDK: the system may treat him by it
       - name: Tools
         id: tools
         run: |
-          for tool in user counter $([ -n "$PARTS" ] || echo monitor focus); do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift & done; wait
+          for tool in user counter ax $([ -n "$PARTS" ] || echo monitor focus); do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift & done; wait
           mkdir -p /tmp/live/Counter.app/Contents/MacOS && mv /tmp/live/counter /tmp/live/Counter.app/Contents/MacOS/Counter
           plutil -create xml1 /tmp/live/Counter.app/Contents/Info.plist
           for pair in CFBundleExecutable=Counter CFBundleIdentifier=app.tishka.Counter CFBundleName=Counter CFBundlePackageType=APPL; do plutil -insert "${pair%%=*}" -string "${pair#*=}" /tmp/live/Counter.app/Contents/Info.plist; done
@@ -55,12 +57,28 @@ jobs:
           xattr -p com.apple.quarantine "$chrome" || true
           xattr -d com.apple.quarantine "$chrome" || sudo xattr -d com.apple.quarantine "$chrome" || true
           /tmp/live/user trusted | tee /dev/stderr | grep -q '^true'   # with no Accessibility nothing here can be tried
+      - name: Ask
+        if: matrix.parts == 'ask'
+        timeout-minutes: 12
+        run: |
+          (cd live && python3 -m http.server 48211 >/dev/null 2>&1 &)
+          open /tmp/live/Counter.app; sleep 3
+          /tmp/live/ax counter 2>&1 | tee "$LIVE_OUT/ax-counter.log"
+          killall Counter || true
+          open -a Safari http://127.0.0.1:48211/many.html; sleep 6
+          /tmp/live/ax page Safari 2>&1 | tee "$LIVE_OUT/ax-safari.log"
+          killall Safari || true
+          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir=/tmp/live/chrome --no-first-run --no-default-browser-check --use-mock-keychain --hide-crash-restore-bubble http://127.0.0.1:48211/many.html >/dev/null 2>&1 &
+          sleep 9
+          /tmp/live/ax page "Google Chrome" wake 2>&1 | tee "$LIVE_OUT/ax-chrome.log"
+          screencapture -x "$LIVE_OUT/ax.png" || true
       - name: Probes
         if: env.PARTS == ''
         continue-on-error: true
         timeout-minutes: 15
         run: python3 live/probes.py
       - name: Checks
+        if: matrix.parts != 'ask'
         timeout-minutes: 30
         run: python3 live/run.py $PARTS
       - name: Films
