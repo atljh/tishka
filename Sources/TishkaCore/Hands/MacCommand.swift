@@ -22,7 +22,7 @@ public enum MacCommand: Sendable, Equatable {
         return nil
     }
 
-    /// What he was asked, without his name and "please" before it.
+    /// What he was asked, without his name and "please" before it, nor the "and then" of somebody who goes on.
     static func asked(_ text: String) -> String {
         var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         while let hello = lead.group(0, in: t), !hello.isEmpty { t.removeFirst(hello.count) }
@@ -38,7 +38,8 @@ public enum MacCommand: Sendable, Equatable {
     }
 
     private static let name = AppInfo.name.lowercased()
-    private static let lead = HandsPattern("^(?:hey \(name),?\\s*|please\\s+|can you\\s+|\(name),?\\s*|эй,? тишка,?\\s*|тишка,?\\s*|пожалуйста,?\\s+|(?:ты )?можешь\\s+)")
+    private static let lead = HandsPattern("^(?:hey \(name),?\\s*|please\\s+|can you\\s+|\(name),?\\s*|эй,? тишка,?\\s*|тишка,?\\s*|пожалуйста,?\\s+|(?:ты )?можешь\\s+"
+        + "|(?:and|then|now|и|а|затем|потом|теперь|дальше),?\\s+)")
     private static let trailingPlease = HandsPattern(#",?\s+(?:please|пожалуйста)$"#)
 
     private static func port(_ make: @escaping @Sendable (Int) -> MacCommand) -> @Sendable (Int) -> MacCommand? {

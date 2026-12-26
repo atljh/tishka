@@ -197,6 +197,15 @@ import Testing
         #expect(rig.works.isEmpty && rig.events.isEmpty)
     }
 
+    /// What has happened before their eyes is not read out to them as well. That it has not is.
+    @Test func onlyWhatCannotBeSeenIsReadOut() async {
+        rig.show([button(1, "Play")])
+        rig.llm.can(problem: "Add a key first.")
+        for (said, seen) in [("press Play", true), ("open Safari", true), ("scroll down", true), ("press Pause", false), ("quit Notes", false), ("what's on port 3000", false)] {
+            #expect(await rig.engine.instant(said)?.isSeen == seen, "\(said)")
+        }
+    }
+
     /// The words are theirs, and a voice can be anybody's. What a button does that sends nothing is theirs to know.
     @Test func theirOwnPressAsksOnlyAboutWhatCannotBeTakenBack() async {
         for (name, asks) in [("Send", true), ("Delete", true), ("Pay now", true), ("setup.command", true), ("OK", false), ("Frobnicate", false), ("Next", false), ("Join", false)] {

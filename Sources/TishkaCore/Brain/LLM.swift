@@ -187,11 +187,13 @@ public struct HandsOutcome: Sendable, Equatable {
 
 /// The answer to something done at once, without a model.
 public struct HandsReply: Sendable, Equatable {
-    /// The line to show (and to say).
+    /// The line to show, and to say unless `isSeen`.
     public var text: String
     /// It quotes what is on the user's screen: shown to the user, but kept out of what a model is later told.
     public var quotesScreen: Bool
-    public init(_ text: String, quotesScreen: Bool = false) { self.text = text; self.quotesScreen = quotesScreen }
+    /// It says no more than what has just happened before the user's eyes: shown, and not read out.
+    public var isSeen: Bool
+    public init(_ text: String, quotesScreen: Bool = false, isSeen: Bool = false) { self.text = text; self.quotesScreen = quotesScreen; self.isSeen = isSeen }
 }
 
 /// What the chat can ask of Tishka's hands. Implemented on macOS; the chat works without it.

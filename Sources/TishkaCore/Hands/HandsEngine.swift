@@ -54,7 +54,7 @@ import CoreGraphics
         let outcome = await lifecycle(text.trimmingCharacters(in: .whitespacesAndNewlines), asked: text, own: true) { try await self.instantly(steps, $0) }
         // Nothing has happened yet, and a model that sees the screen may know what is meant.
         if outcome.lost, outcome.actions.isEmpty, await ((llm as? LLMRouter)?.current() ?? llm).capabilities().hasHands { return nil }
-        return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."))
+        return HandsReply(outcome.error ?? outcome.notes.last ?? tr("Done.", "Готово."), isSeen: outcome.state == .done && !outcome.actions.isEmpty)
     }
 
     /// Do something on the Mac, step by step, with a model that sees the screen. Never throws:

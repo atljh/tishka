@@ -71,6 +71,9 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         ("Открой Сафари, новая вкладка, напечатай погода в Москве, затем нажми ввод.", [.open("Сафари"), key("cmd+t"), .type("погода в Москве", into: nil), key("return")]),
         ("выдели всё и скопируй", [key("cmd+a"), key("cmd+c")]),
         ("напечатай раз, два и три", [.type("раз, два и три", into: nil)]),
+        // Somebody who goes on where the last sentence ended.
+        ("And then press command N.", [key("cmd+n")]), ("и нажми ввод", [key("return")]), ("А теперь вниз", [.scroll(.down, amount: 6)]),
+        ("then open Notes and scroll down", [.open("Notes"), .scroll(.down, amount: 6)]),
     ] as [(String, [InstantCommand])])
     func severalInOneSentence(said: String, steps: [InstantCommand]) {
         #expect(InstantCommand.steps(said) == steps)
