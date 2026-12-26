@@ -1,0 +1,1 @@
+{"text": "", "calls": [{"name": "type_into", "arguments": {"element": 5, "place": "replace", "text": "Ana Petrova", "say": "Entering your name"}}, {"name": "type_into", "arguments": {"element": 8, "place": "replace", "text": "Two boxes of paper and a stapler", "say": "Listing what you need"}}, {"name": "press_element", "arguments": {"element": 9, "say": "Sending the order"}}]}
