@@ -1,0 +1,1 @@
+{"text": "I'll look up when Ada Lovelace was born on Wikipedia and write it in your note.", "calls": [{"name": "use_computer", "arguments": {"task": "Find out on Wikipedia when Ada Lovelace was born and write it in my note"}}]}
