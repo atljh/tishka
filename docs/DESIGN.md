@@ -511,8 +511,8 @@ them, those in the background included, by their names.
   window there: half of what the menu bar and the Dock leave of the screen it is on, through Accessibility and at once,
   with no mouse. "On the left" is a place, and whoever only answers "the window on the left" moves nothing.
   While a sentence is still being said, the app or folder it begins with is opened as soon as something other than "and"
-  follows its name: only once, only what may be opened without a yes, and no page, which would get a second tab. At its
-  end the whole of it is carried out as ever.
+  follows its name, if it is called just that: only once, only what may be opened without a yes, and no page, which would
+  get a second tab. At its end the whole of it is carried out as ever.
   Each of them goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find
   goes to the model, with the record of what is done already, and nothing is done twice; without a model he says what is
   missing. The permission is asked for before the first of them, and not in the middle.

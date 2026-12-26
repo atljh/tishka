@@ -235,7 +235,8 @@ command that lists its sessions, some 70 ms each time he asks.</sub>
 
 A click is the quick part. What takes time in a task of several steps is the model's thinking: Tishka shows it the screen
 and waits for an answer, while Skydive's [watches it as live video](https://openai.com/index/meet-skydive/) and begins
-before you have finished your sentence. How the two compare there nobody has measured.
+before you have finished your sentence. By then Tishka has only opened the app you named. How the two compare there nobody
+has measured.
 
 What else Skydive has and he does not: Windows, drawings and notes on the screen, a choice of speeds, and a company that
 tests it. <sub>Tishka has nothing to do with OpenAI. The right column is from its help pages, except where it links
