@@ -12,15 +12,15 @@ import Testing
         rig.show(fiveLinks)
         rig.llm.then(.calls(("plan", ["steps": "1. Press Item 2\n2. Say so"]), ("press_element", ["element": 2, "say": "Step 1: pressing it"])),
                      .says("I pressed Item 2."))
-        let outcome = await rig.engine.run(task: "press item 2")
+        let outcome = await rig.engine.run(task: "do item 2")
 
         #expect(outcome == HandsOutcome(state: .done, actions: ["Pressing “Item 2”"], notes: ["Step 1: pressing it", "I pressed Item 2."], app: "TextEdit"))
         #expect(rig.desktop.inputs == [.pressElement(2)])
         // The island hears "Getting ready" first and "no more work" last, and one closing event.
-        #expect(rig.works.first == WorkStatus(doing: "Getting ready", task: "press item 2", step: 0))
+        #expect(rig.works.first == WorkStatus(doing: "Getting ready", task: "do item 2", step: 0))
         #expect(rig.works.last == .some(nil))
-        #expect(rig.works.contains(WorkStatus(doing: "Looking at TextEdit", task: "press item 2", step: 1)))
-        #expect(rig.works.contains(WorkStatus(doing: "Pressing “Item 2”", task: "press item 2", step: 1)))
+        #expect(rig.works.contains(WorkStatus(doing: "Looking at TextEdit", task: "do item 2", step: 1)))
+        #expect(rig.works.contains(WorkStatus(doing: "Pressing “Item 2”", task: "do item 2", step: 1)))
         #expect(rig.last == IslandEvent(session: SessionID.hands, mood: .done, text: "I pressed Item 2.", meta: "2 steps", project: "TextEdit"))
         #expect(rig.statuses == ["On it", "Step 1: pressing it", "I pressed Item 2."])
         #expect(rig.desktop.began == 1 && rig.desktop.ended == 1)
@@ -208,7 +208,7 @@ import Testing
         rig.show(fiveLinks)
         let plan: (String, JSONValue) = ("plan", ["steps": "1. Press Item 2"])
         rig.llm.then(.calls(plan), .calls(plan), .calls(Tool.press(2)), .says("Pressed it."))
-        let outcome = await rig.engine.run(task: "press Item 2")
+        let outcome = await rig.engine.run(task: "do Item 2")
         #expect(outcome.state == .done)
         let mayPlan = rig.llm.requests.map { request in request.tools.contains { $0.name == "plan" } }
         #expect(mayPlan == [true, true, false, true])

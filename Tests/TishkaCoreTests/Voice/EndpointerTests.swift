@@ -26,6 +26,16 @@ import Testing
         #expect(result.doneAt == 3008)   // 2048 ms of room and speech, then 15 quiet frames
     }
 
+    /// Nobody has to wait for the rest of a command that is whole. Where the voice is only read, its words come in bursts.
+    @Test func aWholeCommandEndsHalfASecondAfterIt() {
+        var command = Endpointer()
+        command.whole = true
+        #expect(run([(500, 0.002), (1500, 0.08), (5000, 0.002)], command).doneAt == 2496)   // 8 quiet frames in place of 16
+        for _ in 0..<30 { _ = command.feed(rms: 0.011) }
+        command.heardWords()
+        #expect(!command.loud && run([(5000, 0.002)], command).doneAt == 2048)
+    }
+
     @Test func aFanFromTheStartIsCalibratedAway() {
         // Steady noise above the fixed floor: it is the room, and speech over it still ends the recording.
         let result = run([(1000, 0.03), (1500, 0.2), (5000, 0.03)])

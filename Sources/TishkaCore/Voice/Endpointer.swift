@@ -18,6 +18,7 @@ public struct Endpointer: Sendable {
     static let settleMs = 1500.0     // what was measured may have been a voice: until then the level drops at once to anything quieter
     static let spokeMs = 250.0       // this much talking before a pause may end it: a cough is not a question
     static let silenceMs = 1000.0    // this long quiet after talking: done
+    static let wholeMs = 500.0       // the same once what was said is a whole command: whoever goes on after it is heard as well
     static let wordsMs = 2000.0      // the same where only the recogniser hears the voice: its words come late, and in bursts
     static let unbrokenMs = 2000.0   // a voice dips every few hundred milliseconds: what goes on this long without a dip is the room
     static let nothingMs = 6000.0    // never started talking: give up
@@ -70,6 +71,8 @@ public struct Endpointer: Sendable {
     /// How long the room has been measured for; infinite when its level was handed in.
     private var measured: Double
     private var talked = 0.0, total = 0.0, worded = false
+    /// What has been said so far is a whole command, as far as the recogniser has read it.
+    var whole = false
     /// The sound that has gone on without a dip until now: for how long, and its quietest moment.
     private var unbroken = (ms: 0.0, lowest: Double.infinity)
 
@@ -108,7 +111,7 @@ public struct Endpointer: Sendable {
             noise += (rms - noise) * (rms < noise ? 0.3 : 0.05)   // settles fast when it gets quieter, slowly when louder
         }
         // Also where nobody seems to have talked: a sound that has only just begun may be the first word.
-        let paused = quiet >= (loud ? Self.silenceMs : Self.wordsMs)
+        let paused = quiet >= (!loud ? Self.wordsMs : whole ? Self.wholeMs : Self.silenceMs)
         return Decision(speech: speech, done: full || paused && (spoke || total >= Self.nothingMs))
     }
 

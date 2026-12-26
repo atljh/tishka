@@ -33,6 +33,16 @@ import Testing
         #expect(chat.brain.memory.history == [.user("lock the screen\n\n<what_ran>\ncommand \"lock the screen\": Locked.\n</what_ran>"), .assistant("OK.")])
     }
 
+    /// It stands on the island, and the voice only hears that there is nothing to say.
+    @Test func whatIsSeenIsShownAndNotReadOut() async throws {
+        let chat = try Chat(ScriptedLLM())
+        chat.hands?.commands = ["open Notes": "Opened Notes."]
+        chat.hands?.isSeen = true
+        #expect(await chat.say("open Notes") == 1)
+        #expect(chat.screen.reply == "Opened Notes." && chat.spoken.pieces == [""])
+        #expect(chat.brain.memory.history.first == .user("open Notes\n\n<what_ran>\ncommand \"open Notes\": Opened Notes.\n</what_ran>"))
+    }
+
     @Test func aMessageDuringATurnIsRefusedNotQueued() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.hang]))
         let first = chat.begin("first")

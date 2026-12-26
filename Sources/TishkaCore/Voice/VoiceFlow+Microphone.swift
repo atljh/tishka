@@ -152,6 +152,7 @@ extension VoiceFlow {
         let words = NoiseFilter.words(text)
         guard let current = recording, current.id == id, words != current.words, !NoiseFilter.isNoise(text) else { return }
         recording?.words = words
+        recording?.take.endpointer.whole = InstantCommand.isWhole(text)
         // As soon as it is read: with a television on, or somebody who talks on, the end of the recording may be a minute away.
         if effects.confirmPending(), VoiceAnswer.isNo(text) {
             recording?.asked = true
@@ -170,7 +171,9 @@ extension VoiceFlow {
     func release(_ current: Recording) {
         recording = nil
         roomNoise = current.take.noise ?? roomNoise
-        quiet = current.owner == .dictation && !current.take.endpointer.settled ? 0 : current.take.endpointer.quiet   // too short to know: somebody was talking
+        let heard = current.take.endpointer
+        quiet = current.owner == .dictation && !heard.settled ? 0   // too short to know: somebody was talking
+            : heard.whole ? .infinity : heard.quiet   // after a command the next one may follow at once
         tell(level: 0)
     }
 

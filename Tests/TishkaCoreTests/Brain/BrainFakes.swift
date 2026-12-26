@@ -16,7 +16,7 @@ import Testing
     var waitsForStop = false
     /// Told to stop, they take their time: until `comeBack()`.
     var slowToStop = false
-    var quotesScreen = false
+    var quotesScreen = false, isSeen = false
     private(set) var instants: [String] = []
     private(set) var tasks: [String] = []
     /// The user's words that came with each task, and those that came while one ran.
@@ -29,7 +29,7 @@ import Testing
         instants.append(text)
         guard let line = commands[text] else { return nil }
         await pause()
-        return HandsReply(line, quotesScreen: quotesScreen)
+        return HandsReply(line, quotesScreen: quotesScreen, isSeen: isSeen)
     }
 
     func hear(_ words: String) -> Bool {

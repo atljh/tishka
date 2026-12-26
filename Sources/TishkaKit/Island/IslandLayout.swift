@@ -38,6 +38,9 @@ enum IslandLayout {
         return IslandPlacement(rect: rect, open: true, header: header, faceInCard: faceInCard, trailing: hasTrailing)
     }
 
+    /// macOS' own island shows that the microphone is on, or the screen looked at. When that is his doing, he knows it first.
+    static func widensSystemsIsland(_ snapshot: IslandSnapshot) -> Bool { snapshot.mic || snapshot.mood == .listening || snapshot.work != nil }
+
     private static func size<Content: View>(_ view: Content, in proposal: CGSize) -> CGSize {
         sizer.rootView = AnyView(view.environment(\.colorScheme, .dark))
         return sizer.sizeThatFits(in: proposal)

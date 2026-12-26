@@ -21,6 +21,8 @@ public struct LLMCapabilities: Sendable, Equatable {
     public var streams: Bool
     /// A sentence for the user when the provider cannot be used right now (no key, server not running). nil: ready.
     public var problem: String?
+    /// It can work on the Mac: it sees the screen and says what to do there.
+    var hasHands: Bool { problem == nil && images && tools }
     public init(provider: LLMProviderID, images: Bool, tools: Bool, streams: Bool = false, problem: String? = nil) {
         self.provider = provider; self.images = images; self.tools = tools; self.streams = streams; self.problem = problem
     }
@@ -175,6 +177,8 @@ public struct HandsOutcome: Sendable, Equatable {
     public var halted: Bool
     /// What the user said while it ran, each changing what was wanted.
     public var added: [String]
+    /// What he was to press or to write in was not there by that name, or there were several.
+    var lost = false
     public init(state: State, actions: [String] = [], notes: [String] = [], app: String? = nil, error: String? = nil, halted: Bool = false,
                 added: [String] = []) {
         self.state = state; self.actions = actions; self.notes = notes; self.app = app; self.error = error; self.halted = halted; self.added = added
@@ -183,11 +187,13 @@ public struct HandsOutcome: Sendable, Equatable {
 
 /// The answer to something done at once, without a model.
 public struct HandsReply: Sendable, Equatable {
-    /// The line to show (and to say).
+    /// The line to show, and to say unless `isSeen`.
     public var text: String
     /// It quotes what is on the user's screen: shown to the user, but kept out of what a model is later told.
     public var quotesScreen: Bool
-    public init(_ text: String, quotesScreen: Bool = false) { self.text = text; self.quotesScreen = quotesScreen }
+    /// It says no more than what has just happened before the user's eyes: shown, and not read out.
+    public var isSeen: Bool
+    public init(_ text: String, quotesScreen: Bool = false, isSeen: Bool = false) { self.text = text; self.quotesScreen = quotesScreen; self.isSeen = isSeen }
 }
 
 /// What the chat can ask of Tishka's hands. Implemented on macOS; the chat works without it.

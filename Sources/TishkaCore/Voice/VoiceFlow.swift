@@ -269,7 +269,9 @@ import Foundation
     func inTurn(after before: Task<Void, Never>?, _ session: any TranscriptSession,
                 _ act: @escaping @MainActor (Result<String, VoiceProblem>) async -> Void) -> Task<Void, Never> {
         run { [self] in
+            let ended = effects.now()
             let result = await session.finish()
+            Log.info("voice: became text in \(Int(effects.now().timeIntervalSince(ended) * 1000)) ms")
             await before?.value
             await act(result)
             reconcile()

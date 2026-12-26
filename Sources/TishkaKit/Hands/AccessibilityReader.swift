@@ -24,11 +24,9 @@ final class AccessibilityReader: @unchecked Sendable {
     /// Controls whose value is a state worth showing: on or off, how far along.
     private static let stateful: Set<String> = ["AXCheckBox", "AXSwitch", "AXRadioButton", "AXSlider"]
 
-    /// The windows of `app` and what is in them, as the model will read it.
-    /// - Parameters:
-    ///   - toShow: its menu bar too, and only what is really to be seen.
-    ///   - display: the main display, in pt.
-    func elements(of app: HandsApp, toShow: Bool, display: CGRect) async -> HandsScreen {
+    /// What he looks for in the windows of `app`.
+    /// - Parameter display: the main display, in pt.
+    func elements(of app: HandsApp, _ look: HandsLook, display: CGRect) async -> HandsScreen {
         await onQueue {
             let element = Self.app(app.pid)
             var list: CFTypeRef?
@@ -39,9 +37,8 @@ final class AccessibilityReader: @unchecked Sendable {
                 screen.silent = true
                 return screen
             }
-            if Self.copy(element, Self.wake) as? Bool != true, AXUIElementSetAttributeValue(element, Self.wake as CFString, kCFBooleanTrue) == .success {
-                self.woken.insert(app.pid)
-            }
+            let woken = Self.copy(element, Self.wake) as? Bool != true && AXUIElementSetAttributeValue(element, Self.wake as CFString, kCFBooleanTrue) == .success
+                && self.woken.insert(app.pid).inserted
             var windows = list as? [AXUIElement] ?? []
             if let front = Self.element(Self.copy(element, kAXFocusedWindowAttribute) ?? Self.copy(element, kAXMainWindowAttribute)) {
                 windows.removeAll { CFEqual($0, front) }
@@ -54,13 +51,23 @@ final class AccessibilityReader: @unchecked Sendable {
                 return AccessibilityWalk.Window(root: window, title: values[0] as? String ?? "", frame: Self.frame(values[1], values[2]),
                                                 minimized: values[3] as? Bool ?? false)
             }
-            if toShow, let bar = Self.element(Self.copy(element, kAXMenuBarAttribute)) {
+            var name: SpokenName?
+            switch look {
+            case .windows: break
+            case .toShow, .called:
+                if case .called(let said) = look { name = said }
+                guard let bar = Self.element(Self.copy(element, kAXMenuBarAttribute)) else { break }
                 let values = Self.values(bar, Self.windowAttributes, silent: &silent)
-                described.insert(AccessibilityWalk.Window(root: bar, title: "", frame: Self.frame(values[1], values[2]), menuBar: true), at: 0)
+                described.insert(AccessibilityWalk.Window(root: bar, title: "", frame: Self.frame(values[1], values[2]), menuBar: true), at: name == nil ? 0 : described.count)
+            case .button(let kind):   // the window names it by the same word that it is
+                described = described.prefix(1).compactMap { window in
+                    Self.element(Self.copy(window.root, kind)).map { AccessibilityWalk.Window(root: $0, title: window.title, frame: window.frame) }
+                }
             }
-            var (screen, nodes, sights) = AccessibilityWalk.list(windows: described, app: app.name, display: display, inSight: toShow) { node in
+            var (screen, nodes, sights) = AccessibilityWalk.list(windows: described, app: app.name, display: display, inSight: look == .toShow, called: name) { node in
                 silent ? AccessibilityInfo() : Self.read(node, silent: &silent)
             }
+            screen.woken = woken
             screen.windowless = answer == .success && windows.isEmpty
             screen.silent = silent && screen.elements.isEmpty
             (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame))
@@ -196,6 +203,15 @@ final class AccessibilityReader: @unchecked Sendable {
         var line = [node]
         for _ in 0..<count { if let up = element(copy(line[line.count - 1], kAXParentAttribute)) { line.append(up) } }
         return line
+    }
+
+    /// Whether element #n says that it does nothing for now. An item of a menu that is closed says what was true when the menu
+    /// was open last.
+    func isOff(_ id: Int) async -> Bool {
+        await onQueue {
+            guard self.nodes.indices.contains(id - 1), case let node = self.nodes[id - 1] else { return false }
+            return Self.copy(node, kAXEnabledAttribute) as? Bool == false && Self.copy(node, kAXRoleAttribute) as? String != kAXMenuItemRole
+        }
     }
 
     /// The accessibility "press" on element #n. The pointer stays where it is.
