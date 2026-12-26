@@ -118,7 +118,7 @@ enum RiskRules {
         // What is typed may go on from what stands there, or take its place: an address bar has to hold one of the two.
         let opens = [target.value, typed].compactMap { $0 }.map { opening(target, $0, question, own) }
         let field: Verdict = bar && target.value?.isEmpty != (typed != nil) ? .ask(question)
-            : (bar || own && target.role != "AXTextArea") && target.value != nil && !opens.contains(nil) ? .allow
+            : (bar || own && (target.role != "AXTextArea" || searchName.matches(target.name ?? ""))) && target.value != nil && !opens.contains(nil) ? .allow
             : .decide(description: "\(doing) \(described(target))", fallback: question)
         return opens.compactMap { $0 }.reduce(field) { $0.or($1) }.or(button ?? .allow)
     }
@@ -340,6 +340,9 @@ enum RiskRules {
     private static let addressName = HandsPattern(
         #"address and search|address (bar|field)|smart search|(enter|type) (an? )?(address|url|website)|web address"#
             + #"|адресная строка|адрес и строка поиска|смарт-поиск|или (введите )?(адрес|url)"#)
+
+    /// Google's own field has several lines, and so has that of Bing. "Message #search" is a chat.
+    private static let searchName = HandsPattern(#"^(enter your )?search\b|^(поиск|найти|искать)\b"#)
 
     // MARK: - Words
 
