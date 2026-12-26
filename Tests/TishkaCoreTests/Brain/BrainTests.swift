@@ -202,7 +202,7 @@ import Testing
         let first = ScriptedLLM(.apple, [.calls("", useComputer("open Notes")), .says("Done.")]), other = ScriptedWire([])
         let chat = try Chat(first, through: LLMRouter(settings: settings, keys: try keys(), onDevice: first, transport: other))
         chat.hands?.whileRunning = { settings.update { $0.provider = "local" } }
-        await chat.say("open Notes")
+        await chat.say("I need Notes")
         #expect(chat.hands?.tasks == ["open Notes"] && first.requests.count == 2 && other.requests.isEmpty)
         #expect(chat.screen.reply == "Done.")
     }

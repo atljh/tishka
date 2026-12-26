@@ -454,6 +454,45 @@ import Testing
         #expect(rig.llm.text(3).contains("0. type \"buy milk and eggs, bread, butter and cheese\": ok"))
     }
 
+    /// What a sentence begins with is there before a model has read the rest.
+    @Test func theAppIsOpenBeforeTheModelIsAsked() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.desktop.opens = HandsApp(name: "Notes", bundleID: "com.apple.Notes", pid: 40)
+        rig.show(fiveLinks, app: "Notes")
+        var open = 0
+        rig.llm.before { [rig] _ in await MainActor.run { open = rig.desktop.opened.count } }
+        rig.llm.then(.calls(Tool.press(2)), .says("Written."))
+        let outcome = await rig.engine.run(task: "Open Notes and write a poem")
+        #expect(open == 1 && rig.desktop.opened.count == 1 && outcome.actions == ["Opening Notes", "Pressing “Item 2”"] && outcome.notes == ["Written."])
+        #expect(rig.llm.text(1).contains("Front app: Notes.") && rig.llm.text(1).contains("Done so far:\n0. opened Notes\n"))
+        #expect(rig.last?.icon == nil && rig.desktop.meant == ["Notes"], "a model was at it")
+        // Of what is no app, and of what opens nothing, only the model can tell.
+        for task in ["Open Xyzzy and write a poem", "write a poem and open Notes"] { _ = await rig.engine.run(task: task) }
+        #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 4)
+    }
+
+    /// Without a model nobody would go on, and he does not begin with half of it.
+    @Test func nothingIsOpenedWhereNobodyGoesOn() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.llm.can(problem: "There is no key.")
+        #expect(await rig.engine.run(task: "Open Notes and write a poem").error == "There is no key." && rig.desktop.opened.isEmpty)
+        rig.llm.can()
+        rig.desktop.granted = SetupState(accessibility: true, screen: false)
+        rig.onQuestion = { _ in }
+        rig.desktop.whileReading = { }
+        #expect(await rig.engine.run(task: "Open Notes and write a poem").error?.hasPrefix("Screen Recording is still off.") == true && rig.desktop.opened.isEmpty)
+    }
+
+    /// What they said no to is no reason to give up the rest, and the model hears of it.
+    @Test func aNoToWhatItBeginsWithIsPassedOn() async {
+        let rig = Rig(clock: LeapingClock())
+        rig.answers = [false]
+        rig.llm.then(.says("Then I leave it."))
+        let outcome = await rig.engine.run(task: "Open ~/Downloads/setup.pkg and set it up")
+        #expect(rig.desktop.opened.isEmpty && rig.questions.count == 1 && outcome.notes.last == "Then I leave it.")
+        #expect(rig.llm.text(1).contains("0. Opening ~/Downloads/setup.pkg: failed (the user said no; do not try it another way)"))
+    }
+
     /// The model of the chat would begin with the whole sentence again, so it gets only one of which nothing is done yet.
     @Test func whatIsHalfDoneIsNotBegunAgain() async {
         let rig = Rig(clock: LeapingClock())

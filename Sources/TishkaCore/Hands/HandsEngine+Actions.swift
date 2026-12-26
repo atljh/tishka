@@ -3,6 +3,12 @@ import Foundation
 import CoreGraphics
 #endif
 
+/// The app in front and what is in its windows, at one moment.
+struct HandsSight: Equatable {
+    var app: HandsApp?
+    var windows: [HandsWindow] = [], elements: [HandsElement] = []
+}
+
 // Carrying out what the model asked for: validate, say what is happening, pass the gate, act.
 extension HandsEngine {
     /// The tool calls of one reply, strictly in order. The first one that fails ends the step: the
@@ -11,11 +17,12 @@ extension HandsEngine {
         var done: [Did] = []
         var noted = false, ran = false
         var last: HandsAction?   // what he has just done, as far as it may not show yet
+        var latest: (action: HandsAction, before: HandsSight?)?   // the last thing he did, and how it looked before that
         func note(_ did: Did, _ risk: String?) {
             run.history.did(step: run.step, did.line, risk: risk)   // at once: the quick check reads the step so far
             done.append(did)
         }
-        for raw in calls {
+        for (index, raw) in calls.enumerated() {
             try checkpoint(run)
             // The user comes first. The model wrote this without knowing what they have said or done since.
             if let astray = self.astray(run, since: run.acts) {
@@ -36,10 +43,20 @@ extension HandsEngine {
                 noted = true
                 self.note(call.say, run)
             }
+            if case .done(let result) = call.action {
+                if let latest, try await !shows(latest.action, since: latest.before) {
+                    note(Did(line: "done: not yet (the screen does not show what you did last: look at it first)", failed: true), "done: failed")
+                } else { run.result = result }
+                break
+            }
             if let last { try await settle(after: last, before: call.action, run) }
             ran = true
+            // What it looked like matters only for the last thing before "done".
+            let closes = !call.action.isLook && calls.dropFirst(index + 1).first { !HandsTools.looks.contains($0.name) }?.name == "done"
+            let before = closes ? await sight() : nil
             let did = try await perform(call, run)
             last = did.changed ? did.action : nil
+            if let last { latest = (last, before) }
             // The answer to the model's own question is not for the quick check: its yes would speak for whatever comes next.
             if case .ask = call.action { note(did, nil) } else {
                 note(did, HandsStepText.riskLine(tool: call.tool, action: call.action, failed: did.failed))
@@ -145,6 +162,30 @@ extension HandsEngine {
         }
     }
 
+    /// How the screen looks right now, told as cheaply as can be.
+    private func sight() async -> HandsSight {
+        let app = desktop.frontApp()
+        guard let app, !NeverRead.matches(app) else { return HandsSight(app: app) }
+        let screen = await desktop.elements(of: app, .again)
+        return HandsSight(app: app, windows: screen.windows, elements: screen.elements)
+    }
+
+    /// Whether the last thing he did can be seen by now. Only then is a task over that the model has called done without
+    /// another look; and not when an app has come up with a question of its own.
+    private func shows(_ last: HandsAction, since before: HandsSight?) async throws -> Bool {
+        guard let before else { return false }
+        for _ in 0...Int(HandsLimits.showing / HandsLimits.comingPoll) {
+            let there = if case .quitApp(let name) = last { running(name) == nil } else { await sight() != before }
+            if there {
+                if last.text != nil { return true }
+                try await pause(pauses.settle)   // a question takes a moment to come up
+                return await desktop.defaultButton() == nil
+            }
+            try await pause(HandsLimits.comingPoll)
+        }
+        return false
+    }
+
     /// For the record of what he did, which is all that he and the chat know of it afterwards. So it says that he asked, or
     /// he confesses to having sent something without a word.
     private func acted(_ action: HandsAction, _ run: HandsRun, partly: Bool = false) {
@@ -155,7 +196,7 @@ extension HandsEngine {
     private func execute(_ action: HandsAction, _ run: HandsRun, _ did: inout Did) async throws {
         did.changed = !action.isLook
         switch action {
-        case .plan, .ask, .show, .screenshot: did.wantShot = true
+        case .plan, .ask, .done, .show, .screenshot: did.wantShot = true
         case .click, .move, .drag, .scroll:
             try await desktop.perform(action, in: run.app)
             did.wantShot = true   // it went by a point on the last picture

@@ -41,6 +41,8 @@ enum ChatTools {
         var error: String?
         /// The user stopped his hands: see `HandsOutcome.halted`.
         var halted = false
+        /// What the hands themselves say of it.
+        var outcome: HandsOutcome?
     }
 
     /// Carries out one call. Never throws: a failure is a result the model can talk about.
@@ -78,7 +80,7 @@ enum ChatTools {
                            line: "\(what): FAILED \(why.hasSuffix(".") ? String(why.dropLast()) : why). \(ranSteps)", steps: steps, error: error)
             }
             return Ran(result: LLMToolResult(id: call.id, text: report.serialized()),
-                       line: "\(what): \(outcome.state.rawValue). looked at the screen. \(ranSteps)", steps: steps, halted: outcome.halted)
+                       line: "\(what): \(outcome.state.rawValue). looked at the screen. \(ranSteps)", steps: steps, halted: outcome.halted, outcome: outcome)
 
         default:
             return failed(call, what: ChatMemory.plain(call.name, 40), tr("I have no tool called \(call.name).", "У меня нет инструмента \(call.name)."))

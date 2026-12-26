@@ -90,6 +90,32 @@ private func key(_ text: String) -> InstantCommand { .key(try! KeyCombo.parse(te
         #expect(InstantCommand.steps(dictated(14)) == [.type(String(dictated(14).dropFirst(5)), into: nil)])
     }
 
+    /// Beyond doubt: the word it begins with is what one does with a screen, and nothing of it has to be asked about.
+    @Test func whatIsForHisHandsIsToldByItsFirstWord() {
+        for said in ["open Safari and find a flight to Berlin", "Hey Tishka, please open Mail and write to Ana", "click the third link", "type the address into the form",
+                     "close all the windows", "turn off Bluetooth", "scroll down until you see the comments", "Double-click the first file", "quit whatever is slow",
+                     "открой Заметки и напиши список покупок", "Тишка, нажми на третью ссылку", "Включите Bluetooth", "закрой все окна", "перетащи файл отчёт в папку Работа",
+                     "введи в форму адрес", "можешь открыть почту и ответить Ане"] {
+            #expect(InstantCommand.isForHands(said, more: true), "\(said)")
+        }
+        for said in ["what should I open", "open source licences: which is best?", "find a flight to Berlin", "write to Ana", "select a name for the cat", "typewriters are fun",
+                     "switch to English", "перейди на русский", "выбери имя коту", "выдели главное", "напиши Ане", "открытки к празднику", "нажмите ли вы это?", "hello", ""] {
+            #expect(!InstantCommand.isForHands(said, more: false), "\(said)")
+        }
+        // Who speaks of something that was said before, or of themselves, is understood by whoever knows of it.
+        for said in ["open it", "click that again", "type my address", "open the first one", "paste them there", "открой её", "закрой это", "введи мой адрес", "нажми туда же", "открой тот же файл"] {
+            #expect(InstantCommand.isForHands(said, more: false) && !InstantCommand.isForHands(said, more: true), "\(said)")
+        }
+    }
+
+    @Test func whatASentenceOpensFirst() {
+        #expect(InstantCommand.opening("Open Notes and write a list") == [.open("Notes")] && InstantCommand.opening("открой Сафари, найди билеты в Берлин") == [.open("Сафари")])
+        #expect(InstantCommand.opening("Tishka, open example.com then read the news to me") == [.open("example.com")])
+        for said in ["open Notes", "press Save and write a list", "find Notes and open it", "write a list, open Notes", "open my email to Ana and answer it", ""] {
+            #expect(InstantCommand.opening(said) == nil || InstantCommand.opening(said) == [.open("my email")], "\(said)")
+        }
+    }
+
     /// While somebody still speaks: nobody has to wait for more of a sentence that is whole, and none may be cut in two.
     @Test func aSentenceThatIsWholeIsKnownBeforeItsPause() {
         for whole in ["Open Safari", "next tab", "Нажми Сохранить", "открой Заметки и нажми ввод", "пауза", "lock the screen", "вниз"] {

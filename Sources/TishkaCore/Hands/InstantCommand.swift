@@ -40,6 +40,30 @@ public enum InstantCommand: Sendable, Equatable {
         return after[0]
     }
 
+    /// What a sentence opens before it goes on with something that takes a model: "open Notes and write a list".
+    static func opening(_ text: String) -> [InstantCommand]? {
+        let text = MacCommand.asked(text)
+        guard let cut = joint.ranges(in: text).first, case .open(let target)? = match(String(text[..<cut.lowerBound])) else { return nil }
+        return [.open(target)]
+    }
+
+    /// Whether a sentence is for his hands beyond doubt, by the word it begins with. Not a question, and with `more` to know
+    /// than what the sentence says (what was said before, who the user is) not one that may speak of that.
+    static func isForHands(_ text: String, more: Bool) -> Bool {
+        let t = MacCommand.asked(text)
+        return byHand.matches(t) && !t.contains("?") && !(more && known.matches(t))
+    }
+    private static let byHand = HandsPattern(
+        #"^(?:open|launch|press|click|tap|(?:double|right|triple)[- ]click|type|scroll|close|quit|minimi[sz]e|maximi[sz]e|drag|paste"#
+            + #"|turn\s+(?:on|off)|enable|disable"#
+            + #"|откр(?:ой|ыть)|запуст(?:и|ить)|наж(?:ми|ать)|жми|клик(?:ни|нуть)|щ[её]лкн(?:и|уть)|тапни|ткни|введи|ввести|(?:на|в)печата(?:й|ть)"#
+            + #"|прокрути(?:ть)?|пролиста(?:й|ть)|листай|промота(?:й|ть)|закр(?:ой|ыть)|сверн(?:и|уть)|разверн(?:и|уть)|включи(?:ть)?|выключи(?:ть)?"#
+            + #"|отключи(?:ть)?|перетащи(?:ть)?|встав(?:ь|ить))(?:те)?\s"#)
+    private static let known = HandsPattern(
+        #"\b(?:it|its|this|that|these|those|them|there|ones?|same|again|before|earlier|previous|my|mine|our"#
+            + #"|эт(?:о|от|а|у|и|ой|ого|ому|им|их)|т(?:от|а|у|о|е|ой|ого|ому|ех)|его|е[её]|их|ему|ей|им|него|не[её]|них|там|туда|оттуда|так(?:ой|ая|ую|ое|ие|же)"#
+            + #"|снова|опять|предыдущ\w+|мо(?:й|я|[её]|ю|и|его|ей|ему|им|их)|наш\w*|сво\w+)\b"#)
+
     /// Whether what has been said so far is such a sentence already, so that nobody has to wait for more of it. Not where
     /// more of the same may follow, as in a text to type.
     static func isWhole(_ text: String) -> Bool {

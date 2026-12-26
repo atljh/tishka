@@ -71,7 +71,7 @@ public enum HandsStepText {
         for said in added { wish += "\n- " + said.jsonQuoted }
         return [
             wish,
-            "Your plan:\n\(plan.isEmpty ? "(none yet: make one this step)" : plan)",
+            "Your plan:\n\(plan.isEmpty ? "(none yet)" : plan)",
             "Done so far:\n\(done.isEmpty ? "(nothing yet)" : done)",
             "Front app: \(app). Screen: \(Int(screen.width))x\(Int(screen.height)) pixels.",
             "Windows and their elements:\n\(table)",

@@ -40,19 +40,20 @@ extension HandsEngine {
     private static let lastPlace = HandsPattern(#"\s(?:in|into|в|во)\s+(?:the\s+|приложени[ие]\s+)?(\S+(?:\s\S+){0,2})$"#)
 
     /// The steps of one sentence, each as soon as the last one shows.
-    func instantly(_ steps: [InstantStep], _ run: HandsRun) async throws -> HandsOutcome {
+    /// - Parameter goesOn: a model takes over behind the last of them.
+    func instantly(_ steps: [InstantStep], _ run: HandsRun, goesOn: Bool = false) async throws -> HandsOutcome {
         // What they said is meant for the app they are in, and the first time they go to System Settings to allow it.
         let there = desktop.frontApp()
         if steps.contains(where: { $0.action?.isForNoApp != true }) { try await setup(run, needScreen: false) }
         run.acts = desktop.user.acts
         // A long text takes a while, and so do several steps: Esc twice stops him, and so does whatever the user does themselves.
         let types = if case .type = steps[0].command { true } else { false }
-        if types || steps.count > 1 { watch(run) }
+        if types || goesOn || steps.count > 1 { watch(run) }
         var last: HandsAction?, sentence = ""
         for (index, step) in steps.enumerated() {
             if let last { try await settle(after: last, before: step.action ?? .pressElement(0), run) }
             try alone(run)
-            run.goesNoFurther = index == steps.count - 1
+            run.goesNoFurther = !goesOn && index == steps.count - 1
             let action: HandsAction
             if let known = step.action, known.isForNoApp {
                 run.app = nil

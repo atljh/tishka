@@ -27,6 +27,7 @@ public enum HandsDoing {
         case .drag: return tr("Dragging", "Перетаскиваю")
         case .click: return tr("Clicking", "Щёлкаю")
         case .plan: return tr("Planning", "Составляю план")
+        case .done: return tr("Done", "Готово")
         case .move: return tr("Working", "Работаю")
         case .show(_, let text, _): return text
         }

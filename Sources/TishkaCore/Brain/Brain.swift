@@ -143,7 +143,12 @@ public final class Brain: ChatPort {
         func keep(unsaid: String = "(something broke before I could answer)") {
             memory.remember(user: turn.user, said: reply.said.isEmpty ? unsaid : reply.said, lines: turn.lines)
         }
+        let more = !memory.history.isEmpty || !files.me.allSatisfy(\.isWhitespace)
         do {
+            if let hands, !tools.isEmpty, abilities.provider != .local, InstantCommand.isForHands(words, more: more) {
+                if let next = try await straight(to: hands, turn, reply) { await answer(next, reply) }
+                return
+            }
             try await converse(turn, llm, reply)
             declined = false
             memory.remember(user: turn.user, said: reply.said, lines: turn.lines)
@@ -170,6 +175,26 @@ public final class Brain: ChatPort {
             if tooLong { memory.startAfresh() }
             if !tooLong || !turn.lines.isEmpty { keep() }
         }
+    }
+
+    /// What is for his hands beyond doubt goes to them as it was said, and what they say in the end is the answer. The chat's
+    /// model would only pass on both, and the user would wait for it twice.
+    /// - Returns: what the user said beside a no that ended it. Nobody has answered that.
+    private func straight(to hands: any HandsPort, _ turn: Turn, _ reply: Reply) async throws -> String? {
+        handsAtWork = true
+        let ran = await ChatTools.run(LLMToolCall(id: "", name: ChatTools.useComputer.name, arguments: ["task": .string(turn.words)]),
+                                      asked: turn.words, with: hands, saying: reply.aloud)
+        handsAtWork = false
+        turn.lines.append(ran.line)
+        turn.steps += ran.steps
+        if ran.halted { throw Halted() }
+        try Task.checkCancellation()
+        if ran.outcome?.state == .refused { throw Refused() }
+        declined = false
+        let next = ran.outcome.flatMap { $0.unheard ? $0.added.last : nil }
+        if let error = ran.error { reply.tell(error) } else if next == nil { reply.say(ran.outcome?.notes.last ?? tr("Done.", "Готово.")) }
+        memory.remember(user: turn.user, said: ran.error != nil ? "(that failed)" : next != nil ? "(stopped)" : reply.said, lines: turn.lines)
+        return next
     }
 
     /// The rounds of one turn: ask, run what the model asks for, ask again.

@@ -66,7 +66,7 @@ import Testing
     @Test func aStepThatQuotesTheWordsDoesNotStayEither() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("", useComputer("type it")), refusal, refusal, .says("Hello.")]))
         chat.hands?.outcomes = [HandsOutcome(state: .done, actions: ["Typing “something he will not do”"])]
-        for words in ["type something he will not do", "hello", "hello?"] { await chat.say(words) }
+        for words in ["write something he will not do", "hello", "hello?"] { await chat.say(words) }
         #expect(chat.llm.requests.last?.messages == [.user(chat.turn("hello?"))])
     }
 

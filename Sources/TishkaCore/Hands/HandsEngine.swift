@@ -104,10 +104,17 @@ import CoreGraphics
             return ok ? HandsOutcome(state: .done, notes: [reply.text]) : HandsOutcome(state: .failed, error: reply.text)
         }
         return await lifecycle(task, asked: asked, own: false) { run in
-            if let commands = InstantCommand.steps(task), let steps = await self.resolve(commands) {
+            let whole = InstantCommand.steps(task)
+            if let commands = whole ?? InstantCommand.opening(task), let steps = await self.resolve(commands) {
                 let can = await self.choose(run)
                 run.instant = true
-                do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch { (run.instant, run.lost) = (false, false) }
+                if whole != nil {
+                    do { return try await self.instantly(steps, run) } catch let error where !run.lost || !can.hasHands { throw error } catch {}
+                } else if can.hasHands {   // what it begins with is open before a model has read the rest
+                    try await self.setup(run, needScreen: true)
+                    do { _ = try await self.instantly(steps, run, goesOn: true) } catch let error as HandsError where !error.refused {}
+                }
+                (run.instant, run.lost, run.goesNoFurther) = (false, false, false)
             }
             return try await self.model(run)   // where the rest is not what it is called, it takes somebody who sees it
         }
@@ -152,7 +159,7 @@ import CoreGraphics
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
         let job = Task {
             var outcome = await self.outcome(of: run, body)
-            (outcome.added, outcome.lost) = (run.added, run.lost)
+            (outcome.added, outcome.lost, outcome.unheard) = (run.added, run.lost, run.unheard)
             self.desktop.end()
             self.run = nil
             if !own {
@@ -313,6 +320,8 @@ import CoreGraphics
     let asked: String
     /// What they have said since, and how much of it the model knew when it last answered.
     var added: [String] = [], known = 0
+    /// The last of it came beside a no that ended the task, and no model has read it.
+    var unheard = false
     /// Ends what he is at, because the user has said something or, `byHand`, done something.
     var cut: ((_ byHand: Bool) -> Void)?
     /// The user said it himself: the answer goes back to where he asked, and what he asked for in so many words needs no question.
@@ -381,6 +390,8 @@ import CoreGraphics
     var typed: String?
     /// The last thing there was to show is on the screen; and how many rings in a row the user has passed by.
     var shown = false, missed = 0
+    /// The last word on the task, once the model has called it done.
+    var result: String?
 
     init(task: String, asked: String, own: Bool, saying: (@MainActor (String) -> Void)?, deadline: Date, llm: any LLMClient) {
         self.task = task; self.asked = asked; self.own = own; self.saying = saying; self.deadline = deadline; self.llm = llm

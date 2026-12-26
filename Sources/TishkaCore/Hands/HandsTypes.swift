@@ -44,6 +44,8 @@ public enum HandsLimits {
     public static let startLooks = 6
     /// The same for the app he works in: what he has just told it may keep it busy for a moment.
     public static let busyLooks = 2
+    /// How long the last thing he did may take to show, before a model has to look whether the task is done.
+    public static let showing: TimeInterval = 1
     /// How often he looks whether the user has pressed what he shows.
     public static let showPoll: TimeInterval = 0.25
     /// Whoever has written something where he showed them to, and nothing more for this long, may be waiting for him.
@@ -161,6 +163,8 @@ public struct HandsElement: Sendable, Equatable {
 public enum HandsLook: Sendable, Equatable {
     /// What is in its windows, for a model to work from.
     case windows
+    /// The same once more, only to compare: the numbers of the last list stay good.
+    case again
     /// He will put a ring round one of them: its menu bar as well, with what the menu that is open says, and only what is
     /// really to be seen.
     case toShow

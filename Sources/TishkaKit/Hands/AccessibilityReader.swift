@@ -33,7 +33,7 @@ final class AccessibilityReader: @unchecked Sendable {
             var list: CFTypeRef?
             let answer = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &list)
             if answer == .cannotComplete {   // given up on at once: each further question would take a second
-                (self.nodes, self.sights, self.places) = ([], [], [])
+                if look != .again { (self.nodes, self.sights, self.places) = ([], [], []) }
                 var screen = HandsScreen()
                 screen.silent = true
                 return screen
@@ -56,7 +56,7 @@ final class AccessibilityReader: @unchecked Sendable {
             }
             var name: SpokenName?
             switch look {
-            case .windows: break
+            case .windows, .again: break
             case .toShow, .called:
                 if case .called(let said) = look { name = said }
                 guard let bar = Self.element(Self.copy(element, kAXMenuBarAttribute)) else { break }
@@ -84,7 +84,7 @@ final class AccessibilityReader: @unchecked Sendable {
                 && (bare > 0 || browser != nil || self.woken[app.pid] != nil)
             screen.windowless = answer == .success && windows.isEmpty
             screen.silent = silent && screen.elements.isEmpty
-            (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame))
+            if look != .again { (self.nodes, self.sights, self.places) = (nodes, sights, screen.elements.map(\.frame)) }
             return screen
         }
     }

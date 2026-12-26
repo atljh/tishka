@@ -39,7 +39,7 @@ import Testing
             Task: Book a table
 
             Your plan:
-            (none yet: make one this step)
+            (none yet)
 
             Done so far:
             (nothing yet)
