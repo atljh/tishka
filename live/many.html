@@ -2,13 +2,14 @@
 <html lang="en"><meta charset="utf-8"><title>Many</title>
 <style> body { font: 14px -apple-system, system-ui; margin: 24px } a { margin-right: 8px } </style>
 <h1>Many links</h1>
-<p><button onclick="say('ticked')">Tick</button> <button onclick="say('sent')">Send</button> <label>Search <input id="q"></label>
+<p><button onclick="say('ticked')">Tick</button> <button onclick="say('sent')">Send</button> <label>Search <input id="q" oninput="clearTimeout(w); w = setTimeout(() => say('wrote ' + q.value), 100)"></label>
 <button onclick="say('history')">History</button> <button onclick="say('folder')">Новая папка</button> <button onclick="say('grey')" disabled>Grey</button>
 <button onclick="say('twin 1')">Twin</button> <button onclick="say('twin 2')">Twin</button></p>
 <p id="links"></p>
 <p><button onclick="say('tocked')">Tock</button></p>
 <script>
   // By the page's own clock, which is the Mac's.
+  var w
   function say(s) { fetch("/said", { method: "POST", body: `many ${s} ${Date.now() / 1000}` }) }
   links.innerHTML = Array.from({ length: 3000 }, (_, n) => `<a href="#${n}" onclick="say('link ${n}')">Entry ${n}</a>`).join(" ")
 </script>

@@ -2075,6 +2075,9 @@ def on_pages():
             one(words, state="failed")
             check(f"{browser}: “{words}” is left to a model", model.over.is_set())
         one("press Grey", state="failed")
+        at, ended, ms, _ = command("type cats in the Search field", seen=said)
+        check(f"{browser}: the word is in the field", ended == "done" and until(lambda: "wrote cats" in names(said(at)), 3), (ended, said(at)))
+        figure(f"{browser}, a word into the Search field", ms, "ms")
         model.pages.clear()
         subprocess.Popen(["open", "-a", name, f"{BASE}/other.html"])   # another page has a process of its own, and that has been asked nothing
         until(lambda: "/other.html" in model.pages, 20)
