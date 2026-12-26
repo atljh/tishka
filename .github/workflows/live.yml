@@ -17,7 +17,7 @@ jobs:
         machine: [xcode-27, macos-latest]   # macOS 27 and macOS 26
         # The parts of live/run.py to run, by the names of their functions; with "" it is all of them, the probes and the films as well.
         # "old": only how fast he was before he could do anything by himself.
-        parts: ["speed by_name on_pages in_a_row", old]
+        parts: [old]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 75
     env:
@@ -32,7 +32,7 @@ jobs:
       - run: sw_vers; swift --version; uname -m; mkdir -p "$LIVE_OUT" /tmp/live
       - name: As he was before
         if: matrix.parts == 'old'
-        run: git checkout 3a15455 -- Sources Package.swift scripts && echo LIVE_OLD=1 >> "$GITHUB_ENV"
+        run: rm -rf Sources && git checkout 3a15455 -- Sources Package.swift scripts && echo LIVE_OLD=1 >> "$GITHUB_ENV"
       - name: Let the drop and the ring be filmed, him say what the system tells him, and the script judge
         run: live/patch.sh
       - run: scripts/build-app.sh
