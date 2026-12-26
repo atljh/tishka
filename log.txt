@@ -1,0 +1,8 @@
+   7.74  somebody is there: {'text': 'pong', 'calls': []}
+   1.16  a larger display: true 1024x576@1 1024x768@1 1280x720@1 1280x960@1 1344x1008@1 1344x756@1 1600x1200@1 1600x900@1 1920x1080@1 640x480@1 800x600@1 960x540@1
+motion reduced: false GPU: Apple Paravirtual device
+  15.78  == list: “допиши в этот список хлеб, сыр и яблоки, каждый с новой строки”
+  17.26     before it: in front TextEdit | the keyboard is with None | in his own windows it is in None | his windows
+      Tishka  27  779,-1 42x29  alpha 1  Tishka
+  17.51     the film begins
+  18.40     the chat's field after 0.59 s, press 1
