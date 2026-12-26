@@ -1,0 +1,1 @@
+{"text": "", "calls": [{"name": "plan", "arguments": {"steps": "1. Bring Chrome with the order form forward.\n2. Fill Name: Ana Petrova. Fill \"What do you need?\" with:\nCoffee, 2 kg\nOat milk, 6 cartons\nPaper cups, a hundred\n3. Press Send order and check the result."}}, {"name": "open", "arguments": {"target": "Google Chrome", "say": "Step 1: Opening the order form"}}]}
