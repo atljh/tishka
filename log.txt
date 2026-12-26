@@ -206,3 +206,7 @@ Paper cups, a hundred
 1686.96     50 step: Reminders, 24 elements | 3. type {"text":"Call the dentist"}: ok
 1695.45     50 -> after 8.5 s:  type_into {"element": 18, "place": "replace", "text": "12/27/2026\n", "say": "Step 3: setting tomorrow's date"}
 1695.54     51 check: Action: type 10 characters and press Return in "Add Date", which holds 0 characters  The user's own words: "Remind me tomorrow at 10 to call the dentist, in Reminders" Task: Remind me tomorrow at 10 to call the dentist, in Reminders Front app: Reminders, in the window "Reminders" Recent actions: 1. open: ok 2. press_element #10: ok 3. press_element #4: ok 3. press_element #22: ok 3. type (16 characters): ok
+1703.73     51 -> after 8.2 s: {"consequential": false} 
+1704.65     52 step: Reminders, 27 elements | 4. typed "12/27/2026\n" into textfield "Add Date"
+1712.63     52 -> after 8.0 s:  press_element {"element": 20, "say": "Step 3: adding the time"}
+1712.83     53 check: Action: press the button "Time"  The user's own words: "Remind me tomorrow at 10 to call the dentist, in Reminders" Task: Remind me tomorrow at 10 to call the dentist, in Reminders Front app: Reminders, in the window "Reminders" Recent actions: 2. press_element #10: ok 3. press_element #4: ok 3. press_element #22: ok 3. type (16 characters): ok 4. type_into #18 (11 characters): ok
