@@ -194,3 +194,9 @@ Paper cups, a hundred
 1637.16     46 step: TextEdit, 23 elements | (nothing yet)
 1648.62     46 -> after 11.5 s:  plan {"steps": "1. Open Reminders.\n2. Add a new reminder titled \"Call the dentist\".\n3. Set it to Sunday 27 December 2026 at 10:00 and check it."}; open {"target": "Reminders", "say": "Step 1: opening Reminders"}
 1652.63     47 step: Reminders, 10 elements | 1. opened Reminders
+1660.06     47 -> after 7.4 s:  press_element {"element": 10, "say": "Step 1: closing the welcome screen"}
+1660.10     48 check: Action: press the button "Continue"  The user's own words: "Remind me tomorrow at 10 to call the dentist, in Reminders" Task: Remind me tomorrow at 10 to call the dentist, in Reminders Front app: Reminders, in the window "Reminders" Recent actions: 1. plan: ok 1. open: ok
+1666.98     48 -> after 6.9 s: {"consequential": true} 
+1667.16     HE ASKS: Click “Continue” in Reminders?
+1669.51     answered yes by key, 2.3 s after he asked, press 1
+1671.81     49 step: Reminders, 23 elements | 2. pressed button "Continue" (asked first: the user said yes)
