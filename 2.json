@@ -1,0 +1,1 @@
+{"text": "", "calls": [{"name": "type_into", "arguments": {"element": 1, "place": "end", "text": "хлеб\nсыр\nяблоки\n", "say": "Дописываю хлеб, сыр и яблоки"}}, {"name": "done", "arguments": {"result": "Дописал в список хлеб, сыр и яблоки, каждый с новой строки."}}]}
