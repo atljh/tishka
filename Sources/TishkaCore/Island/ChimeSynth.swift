@@ -46,10 +46,14 @@ public enum ChimeSynth {
 
     /// The chime as a WAV file, for a system that plays those: 16 bits, mono.
     public static func wave(_ chime: Chime) -> [UInt8] {
-        let samples = samples(chime), bytes = samples.count * 2
-        func word(_ value: Int, _ count: Int) -> [UInt8] { (0..<count).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
-        let rate = Int(sampleRate)
-        return Array("RIFF".utf8) + word(36 + bytes, 4) + Array("WAVEfmt ".utf8) + word(16, 4) + word(1, 2) + word(1, 2) + word(rate, 4) + word(rate * 2, 4)
-            + word(2, 2) + word(16, 2) + Array("data".utf8) + word(bytes, 4) + samples.flatMap { word(Int(($0 * 32_767).rounded()), 2) }
+        let samples = samples(chime), bytes = samples.count * 2, rate = Int(sampleRate)
+        var file: [UInt8] = []
+        func write(_ text: String) { file += Array(text.utf8) }
+        func write(_ value: Int, _ count: Int) { for byte in 0..<count { file.append(UInt8(truncatingIfNeeded: value >> (8 * byte))) } }
+        write("RIFF"); write(36 + bytes, 4); write("WAVEfmt ")
+        write(16, 4); write(1, 2); write(1, 2); write(rate, 4); write(rate * 2, 4); write(2, 2); write(16, 2)
+        write("data"); write(bytes, 4)
+        for sample in samples { write(Int((sample * 32_767).rounded()), 2) }
+        return file
     }
 }
