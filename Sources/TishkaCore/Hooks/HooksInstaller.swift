@@ -111,7 +111,10 @@ public enum HooksInstaller {
     /// On Windows it is Tishka's own `tishka hook`. A line would have to suit two shells, Git Bash and PowerShell, whichever
     /// is there; and the program can tell which window its session is in, which no variable says.
     #if os(Windows)
-    static func call(socket: URL) -> Call { .program(Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]), socket: socket) }
+    static func call(socket: URL) -> Call { 
+        // The app and the commands are two programs side by side, and only one of them is for this.
+        .program((Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).deletingLastPathComponent().appendingPathComponent("tishka.exe"), socket: socket)
+    }
     #else
     static func call(socket: URL) -> Call { Call(command: command(socket: socket)) }
     #endif

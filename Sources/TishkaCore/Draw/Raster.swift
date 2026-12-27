@@ -24,6 +24,14 @@ public final class Raster {
         pixels.withUnsafeMutableBufferPointer { $0.update(repeating: value) }
     }
 
+    /// Blue first, a byte for each part, premultiplied: what a Windows bitmap holds.
+    public func packed() -> [UInt32] {
+        pixels.map { light in
+            let v = (light.clamped(lowerBound: .zero, upperBound: SIMD4(repeating: 1)) * 255).rounded(.toNearestOrAwayFromZero)
+            return UInt32(v.w) << 24 | UInt32(v.x) << 16 | UInt32(v.y) << 8 | UInt32(v.z)
+        }
+    }
+
     // MARK: Pictures
 
     /// Draws `canvas` over what is there.

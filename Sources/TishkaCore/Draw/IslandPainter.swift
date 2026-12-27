@@ -38,15 +38,17 @@ import CoreGraphics
         }
         frame.draw(mascot, origin: CGPoint(x: Double(left) / scale + Double(face.minX), y: Double(face.minY)), scale: scale)
 
-        let outline = IslandPicture.outline(width: Double(width) / scale, height: Double(height) / scale, radius: radius ?? picture.radius)
+        func outline(closed: Bool) -> VectorPath {
+            IslandPicture.outline(width: Double(width) / scale, height: Double(height) / scale, radius: radius ?? picture.cornerRadius, closed: closed)
+        }
         if picture.asking {
             // On the edge, so that its inner half shows. Not along the display's.
             var line = VectorCanvas()
-            line.stroke(outline, MoodColor.needsYou.opacity(0.6 * Double(light)), width: 3)
+            line.stroke(outline(closed: false), MoodColor.needsYou.opacity(0.6 * Double(light)), width: 3)
             frame.draw(line, scale: scale)
         }
-        frame.keep(frame.coverage(outline.applying(.scale(scale, scale))))
-        return (width, height, frame.pixels.map(Self.packed))
+        frame.keep(frame.coverage(outline(closed: true).applying(.scale(scale, scale))))
+        return (width, height, frame.packed())
     }
 
     private func sheet(of picture: IslandPicture, _ scale: Double) -> Raster {
@@ -68,11 +70,6 @@ import CoreGraphics
         }
         still = (picture, scale, sheet)
         return sheet
-    }
-
-    private static func packed(_ light: SIMD4<Float>) -> UInt32 {
-        let v = (light.clamped(lowerBound: .zero, upperBound: SIMD4(repeating: 1)) * 255).rounded(.toNearestOrAwayFromZero)
-        return UInt32(v.w) << 24 | UInt32(v.x) << 16 | UInt32(v.y) << 8 | UInt32(v.z)
     }
 }
 

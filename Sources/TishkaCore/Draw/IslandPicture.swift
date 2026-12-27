@@ -44,7 +44,8 @@ public struct IslandPicture: Equatable, Sendable {
     public private(set) var size = CGSize.zero
     /// The mascot's box.
     public private(set) var face = CGRect.zero
-    private(set) var radius = Self.closedRadius
+    /// Of its lower corners.
+    public private(set) var cornerRadius = Self.closedRadius
     private(set) var asking = false
     private(set) var shapes: [Mark] = []
     private(set) var words: [Words] = []
@@ -114,7 +115,7 @@ public struct IslandPicture: Equatable, Sendable {
         }
         if open {
             size.width = max(size.width, room + 2 * Self.flare)
-            radius = Self.openRadius
+            cornerRadius = Self.openRadius
             if snapshot.revealed {
                 if asking { rule(y); y += 6 } else { y += 2 }
                 y = tiles(snapshot, y, pointer, tallest: tallest, letters) + 8
@@ -253,7 +254,8 @@ public struct IslandPicture: Equatable, Sendable {
 
 extension IslandPicture {
     /// The island's outline, hanging from the top edge: concave corners where it meets the edge, round ones below.
-    static func outline(width: Double, height: Double, radius: Double) -> VectorPath {
+    /// - Parameter closed: with the stretch along the edge itself.
+    static func outline(width: Double, height: Double, radius: Double, closed: Bool = true) -> VectorPath {
         let f = min(flare, width / 4, height / 2), r = max(0, min(radius, (width - 2 * f) / 2, height - f))
         return VectorPath {
             $0.move(to: .zero)
@@ -263,7 +265,7 @@ extension IslandPicture {
             $0.addArc(center: CGPoint(x: width - f - r, y: height - r), radius: r, startAngle: .pi / 2, endAngle: 0)
             $0.addLine(to: CGPoint(x: width - f, y: f))
             $0.addArc(center: CGPoint(x: width, y: f), radius: f, startAngle: .pi, endAngle: 1.5 * .pi)
-            $0.closeSubpath()
+            if closed { $0.closeSubpath() }
         }
     }
 }

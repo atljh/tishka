@@ -321,12 +321,3 @@ import TishkaCore
         }
     }
 }
-
-extension Island {
-    /// A session over SSH or in the background has no window on this Mac, and an app may have quit since. He says so
-    /// then: a click that nothing answers looks broken.
-    func answerClick(found: Bool) {
-        guard !found else { return }
-        post(IslandEvent(text: tr("Can't find its window", "Окно не найдено"), icon: .search))
-    }
-}

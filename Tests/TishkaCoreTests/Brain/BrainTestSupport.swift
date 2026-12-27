@@ -1,6 +1,9 @@
 import Foundation
 import Testing
 @testable import TishkaCore
+#if os(Windows)
+import WinSDK
+#endif
 
 private let scratchRoot: URL = {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-brain-tests-\(UUID().uuidString)", isDirectory: true)
@@ -24,9 +27,15 @@ func fixture(_ name: String) throws -> Data {
 
 /// Seconds this thread has worked. A busy machine makes a test wait, and waiting is not what a limit on work is about.
 func threadSeconds() -> Double {
+    #if os(Windows)
+    var begun = FILETIME(), ended = FILETIME(), kernel = FILETIME(), user = FILETIME()
+    GetThreadTimes(GetCurrentThread(), &begun, &ended, &kernel, &user)
+    return [kernel, user].reduce(0) { $0 + Double(UInt64($1.dwHighDateTime) << 32 | UInt64($1.dwLowDateTime)) / 1e7 }
+    #else
     var time = timespec()
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
     return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
+    #endif
 }
 
 /// A JSON value written as JSON: expectations read like the providers' documentation, key order included.
