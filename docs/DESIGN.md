@@ -497,7 +497,7 @@ them, those in the background included, by their names.
   The Russian recogniser writes neither commas nor full stops, often an infinitive for what is told, and the letters of a
   shortcut as they sound. So in Russian a verb that tells him to do something begins the next command, with nothing before
   it, unless it only ends the one it stands in («вверх прокрути») or a text that begins with a condition («если не
-  открывается нажми обновить»), «прокрутить вниз» scrolls, «команд цэ» is ⌘C, and the recogniser is given the names of
+  открывается нажми обновить»), «прокрутить вниз» scrolls, «нажми команд цэ» is ⌘C, and the recogniser is given the names of
   the usual shortcuts and of Return to listen for. English it hears well, and hints only confuse it there.
   What is to be pressed or written in is found by the name they give it, in the windows of the app in front and then in
   its menus, closed ones too: by the very words; without "the" and "button"; in Russian with other endings; and where

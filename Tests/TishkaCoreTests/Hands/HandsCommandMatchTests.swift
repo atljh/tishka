@@ -151,7 +151,8 @@ private func inField(_ text: String) -> InstantCommand { .inField(try! KeyCombo.
         "open Safari and find my flight", "открой хром и найди это", "найди билеты в оперу", "open Safari, find cats and play the first video", "выйди из системы", "show me where the settings are", "покажи мне, где настройки",
         "нажми кнопку", "нажми на ссылку", "загугли рецепт борща и сохрани в заметки", "google hotels in Sofia, then book the cheapest", "открой ютуб, найди котов и включи первое видео", "open YouTube and find it", "найди письмо от Ани", "найди в почте счёт", "youtube",
         // What is there already, and theirs.
-        "open Chrome and find the email from Ana", "open Chrome and find me all emails from Ana", "open Safari and find the article I was reading", "open Safari and find where I left off", "open Chrome and look up the order I placed yesterday",
+        "open Chrome and find the email from Ana", "open Chrome and find me all emails from Ana", "open Chrome and find invoices from March",
+        "открой хром и найди документы по сделке", "открой хром и найди счета за март", "открой хром и найди заказы за март", "открой хром и найди чаты с Леной", "открой хром и найди мне последние непрочитанные письма", "open Safari and find the article I was reading", "open Safari and find where I left off", "open Chrome and look up the order I placed yesterday",
         "open Chrome and search for the thing Ana sent me", "switch to Chrome and find the pull request", "find the invoice in Chrome", "find cats in Chrome", "найди ошибку в браузере",
         "открой Chrome и найди письмо от банка", "открой Chrome и найди последний скачанный файл", "открой Safari и найди статью которую я читал утром", "открой Safari и найди где я остановился",
         "открой Safari найди в Telegram Лену", "открой браузер найди документ с бюджетом", "открой браузер и найди чат с поддержкой",
