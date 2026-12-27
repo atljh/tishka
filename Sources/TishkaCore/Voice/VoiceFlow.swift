@@ -278,8 +278,8 @@ import Foundation
             let result = await session.finish()
             Log.info("voice: became text in \(Int(effects.now().timeIntervalSince(ended) * 1000)) ms")
             await before?.value
-            becoming -= 1
             await act(result)
+            becoming -= 1   // a dictation is on its way until it is typed
             reconcile()
         }
     }

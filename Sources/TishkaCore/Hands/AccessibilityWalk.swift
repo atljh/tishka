@@ -117,7 +117,7 @@ public enum AccessibilityWalk {
                                                    name: title, value: value == title ? nil : value, frame: frame)
                         // What is called the same inside of it is a part of it: the label of a link, the button in a tab.
                         let part = place != nil && screen.elements.last.map { $0.window == element.window && $0.frame.contains(element.center) } == true
-                        if name.map({ $0.distance(to: element.caption) != nil && !part }) != false {
+                        if name.map({ $0.distance(to: element.caption, field: element.isField) != nil && !part }) != false {
                             if role == "AXStaticText" { labels += 1 }
                             count += 1
                             last = visited

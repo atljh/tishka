@@ -178,6 +178,9 @@ import UniformTypeIdentifiers
     }
 
     func locateApp(_ name: String) async -> String? {
+        if ["browser", "браузер"].contains(name.lowercased()), let web = URL(string: "https://example.com") {
+            return NSWorkspace.shared.urlForApplication(toOpen: web)?.path
+        }
         let running = NSWorkspace.shared.runningApplications.compactMap { app -> (name: String, value: String)? in
             guard let name = app.localizedName, let url = app.bundleURL, url.pathExtension == "app" else { return nil }
             return (name, url.path)
@@ -258,6 +261,7 @@ import UniformTypeIdentifiers
             try await Task.sleep(for: .milliseconds(10))
         }
     }
+    func isAllSelected() async -> Bool? { await reader.isAllSelected() }
     func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
     func screenshot(region: CGRect?, side: Int) async throws -> HandsShot {
@@ -342,7 +346,7 @@ import UniformTypeIdentifiers
         case .type(let text), .typeInto(_, let text, _):   // the element has the keyboard by now
             let intoText = await reader.startWriting()
             var way: KeyCombo?
-            if intoText, case .typeInto(let id, _, let place) = action, await !reader.isPlaced(id, at: place), await reader.isInPage(id) { way = Self.way(to: place) }
+            if intoText, case .typeInto(let id, _, let place) = action, await reader.isPlaced(id, at: place) != true, await reader.isInPage(id) { way = Self.way(to: place) }
             try await whileInFront(app) { [way] in
                 if let way { try await self.input.key(way, repeats: 1) }
                 try await self.input.type(text, intoText: intoText, while: self.reader.stillWriting)
