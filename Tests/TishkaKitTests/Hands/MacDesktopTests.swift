@@ -204,13 +204,43 @@ import Testing
         // An empty field has one place only. And one that takes none, as a page's field of several paragraphs, is found out.
         list.string = ""
         let area = try #require(screen.elements.first { $0.role == "AXTextArea" }?.id)
-        for place in TextPlace.allCases { #expect(await reader.isPlaced(area, at: place)) }
+        for place in TextPlace.allCases { #expect(await reader.isPlaced(area, at: place) == true) }
         list.string = "eggs\nmilk"
         list.setSelectedRange(NSRange(location: 4, length: 0))
-        for place in TextPlace.allCases { #expect(await !reader.isPlaced(area, at: place)) }
+        for place in TextPlace.allCases { #expect(await reader.isPlaced(area, at: place) == false) }
         #expect(await !reader.isInPage(area), "his keys for a place are for pages only")
-        #expect(await !reader.isPlaced(999, at: .end))
+        #expect(await reader.isPlaced(999, at: .end) == nil)
         #expect(await !reader.isInPage(999))
+        Offscreen.window.makeFirstResponder(nil)
+    }
+
+    /// TextEdit makes "Hello" of "hello" when the cursor leaves the word, and until that is done the cursor stays behind it.
+    @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
+    func aCorrectionDoesNotKeepTheCursor() async throws {
+        final class Correcting: NSObject, NSTextViewDelegate {
+            var pending = true
+            func textView(_ view: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
+                guard pending, new != old else { return new }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [self] in
+                    pending = false
+                    view.string = "Hello"
+                    view.setSelectedRange(NSRange(location: 5, length: 0))
+                }
+                return old
+            }
+        }
+        let list = try #require(Offscreen.window.contentView?.subviews.compactMap { $0 as? NSTextView }.first), reader = AccessibilityReader()
+        let id = try #require(try await listed(by: reader, display: Offscreen.region).elements.first { $0.role == "AXTextArea" }?.id)
+        defer { (list.delegate, list.string) = (nil, "eggs\nmilk") }
+        for (place, range) in [(TextPlace.start, NSRange(location: 0, length: 0)), (.replace, NSRange(location: 0, length: 5))] {
+            list.delegate = nil
+            list.string = "hello"
+            list.setSelectedRange(NSRange(location: 5, length: 0))
+            let correcting = Correcting()
+            list.delegate = correcting
+            try await reader.focus(id, at: place)
+            #expect(list.string == "Hello" && list.selectedRange() == range, "\(place)")
+        }
         Offscreen.window.makeFirstResponder(nil)
     }
 
