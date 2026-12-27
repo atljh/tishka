@@ -12,7 +12,10 @@ import Testing
         let context = try #require(CGContext(data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return stride(from: 0, to: bytes.count, by: 4).map { SIMD4(Float(bytes[$0]), Float(bytes[$0 + 1]), Float(bytes[$0 + 2]), Float(bytes[$0 + 3])) / 255 }
+        return stride(from: 0, to: bytes.count, by: 4).map { (at: Int) -> SIMD4<Float> in
+            let pixel = SIMD4<UInt8>(bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3])
+            return SIMD4<Float>(pixel) / 255
+        }
     }
 
     @Test(arguments: MascotForm.allCases) func everyFormLooksAsOnTheMac(_ form: MascotForm) throws {
@@ -26,7 +29,7 @@ import Testing
             try #require(theirs.count == ours.pixels.count)
             var sum: Float = 0, worst: Float = 0
             for (a, b) in zip(ours.pixels, theirs) {
-                let off = max(abs(a.x - b.x), abs(a.y - b.y), abs(a.z - b.z))
+                let gap: SIMD4<Float> = a - b, off: Float = max(abs(gap.x), abs(gap.y), abs(gap.z))
                 sum += off
                 worst = max(worst, off)
             }
