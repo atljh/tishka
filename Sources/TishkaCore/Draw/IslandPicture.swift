@@ -312,7 +312,7 @@ enum Glyph {
         case .moon:
             // What a second circle leaves of the first.
             return [(VectorPath {
-                $0.addArc(center: CGPoint(x: 8, y: 8), radius: 5.6, startAngle: -0.32 * .pi, endAngle: -1.18 * .pi - 0.0 + 2 * .pi)
+                $0.addArc(center: CGPoint(x: 8, y: 8), radius: 5.6, startAngle: -0.32 * .pi, endAngle: 0.82 * .pi)
                 $0.addArc(center: CGPoint(x: 5.6, y: 5.4), radius: 5.2, startAngle: 0.72 * .pi, endAngle: -0.2 * .pi)
                 $0.closeSubpath()
             }, nil)]

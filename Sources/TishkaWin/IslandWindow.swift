@@ -60,13 +60,14 @@ import WinSDK
         guard GetMonitorInfoW(MonitorFromPoint(POINT(x: 0, y: 0), DWORD(MONITOR_DEFAULTTOPRIMARY)), &info) else { return }
         // The top of what the taskbar leaves free: it can be up there.
         let next = POINT(x: (info.rcMonitor.left + info.rcMonitor.right) / 2, y: info.rcWork.top)
-        if next.x != place.x || next.y != place.y {
+        let moved = next.x != place.x || next.y != place.y
+        if moved {
             place = next
             SetWindowPos(window, nil, next.x, next.y, 0, 0, UINT(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))   // it has the scale of where it is
         }
         let dots = max(1, Double(GetDpiForWindow(window)) / 96)
         let size = CGSize(width: Double(info.rcMonitor.right - info.rcMonitor.left) / dots, height: Double(info.rcWork.bottom - info.rcWork.top) / dots)
-        guard dots != scale || size != display || picture == nil else { return }   // Windows tells of every setting there is
+        guard moved || dots != scale || size != display || picture == nil else { return }   // Windows tells of every setting there is
         scale = dots
         letters.scale = dots
         display = size

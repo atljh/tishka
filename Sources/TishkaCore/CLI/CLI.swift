@@ -73,8 +73,13 @@ public enum CLI {
 
     static func help(_ extra: [String: ([String]) -> Int32]) -> String {
         let events = wrapped(samples.map(\.name), indent: 26)
+        #if os(Windows)
+        let does = tr("he tells you when a coding agent needs you.", "говорит, когда вы нужны ИИ-агенту.")
+        #else
+        let does = tr("say what you want done on your Mac, and he does it.", "скажите, что сделать на вашем Mac, и он сделает.")
+        #endif
         var text = tr("""
-            \(AppInfo.name) \(AppInfo.version): say what you want done on your Mac, and he does it.
+            \(AppInfo.name) \(AppInfo.version): \(does)
             This is the terminal's side of him, for connecting your coding agents.
 
             Usage: \(program) <command>
@@ -93,7 +98,7 @@ public enum CLI {
 
             Without a command, \(program) starts the app.
             """, """
-            \(AppInfo.name) \(AppInfo.version): скажите, что сделать на вашем Mac, и он сделает.
+            \(AppInfo.name) \(AppInfo.version): \(does)
             Здесь, в терминале, к нему подключают ИИ-агентов.
 
             Использование: \(program) <команда>
