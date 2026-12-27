@@ -445,6 +445,7 @@ them, those in the background included, by their names.
   hook has the session among its parents: the console of the nearest parent that has one on the screen (inside Windows
   Terminal that is the terminal's window), or else the nearest parent's own window (an editor). Its handle and process go
   where the Mac sends an app's identifier. "Open" brings that window forward, but not the tab.
+  The socket's folder has no `0700` there: other users are kept out by the permissions of the user's profile, in which it lies.
 - Events: the reference's ten, plus `SessionEnd` (the tile leaves with the session; closed by the user's own hand, it
   leaves nothing to be seen; nor does one that ends more than 10 s after its turn, as when its window is closed),
   `Interrupt` (Esc ends the turn without `Stop`) and `PostToolBatch` (every call of a reply
@@ -774,5 +775,6 @@ the Calculator and a form to fill in (`qwen3-vl` with 4 and 8 billion parameters
   he does not know; a file that is not JSON is put aside as `settings.json.broken`. What is edited there by hand counts
   from the next start.
 - The hook socket accepts JSON events only; it cannot be used to drive the app.
+- Windows has no `0600`. What Tishka keeps there is as private as the user's profile is.
 - A link that came from outside (a pull request, a calendar event) is opened only if it is http(s). What his hands open
   goes through their gate.
