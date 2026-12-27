@@ -217,7 +217,7 @@ import Musl
     /// what came before counts, and nobody goes on waiting.
     @Test func aBrokenConnectionReadsAsTheEnd() {
         var buffer = [UInt8](repeating: 0, count: 16)
-        #expect(buffer.withUnsafeMutableBytes { UnixSocket.receive(-1, into: $0, until: .now() + 30) } == 0)
+        #expect(buffer.withUnsafeMutableBytes { UnixSocket.receive(UnixSocket.Descriptor(truncatingIfNeeded: -1), into: $0, until: .now() + 30) } == 0)
     }
 
     /// A byte now and then keeps no connection alive: the time allowed is for the whole request.
