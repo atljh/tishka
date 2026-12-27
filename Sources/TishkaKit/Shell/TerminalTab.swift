@@ -1,17 +1,19 @@
 import AppKit
 import TishkaCore
 
-/// A command in a new tab of the terminal the user works in. By way of a small script opened with that app, as from the
+/// A command in a tab of the terminal the user works in: the one it is open in already, where that can be told, else a new one. By way of a small script opened with that app, as from the
 /// Finder: every terminal runs those, and macOS asks for no permission. Some terminals ask the user themselves: Ghostty
 /// and kitty each time, iTerm2 until it is told not to.
 enum TerminalTab {
     /// The ones that run a script they are asked to open. An editor would show its text.
     static let runners: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty", "net.kovidgoyal.kitty"]
 
-    // ponytail: always a new tab, also for a session that is open in one already: no terminal tells which of its tabs that is.
+    // ponytail: only Warp tells a program which tab it is in; in any other terminal, and for a session looked at from the list
+    // of agents, it is always a new tab. iTerm2 and Terminal could be asked by Apple events, for one more permission.
     /// - Parameter called: names the script. The same command keeps the same name, so there is never more than one file for it.
     /// - Returns: whether the terminal took it.
     @MainActor static func run(_ command: [String], called name: String) async -> Bool {
+        if let tab = await offMain({ tab(running: command) }), NSWorkspace.shared.open(tab) { return true }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-\(name).command")   // the system empties that folder by itself
         do {
             try Data(script(command).utf8).write(to: file, options: .atomic)
@@ -27,6 +29,25 @@ enum TerminalTab {
             Log.error("terminal: a script was not opened (\(error.domain) \(error.code))")
             return false
         }
+    }
+
+    /// The link to the tab `command` runs in. Reads every process.
+    private static func tab(running command: [String]) -> URL? {
+        let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: ProcessTable.argumentsLimit, alignment: MemoryLayout<Int32>.alignment)
+        defer { buffer.deallocate() }
+        return ProcessTable.pids().lazy.compactMap { pid in
+            guard let argv = ProcessTable.arguments(of: pid, into: buffer) else { return nil }
+            guard isClaude(argv) else { return nil }   // nobody else is asked for a link
+            return tab(running: command, argv: argv, link: ProcessTable.variable("WARP_FOCUS_URL", of: pid, into: buffer))
+        }.first
+    }
+
+    /// `link` if that process is `command` of Claude Code, wherever its `claude` lies, and it is a link to a tab and nothing else.
+    static func tab(running command: [String], argv: [String], link: String?) -> URL? {
+        let start = "warp://session/"
+        guard isClaude(argv), argv.dropFirst().elementsEqual(command.dropFirst()), let link, link.hasPrefix(start) else { return nil }
+        let id = link.dropFirst(start.count)
+        return !id.isEmpty && id.allSatisfy { $0.isHexDigit || $0 == "-" } ? URL(string: link) : nil
     }
 
     static func script(_ command: [String]) -> String {

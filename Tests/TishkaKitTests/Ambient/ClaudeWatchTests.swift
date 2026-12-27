@@ -147,6 +147,19 @@ import TishkaCore
         process.waitUntilExit()
     }
 
+    /// A session that is open in a tab of Warp already is gone back to; every other one gets a new tab.
+    @Test func theTabThatIsOpenAlready() {
+        let open = ["/Users/me/.local/bin/claude", "attach", "1f2e3d4c"], link = "warp://session/88a1b2c3d4e5f60718293a4b5c6d7e8f"
+        #expect(TerminalTab.tab(running: open, argv: open, link: link)?.absoluteString == link)
+        #expect(TerminalTab.tab(running: open, argv: ["claude", "attach", "1f2e3d4c"], link: link) != nil, "typed by hand")
+        for other in [["claude", "attach", "b70b6b97"], ["claude", "agents"], ["claude"], ["vim", "attach", "1f2e3d4c"], []] {
+            #expect(TerminalTab.tab(running: open, argv: other, link: link) == nil, "\(other)")
+        }
+        for wrong in [nil, "", "warp://session/", "warp://action/new_tab", "https://session/88a1", "warp://session/88a1?command=ls", "warp://session/../action"] {
+            #expect(TerminalTab.tab(running: open, argv: open, link: wrong) == nil, "\(wrong ?? "nil")")
+        }
+    }
+
     @Test func whoIsClaude() {
         #expect(TerminalTab.isClaude(["claude", "agents"]) && TerminalTab.isClaude(["/Users/me/.local/bin/claude"]))
         #expect(!TerminalTab.isClaude(["vim", "claude"]) && !TerminalTab.isClaude(["claude-monitor"]) && !TerminalTab.isClaude([]))

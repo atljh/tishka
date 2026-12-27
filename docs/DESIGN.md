@@ -403,7 +403,8 @@ them, those in the background included, by their names.
   closed it. The same goes for one the island remembers from before he was started, except that a finished one nobody has
   seen stays to be seen. The agent scan does likewise.
 - "Open": a background session opens in a new tab of the terminal Claude Code is open in (`claude attach`, by way of
-  a small `.command` file: no permission needed), any other by bringing its app forward.
+  a small `.command` file: no permission needed), or, in Warp, in the tab where that already runs: Warp gives every tab
+  a link to itself, and of the environment only that link is read. Any other session opens by bringing its app forward.
 
 ### Hooks
 
