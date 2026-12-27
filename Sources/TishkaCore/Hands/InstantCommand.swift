@@ -368,8 +368,8 @@ public enum InstantCommand: Sendable, Equatable {
         #"^(?:open|launch|start|go to|switch to|открой|запусти|зайди в|перейди в) (?:the |my )?(\#(browsers)|(?:microsoft )?edge|brave|opera|arc|vivaldi)\w?(?:,| and| end| и)?,?(?: then| потом| затем)? \#(seek)(?: мне| me)?(?: там)? (.+)$"#
             + #"|^(?:google|загугли|search for|look up|поищи)(?: мне)? (?!\#(asks)\b|.*\b\#(ownThings)\b)(.+) (?:in|в) (?:the |my )?(\#(browsers))\w?$"#)
     private static let browsers = "browser|safari|(?:google )?chrome|firefox|(?:яндекс )?браузер|сафари|(?:гугл )?хром|файрфокс"
-    private static let seek = #"(?:search for|look up|поищи|(?:find|найди)(?! out\b| the (?!(?:\w+est|worst|most|top|weather|price|address|lyrics|recipe|score|meaning|definition|capital|official|trailer)\b)|(?: \S+){0,2} (?:\#(ownThings)"#
-        + #"|e-?mails?|messages?|chat(?! gpt)|invoice|письм\w|сообщени\w|переписк\w|чат(?! (?:gpt|гпт|джипити))|сч[её]т|заказ|документ|таблиц\w)\b))"#
+    private static let seek = #"(?:search for|look up|поищи|(?:find|найди)(?! out\b| the (?!(?:\w+est|worst|most|top|weather|price|address|lyrics|recipe|score|meaning|definition|capital|official|trailer)\b)|(?: me| мне)?(?: там)?(?: \S+){0,2} (?:\#(ownThings)"#
+        + #"|e-?mails?|messages?|chats?(?! gpt)|invoices?|письм\w|сообщени\w|переписк\w|чат(?:ы|а|ов)?(?! (?:gpt|гпт|джипити))|(?:сч[её]т|заказ|документ)(?:ы|а|ов)?|таблиц\w?)\b))"#
     /// What a browser has itself.
     private static let ownThings = #"(?:tabs?|bookmarks?|buttons?|pages?|settings?|history|downloads?|extensions?|windows?|links?|files?|words?|phrase|passwords?|cache|cookies"#
         + #"|(?:вкладк|закладк|кнопк|страниц|настройк|истори|загрузк|расширени|окн|ссылк|файл|слов|фраз|парол|кэш|куки)\w*)"#
