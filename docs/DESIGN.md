@@ -492,11 +492,13 @@ them, those in the background included, by their names.
   "search YouTube for jazz and play the first video"), and a search for what only the screen can tell ("google this
   error"): to do half of it, or the wrong thing at once, would be worse than to wait. A text without quotation marks
   goes on until they plainly say what to do: "type sales went up and down" is all text, "type hello and press enter" is
-  not.
+  not. A question is no command either («удалить весь текст?»), nor is "make a new one" where nothing before it says of
+  what.
   The Russian recogniser writes neither commas nor full stops, often an infinitive for what is told, and the letters of a
   shortcut as they sound. So in Russian a verb that tells him to do something begins the next command, with nothing before
-  it, «прокрутить вниз» scrolls, «команд цэ» is ⌘C, and the recogniser is given the names of the usual shortcuts and of
-  Return to listen for. English it hears well, and hints only confuse it there.
+  it, unless it only ends the one it stands in («вверх прокрути») or a text that begins with a condition («если не
+  открывается нажми обновить»), «прокрутить вниз» scrolls, «команд цэ» is ⌘C, and the recogniser is given the names of
+  the usual shortcuts and of Return to listen for. English it hears well, and hints only confuse it there.
   What is to be pressed or written in is found by the name they give it, in the windows of the app in front and then in
   its menus, closed ones too: by the very words; without "the" and "button"; in Russian with other endings; and where
   several fit, something to press before a mere label, and the window in front before those behind it. Of two that are
@@ -509,15 +511,19 @@ them, those in the background included, by their names.
   and is then said to be so: a menu answers that it was pressed all the same. "Delete" is a key as well, if nothing in
   the windows is called that; what a menu calls so is not meant.
   A few words can take several of them: "press Tab three times", twenty at the most, or "new note". Where one means
-  something else in the next app, he looks first: "refresh" and "second tab" are for a browser, what is searched for on
-  a page is typed only when a field for it has come up, never into the document, and what is typed after a page was
-  opened goes into the page and not into the address above it. A picture of the screen that is to be pasted goes to the
-  clipboard, and he waits for it, or something old would be pasted.
+  something else in the next app, he looks first: "refresh", "second tab" and "the previous page" are for a browser,
+  only a field is cleared, not the document the cursor stands in, what is searched for on a page is typed only when a
+  field for it has come up, never into the document, and what is typed after a page was opened goes into the page and
+  not into the address above it. A picture of the screen that is to be pasted goes to the clipboard, and he waits for
+  it, or something old would be pasted.
   "Google cats" and "open YouTube and search for cats" are one address each, made of the very words, and a link opens in
   the browser that is in front. "Open Safari and find cats" is a search there, unless it is for what a browser has itself
-  (a tab, a bookmark, a button). What they want open is a page of System Settings if it is called that ("the Sound
-  settings"), else an app, and else a site that everybody calls by it ("YouTube"). Apps are found by their sound too,
-  for people say English names in Russian ("дискорд"), but then by the whole name only.
+  (a tab, a bookmark, a button) or for something of theirs ("the invoice", "the article I was reading", «письмо от
+  банка»): to put that into Google would tell it what it need not know, and find nothing. What they want open is a page
+  of System Settings if it is called that ("the Sound settings"), else an app, and else a site that everybody calls by
+  it ("YouTube"). Apps are found by their sound too, for people say English names in Russian ("дискорд"), but then by
+  the whole name only. Some are called what one looks at in others too ("show me the code", "close the preview window",
+  «покажи часы»): there only "open" means the app.
   What the Mac does by itself (music, sound, dark mode, the desktop) stands in one row with the rest; what ends his
   work, asks or has something to tell does not. Nor does a bare "play", "next" or "mute" behind something else: after "open
   Keynote", or "Keynote on the left", it is for Keynote. A player that he has just opened is told itself, once, as soon as

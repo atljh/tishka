@@ -50,7 +50,7 @@ extension HandsEngine {
             // "Type hello in Notes" names a place he would have to go to first.
             if let place = Self.lastPlace.group(1, in: text), await desktop.locateApp(place) != nil { return nil }
             return .type(text)
-        case .press, .window, .type, .seek, .inBrowser, .mac: return nil
+        case .press, .window, .type, .seek, .inBrowser, .inField, .mac: return nil
         }
     }
     private static let lastPlace = HandsPattern(#"\s(?:in|into|в|во)\s+(?:the\s+|приложени[ие]\s+)?(\S+(?:\s\S+){0,2})$"#)
@@ -194,7 +194,7 @@ extension HandsEngine {
     private func find(_ command: InstantCommand, _ run: HandsRun, opened: Bool, waits: Bool) async throws -> HandsAction {
         switch command {
         case .inBrowser(let combo):
-            if let app = run.app, await desktop.isBrowser(app) || combo.key != "r" && RiskRules.isTerminal(app) { return .key(combo, repeats: 1) }
+            if let app = run.app, await desktop.isBrowser(app) || !["r", "["].contains(combo.key) && RiskRules.isTerminal(app) { return .key(combo, repeats: 1) }
             run.lost = true
             throw HandsError(tr("That is for a browser, and none is in front.", "Это для браузера, а впереди не браузер."))
         case .seek(let text):
@@ -207,6 +207,10 @@ extension HandsEngine {
             if field { return .type(text) }
             run.lost = true
             throw HandsError(tr("No field to search in came up.", "Поле для поиска не открылось."))
+        case .inField(let combo):
+            if let focus = await desktop.inspect(at: nil), focus.isText, focus.role != "AXTextArea" || RiskRules.isSearch(focus.name) { return .key(combo, repeats: 1) }
+            run.lost = true
+            throw HandsError(tr("The cursor isn't in a field.", "Курсор стоит не в поле ввода."))
         default: break
         }
         let begun = clock.now, (what, name): (HandsLook, SpokenName?) = switch command {
