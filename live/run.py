@@ -767,7 +767,7 @@ def main():
 
 def scenarios():
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
-                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, said_first, side_by_side, a_reminder, selects, in_russian, quits, guarded):
+                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, said_first, side_by_side, a_reminder, selects, in_russian, after_start, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
