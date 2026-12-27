@@ -147,25 +147,16 @@ import TishkaCore
         process.waitUntilExit()
     }
 
-    private let attach = ["/Users/me/.local/bin/claude", "attach", "1f2e3d4c"]
-    private let one = "warp://session/88a1b2c3d4e5f60718293a4b5c6d7e8f", two = "warp://session/0a1b2c3d4e5f60718293a4b5c6d7e8f9"
-    private func tab(_ open: (argv: [String], link: String?)...) -> String? { TerminalTab.tab(running: attach, among: open)?.absoluteString }
-
-    @Test func aSessionIsGoneBackToWhereItIsOpenElseToTheListOfAgents() {
-        #expect(tab((attach, one)) == one)
-        #expect(tab((["claude", "attach", "1f2e3d4c"], one)) == one, "typed by hand")
-        #expect(tab((["claude", "agents"], one)) == one)
-        #expect(tab((["claude", "agents"], one), (attach, two)) == two, "its own tab goes first")
-        #expect(tab((["claude", "agents"], nil), (["claude", "agents", "--model", "opus"], two)) == two)
-    }
-
-    @Test func whatDoesNotShowThatSessionIsNoPlaceToGoTo() {
-        for other in [["claude", "attach", "b70b6b97"], ["claude"], ["vim", "attach", "1f2e3d4c"], ["vim", "agents"], [],
-                      ["claude", "agents", "--json"], ["claude", "agents", "--cwd", "/a"], ["claude", "agents", "--cwd=/a"]] {
-            #expect(tab((other, one)) == nil, "\(other)")
+    /// A session that is open in a tab of Warp already is gone back to; every other one gets a new tab.
+    @Test func theTabThatIsOpenAlready() {
+        let open = ["/Users/me/.local/bin/claude", "attach", "1f2e3d4c"], link = "warp://session/88a1b2c3d4e5f60718293a4b5c6d7e8f"
+        #expect(TerminalTab.tab(running: open, argv: open, link: link)?.absoluteString == link)
+        #expect(TerminalTab.tab(running: open, argv: ["claude", "attach", "1f2e3d4c"], link: link) != nil, "typed by hand")
+        for other in [["claude", "attach", "b70b6b97"], ["claude", "agents"], ["claude"], ["vim", "attach", "1f2e3d4c"], []] {
+            #expect(TerminalTab.tab(running: open, argv: other, link: link) == nil, "\(other)")
         }
         for wrong in [nil, "", "warp://session/", "warp://action/new_tab", "https://session/88a1", "warp://session/88a1?command=ls", "warp://session/../action"] {
-            #expect(tab((attach, wrong)) == nil, "\(wrong ?? "nil")")
+            #expect(TerminalTab.tab(running: open, argv: open, link: wrong) == nil, "\(wrong ?? "nil")")
         }
     }
 
