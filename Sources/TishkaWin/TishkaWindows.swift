@@ -40,6 +40,7 @@ import WinSDK
     private func greet() { island.post(IslandEvent(mood: .dance, text: tr("Hi! I live up here", "Привет! Я живу здесь"))) }
 
     private func connect() {
+        window.settle()
         var effects = IslandEffects()
         effects.focusSession = { [island] _, app in island.answerClick(found: SessionWindow.bringForward(app)) }
         effects.openURL = { Self.open($0) }

@@ -26,6 +26,17 @@ extension String {
 func low(_ value: LPARAM) -> Int32 { Int32(Int16(truncatingIfNeeded: value)) }
 func high(_ value: LPARAM) -> Int32 { Int32(Int16(truncatingIfNeeded: value >> 16)) }
 
+/// How many dots an inch has on that display: 96 at 100 %.
+func dpi(of monitor: HMONITOR) -> UINT {
+    // Looked up by name: its header is not in Swift's `WinSDK`.
+    typealias Ask = @convention(c) (HMONITOR, Int32, UnsafeMutablePointer<UINT>, UnsafeMutablePointer<UINT>) -> HRESULT
+    var across: UINT = 96, down: UINT = 96
+    if let library = "shcore.dll".wide({ LoadLibraryW($0) }), let found = GetProcAddress(library, "GetDpiForMonitor") {
+        _ = unsafeBitCast(found, to: Ask.self)(monitor, 0, &across, &down)   // 0: MDT_EFFECTIVE_DPI
+    }
+    return across
+}
+
 /// A picture in memory that Windows can draw on and show: 32 bits a pixel, the top row first.
 final class Bitmap {
     let context: HDC, width: Int, height: Int

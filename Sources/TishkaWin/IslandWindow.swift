@@ -48,29 +48,30 @@ import WinSDK
                 CreateWindowExW(style, name, $0, DWORD(bitPattern: Int32(bitPattern: WS_POPUP)), 0, 0, 1, 1, nil, nil, kind.hInstance, nil)
             }
         }
-        settle()
     }
 
     // MARK: Where
 
-    /// Finds its place anew: the display, its scale or its taskbar may have changed.
+    /// Finds its place, at the start and whenever the display, its scale or its taskbar may have changed.
     func settle() {
         var info = MONITORINFO()
         info.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
-        guard GetMonitorInfoW(MonitorFromPoint(POINT(x: 0, y: 0), DWORD(MONITOR_DEFAULTTOPRIMARY)), &info) else { return }
+        guard let monitor = MonitorFromPoint(POINT(x: 0, y: 0), DWORD(MONITOR_DEFAULTTOPRIMARY)), GetMonitorInfoW(monitor, &info) else { return }
         // The top of what the taskbar leaves free: it can be up there.
         let next = POINT(x: (info.rcMonitor.left + info.rcMonitor.right) / 2, y: info.rcWork.top)
         let moved = next.x != place.x || next.y != place.y
         if moved {
             place = next
-            SetWindowPos(window, nil, next.x, next.y, 0, 0, UINT(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))   // it has the scale of where it is
+            SetWindowPos(window, nil, next.x, next.y, 0, 0, UINT(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
         }
-        let dots = max(1, Double(GetDpiForWindow(window)) / 96)
+        // Of the display: a window that lives through a change of the scale may go on telling the old one.
+        let dots = max(1, Double(dpi(of: monitor)) / 96)
         let size = CGSize(width: Double(info.rcMonitor.right - info.rcMonitor.left) / dots, height: Double(info.rcWork.bottom - info.rcWork.top) / dots)
         guard moved || dots != scale || size != display || picture == nil else { return }   // Windows tells of every setting there is
         scale = dots
         letters.scale = dots
         display = size
+        Log.info("display: \(Int(size.width)) × \(Int(size.height)) points at \(Int((dots * 100).rounded())) %")
         move = nil
         picture = nil
         update()

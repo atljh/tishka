@@ -20,7 +20,7 @@ function Soon($what, [scriptblock]$is) {
 function Listening { (& $tishka status | Out-String) -notmatch "not running" }
 function Shot($name) {
   Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-  $all = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $all = if ($name -like "large*") { [System.Drawing.Rectangle]::new(0, 0, 1920, 1080) } else { [System.Windows.Forms.Screen]::PrimaryScreen.Bounds }
   $image = [System.Drawing.Bitmap]::new($all.Width, $all.Height)
   $pen = [System.Drawing.Graphics]::FromImage($image)
   $pen.CopyFromScreen($all.Location, [System.Drawing.Point]::Empty, $all.Size)
@@ -73,6 +73,7 @@ Add-Type -Namespace Win -Name Api -MemberDefinition @"
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern void mouse_event(uint what, int x, int y, uint data, System.UIntPtr extra);
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint what, System.UIntPtr extra);
+[DllImport("user32.dll")] public static extern System.IntPtr SetThreadDpiAwarenessContext(System.IntPtr context);
 [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(System.IntPtr window, System.Text.StringBuilder text, int room);
 [DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint what, int value, System.IntPtr more, uint how);
@@ -109,10 +110,16 @@ $before = $running.TotalProcessorTime.TotalMilliseconds; Start-Sleep 10; $runnin
 # Another display: a larger one, at 150 %.
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "no other resolution: $_" }
 [Win.Api]::SystemParametersInfoW(0x9F, 2, [IntPtr]::Zero, 1) | Out-Null   # what the slider in Settings does
-Start-Sleep 3
+[Win.Api]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null   # for the pictures: every pixel
+function Scaled { (Get-Content "$env:TISHKA_HOME\*.log" | Select-String "display: " | Select-Object -Last 1) -match "at 150 %" }
+Soon "he grows with the display" { Scaled }
 Hook "PermissionRequest" @{ tool_name = "Bash"; tool_input = @{ command = "npm test" } }
 Start-Sleep 1; Shot "large"
-Must "he is still there" (-not $running.HasExited)
+Stop-Process $running -Force; $running.WaitForExit()
+$running = Start-Process $app -PassThru
+Soon "he starts there too" { Listening }
+Point 960 10; Start-Sleep 2; Shot "large-tiles"
+Must "at its scale" (Scaled)
 
 & $tishka uninstall
 Must "uninstall" ($LASTEXITCODE -eq 0 -and (Get-Content "$env:CLAUDE_CONFIG_DIR\settings.json" -Raw) -notmatch "#tishka")
