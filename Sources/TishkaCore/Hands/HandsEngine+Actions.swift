@@ -246,7 +246,8 @@ extension HandsEngine {
         var corrected = false
         try await until(pauses.settle) {
             if await self.desktop.isAllSelected() != false { return true }
-            corrected = await self.desktop.inspect(at: nil)?.value != before.value
+            let now = await self.desktop.inspect(at: nil)
+            corrected = now?.element == before.element && now?.value != before.value
             return corrected
         }
         return corrected

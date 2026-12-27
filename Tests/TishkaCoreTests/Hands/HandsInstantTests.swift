@@ -216,6 +216,13 @@ import Testing
             #expect(await rig.tell("сотри всё") == "Done.")
             #expect(rig.desktop.inputs.map(\.combo?.normalized) == ["cmd+a", "delete"], "\(text)")
         }
+        // Another text because the keyboard has gone to another field is no correction, and there nothing is to be selected.
+        written("milk", false)
+        rig.desktop.during = { action in
+            if action.combo?.normalized == "cmd+a" { rig.desktop.focus = HandsTarget(role: "AXTextField", name: "Subject", app: "TextEdit", value: "Lunch", element: 2) }
+        }
+        _ = await rig.tell("сотри всё")
+        #expect(rig.desktop.inputs.filter { $0.combo?.normalized == "cmd+a" }.count == 1)
         #expect(rig.questions.isEmpty)
     }
 

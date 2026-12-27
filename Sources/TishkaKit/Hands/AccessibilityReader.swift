@@ -278,6 +278,7 @@ final class AccessibilityReader: @unchecked Sendable {
         let failure = "that element can't take focus"
         try await act(id, failure) { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
         // An app that corrects the last word when the cursor leaves it puts the cursor back behind that word, so it is told again.
+        // ponytail: polled, a quarter of a second at most; behind an app that takes longer the text goes where the cursor is.
         for _ in 0..<5 {
             try await act(id, failure) { field in
                 var range = Self.range(of: place, in: Self.length(field) ?? 0)
