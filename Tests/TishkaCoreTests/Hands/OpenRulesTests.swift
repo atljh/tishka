@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// What `open` may open without a question. Every case runs in a home folder of its own.
-@Suite final class OpenRulesTests {
+@Suite(.enabled(if: !onWindows, "his hands know the Mac's folders, and are not there")) final class OpenRulesTests {
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-open-\(UUID().uuidString)").path
     private let home: String
     private let files = FileManager.default

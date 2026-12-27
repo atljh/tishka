@@ -1,0 +1,2 @@
+# The same bytes everywhere: tests compare them, and a CR in a shell script breaks it.
+* text=auto eol=lf

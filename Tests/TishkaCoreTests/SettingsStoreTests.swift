@@ -21,7 +21,7 @@ import Testing
         store.update { $0.form = "gaze" }
         // The defaults are not in it: a later version's shall count for whoever has never touched them.
         #expect(try JSONValue.parse(try text()) == ["form": "gaze"])
-        #expect(HookTestFolder.mode(file) == 0o600)
+        #expect(HookTestFolder.has(file, mode: 0o600))
         store.update { $0.form = "gaze" }
         store.update { $0.meetings = true }
         #expect(SettingsStore(file: file).value == store.value)

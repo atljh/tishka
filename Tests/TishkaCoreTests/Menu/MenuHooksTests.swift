@@ -39,8 +39,8 @@ import Testing
 
     /// An older Claude Code gets fewer hooks. With them it is up to date, for as long as it stays that old.
     @Test func anOlderClaudeCodeIsNotOutdatedForEver() throws {
-        try HooksInstaller.install(file: settings, socket: socket, claudeVersion: "2.1.60")
-        #expect(state("2.1.60 (Claude Code)") == .connected)
+        try HooksInstaller.install(file: settings, socket: socket, claudeVersion: "2.1.200")
+        #expect(state("2.1.200 (Claude Code)") == .connected)
         #expect(state() == .outdated)
     }
 

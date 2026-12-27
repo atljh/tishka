@@ -10,12 +10,15 @@ import Musl
 
 #if os(Windows)
 import WinSDK
+let onWindows = true
 func usleep(_ microseconds: UInt32) { Thread.sleep(forTimeInterval: Double(microseconds) / 1_000_000) }
 func setenv(_ name: String, _ value: String, _ overwrite: Int32) { _ = _putenv_s(name, value) }
 func unsetenv(_ name: String) { _ = _putenv_s(name, "") }
 let SHUT_WR = SD_SEND
 @discardableResult func close(_ socket: SOCKET) -> Int32 { closesocket(socket) }
 func listen(_ socket: SOCKET, _ waiting: Int32) -> Int32 { WinSDK.listen(socket, waiting) }
+#else
+let onWindows = false
 #endif
 
 /// A fresh folder under the system's temporary directory, gone with the value.
@@ -40,6 +43,14 @@ final class HookTestFolder: Sendable {
     /// The permission bits of something inside, as `ls -l` would show them.
     static func mode(_ url: URL) -> Int? {
         (try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)?.intValue
+    }
+
+    /// Whether those are its permission bits. Windows has none: there a file belongs to the user because their folder does.
+    static func has(_ url: URL, mode: Int) -> Bool { onWindows || self.mode(url) == mode }
+
+    /// Where a link points, with the slashes this way round.
+    static func link(_ url: URL) throws -> String {
+        try FileManager.default.destinationOfSymbolicLink(atPath: url.path).replacingOccurrences(of: "\\", with: "/")
     }
 }
 

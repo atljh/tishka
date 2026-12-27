@@ -9,8 +9,8 @@ extension EventServerTests {
         let socket = folder.file("made/by/us/hook.sock")
         let server = EventServer(socket: socket) { _ in }
         try server.start()
-        #expect(HookTestFolder.mode(socket) == 0o600)
-        #expect(HookTestFolder.mode(socket.deletingLastPathComponent()) == 0o700)
+        #expect(HookTestFolder.has(socket, mode: 0o600))
+        #expect(HookTestFolder.has(socket.deletingLastPathComponent(), mode: 0o700))
         #expect(EventServer.ping(socket: socket))
         try server.start()                                       // already listening: nothing happens
         #expect(EventServer.ping(socket: socket))
@@ -21,8 +21,8 @@ extension EventServerTests {
         try FileManager.default.createDirectory(at: theirs, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o755])
         let second = EventServer(socket: theirs.appendingPathComponent("hook.sock")) { _ in }
         try second.start()
-        #expect(HookTestFolder.mode(theirs) == 0o755)
-        #expect(HookTestFolder.mode(theirs.appendingPathComponent("hook.sock")) == 0o600)
+        #expect(HookTestFolder.has(theirs, mode: 0o755))
+        #expect(HookTestFolder.has(theirs.appendingPathComponent("hook.sock"), mode: 0o600))
         second.stop()
     }
 
@@ -49,7 +49,7 @@ extension EventServerTests {
         try FileManager.default.removeItem(at: folder.file("home"))
         #expect(!EventServer.ping(socket: socket))
         try server.start()
-        #expect(EventServer.ping(socket: socket) && HookTestFolder.mode(socket) == 0o600)
+        #expect(EventServer.ping(socket: socket) && HookTestFolder.has(socket, mode: 0o600))
         // The guard against a second copy is there again as well.
         #expect(throws: EventServer.Failure.alreadyRunning(path: socket.path)) { try EventServer(socket: socket) { _ in }.start() }
         server.stop()
@@ -66,7 +66,7 @@ extension EventServerTests {
 
         try fixture.server.start()
         #expect(fixture.settle())
-        #expect(HookTestFolder.mode(fixture.socket) == 0o600)
+        #expect(HookTestFolder.has(fixture.socket, mode: 0o600))
     }
 
     @Test func aSecondInstanceIsRefused() throws {
