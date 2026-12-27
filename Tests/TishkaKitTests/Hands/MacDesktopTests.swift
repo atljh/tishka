@@ -98,7 +98,7 @@ import Testing
     func anAppIsReadAsControlsAndLabelsWithoutItsPasswordFields() async throws {
         let window = Offscreen.window
         #expect(window.frame.origin == Offscreen.frame.origin, "it stayed off every screen")
-        let reader = AccessibilityReader()
+        let reader = AccessibilityReader(queue: .main)
         let me = HandsApp(name: "Test", pid: getpid())
         let screen = try await listed(by: reader, display: Offscreen.region.insetBy(dx: -20, dy: -20))
         #expect(screen.windows == [HandsWindow(app: "Test", title: "Hands test", front: true)])
@@ -121,7 +121,7 @@ import Testing
     /// What somebody has named is looked for by that name, and whether it can be pressed is asked just before.
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
     func whatIsNamedIsFoundByItsName() async throws {
-        let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton), reader = AccessibilityReader()
+        let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton), reader = AccessibilityReader(queue: .main)
         _ = try await listed(by: reader, display: Offscreen.region)
         for (said, found) in [("the send button", "AXButton Send"), ("inbox 3", "AXStaticText Inbox (3)"), ("remember", "AXCheckBox Remember"), ("eggs", ""), ("password", "")] {
             let screen = await self.found(.called(SpokenName(said)), by: reader)
@@ -143,7 +143,7 @@ import Testing
     /// A page may be far too big to walk through for one button, and the browser knows where it is.
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
     func onAPageTheBrowserSearches() async throws {
-        let content = try #require(Offscreen.window.contentView), reader = AccessibilityReader(), page = Page(frame: CGRect(x: 100, y: 130, width: 110, height: 80))
+        let content = try #require(Offscreen.window.contentView), reader = AccessibilityReader(queue: .main), page = Page(frame: CGRect(x: 100, y: 130, width: 110, height: 80))
         for (row, title) in ["Sign in", "Sign out", "Reply"].enumerated() {
             let button = NSButton(title: title, target: nil, action: nil)
             button.frame = CGRect(x: 0, y: 26 * row, width: 100, height: 24)
@@ -159,7 +159,7 @@ import Testing
         #expect(await found(.called(SpokenName("reply")), by: reader).elements.map(\.name) == ["Reply"])
         page.subviews.forEach { $0.removeFromSuperview() }
         page.finds = []
-        #expect(await found(.windows, by: AccessibilityReader()).woken, "a page that says nothing yet is about to")
+        #expect(await found(.windows, by: AccessibilityReader(queue: .main)).woken, "a page that says nothing yet is about to")
     }
 
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
@@ -169,7 +169,7 @@ import Testing
         empty.setAccessibilityLabel("Place")
         [chip, empty].forEach(content.addSubview)
         defer { [chip, empty].forEach { $0.removeFromSuperview() } }
-        let reader = AccessibilityReader()
+        let reader = AccessibilityReader(queue: .main)
         #expect(await found(.called(SpokenName("time")), by: reader).elements.map(\.role) == ["AXButton"])
         #expect(await found(.called(SpokenName("place")), by: reader).elements.map(\.role) == ["AXTextField"])
     }
@@ -177,7 +177,7 @@ import Testing
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
     func aListedElementIsReadAgainAsItIsNow() async throws {
         let button = try #require(Offscreen.window.contentView?.subviews.first as? NSButton)
-        let reader = AccessibilityReader()
+        let reader = AccessibilityReader(queue: .main)
         let screen = try await listed(by: reader, display: Offscreen.region)
         let id = try #require(screen.elements.first { $0.name == "Send" }?.id)
         button.title = "Delete account"
@@ -191,7 +191,7 @@ import Testing
     func theCursorGoesWhereTheTextBelongs() async throws {
         let views = try #require(Offscreen.window.contentView?.subviews)
         let to = try #require(views.compactMap { $0 as? NSTextField }.first), list = try #require(views.compactMap { $0 as? NSTextView }.first)
-        let reader = AccessibilityReader()
+        let reader = AccessibilityReader(queue: .main)
         let screen = try await listed(by: reader, display: Offscreen.region)
         for (role, length, cursor) in [("AXTextField", 15, { to.currentEditor()?.selectedRange }), ("AXTextArea", 9, { list.selectedRange() })] as [(String, Int, () -> NSRange?)] {
             let id = try #require(screen.elements.first { $0.role == role }?.id)
@@ -216,30 +216,26 @@ import Testing
 
     /// TextEdit makes "Hello" of "hello" when the cursor leaves the word, and until that is done the cursor stays behind it.
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
-    func aCorrectionDoesNotKeepTheCursor() async throws {
-        final class Correcting: NSObject, NSTextViewDelegate {
-            var pending = true
+    func aCursorThatDoesNotStayIsPutThereAgain() async throws {
+        /// Lets go of the cursor at the third try.
+        final class Holding: NSObject, NSTextViewDelegate {
+            var tries = 0
             func textView(_ view: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange) -> NSRange {
-                guard pending, new != old else { return new }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [self] in
-                    pending = false
-                    view.string = "Hello"
-                    view.setSelectedRange(NSRange(location: 5, length: 0))
-                }
-                return old
+                if new == old { return new }
+                tries += 1
+                return tries < 3 ? old : new
             }
         }
-        let list = try #require(Offscreen.window.contentView?.subviews.compactMap { $0 as? NSTextView }.first), reader = AccessibilityReader()
+        let list = try #require(Offscreen.window.contentView?.subviews.compactMap { $0 as? NSTextView }.first), reader = AccessibilityReader(queue: .main)
         let id = try #require(try await listed(by: reader, display: Offscreen.region).elements.first { $0.role == "AXTextArea" }?.id)
-        defer { (list.delegate, list.string) = (nil, "eggs\nmilk") }
-        for (place, range) in [(TextPlace.start, NSRange(location: 0, length: 0)), (.replace, NSRange(location: 0, length: 5))] {
+        defer { list.delegate = nil }
+        for (place, length) in [(TextPlace.start, 0), (.replace, 9)] {
             list.delegate = nil
-            list.string = "hello"
-            list.setSelectedRange(NSRange(location: 5, length: 0))
-            let correcting = Correcting()
-            list.delegate = correcting
+            list.setSelectedRange(NSRange(location: 9, length: 0))
+            let holding = Holding()
+            list.delegate = holding
             try await reader.focus(id, at: place)
-            #expect(list.string == "Hello" && list.selectedRange() == range, "\(place)")
+            #expect(list.selectedRange() == NSRange(location: 0, length: length) && holding.tries == 3, "\(place)")
         }
         Offscreen.window.makeFirstResponder(nil)
     }
@@ -255,7 +251,7 @@ import Testing
     @Test(.enabled(if: AXIsProcessTrusted() && screenIsUp))
     func whatKnowsNoPressIsToldFromAButton() async throws {
         _ = Offscreen.window
-        let reader = AccessibilityReader()
+        let reader = AccessibilityReader(queue: .main)
         let screen = try await listed(by: reader, display: Offscreen.region), own = HandsApp(.current)
         for role in ["AXButton", "AXCheckBox"] { #expect(try await reader.clickSpot(of: #require(screen.elements.first { $0.role == role }?.id), owner: own) == nil, "\(role)") }
         let label = try #require(screen.elements.first { $0.role == "AXStaticText" })
@@ -269,11 +265,11 @@ import Testing
     /// An app that does not answer is still an app, and the rules go by whose place it is.
     @Test func aPlaceThatDoesNotAnswerIsKnownByItsOwner() async {
         let owner = HandsApp(name: "AirDrop", bundleID: "com.apple.Sharing.AirDropUI")
-        #expect(await AccessibilityReader().inspect(at: CGPoint(x: -90_000, y: -90_000), owner: owner) == HandsTarget(app: "AirDrop", appID: "com.apple.Sharing.AirDropUI"))
+        #expect(await AccessibilityReader(queue: .main).inspect(at: CGPoint(x: -90_000, y: -90_000), owner: owner) == HandsTarget(app: "AirDrop", appID: "com.apple.Sharing.AirDropUI"))
     }
 
     @Test func aStaleElementIsNeverPressed() async {
-        let reader = AccessibilityReader()
+        let reader = AccessibilityReader(queue: .main)
         await #expect(throws: HandsError("no element #1 on screen now")) { try await reader.press(1) }
         await #expect(throws: HandsError("no element #0 on screen now")) { try await reader.focus(0, at: .end) }
     }
