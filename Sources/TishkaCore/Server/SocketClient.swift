@@ -1,11 +1,4 @@
 import Foundation
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif canImport(Musl)
-import Musl
-#endif
 
 /// One HTTP request over the hook socket: what `tishka fire`, `demo` and `status` speak, and `EventServer.ping`.
 enum SocketClient {
@@ -19,9 +12,8 @@ enum SocketClient {
     /// - Returns: nil when nobody listens at `socket`, when the answer is not HTTP, or when it did not come within `timeout`.
     static func request(_ method: String, _ path: String, body: Data? = nil, headers: [(name: String, value: String)] = [],
                         socket: URL = Paths.socket, timeout: TimeInterval = 3) -> Reply? {
-        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
         guard let descriptor = UnixSocket.connected(to: socket.path) else { return nil }
-        defer { close(descriptor) }
+        defer { UnixSocket.hangUp(descriptor) }
         let deadline = DispatchTime.now() + timeout
 
         var head = "\(method) \(path) HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"
@@ -39,9 +31,6 @@ enum SocketClient {
             received.append(contentsOf: buffer[..<count])
         }
         return parse(received)
-        #else
-        return nil
-        #endif
     }
 
     /// The status and the body of a complete HTTP answer. nil for anything else, a cut-off body included.

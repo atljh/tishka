@@ -23,7 +23,8 @@ swift run tishka snapshot <dir>       # every state of the island as PNG: look a
 
 - `--skip-build` tests whatever was built last, not your edits. Use it only right after `swift build --build-tests`, for
   example to run the two test targets at the same time.
-- There is no linter. CI (`.github/workflows`) runs build and tests on macOS, and on Linux for `TishkaCore` and the CLI.
+- There is no linter. CI (`.github/workflows`) runs build and tests on macOS, on Linux for `TishkaCore` and the CLI, and on
+  Windows, where it also packages the app and uses it (`scripts/check-windows.ps1`; screenshots among the run's artifacts).
 - Building needs macOS 15.6 or later with the Command Line Tools (Swift 6.2 or later); the app runs on macOS 14, so newer
   APIs need availability checks. Linux CI uses Swift 6.2, which may refuse what a newer local compiler takes, and makes a
   release build too, because that optimizer has crashed on code a debug build accepts.
@@ -47,8 +48,9 @@ together with the behaviour. Where it and the code disagree, one of them has a b
 
 | Target | Role |
 |---|---|
-| `TishkaCore` | Every rule and decision. Foundation (and `Observation`) only; has to build on Linux. |
+| `TishkaCore` | Every rule and decision. Foundation (and `Observation`) only; has to build on Linux and Windows. |
 | `TishkaKit` | The Mac: windows, menu bar, microphone, Accessibility, processes. Decides nothing. |
+| `TishkaWin` | Windows: the island's window, tray icon, hook program. Decides nothing. `TishkaApp` is its app binary. |
 | `tishka` | The binary: CLI with a command, app without one. |
 
 Most features are split across the two libraries under the same directory name (`Hands`, `Voice`, `Brain`, `Ambient`,

@@ -13,6 +13,8 @@ public enum Paths {
     /// The Unix socket Claude Code's hooks post to. A socket, not a port: nothing to collide with,
     /// and a web page cannot reach it.
     public static var socket: URL { home.appendingPathComponent("hook.sock") }
+    /// The same without a `$TISHKA_HOME`.
+    static var usualSocket: URL { userHome.appendingPathComponent(".tishka/hook.sock") }
     public static var settings: URL { home.appendingPathComponent("settings.json") }
     /// API keys, one `NAME=value` per line.
     public static var keys: URL { home.appendingPathComponent(".env") }
@@ -37,6 +39,9 @@ public enum Paths {
     public static let claudeManagedSettings: URL? = URL(fileURLWithPath: "/Library/Application Support/ClaudeCode/managed-settings.json")
     #elseif os(Linux)
     public static let claudeManagedSettings: URL? = URL(fileURLWithPath: "/etc/claude-code/managed-settings.json")
+    #elseif os(Windows)
+    public static let claudeManagedSettings: URL? =
+        URL(fileURLWithPath: env["ProgramFiles"] ?? "C:\\Program Files", isDirectory: true).appendingPathComponent("ClaudeCode/managed-settings.json")
     #else
     public static let claudeManagedSettings: URL? = nil
     #endif

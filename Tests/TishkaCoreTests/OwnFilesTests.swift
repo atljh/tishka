@@ -47,7 +47,7 @@ import Testing
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: home.url.path)
             let server = EventServer { _ in }
             try server.start()
-            #expect(HookTestFolder.mode(home.url) == 0o700)
+            #expect(HookTestFolder.has(home.url, mode: 0o700))
             server.stop()
         }
     }

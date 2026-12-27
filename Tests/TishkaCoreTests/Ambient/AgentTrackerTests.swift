@@ -234,3 +234,11 @@ private struct Scans {
         #expect(events.allSatisfy { $0.text == nil && $0.title == nil && $0.meta == nil }, "nothing beside the notch, and nothing read from the agent")
     }
 }
+
+@Test func aFolderOnWindowsIsNamedLikeAnyOther() {
+    let home = "C:\\Users\\Фёдор"
+    #expect(AgentTracker.project("C:\\Users\\Фёдор\\src\\api", home: home) == "api")
+    #expect(AgentTracker.project("C:\\Users\\Фёдор\\src\\api\\.claude\\worktrees\\fix-login", home: home) == "api")
+    #expect(AgentTracker.project("C:\\Users\\Фёдор", home: "C:/Users/Фёдор") == "~")
+    #expect(HookMapper.project("D:\\work\\tishka\\", home: home) == "tishka")
+}

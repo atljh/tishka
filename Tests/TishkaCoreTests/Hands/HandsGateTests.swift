@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// The promises the user relies on, each held to by a task that tries to break it.
-@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsGateTests {
+@MainActor @Suite(.timeLimit(.minutes(5)), .enabled(if: !onWindows, "his hands open the Mac's paths, and are not there")) struct HandsGateTests {
     let rig = Rig()
 
     /// A task whose model replies with these steps, one reply each, and then says it is done.

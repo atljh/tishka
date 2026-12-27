@@ -1,6 +1,9 @@
 import Foundation
 import Testing
 @testable import TishkaCore
+#if os(Windows)
+import WinSDK
+#endif
 
 /// docs/DESIGN.md, "Sounds, persistence, time": the state file.
 @Suite @MainActor
@@ -70,7 +73,12 @@ struct IslandStateFileTests {
             let rig = IslandRig(stateFile: file), old = folder.appendingPathComponent("old.json")
             rig.post(.session("a", .working))
             Island.StateFile.queue.sync {}
-            try FileManager.default.linkItem(at: file, to: old)   // the very same file under a second name
+            // The very same file under a second name.
+            #if os(Windows)
+            try #require(old.path.withCString(encodedAs: UTF16.self) { new in file.path.withCString(encodedAs: UTF16.self) { CreateHardLinkW(new, $0, nil) } })
+            #else
+            try FileManager.default.linkItem(at: file, to: old)
+            #endif
             let first = try Data(contentsOf: old)
             rig.to(5)
             rig.post(.session("b", .working))
