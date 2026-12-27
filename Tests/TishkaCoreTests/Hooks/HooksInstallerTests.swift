@@ -260,7 +260,7 @@ import Testing
         try write((["hooks": ["PreToolUse": [group(matcher: nil)], "PostToolUse": [group(matcher: "")], "PermissionRequest": [group(matcher: "*")]]] as JSONValue).serialized(indent: "  "))
         try install()
         var after = try settings()
-        let mine = Self.mine()
+        let mine = Self.mine(from: ["type": "command", "command": "old #tishka", "async": true])
         #expect(after["hooks"]?["PreToolUse"] == [["hooks": [["type": "command", "command": "theirs.sh"], mine]]])
         #expect(after["hooks"]?["PostToolUse"] == [["matcher": "", "hooks": [["type": "command", "command": "theirs.sh"], mine]]])
         #expect(after["hooks"]?["PermissionRequest"] == [["matcher": "*", "hooks": [["type": "command", "command": "theirs.sh"], mine]]])
@@ -269,7 +269,7 @@ import Testing
         try write((["hooks": ["PreToolUse": [group(matcher: "Bash")]]] as JSONValue).serialized(indent: "  "))
         try install()
         after = try settings()
-        #expect(after["hooks"]?["PreToolUse"] == [["matcher": "Bash", "hooks": [["type": "command", "command": "theirs.sh"]]], ["matcher": "*", "hooks": [mine]]])
+        #expect(after["hooks"]?["PreToolUse"] == [["matcher": "Bash", "hooks": [["type": "command", "command": "theirs.sh"]]], ["matcher": "*", "hooks": [Self.mine()]]])
     }
 
     @Test func aGroupOfOursGetsItsMatcherBack() throws {

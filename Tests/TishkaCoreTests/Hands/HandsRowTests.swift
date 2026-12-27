@@ -24,7 +24,7 @@ private let safari = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid:
 }
 
 /// Several commands in one sentence: windows that go somewhere, what the Mac does by itself, and what is told of it.
-@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsRowTests {
+@MainActor @Suite(.timeLimit(.minutes(5)), .enabled(if: !onWindows, "his hands open the Mac's paths, and are not there")) struct HandsRowTests {
     @Test func windowsGoSideBySide() async {
         let rig = rig()
         rig.mac.windowless = 2

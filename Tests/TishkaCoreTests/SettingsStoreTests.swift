@@ -48,7 +48,7 @@ import Testing
         try write("{\"form\": \"wave\"}", to: real)
         try FileManager.default.createSymbolicLink(at: file, withDestinationURL: real)
         SettingsStore(file: file).update { $0.form = "gaze" }
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: file.path) == real.path)
+        #expect(try HookTestFolder.link(file) == real.path)
         #expect(try text(real) == "{\"form\": \"gaze\"}")
     }
 

@@ -46,8 +46,9 @@ extension HooksInstallerTests {
             let settings: JSONValue = Bool.random(using: &random) ? ["model": "opus", "hooks": .object(hooks), "last": 1] : ["hooks": .object(hooks)]
             let version = [nil, "2.1.300", Self.current].randomElement(using: &random)!
 
-            let installed = try HooksInstaller.adding(to: settings, call: .init(command: Self.command), claudeVersion: version, file: file)
-            #expect(try HooksInstaller.adding(to: installed, call: .init(command: Self.command), claudeVersion: version, file: file) == installed, "round \(round): twice is not once")
+            let call = HooksInstaller.call(socket: Self.socket)
+            let installed = try HooksInstaller.adding(to: settings, call: call, claudeVersion: version, file: file)
+            #expect(try HooksInstaller.adding(to: installed, call: call, claudeVersion: version, file: file) == installed, "round \(round): twice is not once")
             #expect(try withoutEmptyEvents(HooksInstaller.removing(from: installed, file: file)) == withoutEmptyEvents(HooksInstaller.removing(from: settings, file: file)),
                     "round \(round): uninstall does not undo")
             #expect(HooksInstaller.ourEvents(try HooksInstaller.removing(from: installed, file: file)).isEmpty)

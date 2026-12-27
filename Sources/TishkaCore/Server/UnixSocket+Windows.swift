@@ -162,8 +162,8 @@ final class WindowsEar: @unchecked Sendable {
             let woken = WSAWaitForMultipleEvents(DWORD(news.count), &news, false, patience, false)
             if woken == WSA_WAIT_FAILED { Log.error("hook server: gave up (\(WSAGetLastError()))") }
             if woken == WSA_WAIT_FAILED || WaitForSingleObject(over, 0) == WAIT_OBJECT_0 { break }
-            letIn()
             visits.forEach(serve)
+            letIn()   // now, for whoever has gone made room; what they have to say wakes this thread again
             handOn()
         }
         // The file goes first: from here on a new instance finds nothing at all.

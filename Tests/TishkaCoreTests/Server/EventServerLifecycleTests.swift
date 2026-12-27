@@ -46,7 +46,7 @@ extension EventServerTests {
         let folder = try HookTestFolder(), socket = folder.file("home/hook.sock")
         let server = EventServer(socket: socket) { _ in }
         try server.start()
-        try FileManager.default.removeItem(at: folder.file("home"))
+        try FileManager.default.removeItem(at: onWindows ? socket : folder.file("home"))   // Windows keeps the folder: the lock in it is in use
         #expect(!EventServer.ping(socket: socket))
         try server.start()
         #expect(EventServer.ping(socket: socket) && HookTestFolder.has(socket, mode: 0o600))
@@ -61,7 +61,7 @@ extension EventServerTests {
         // What a crashed instance leaves: the file, and nobody behind it.
         let stale = try #require(UnixSocket.bound(to: fixture.socket.path).descriptor)
         close(stale)
-        #expect(FileManager.default.fileExists(atPath: fixture.socket.path))
+        #expect(fixture.folder.names().contains(fixture.socket.lastPathComponent))
         #expect(!EventServer.ping(socket: fixture.socket))
 
         try fixture.server.start()
@@ -74,8 +74,10 @@ extension EventServerTests {
         let second = EventServer(socket: fixture.socket) { _ in }
         #expect(throws: EventServer.Failure.alreadyRunning(path: fixture.socket.path)) { try second.start() }
         // The same answer when only the first one's reply says it is alive.
-        try FileManager.default.removeItem(atPath: fixture.socket.path + ".lock")
-        #expect(throws: EventServer.Failure.alreadyRunning(path: fixture.socket.path)) { try second.start() }
+        if !onWindows {   // where nobody can take the lock away
+            try FileManager.default.removeItem(atPath: fixture.socket.path + ".lock")
+            #expect(throws: EventServer.Failure.alreadyRunning(path: fixture.socket.path)) { try second.start() }
+        }
         #expect(fixture.settle("still-here"))
 
         fixture.server.stop()
