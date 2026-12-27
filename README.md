@@ -81,7 +81,7 @@ pwsh scripts\build-windows.ps1
 dist\Tishka\TishkaApp.exe
 ```
 
-Then click his icon beside the clock → **Connect Claude Code**. He is started from that folder, so leave it where it is.
+Then right-click the island → **Connect Claude Code**. The same menu is behind his icon beside the clock. He is started from that folder, so leave it where it is.
 
 </details>
 
