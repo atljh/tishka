@@ -144,6 +144,8 @@ public struct AgentTracker {
 
     /// The folder's name, "~" for the home folder. A worktree that Claude Code made goes by its repository's name.
     static func project(_ cwd: String, home: String) -> String {
+        // Windows writes a folder either way, and Foundation there not as Claude Code does.
+        if cwd.contains("\\") { return project(cwd.replacingOccurrences(of: "\\", with: "/"), home: home.replacingOccurrences(of: "\\", with: "/")) }
         func trimmed(_ path: Substring) -> Substring { path.hasSuffix("/") && path.count > 1 ? path.dropLast() : path }
         let folder = trimmed(cwd.range(of: "/.claude/worktrees/").map { cwd[..<$0.lowerBound] } ?? cwd[...])
         if folder == trimmed(home[...]) { return "~" }

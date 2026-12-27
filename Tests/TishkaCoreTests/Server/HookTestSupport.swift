@@ -8,6 +8,13 @@ import Glibc
 import Musl
 #endif
 
+#if os(Windows)
+import WinSDK
+func usleep(_ microseconds: UInt32) { Thread.sleep(forTimeInterval: Double(microseconds) / 1_000_000) }
+func setenv(_ name: String, _ value: String, _ overwrite: Int32) { _ = _putenv_s(name, value) }
+func unsetenv(_ name: String) { _ = _putenv_s(name, "") }
+#endif
+
 /// A fresh folder under the system's temporary directory, gone with the value.
 /// Its name is short on purpose: a socket's path has to fit about a hundred bytes.
 final class HookTestFolder: Sendable {
@@ -93,7 +100,7 @@ final class HookTestServer: @unchecked Sendable {
 
 /// A bare connection to a server, for saying things no HTTP client would.
 struct HookTestClient {
-    let descriptor: Int32
+    let descriptor: UnixSocket.Descriptor
 
     /// Connects, trying again for a moment while the server's queue of waiting connections is full.
     init?(_ socket: URL) {
@@ -125,7 +132,7 @@ struct HookTestClient {
     /// Says that nothing more will be sent, and goes on listening.
     func finishSending() { shutdown(descriptor, Int32(SHUT_WR)) }
 
-    func hangUp() { close(descriptor) }
+    func hangUp() { UnixSocket.hangUp(descriptor) }
 }
 
 enum HookTest {

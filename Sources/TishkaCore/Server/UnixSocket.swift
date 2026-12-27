@@ -7,10 +7,13 @@ import Glibc
 import Musl
 #endif
 
-/// The POSIX calls the hook server and its client share. Every descriptor made here never blocks,
+/// The POSIX calls the hook server and its client share (Windows has its own: `UnixSocket+Windows.swift`). Every descriptor made here never blocks,
 /// is not inherited by child processes, and cannot raise SIGPIPE.
 enum UnixSocket {
-    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    #if !os(Windows)
+
+    typealias Descriptor = Int32
+    static func hangUp(_ descriptor: Int32) { close(descriptor) }
 
     #if canImport(Glibc)
     private static let stream = Int32(SOCK_STREAM.rawValue)
@@ -127,12 +130,6 @@ enum UnixSocket {
             return true
         }
     }
-
-    #else
-
-    // ponytail: no socket server off POSIX (Windows has AF_UNIX in WinSDK); the Windows shell adds it when it exists.
-    static var pathLimit: Int { 0 }
-    static func connected(to path: String) -> Int32? { nil }
 
     #endif
 }

@@ -46,8 +46,8 @@ extension HooksInstallerTests {
             let settings: JSONValue = Bool.random(using: &random) ? ["model": "opus", "hooks": .object(hooks), "last": 1] : ["hooks": .object(hooks)]
             let version = [nil, "2.1.300", Self.current].randomElement(using: &random)!
 
-            let installed = try HooksInstaller.adding(to: settings, command: Self.command, claudeVersion: version, file: file)
-            #expect(try HooksInstaller.adding(to: installed, command: Self.command, claudeVersion: version, file: file) == installed, "round \(round): twice is not once")
+            let installed = try HooksInstaller.adding(to: settings, call: .init(command: Self.command), claudeVersion: version, file: file)
+            #expect(try HooksInstaller.adding(to: installed, call: .init(command: Self.command), claudeVersion: version, file: file) == installed, "round \(round): twice is not once")
             #expect(try withoutEmptyEvents(HooksInstaller.removing(from: installed, file: file)) == withoutEmptyEvents(HooksInstaller.removing(from: settings, file: file)),
                     "round \(round): uninstall does not undo")
             #expect(HooksInstaller.ourEvents(try HooksInstaller.removing(from: installed, file: file)).isEmpty)
@@ -127,5 +127,42 @@ extension HooksInstallerTests {
         #expect(result.status == 0 && result.output.isEmpty)
         #expect(fixture.wait(for: 1))
         #expect(fixture.events.map(\.session) == ["quoted"])
+    }
+}
+
+/// Where Claude Code starts a program of ours itself, as on Windows: no shell, no line to quote.
+struct HooksInstallerProgramTests {
+    private static let file = URL(fileURLWithPath: "/settings.json")
+    private static let usual = URL(fileURLWithPath: "/home/.tishka/hook.sock")
+    private static func call(_ socket: URL = usual) -> HooksInstaller.Call {
+        .program(URL(fileURLWithPath: "/Program Files/Tishka/tishka.exe"), socket: socket, usual: usual)
+    }
+    private static func adding(_ call: HooksInstaller.Call, to settings: JSONValue) throws -> JSONValue {
+        try HooksInstaller.adding(to: settings, call: call, claudeVersion: "2.1.358 (Claude Code)", file: file)
+    }
+
+    @Test func aProgramAndItsArguments() throws {
+        let hook = try Self.adding(Self.call(), to: [:])["hooks"]?["Stop"]?.array?.first?["hooks"]?.array?.first
+        #expect(hook == ["type": "command", "command": "/Program Files/Tishka/tishka.exe", "args": ["hook", "#tishka"], "async": true])
+        #expect(Self.call(URL(fileURLWithPath: "/else/hook.sock")).args == ["hook", "/else/hook.sock", "#tishka"])
+    }
+
+    @Test func itIsFoundAgainMovedAndTakenOut() throws {
+        let theirs: JSONValue = ["hooks": ["Stop": [["hooks": [["type": "command", "command": "node", "args": ["theirs.js"]]]]]]]
+        let installed = try Self.adding(Self.call(), to: theirs)
+        #expect(try Self.adding(Self.call(), to: installed) == installed)
+        var moved = Self.call()
+        moved.command = "/elsewhere/tishka.exe"
+        let again = try Self.adding(moved, to: installed)
+        #expect(again["hooks"]?["Stop"]?.array?.count == 2)
+        #expect(again["hooks"]?["Stop"]?.array?.last?["hooks"]?.array?.first?["command"] == "/elsewhere/tishka.exe")
+        #expect(try HooksInstaller.removing(from: again, file: Self.file) == theirs)
+    }
+
+    /// The same file on a Mac: a line for the shell takes the place of the program, arguments and all.
+    @Test func aLineTakesItsPlace() throws {
+        let line = try Self.adding(.init(command: "curl … || true #tishka"), to: Self.adding(Self.call(), to: [:]))
+        let hook = line["hooks"]?["Stop"]?.array?.first?["hooks"]?.array
+        #expect(hook == [["type": "command", "command": "curl … || true #tishka", "async": true]])
     }
 }

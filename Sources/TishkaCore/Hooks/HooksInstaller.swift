@@ -2,7 +2,7 @@ import Foundation
 
 /// Puts Tishka's hooks into a Claude Code settings file, and takes them out again.
 ///
-/// Only handlers whose command ends with `AppInfo.hookMarker` are ours. Everything else in the file,
+/// Only handlers whose command, or its arguments, end with `AppInfo.hookMarker` are ours. Everything else in the file,
 /// the reference's `#bob` hooks included, comes out exactly as it went in, byte for byte.
 public enum HooksInstaller {
     /// The hook events Tishka listens to, in the order they are written.
@@ -74,6 +74,8 @@ public enum HooksInstaller {
         case unwritable(file: String, detail: String)
         /// Something else kept rewriting the file while we tried to.
         case changing(file: String)
+        /// This Claude Code cannot start a program without a shell, which is how he is called on Windows.
+        case tooOld(needed: String)
 
         /// What is wrong comes first: a row of the menu has no room for it after a path.
         public var description: String {
@@ -91,19 +93,38 @@ public enum HooksInstaller {
             case .changing(let path):
                 return tr("\(Paths.shown(path)) kept changing while it was being updated. Try again.",
                           "\(Paths.shown(path)) менялся, пока его обновляли. Попробуйте ещё раз.")
+            case .tooOld(let needed):
+                return tr("On Windows this takes Claude Code \(needed) or newer. Update it and try again.",
+                          "На Windows нужен Claude Code \(needed) или новее. Обновите его и попробуйте ещё раз.")
             }
         }
     }
 
     // MARK: The command
 
+    /// What a hook of ours runs: a line for the shell, or, where there are `args`, a program that Claude Code starts itself.
+    struct Call: Equatable {
+        var command: String
+        var args: [String]?
+    }
+
+    /// On Windows it is Tishka's own `tishka hook`. A line would have to suit two shells, Git Bash and PowerShell, whichever
+    /// is there; and the program can tell which window its session is in, which no variable says.
+    #if os(Windows)
+    static func call(socket: URL) -> Call { .program(Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]), socket: socket) }
+    #else
+    static func call(socket: URL) -> Call { Call(command: command(socket: socket)) }
+    #endif
+
+    /// The first Claude Code that knows `args`. An older one would pass over them and start the program as if by a double click.
+    static let argsSince = [2, 1, 139]
+
     /// The hook command: posts the hook's JSON to the socket, gives up after a second, prints nothing and always succeeds.
     /// `-q` comes first or it does nothing: the user's own `.curlrc` may ask for retries, or for output that Claude would read.
     /// The default socket is spelled with `$HOME`, so a settings file shared between Macs keeps working.
     public static func command(socket: URL = Paths.socket) -> String {
-        let usual = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".tishka/hook.sock")
         let path = socket.standardizedFileURL.path
-        let spelled = path == usual.standardizedFileURL.path ? "\"$HOME/.tishka/hook.sock\"" : "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        let spelled = path == Paths.usualSocket.standardizedFileURL.path ? "\"$HOME/.tishka/hook.sock\"" : "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
         return "curl -q -m 1 --unix-socket \(spelled) -H 'Content-Type: application/json' "
             + "-H \"\(AppInfo.appHeader): $__CFBundleIdentifier\" -H \"\(AppInfo.termHeader): $TERM_PROGRAM\" "
             + "--data-binary @- http://localhost/event >/dev/null 2>&1 || true \(AppInfo.hookMarker)"
@@ -125,7 +146,7 @@ public enum HooksInstaller {
             let target = try ClaudeSettingsFile.resolved(file)
             guard let original = try ClaudeSettingsFile.contents(of: target, named: file) else { return Status(state: .noFile) }
             let settings = try parsed(text(of: original.data), file)
-            let wanted = try adding(to: settings, command: command(socket: socket), claudeVersion: claudeVersion, file: file)
+            let wanted = try adding(to: settings, call: call(socket: socket), claudeVersion: claudeVersion, file: file)
             let ours = ourEvents(settings)
             return Status(state: ours.isEmpty ? .notInstalled : wanted == settings ? .installed : .outdated, events: ours,
                           disableAllHooks: settings["disableAllHooks"]?.bool == true, allowManagedHooksOnly: settings["allowManagedHooksOnly"]?.bool == true)
@@ -139,7 +160,11 @@ public enum HooksInstaller {
     /// - Throws: `Failure`; the file is untouched then.
     @discardableResult
     public static func install(file: URL = Paths.claudeUserSettings, socket: URL = Paths.socket, claudeVersion: String? = nil) throws -> Outcome {
-        try edit(file) { try adding(to: $0, command: command(socket: socket), claudeVersion: claudeVersion, file: file) }
+        let call = call(socket: socket)
+        if call.args != nil, let version = claudeVersion.flatMap(version), version.lexicographicallyPrecedes(argsSince) {
+            throw Failure.tooOld(needed: argsSince.map(String.init).joined(separator: "."))
+        }
+        return try edit(file) { try adding(to: $0, call: call, claudeVersion: claudeVersion, file: file) }
     }
 
     /// Removes our hooks and what they alone held up: a group, an event, the `hooks` object. Nothing else changes.
@@ -197,7 +222,8 @@ public enum HooksInstaller {
     }
 
     static func isOurs(_ handler: JSONValue) -> Bool {
-        handler["command"]?.string?.split(whereSeparator: \.isWhitespace).last.map { $0 == AppInfo.hookMarker } ?? false
+        handler["args"]?.array?.last == .string(AppInfo.hookMarker)
+            || handler["command"]?.string?.split(whereSeparator: \.isWhitespace).last.map { $0 == AppInfo.hookMarker } ?? false
     }
 
     /// The events `settings` holds a hook of ours for.
@@ -221,7 +247,7 @@ public enum HooksInstaller {
     }
 
     /// `settings` with our hooks as they should be. Equal to `settings` when there is nothing to do.
-    static func adding(to settings: JSONValue, command: String, claudeVersion: String?, file: URL) throws -> JSONValue {
+    static func adding(to settings: JSONValue, call: Call, claudeVersion: String?, file: URL) throws -> JSONValue {
         let before = try hooks(in: settings, file)
         if let before, before.members == nil {
             throw Failure.unexpectedShape(file: file.path, detail: tr("\"hooks\" is not an object", "\"hooks\" не объект"))
@@ -238,7 +264,7 @@ public enum HooksInstaller {
             }
             // Version not known: one of ours that is already there is kept current, none is added.
             if known == nil, !groups.contains(where: holdsOurs) { continue }
-            hooks[event] = .array(placing(command, in: groups, event: event))
+            hooks[event] = .array(placing(call, in: groups, event: event))
         }
         return settling(hooks, in: settings, had: before)
     }
@@ -265,7 +291,7 @@ public enum HooksInstaller {
 
     /// Our handler for `event`, current, exactly once in `groups`: where it already is when that is possible,
     /// else in a group of its own at the end.
-    private static func placing(_ command: String, in groups: [JSONValue], event: String) -> [JSONValue] {
+    private static func placing(_ call: Call, in groups: [JSONValue], event: String) -> [JSONValue] {
         func everything(_ group: JSONValue) -> Bool {
             guard let matcher = group["matcher"] else { return true }
             return matcher == .string("") || matcher == .string("*")
@@ -274,12 +300,14 @@ public enum HooksInstaller {
         // says the session is over: a `claude -p` that is leaving kills what still runs in the background, and that event would be
         // lost. Milliseconds; a second at most, if he hangs.
         let background: JSONValue? = event == "SessionEnd" ? .none : true
+        let args: JSONValue? = call.args.map { .array($0.map(JSONValue.string)) }
         var groups = groups
         let mine = groups.indices.filter { holdsOurs(groups[$0]) }
         if mine.count == 1, var handlers = groups[mine[0]]["hooks"]?.array, handlers.filter(isOurs).count == 1,
            handlers.count == 1 || everything(groups[mine[0]]), let index = handlers.firstIndex(where: isOurs) {
             handlers[index]["type"] = .some(.string("command"))
-            handlers[index]["command"] = .some(.string(command))
+            handlers[index]["command"] = .some(.string(call.command))
+            handlers[index]["args"] = args
             handlers[index]["async"] = background
             groups[mine[0]]["hooks"] = .some(.array(handlers))
             // A group that is ours alone gets its matcher back; one we share already matches everything.
@@ -288,7 +316,8 @@ public enum HooksInstaller {
             }
             return groups
         }
-        var handler: JSONValue = ["type": "command", "command": .string(command)]
+        var handler: JSONValue = ["type": "command", "command": .string(call.command)]
+        handler["args"] = args
         handler["async"] = background
         let group: [JSONValue.Member] = (toolEvents.contains(event) ? [.init("matcher", .string("*"))] : []) + [.init("hooks", .array([handler]))]
         return removingOurs(groups) + [.object(group)]
@@ -318,5 +347,13 @@ public enum HooksInstaller {
             if kept.isEmpty { hooks[member.key] = Optional<JSONValue>.none } else { hooks[member.key] = .some(.array(kept)) }
         }
         return hooks
+    }
+}
+
+extension HooksInstaller.Call {
+    /// `tishka hook` of that very copy. The socket is named only when it is not where he looks by himself.
+    static func program(_ program: URL, socket: URL, usual: URL = Paths.usualSocket) -> Self {
+        let own = socket.standardizedFileURL.path == usual.standardizedFileURL.path
+        return Self(command: program.path, args: ["hook"] + (own ? [] : [socket.path]) + [AppInfo.hookMarker])
     }
 }

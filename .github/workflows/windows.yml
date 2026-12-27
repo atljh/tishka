@@ -37,10 +37,5 @@ jobs:
             if ($sdk) { "SDKROOT=$sdk" | Add-Content $env:GITHUB_ENV }
           }
       - run: swift --version
-      - name: Probe
-        continue-on-error: true
-        shell: pwsh
-        run: |
-          Get-ChildItem Probe\*.swift | ForEach-Object { "=== $($_.Name)"; swiftc -typecheck $_.FullName 2>&1 }
       - run: swift build --build-tests
       - run: swift test --skip-build

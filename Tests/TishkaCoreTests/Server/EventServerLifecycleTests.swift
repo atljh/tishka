@@ -181,7 +181,7 @@ extension EventServerTests {
 
     @Test func everyFailureHasSomethingToSay() {
         let failures: [EventServer.Failure] = [.pathTooLong(path: "/p", limit: 103), .alreadyRunning(path: "/p"), .notASocket(path: "/p"),
-                                               .system("bind: Address already in use"), .unsupported]
+                                               .system("bind: Address already in use")]
         for failure in failures {
             #expect(!failure.description.isEmpty && !failure.description.contains("—"))
         }
