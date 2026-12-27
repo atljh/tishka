@@ -22,7 +22,7 @@ Get-ChildItem $out -Filter *.exe | ForEach-Object { $todo.Enqueue($_.FullName) }
 while ($todo.Count) {
   $imports = llvm-readobj --coff-imports $todo.Dequeue() | Select-String "^\s+Name: (.+\.dll)$" | ForEach-Object { $_.Matches[0].Groups[1].Value }
   foreach ($name in $imports | Sort-Object -Unique) {
-    $from = if ($name -match "^(vcruntime|msvcp|concrt)") { "$env:SystemRoot\System32" } else { $runtime }
+    $from = if ($name -match "^(vcruntime|msvcp\d|concrt)") { "$env:SystemRoot\System32" } else { $runtime }
     if ((Test-Path "$from\$name") -and -not (Test-Path "$out\$name")) {
       Copy-Item "$from\$name" $out
       $todo.Enqueue("$out\$name")

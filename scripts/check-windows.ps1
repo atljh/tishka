@@ -49,8 +49,9 @@ function Knows($text) { (Test-Path "$env:TISHKA_HOME\state.json") -and (Get-Cont
 $running = Start-Process $app -PassThru
 Soon "he listens" { Listening }
 Start-Sleep 1; Shot "hello"; Start-Sleep 5
-$brought = $running.Modules | Where-Object { $_.ModuleName -match "^(swift|_?Foundation|dispatch|BlocksRuntime|vcruntime|msvcp|concrt)" }
-Must "he brings what he needs along ($(@($brought).Count) libraries)" ($brought -and -not ($brought | Where-Object { $_.FileName -notlike "$PWD\dist\*" }))
+$brought = $running.Modules | Where-Object { $_.ModuleName -match "^(swift|_?Foundation|dispatch|BlocksRuntime|vcruntime|msvcp\d|concrt)" }   # msvcp_win is Windows' own
+$strange = $brought | Where-Object { $_.FileName -notlike "$PWD\dist\*" } | ForEach-Object FileName
+Must "he brings what he needs along: $(@($brought).Count) libraries, from elsewhere: $strange" ($brought -and -not $strange)
 
 & $tishka install
 Must "install" ($LASTEXITCODE -eq 0)
