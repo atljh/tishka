@@ -6,7 +6,7 @@ import TishkaCore
 /// most, by the timeout set here), so all of it runs on a queue of its own and never on the main
 /// thread. What is listed and what is left out is decided by `AccessibilityWalk`; this only fetches.
 final class AccessibilityReader: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "app.tishka.hands.accessibility", qos: .userInitiated)
+    private let queue: DispatchQueue
     /// Element #n of the last list is `nodes[n - 1]`. Touched on `queue` only, like the others below.
     private var nodes: [AXUIElement] = []
     /// The part of the display it can be seen in, and where it was there when he last knew.
@@ -17,6 +17,9 @@ final class AccessibilityReader: @unchecked Sendable {
     private var woken: [pid_t: String] = [:]
     /// When he first asked an app about anything. Its pages come a little later.
     private var asked: [pid_t: ContinuousClock.Instant] = [:]
+
+    /// - Parameter queue: the main one in tests: a process that asks about itself is answered on the thread that asks.
+    init(queue: DispatchQueue = DispatchQueue(label: "app.tishka.hands.accessibility", qos: .userInitiated)) { self.queue = queue }
 
     private static let timeout: Float = 1
     private static let attributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute,
