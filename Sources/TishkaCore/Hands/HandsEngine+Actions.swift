@@ -215,6 +215,10 @@ extension HandsEngine {
             did.line = "pressed \(element(of: action, run).map(HandsStepText.named) ?? "#\(id)")"
         case .typeInto, .type, .key, .holdKey:
             try await uncut(action, run) { [desktop] in try await desktop.perform(action, in: run.app) }
+            if action.combo?.normalized == "cmd+a", try await isCorrected(run) {
+                try await uncut(action, run) { [desktop] in try await desktop.perform(action, in: run.app) }
+                try await until(pauses.settle) { await self.desktop.isAllSelected() != false }
+            }
             if let text = action.text { run.typed = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).last.map { String(String($0).oneLine.suffix(20)) } }
             if case .typeInto(let id, let text, _) = action { did.line = "typed \(text.clipped(300).jsonQuoted) into \(element(of: action, run).map(HandsStepText.named) ?? "#\(id)")" }
         case .open(let target):
@@ -233,6 +237,19 @@ extension HandsEngine {
         case .zoom(let region): did.zoom = try await capture(region)
         case .wait(let seconds): try await uncut(action, run) { try await self.pause(seconds) }
         }
+    }
+
+    /// Waits until ⌘A has selected the text. An app corrects the last word when the cursor leaves it, "hello" to "Hello", and then
+    /// nothing is selected any more. true: it has done that, and has nothing left to correct when the key comes once more.
+    private func isCorrected(_ run: HandsRun) async throws -> Bool {
+        guard let before = run.keyboard, before.isText else { return false }
+        var corrected = false
+        try await until(pauses.settle) {
+            if await self.desktop.isAllSelected() != false { return true }
+            corrected = await self.desktop.inspect(at: nil)?.value != before.value
+            return corrected
+        }
+        return corrected
     }
 
     /// Opens it, and waits until there is something there to work with: the app in front, and something new in it that has the

@@ -492,7 +492,8 @@ them, those in the background included, by their names.
   "search YouTube for jazz and play the first video"), and a search for what only the screen can tell ("google this
   error"): to do half of it, or the wrong thing at once, would be worse than to wait. A text without quotation marks
   goes on until they plainly say what to do: "type sales went up and down" is all text, "type hello and press enter" is
-  not. A question is no command either («удалить весь текст?»), nor is "make a new one" where nothing before it says of
+  not. A question is no command either («удалить весь текст?»), as long as it is typed: dictation writes no question
+  mark, and said aloud it is an order, which ⌘Z takes back. Nor is "make a new one" where nothing before it says of
   what.
   The Russian recogniser writes neither commas nor full stops, often an infinitive for what is told, and the letters of a
   shortcut as they sound. So in Russian a verb that tells him to do something begins the next command, with nothing before
@@ -589,11 +590,12 @@ them, those in the background included, by their names.
 
   He waits for what he did to show, and never for a time to pass: after a key that moves the keyboard until something
   else has it, after a text that is to be sent until its end stands in the field, after a copy until the clipboard has
-  changed, after `open` until the app is in front and has the keyboard. Such things tell nobody that they are over, so he
-  looks every 15 ms, a quarter of a second at the most, and only between two actions of his own. Between two presses, or two
-  pieces of text, there is nothing to wait for. Where nothing can be seen (a scroll, a drag, a web page) the wait is a fixed
-  one, and before the next look at the screen it is there as well. The drop that shows where he is runs after his hand,
-  which does not wait for it.
+  changed, after ⌘A until the text is selected, after `open` until the app is in front and has the keyboard. (An app may
+  correct the last word when the cursor leaves it, "hello" to "Hello", and with that nothing is selected any more. It
+  gets ⌘A once more.) Such things tell nobody that they are over, so he looks every 15 ms, a quarter of a second at the
+  most, and only between two actions of his own. Between two presses, or two pieces of text, there is nothing to wait
+  for. Where nothing can be seen (a scroll, a drag, a web page) the wait is a fixed one, and before the next look at the
+  screen it is there as well. The drop that shows where he is runs after his hand, which does not wait for it.
 
   The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes
   back by itself after about half a second, or at once with a question or when the user wants to write to him. Another
