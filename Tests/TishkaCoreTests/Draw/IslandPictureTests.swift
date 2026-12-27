@@ -100,7 +100,8 @@ import Testing
         for chime in Chime.allCases {
             let file = ChimeSynth.wave(chime), count = ChimeSynth.samples(chime).count
             #expect(file.count == 44 + 2 * count && Array(file.prefix(4)) == Array("RIFF".utf8))
-            #expect(file[4..<8].enumerated().reduce(0) { $0 + Int($1.element) << (8 * $1.offset) } == file.count - 8)
+            let length = file[4..<8].reversed().reduce(0) { (sum: Int, byte: UInt8) in sum * 256 + Int(byte) }
+            #expect(length == file.count - 8)
         }
     }
 }
