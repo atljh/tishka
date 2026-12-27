@@ -591,11 +591,12 @@ them, those in the background included, by their names.
   He waits for what he did to show, and never for a time to pass: after a key that moves the keyboard until something
   else has it, after a text that is to be sent until its end stands in the field, after a copy until the clipboard has
   changed, after ⌘A until the text is selected, after `open` until the app is in front and has the keyboard. (An app may
-  correct the last word when the cursor leaves it, "hello" to "Hello", and with that nothing is selected any more. It
-  gets ⌘A once more.) Such things tell nobody that they are over, so he looks every 15 ms, a quarter of a second at the
-  most, and only between two actions of his own. Between two presses, or two pieces of text, there is nothing to wait
-  for. Where nothing can be seen (a scroll, a drag, a web page) the wait is a fixed one, and before the next look at the
-  screen it is there as well. The drop that shows where he is runs after his hand, which does not wait for it.
+  correct the last word when the cursor leaves it, "hello" to "Hello", and with that nothing is selected any more. So it
+  gets ⌘A once more, and where he puts the cursor himself, he does that again.) Such things tell nobody that they are
+  over, so he looks every 15 ms, a quarter of a second at the most, and only between two actions of his own. Between two
+  presses, or two pieces of text, there is nothing to wait for. Where nothing can be seen (a scroll, a drag, a web page)
+  the wait is a fixed one, and before the next look at the screen it is there as well. The drop that shows where he is
+  runs after his hand, which does not wait for it.
 
   The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes
   back by itself after about half a second, or at once with a question or when the user wants to write to him. Another

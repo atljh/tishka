@@ -346,7 +346,7 @@ import UniformTypeIdentifiers
         case .type(let text), .typeInto(_, let text, _):   // the element has the keyboard by now
             let intoText = await reader.startWriting()
             var way: KeyCombo?
-            if intoText, case .typeInto(let id, _, let place) = action, await !reader.isPlaced(id, at: place), await reader.isInPage(id) { way = Self.way(to: place) }
+            if intoText, case .typeInto(let id, _, let place) = action, await reader.isPlaced(id, at: place) != true, await reader.isInPage(id) { way = Self.way(to: place) }
             try await whileInFront(app) { [way] in
                 if let way { try await self.input.key(way, repeats: 1) }
                 try await self.input.type(text, intoText: intoText, while: self.reader.stillWriting)

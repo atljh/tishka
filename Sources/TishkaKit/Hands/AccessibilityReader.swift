@@ -275,20 +275,27 @@ final class AccessibilityReader: @unchecked Sendable {
     /// Gives element #n the keyboard, and puts the cursor at its place. Nothing else is ever written to an app: text goes in
     /// by typing.
     func focus(_ id: Int, at place: TextPlace) async throws {
-        try await act(id, "that element can't take focus") { field in
-            let error = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            var range = Self.range(of: place, in: Self.length(field) ?? 0)
-            // Not every app takes this, and none says that it has not: see `isPlaced`.
-            if let range = AXValueCreate(.cfRange, &range) { AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, range) }
-            return error
+        let failure = "that element can't take focus"
+        try await act(id, failure) { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+        // An app that corrects the last word when the cursor leaves it puts the cursor back behind that word, so it is told again.
+        for _ in 0..<5 {
+            try await act(id, failure) { field in
+                var range = Self.range(of: place, in: Self.length(field) ?? 0)
+                // Not every app takes this, and none says that it has not: see `isPlaced`.
+                if let range = AXValueCreate(.cfRange, &range) { AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, range) }
+                return .success
+            }
+            if await isPlaced(id, at: place) != false { return }
+            if await isInPage(id) { return }   // there he goes to it by keys
+            try await Task.sleep(for: .milliseconds(50))
         }
     }
 
-    /// Whether the cursor of element #n is at `place` now, as far as the app tells. In an empty field it is.
-    func isPlaced(_ id: Int, at place: TextPlace) async -> Bool {
+    /// Whether the cursor of element #n is at `place` now. In an empty field it is. nil: nobody can tell.
+    func isPlaced(_ id: Int, at place: TextPlace) async -> Bool? {
         await onQueue {
-            guard self.nodes.indices.contains(id - 1), let length = Self.length(self.nodes[id - 1]) else { return false }
-            return length == 0 || Self.selects(Self.range(of: place, in: length), in: self.nodes[id - 1]) == true
+            guard self.nodes.indices.contains(id - 1), let length = Self.length(self.nodes[id - 1]) else { return nil }
+            return length == 0 ? true : Self.selects(Self.range(of: place, in: length), in: self.nodes[id - 1])
         }
     }
 
