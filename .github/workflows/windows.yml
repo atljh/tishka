@@ -1,0 +1,46 @@
+# The core on Windows, and the app that lives there.
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SWIFT: "6.4.4"
+
+jobs:
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Swift
+        shell: pwsh
+        run: |
+          $file = "$env:RUNNER_TEMP\swift.exe"
+          curl.exe -fsSL --retry 3 -o $file "https://download.swift.org/swift-$env:SWIFT-release/windows10/swift-$env:SWIFT-RELEASE/swift-$env:SWIFT-RELEASE-windows10.exe"
+          if ((Get-AuthenticodeSignature $file).Status -ne "Valid") { throw "the installer is not signed" }
+          $done = Start-Process -Wait -PassThru $file -ArgumentList "/quiet", "/norestart"
+          if ($done.ExitCode -notin 0, 3010) { throw "the installer ended with $($done.ExitCode)" }
+          foreach ($scope in "Machine", "User") {
+            [Environment]::GetEnvironmentVariable("Path", $scope) -split ";" | Where-Object { $_ -match "Swift" } | Add-Content $env:GITHUB_PATH
+            $sdk = [Environment]::GetEnvironmentVariable("SDKROOT", $scope)
+            if ($sdk) { "SDKROOT=$sdk" | Add-Content $env:GITHUB_ENV }
+          }
+      - run: swift --version
+      - name: Probe
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Get-ChildItem Probe\*.swift | ForEach-Object { "=== $($_.Name)"; swiftc -typecheck $_.FullName 2>&1 }
+      - run: swift build --build-tests
+      - run: swift test --skip-build
