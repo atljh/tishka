@@ -763,7 +763,7 @@ def main():
 
 def scenarios():
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
-                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, said_first, side_by_side, a_reminder, in_russian, quits, guarded):
+                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, said_first, side_by_side, a_reminder, selects, in_russian, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -2442,10 +2442,10 @@ def in_russian():
     has = lambda name: user("find", "TextEdit", "AXButton", name, quiet=True)
     count = lambda: len([w for w in windows("TextEdit") if w.layer == "0"])
     was = count()
-    told("создай новый напечатать молоко и хлеб", lambda: count() > was and text() == "молоко и хлеб", "makes a document and writes in it")
+    told("открой текст эдит сделай новый напечатай молоко и хлеб", lambda: count() > was and text() == "молоко и хлеб", "makes a document and writes in it")
     told("нажми энтер напечатай сыр", lambda: text() == "молоко и хлеб\nсыр", "goes to the next line")
-    told("команд цэ", lambda: True, "is a shortcut")
-    told("команд эф", lambda: has("Done"), "opens the bar that finds")
+    told("нажми команд цэ", lambda: True, "is a shortcut")
+    told("нажми команд эф", lambda: has("Done"), "opens the bar that finds")
     told("нажми готово", lambda: not has("Done"), "presses Done")
     told("сотри всё", lambda: text() == "", "empties the document")
     shown = count()
@@ -2454,11 +2454,24 @@ def in_russian():
     ready("TextEdit")
     user("key", "cmd+w"); nap(1)
     if has("Delete"): user("press", "TextEdit", "AXButton", "Delete"); nap(1)
-    address = lambda: next((l.strip()[:200] for l in (user("tree", "Safari", 12, quiet=True) or "").splitlines() if "google.com/" in l), "")
+    address = lambda: " / ".join(w.name for w in windows("Safari") if "борща" in w.name)   # above the page stand only the words
     told("открой сафари найди рецепт борща", lambda: user("front") == "Safari" and address(), "searches in Safari")
     note("   its address:", address())
     told("закрой вкладку в сафари", lambda: not address(), "closes the tab")
     ready("TextEdit")
+
+
+def selects():
+    """⌘A while a correction of the last word is still to come."""
+    note("== what becomes of ⌘A")
+    ready("TextEdit")
+    user("key", "cmd+n"); nap(1)
+    for words in ("сыр", "\\nсыр", "Сыр", "hello", "Hello", "teh", "I has a teh", "Привет, это тест", "привет"):
+        note(f"   {words!r}, only looked at:", user("all", "TextEdit", words, 1, 0.8))
+        for gap in (0, 30, 150):
+            note(f"   {words!r}, Delete after {gap} ms:", user("all", "TextEdit", words, 1, 0.6, gap))
+        note(f"   {words!r}, ⌘A twice and Delete at once:", user("all", "TextEdit", words, 1, 0.6, 0, "twice"))
+    picture("selects")
 
 
 def quits():

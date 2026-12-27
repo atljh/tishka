@@ -384,6 +384,33 @@ case "caret":   // What a field says of its text, and what becomes of a cursor t
     }
     if let now = copy(root, kAXFocusedUIElementAttribute), !CFEqual(now, field) { said.append("BUT THE KEYBOARD IS WITH \(line(now as! AXUIElement))") }
     print(said.joined(separator: " | "))
+case "all":   // what becomes of ⌘A in the field with the keyboard: the text is typed, and then every change of what is selected and of the text for `seconds`. With a gap (ms) Delete follows, with "twice" another ⌘A before it
+    let root = app(arg(1)).0
+    guard let focused = copy(root, kAXFocusedUIElementAttribute) else { fail("nothing has the keyboard in \(arg(1))") }
+    let field = focused as! AXUIElement
+    func quick(_ name: String, _ flags: CGEventFlags) {   // as Tishka posts them
+        for down in [true, false] { let e = CGEvent(keyboardEventSource: source, virtualKey: codes[name]!, keyDown: down); e?.flags = flags; e?.post(tap: .cghidEventTap) }
+    }
+    AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, "" as CFString); pause(0.4)
+    type(arg(2).replacingOccurrences(of: "\\n", with: "\n"), 0.002); pause(number(3, 1))
+    func now() -> String {
+        var r = CFRange(location: -1, length: -1)
+        if let v = copy(field, kAXSelectedTextRangeAttribute) { AXValueGetValue(v as! AXValue, .cfRange, &r) }
+        return "\(r.location),\(r.length) of \((copy(field, kAXNumberOfCharactersAttribute) as? Int) ?? -1) \((string(field, kAXValueAttribute) ?? "?").debugDescription)"
+    }
+    var last = now(), said = ["before \(last)"]
+    let gap = Double(arg(5)), began = DispatchTime.now().uptimeNanoseconds
+    func since() -> Double { Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6 }
+    quick("a", .maskCommand)
+    if arg(6) == "twice" { quick("a", .maskCommand) }
+    var deletes = gap != nil
+    while since() < number(4, 0.8) * 1000 {
+        if deletes, since() >= gap! { quick("delete", []); deletes = false; said.append(String(format: "+%.1f ms Delete", since())) }
+        let is_ = now()
+        if is_ != last { said.append(String(format: "+%.1f ms %@", since(), is_)); last = is_ }
+        usleep(500)
+    }
+    print(said.joined(separator: " | "))
 case "above":   // a control and everything it lies in, up to the window: what could tell a page of the settings from a button on one
     guard var e = find(app(arg(1)).0, arg(2), arg(3)) else { fail("no \(arg(2)) \(arg(3)) in \(arg(1))") }
     while true {
