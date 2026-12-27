@@ -159,7 +159,7 @@ private func inField(_ text: String) -> InstantCommand { .inField(try! KeyCombo.
         // Its verb stands at the end.
         "назад прокрути страницу", "звук на 10 прибавь", "скриншот вставь сюда",
         // A thing on the screen, and no app that is called so.
-        "show me the code", "show code", "show me the numbers", "show preview", "покажи часы", "покажи телефон", "покажи контакты", "включи телефон", "выйди из просмотра",
+        "show me the code", "show code", "show me the numbers", "show me the notes", "show preview", "покажи часы", "покажи телефон", "покажи контакты", "включи телефон", "выйди из просмотра",
         "close the preview window", "maximize the preview window", "move the preview window to the right", "закрой окно сообщения",
         "move cursor left", "передвинь курсор влево", "перенеси фотографии вниз", "перенеси контакты наверх", "перетащи музыку вправо",
         // Of what they have just made nobody but the model knows, and a question is no order.
