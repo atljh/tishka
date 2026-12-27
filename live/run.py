@@ -286,7 +286,7 @@ def spot(app, role, name):
 
 
 def picture(name):
-    subprocess.run(["screencapture", "-x", "-C", str(OUT / f"{name}.png")], timeout=30 * SLOW)
+    subprocess.run(["screencapture", "-x", "-C", str(OUT / (name.replace(":", "") + ".png"))], timeout=30 * SLOW)
 
 
 def until(what, seconds=20):
@@ -411,7 +411,11 @@ def ask(words, pace=0.02, again=True):
         user("type", words[0])
         if until(lambda: (user("value", "tishka", quiet=True) or "").endswith(words[0]), 1.5):
             return True
-        note("   a letter did not get into the chat's field; the keyboard is with", user("keyboard", quiet=True))
+        note("   a letter did not get into the chat's field; the keyboard is with", user("keyboard", quiet=True), "| in front", user("front"))
+        note("   the windows on the screen:\n" + listed(windows()[:14]))
+        heard = [l for l in (OUT / "app.log").read_text(errors="replace").splitlines() if l.startswith(("panel", "free", "saw"))][-24:]
+        note(f"   what he has heard of it, now {time.time():.2f}:\n" + "\n".join("      " + l[:200] for l in heard))
+        picture(f"lost-{len(presses)}-{int(time.time())}")
         user("key", "delete")   # it went into the app in front
         return False
     # Still there from the last time: one writes on, and the hot key would put the chat away.
@@ -2478,6 +2482,24 @@ def in_russian():
     note("   its address:", address())
     told("закрой вкладку в сафари", lambda: not address(), "closes the tab")
     ready("TextEdit")
+
+
+def after_start():
+    """The next command right after an app has been started: the chat's field has to get the keyboard at the first press."""
+    note("== the next command, right after an app has started")
+    ready("TextEdit")
+    for n in range(12):
+        gone = subprocess.run(["killall", "Safari"], stderr=subprocess.DEVNULL).returncode == 0
+        until(lambda: not windows("Safari"), 8); nap(1)
+        note(f"   round {n + 1}, Safari was there: {gone}")
+        command("открой сафари найди рецепт борща", seconds=25)
+        time.sleep((0, 0.5, 1, 2)[n % 4])
+        command("закрой вкладку в сафари", seconds=10)
+    for n in range(4):
+        subprocess.run(["killall", "Calculator"], stderr=subprocess.DEVNULL); until(lambda: not windows("Calculator"), 8); nap(1)
+        command("открой калькулятор", seconds=25)
+        command("нажми 7", seconds=10)
+    note("   presses:", presses)
 
 
 def selects():
