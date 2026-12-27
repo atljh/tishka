@@ -100,8 +100,6 @@ Point $middle 600
 
 $second = Start-Process $app -PassThru
 Must "a second copy leaves" ($second.WaitForExit(10000) -and -not $running.HasExited)
-& $tishka uninstall
-Must "uninstall" ($LASTEXITCODE -eq 0 -and (Get-Content "$env:CLAUDE_CONFIG_DIR\settings.json" -Raw) -notmatch "#tishka")
 
 # At rest he costs nothing.
 Start-Sleep 5
@@ -115,4 +113,7 @@ Start-Sleep 3
 Hook "PermissionRequest" @{ tool_name = "Bash"; tool_input = @{ command = "npm test" } }
 Start-Sleep 1; Shot "large"
 Must "he is still there" (-not $running.HasExited)
+
+& $tishka uninstall
+Must "uninstall" ($LASTEXITCODE -eq 0 -and (Get-Content "$env:CLAUDE_CONFIG_DIR\settings.json" -Raw) -notmatch "#tishka")
 Stop-Process $running -Force

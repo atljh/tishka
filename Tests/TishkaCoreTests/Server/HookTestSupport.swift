@@ -13,6 +13,9 @@ import WinSDK
 func usleep(_ microseconds: UInt32) { Thread.sleep(forTimeInterval: Double(microseconds) / 1_000_000) }
 func setenv(_ name: String, _ value: String, _ overwrite: Int32) { _ = _putenv_s(name, value) }
 func unsetenv(_ name: String) { _ = _putenv_s(name, "") }
+let SHUT_WR = SD_SEND
+@discardableResult func close(_ socket: SOCKET) -> Int32 { closesocket(socket) }
+func listen(_ socket: SOCKET, _ waiting: Int32) -> Int32 { WinSDK.listen(socket, waiting) }
 #endif
 
 /// A fresh folder under the system's temporary directory, gone with the value.
