@@ -171,12 +171,29 @@ import Testing
         // ⌘R answers a mail, and fills the cells of a table: that one is a browser's. Terminals have tabs with numbers as well.
         for said in ["refresh", "second tab"] { #expect(await rig.tell(said) == nil) }
         rig.llm.can(tools: false)
-        #expect(await rig.tell("refresh") == "That is for a browser, and none is in front." && rig.desktop.inputs.count == 6)
+        // And in Pages ⌘[ moves a paragraph.
+        for said in ["refresh", "the previous page"] { #expect(await rig.tell(said) == "That is for a browser, and none is in front." && rig.desktop.inputs.count == 6) }
         rig.desktop.front = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid: 20)
         #expect(await rig.tell("refresh and second tab") == "Done.")
         rig.desktop.front = HandsApp(name: "Terminal", bundleID: "com.apple.Terminal", pid: 21)
         #expect(await rig.tell("third tab") == "Done." && rig.desktop.inputs.suffix(3).map(\.combo?.normalized) == ["cmd+r", "cmd+2", "cmd+3"])
-        #expect(await rig.tell("refresh") != "Done." && rig.desktop.inputs.count == 9 && rig.questions.isEmpty && rig.llm.requests.isEmpty)
+        for said in ["refresh", "the previous page"] { #expect(await rig.tell(said) != "Done." && rig.desktop.inputs.count == 9 && rig.questions.isEmpty && rig.llm.requests.isEmpty) }
+    }
+
+    /// In a document the same keys would take the letter away.
+    @Test func onlyAFieldIsCleared() async {
+        rig.llm.can(tools: false)
+        for (role, name) in [("AXTextArea", "Body"), ("AXWebArea", "A page")] {
+            rig.desktop.focus = HandsTarget(role: role, name: name, app: "TextEdit", value: "Dear Ana")
+            #expect(await rig.tell("clear the search field and type cats") == "The cursor isn't in a field.")
+        }
+        #expect(rig.desktop.inputs.isEmpty)
+        for (role, name) in [("AXTextField", "Name"), ("AXTextArea", "Search")] {   // Google has one of many lines
+            (rig.desktop.inputs, rig.desktop.focus) = ([], HandsTarget(role: role, name: name, app: "TextEdit", value: "dogs"))
+            #expect(await rig.tell("очисти поле") == "Done.", "\(role)")
+            #expect(rig.desktop.inputs.map(\.combo?.normalized) == ["cmd+a", "delete"], "\(role)")
+        }
+        #expect(rig.questions.isEmpty)
     }
 
     /// What is searched for on a page never lands in the document, and what is pasted is the picture and not what was copied before.

@@ -41,7 +41,7 @@ public enum MacCommand: Sendable, Equatable {
         var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         while let hello = lead.group(0, in: t), !hello.isEmpty { t.removeFirst(hello.count) }
         let verb = t.prefix { $0.isLetter }
-        if let order = orders[verb.lowercased()] { t.replaceSubrange(verb.startIndex..<verb.endIndex, with: order) }
+        if !t.hasSuffix("?") || text.lowercased().contains("можешь"), let order = orders[verb.lowercased()] { t.replaceSubrange(verb.startIndex..<verb.endIndex, with: order) }
         return t
     }
     /// What people tell him to do in Russian, and the same as a dictionary has it.
@@ -57,9 +57,10 @@ public enum MacCommand: Sendable, Equatable {
         "вруби": "включи", "врубить": "включи", "выруби": "выключи", "вырубить": "выключи",
     ]
 
-    /// Nor "please" and a full stop behind it.
+    /// Nor "please" and a full stop behind it. Nothing, if it only asks: «удалить весь текст?»
     static func bare(_ text: String) -> String {
         var t = asked(text)
+        if orders[t.prefix { $0.isLetter }.lowercased()] != nil { return "" }   // or it would be an order by now
         while let last = t.last, ".!?".contains(last) { t.removeLast() }
         if let polite = trailingPlease.group(0, in: t) { t.removeLast(polite.count) }
         return t
@@ -112,7 +113,7 @@ public enum MacCommand: Sendable, Equatable {
         (HandsPattern(#"^(?:play|resume)(?: the)?(?: music| song| spotify)?$|^(?:играй|(?:включи|поставь) музыку|продолжи(?: музыку| песню)?|воспроизведи(?: музыку)?)$"#), just(.music(.play))),
         (HandsPattern(#"^(?:next|skip)(?: (?:song|track))?$|^skip (?:this )?(?:song|track)$"#
             + #"|^(?:включи |поставь )?(?:следующ(?:ая|ий|ую)(?: песн[яю]| трек)?|друг(?:ую|ой) (?:песню|трек))$|^пропусти$|^(?:пропусти|переключи) (?:(?:эту )?песню|(?:этот )?трек)$"#), just(.music(.next))),
-        (HandsPattern(#"^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$|^(?:включи |поставь |верни )?предыдущ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^(?:вернись )?на (?:песню|трек) назад$"#), just(.music(.previous))),
+        (HandsPattern(#"^previous(?: (?:song|track))?$|^(?:go )?back a (?:song|track)$|^(?:включи |поставь )?предыдущ(?:ая|ий|ую)(?: песн[яю]| трек)?$|^верни предыдущ(?:ую песню|ий трек)$|^(?:вернись )?на (?:песню|трек) назад$"#), just(.music(.previous))),
         (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) up|turn up the (?:volume|sound|music)|volume up|(?:make it )?louder)(?: a (?:bit|little))?$"#
             + #"|^(?:сделай )?(?:звук |музыку )?(?:немного |чуть(?:-чуть)? )?(?:по)?громче(?: звук| музыку)?$|^прибавь(?: звука?| громкост[ьи])?$|^увеличь (?:звук|громкость)$"#), just(.sound(.louder))),
         (HandsPattern(#"^(?:turn (?:it|the (?:volume|sound|music)) down|turn down the (?:volume|sound|music)|volume down|(?:make it )?quieter)(?: a (?:bit|little))?$"#

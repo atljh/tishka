@@ -43,6 +43,7 @@ public struct SpokenName: Sendable, Equatable {
         применить: apply; готово: done; закрыть: close; открыть: open; далее: next, continue; дальше: next, continue; назад: back, previous; вперед: forward, next; продолжить: continue
         следующий: next; предыдущий: previous; пропустить: skip, skip ad, skip ads; пропустить рекламу: skip ad, skip ads, skip; удалить: delete, remove; убрать: remove; очистить: clear
         добавить: add; создать: create, new; новый: new; новая папка: new folder; новая заметка: new note; новое сообщение: new message, compose; новое письмо: new message, compose
+        новые сообщения: new messages; новые письма: new messages, new emails; истории: stories
         написать: compose, new message; изменить: edit, change; редактировать: edit; переименовать: rename; заменить: replace; копировать: copy; скопировать: copy
         скопировать ссылку: copy link; вставить: paste, insert; вырезать: cut; выбрать: select, choose; выбрать все: select all; печать: print; напечатать: print; распечатать: print
         поделиться: share; скачать: download; загрузить: download, upload; прикрепить: attach; обновить: refresh, update, reload; установить: install; перезапустить: restart, relaunch
@@ -54,7 +55,7 @@ public struct SpokenName: Sendable, Equatable {
         развернуть: expand; свернуть: collapse, minimize; поиск: search; найти: search, find; искать: search, find; фильтр: filter; фильтры: filters; сортировка: sort
         настройки: settings, preferences; параметры: options; профиль: profile; аккаунт: account; уведомления: notifications; сообщения: messages; чаты: chats; звонки: calls; контакты: contacts
         главная: home; домой: home; избранное: favorites, favourites, starred; история: history; закладки: bookmarks; загрузки: downloads; входящие: inbox; отправленные: sent; черновики: drafts
-        спам: spam, junk; корзина: trash, bin, cart; архив: archive; файл: file; файлы: files; правка: edit; вид: view; окно: window; справка: help; помощь: help; вставка: insert; формат: format
+        корзина: trash, bin, cart; файл: file; файлы: files; правка: edit; вид: view; окно: window; справка: help; помощь: help; вставка: insert; формат: format
         инструменты: tools; все: all; общие: general; звук: sound; экран: display, displays; клавиатура: keyboard; сеть: network; купить: buy, buy now; оплатить: pay, pay now
         добавить в корзину: add to cart, add to bag, add to basket; оформить заказ: checkout, place order; имя: name, first name; фамилия: last name; почта: email, email address
         телефон: phone, phone number; адрес: address; город: city; сообщение: message; тема: subject; кому: to; название: title, name; заголовок: title; описание: description; дата: date
