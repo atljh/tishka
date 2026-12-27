@@ -2466,11 +2466,11 @@ def selects():
     note("== what becomes of ⌘A")
     ready("TextEdit")
     user("key", "cmd+n"); nap(1)
-    for words in ("сыр", "\\nсыр", "Сыр", "hello", "Hello", "teh", "I has a teh", "Привет, это тест", "привет"):
-        note(f"   {words!r}, only looked at:", user("all", "TextEdit", words, 1, 0.8))
-        for gap in (0, 30, 150):
-            note(f"   {words!r}, Delete after {gap} ms:", user("all", "TextEdit", words, 1, 0.6, gap))
-        note(f"   {words!r}, ⌘A twice and Delete at once:", user("all", "TextEdit", words, 1, 0.6, 0, "twice"))
+    for way in ("cmd+a", "ax", "ax0", "cmd+up", "alt+left", "left", "up"):
+        for words in ("сыр", "one two\\nhello", "Hello"):
+            note(f"   {words!r}, {way}, only looked at:", user("all", "TextEdit", words, 0.7, 0.4, "", way))
+            for gap in (0, 60):
+                note(f"   {words!r}, {way}, X after {gap} ms:", user("all", "TextEdit", words, 0.7, 0.4, gap, way, "X"))
     picture("selects")
 
 

@@ -384,7 +384,7 @@ case "caret":   // What a field says of its text, and what becomes of a cursor t
     }
     if let now = copy(root, kAXFocusedUIElementAttribute), !CFEqual(now, field) { said.append("BUT THE KEYBOARD IS WITH \(line(now as! AXUIElement))") }
     print(said.joined(separator: " | "))
-case "all":   // what becomes of ⌘A in the field with the keyboard: the text is typed, and then every change of what is selected and of the text for `seconds`. With a gap (ms) Delete follows, with "twice" another ⌘A before it
+case "all":   // what becomes of a key (⌘A if none is named, "ax" and "ax0" select all or go to the beginning without one) in the field with the keyboard: the text is typed, and then every change of what is selected and of the text for `seconds`. With a gap (ms) Delete follows, or "+" and what to type
     let root = app(arg(1)).0
     guard let focused = copy(root, kAXFocusedUIElementAttribute) else { fail("nothing has the keyboard in \(arg(1))") }
     let field = focused as! AXUIElement
@@ -399,13 +399,18 @@ case "all":   // what becomes of ⌘A in the field with the keyboard: the text i
         return "\(r.location),\(r.length) of \((copy(field, kAXNumberOfCharactersAttribute) as? Int) ?? -1) \((string(field, kAXValueAttribute) ?? "?").debugDescription)"
     }
     var last = now(), said = ["before \(last)"]
-    let gap = Double(arg(5)), began = DispatchTime.now().uptimeNanoseconds
+    let gap = Double(arg(5)), way = arg(6).isEmpty ? "cmd+a" : arg(6), then = arg(7), began = DispatchTime.now().uptimeNanoseconds
     func since() -> Double { Double(DispatchTime.now().uptimeNanoseconds - began) / 1e6 }
-    quick("a", .maskCommand)
-    if arg(6) == "twice" { quick("a", .maskCommand) }
+    if way.hasPrefix("ax") {
+        var wish = CFRange(location: 0, length: way == "ax" ? (string(field, kAXValueAttribute) ?? "").utf16.count : 0)
+        said.append("set \(AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, AXValueCreate(.cfRange, &wish)!).rawValue)")
+    } else {
+        let parts = way.split(separator: "+").map(String.init)
+        quick(parts.last!, parts.contains("cmd") ? .maskCommand : parts.contains("alt") ? .maskAlternate : [])
+    }
     var deletes = gap != nil
     while since() < number(4, 0.8) * 1000 {
-        if deletes, since() >= gap! { quick("delete", []); deletes = false; said.append(String(format: "+%.1f ms Delete", since())) }
+        if deletes, since() >= gap! { if then.isEmpty { quick("delete", []) } else { type(then, 0) }; deletes = false; said.append(String(format: "+%.1f ms %@", since(), then.isEmpty ? "Delete" : then)) }
         let is_ = now()
         if is_ != last { said.append(String(format: "+%.1f ms %@", since(), is_)); last = is_ }
         usleep(500)
