@@ -21,6 +21,15 @@ public enum VoiceProblem: Error, Sendable, Equatable {
     case languagePreparing(String)
     case failed
 
+    /// What to ask macOS for when a click wants him to listen. The rest is not in its power, or is needed only to type.
+    var permission: Permission? {
+        switch self {
+        case .microphone: return .microphone
+        case .speechRecognition: return .speech
+        default: return nil
+        }
+    }
+
     /// The sentence for the island, in the user's language.
     public var notice: String {
         switch self {

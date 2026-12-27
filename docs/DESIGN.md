@@ -402,8 +402,13 @@ them, those in the background included, by their names.
 - A session is gone when two lists in a row have not had it. It leaves without a chime and without a tile: the user has
   closed it. The same goes for one the island remembers from before he was started, except that a finished one nobody has
   seen stays to be seen. The agent scan does likewise.
-- "Open": a background session opens in a new tab of the terminal Claude Code is open in (`claude attach`, by way of
-  a small `.command` file: no permission needed), any other by bringing its app forward.
+- "Open": a background session opens in a tab of the terminal Claude Code is open in (`claude attach`, by way of
+  a small `.command` file: no permission needed). In Warp, which gives every tab a link to itself, it is one tab for all of
+  them: the script stays under the `claude` that shows a session, and a click on another one leaves its id in
+  `~/.tishka/tab.next`, ends that `claude` and brings the tab forward. The session goes on in the background, with what was
+  typed and not sent. Only a `claude` that this script has started is ever ended. ← there shows the list of all agents, so
+  whoever works in `claude agents` needs no other tab. In other terminals every click opens a new one. Any other session
+  opens by bringing its app forward.
 
 ### Hooks
 
@@ -452,7 +457,8 @@ them, those in the background included, by their names.
   not count: it was given to another program. Provider, model and endpoint are fixed for the length of a turn.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one tool at a
   time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the chat,
-  because it is the model that decides on it. The chat's messages have no picture in them, so its rules say that his
+  because it is the model that decides on it. When he may not look, he asks macOS and opens that page of System Settings.
+  The chat's messages have no picture in them, so its rules say that his
   hands do see the screen: without that, "add tea to this list" was answered with "which list?". An order that is for his
   hands beyond doubt, because it presses, clicks or scrolls, opens or closes a window, an app, a page or the like, or
   begins with opening what is called just that on this Mac ("нажми на вторую", "open Notes and write a list"), is not
@@ -479,7 +485,10 @@ them, those in the background included, by their names.
   stands on the island and is not read out. The rest of a sentence that began before he listened (to
   somebody else while he was thinking, under a dictation, before a change of microphone) is let go by, up to the pause
   of a second that ends one. A microphone that does not open, or opens and gives no sound, is given up after five
-  seconds, and two phrases in a row that could not be read are mentioned.
+  seconds, and two phrases in a row that could not be read are mentioned. The click that needs the microphone or speech
+  recognition asks for them there and then, one after the other, and he listens once he has both; after a refusal it
+  opens System Settings, the only place that can change it. If the chat was closed or the Mac locked meanwhile, nothing
+  starts. The dictation key never asks: without Accessibility, fn held with the arrows looks just like it.
 - **Dictation.** Hold fn (or right ⌥). The front app is read at key-down by bundle id. Paste restores the
   clipboard only if it is still ours, the marker of a copied password included, marks its own item transient, and refuses
   while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one
@@ -732,7 +741,7 @@ them, those in the background included, by their names.
   A mute goes with the user from one microphone to the next and through a restart. One that he only finds muted says
   nothing of the next, and what another hand does with the switch he says only where it undoes the user's mute.
 - **Not in v0.1.** Update check and news (nothing phones home), neural voices, Whisper, tab-precise terminal
-  focus, approving a Claude Code permission from the notch, Windows and Linux shells.
+  focus (but for background sessions in Warp), approving a Claude Code permission from the notch, Windows and Linux shells.
 
 ### A model on your own machine
 
@@ -764,8 +773,8 @@ the Calculator and a form to fill in (`qwen3-vl` with 4 and 8 billion parameters
 - The island shows a folder name, a redacted first line of the prompt and short tool lines, and while his hands work the
   names of what they press, redacted too. No file contents, no command output, no transcripts.
 - On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the
-  microphones he has muted with the level of each, the day of the last disk warning, and the two files the user may
-  write, `me.md` and `soul.md`. Of the settings he writes only what was changed, over what the file holds, and keeps what
+  microphones he has muted with the level of each, the day of the last disk warning, the process and the link of
+  his tab in the terminal, and the two files the user may write, `me.md` and `soul.md`. Of the settings he writes only what was changed, over what the file holds, and keeps what
   he does not know; a file that is not JSON is put aside as `settings.json.broken`. What is edited there by hand counts
   from the next start.
 - The hook socket accepts JSON events only; it cannot be used to drive the app.
