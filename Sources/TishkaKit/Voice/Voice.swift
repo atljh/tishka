@@ -7,7 +7,8 @@ import TishkaCore
 /// Every decision is `VoiceFlow`'s (TishkaCore): who has the microphone, when a question is
 /// sent, when hands-free listens again. This class gives it the Mac: the microphone, Apple's
 /// speech recognition and synthesis, the dictation key, the pasteboard, and the island to show
-/// it all on. It asks for no permission; what is missing is said on the island.
+/// it all on. A click that needs the microphone or the recogniser asks for it; what is still missing
+/// is said on the island.
 @MainActor @Observable public final class Voice {
     /// Hands-free listening is on.
     public private(set) var handsFree = false
@@ -80,6 +81,10 @@ import TishkaCore
         effects.problem = { [paster] use in
             VoiceAccess.microphone() ?? VoiceAccess.speech()
                 ?? (use == .dictation && !paster.typesIntoOwnField ? VoiceAccess.typing() : nil)
+        }
+        effects.allow = {
+            await Permissions.allow($0)
+            return Permissions.status($0) == .granted
         }
         effects.openMic = { [capture] in await capture.open() }
         effects.closeMic = { [capture] in capture.close() }

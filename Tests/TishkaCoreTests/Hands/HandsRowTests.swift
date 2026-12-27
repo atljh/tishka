@@ -13,11 +13,12 @@ private final class EventfulClock: HandsClock, @unchecked Sendable {
     }
 }
 
-private let safari = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid: 41)
+private let safari = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid: 41), spotify = HandsApp(name: "Spotify", bundleID: "com.spotify.client", pid: 42)
 
 @MainActor private func rig(clock: (any HandsClock)? = LeapingClock(), pauses: HandsPauses = .none) -> Rig {
     let rig = Rig(clock: clock, pauses: pauses)
-    for app in ["Photos", "Messages", "Mail", "TextEdit", "Calendar", "Spotify", "Keynote", "Pages", "Image Capture", "Calculator", "Microsoft Word", "Google Chrome", "Mission Control"] {
+    for app in ["Photos", "Messages", "Mail", "TextEdit", "Calendar", "Spotify", "Keynote", "Pages", "Numbers", "Image Capture", "Calculator", "Script Editor", "QuickTime Player", "zoom.us",
+                "Microsoft Word", "Google Chrome", "Google Chat", "Mission Control"] {
         rig.desktop.installed[app] = "/System/Applications/\(app).app"
     }
     return rig
@@ -48,14 +49,24 @@ private let safari = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid:
                      "put the text and the image side by side", "move it to the top", "center it", "maximize it", "сдвинь его влево",
                      "open the photo on the left", "open the photos on the right", "show the photo on the right", "открой фото справа", "the photo on the left", "The word on the left.",
                      "the pictures on the right", "put text on the left and photos on the right", "photo next to text", "center the text", "maximize the image", "разверни ответ подробнее",
-                     "поставь фото по центру", "передвинь окно правее"] {
+                     "поставь фото по центру", "передвинь окно правее", "center the pictures", "put the photos on the left", "move the numbers to the right", "put the pictures in the middle",
+                     "move the pages to the top", "put the photos on the left and the numbers on the right", "put the photos and the text side by side", "maximize the player", "maximize the editor",
+                     "поставь картинки по центру", "разверни картинки", "сдвинь картинки вправо", "send the mail right back", "put Safari right back", "maximize this window of mine",
+                     // Said of the app that has just come forward, and not of the music.
+                     "Zoom on the left and mute", "put Keynote on the left and play", "YouTube on the right, pause", "Зум слева и пауза", "открой ютуб и поставь на паузу",
+                     "открой ютуб и включи следующую"] {
             #expect(await rig.tell(said) == nil && rig.desktop.opened.isEmpty && rig.mac.calls.isEmpty, "\(said)")
             rig.desktop.opened = []; rig.mac.calls = []
         }
         for (said, did) in [("Chrome on the left and Word on the right", ["window left", "window right"]), ("open Notes and move it to the left", ["window left"]),
                             ("открой Заметки и поставь его справа", ["window right"]), ("maximize Safari", ["window full"]), ("put the calculator in the middle of the screen", ["window center"]),
                             ("put Safari on the left side of my screen", ["window left"]), ("Safari on the top and Notes at the bottom", ["window top", "window bottom"]),
-                            ("разверни Сафари", ["window full"]), ("send Safari to the left", ["window left"]), ("отправь Сафари направо", ["window right"]), ("Перемести Сафари в левую половину экрана", ["window left"]), ("поставь Сафари по центру, а потом Заметки снизу", ["window center", "window bottom"])] {
+                            ("разверни Сафари", ["window full"]), ("Safari on the left and the calendar on the right", ["window left", "window right"]),
+                            ("open the calendar on the left and Notes on the right", ["window left", "window right"]), ("open the calculator on the left", ["window left"]),
+                            ("put the notes on the left and Safari on the right", ["window left", "window right"]), ("put the photos and Notes side by side", ["window left", "window right"]),
+                            ("Google Chat on the left and Notes on the right", ["window left", "window right"]), ("move the Safari window to the left", ["window left"]),
+                            ("Maximize the Notes window.", ["window full"]), ("разверни окно Сафари", ["window full"]), ("перемести окно Сафари влево", ["window left"]),
+                            ("send Safari to the left", ["window left"]), ("отправь Сафари направо", ["window right"]), ("Перемести Сафари в левую половину экрана", ["window left"]), ("поставь Сафари по центру, а потом Заметки снизу", ["window center", "window bottom"])] {
             rig.mac.calls = []
             #expect(await rig.tell(said) == "Done." && rig.mac.calls == did, "\(said): \(rig.mac.calls)")
         }
@@ -94,13 +105,23 @@ private let safari = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid:
     /// The new one takes six tenths of a second. Until then the one they had is in front.
     @Test(arguments: ["new window and move it to the right", "open a new window and put it on the right"])
     func onlyTheNewWindowIsMoved(said: String) async {
-        var desktop: FakeDesktop?, moved: [Int?] = []
-        let rig = rig(clock: EventfulClock(at: 600) { desktop?.focus = HandsTarget(role: "AXTextArea", element: 2) }, pauses: HandsPauses())
-        desktop = rig.desktop
-        rig.desktop.focus = HandsTarget(role: "AXTextArea", element: 1)
-        rig.mac.whilePlacing = { _ in moved.append(rig.desktop.focus?.element) }
+        var mac: FakeMac?, moved: [Int] = []
+        let rig = rig(clock: EventfulClock(at: 600) { mac?.window = 2 }, pauses: HandsPauses())
+        mac = rig.mac
+        rig.mac.whilePlacing = { _ in moved.append(rig.mac.window) }
         let answer = await rig.tell(said)
         #expect(answer == "Done." && moved == [2], "\(answer ?? "-") \(moved)")
+    }
+
+    /// In the calendar the same key makes an event, and the window they had is no new one.
+    @Test func withoutANewWindowTheOldOneStays() async {
+        let rig = rig(pauses: HandsPauses())
+        rig.desktop.focus = HandsTarget(role: "AXTextArea", element: 1)
+        rig.desktop.during = { _ in rig.desktop.focus = HandsTarget(role: "AXTextField", element: 2) }
+        #expect(await rig.tell("new window and move it to the right") == nil, "a model may know how")
+        rig.llm.can(tools: false)
+        let answer = await rig.tell("new window and move it to the right")
+        #expect(answer?.hasPrefix("No new window came up.") == true && rig.mac.calls.isEmpty, "\(answer ?? "-") \(rig.mac.calls)")
     }
 
     /// Whoever takes the mouse meanwhile has another window in hand.
@@ -116,24 +137,59 @@ private let safari = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid:
     @Test func whatDidNotHappenIsNotDone() async {
         let rig = rig()
         var asked = 0
-        rig.engine.musicControl = { _ in asked += 1; return nil }
-        rig.desktop.opens = HandsApp(name: "Spotify", bundleID: "com.spotify.client", pid: 42)
+        rig.engine.musicControl = { _, _ in asked += 1; return nil }
+        rig.desktop.opens = spotify
         #expect(await rig.tell("open Spotify and play music") == nil && asked > 10, "a model finds the button")
+        #expect(await rig.tell("pause the music and open Zoom") == nil, "or the video that plays somewhere else")
         rig.llm.can(tools: false)
         #expect(await rig.tell("открой Спотифай и включи музыку") == "Nothing is playing in Spotify or Music. Before that I did: Opening Спотифай.")
         (asked, rig.desktop.opens) = (0, safari)
         #expect(await rig.tell("open Safari and play music")?.hasPrefix("Nothing is playing") == true && asked == 1, "nobody has to come up first")
+        // Quiet is what they wanted first, and there is nobody to look for another player.
+        rig.desktop.opened = []
+        #expect(await rig.tell("pause the music and open Zoom") == "Nothing is playing in Spotify or Music." && rig.desktop.opened == [.path("/System/Applications/zoom.us.app")])
         rig.mac.volume = nil   // a television
         #expect(await rig.tell("volume 30 and dark mode") == "What plays the sound here has no volume that I can set.")
     }
 
-    /// It has only just been opened, and does not know at once what it played last.
+    /// It has only just been opened, and does not know at once what it played last. No other player is to go on instead.
     @Test func aPlayerHasAMomentToWakeUp() async {
         let rig = rig()
-        var asked = 0
-        rig.engine.musicControl = { _ in asked += 1; return asked > 5 ? "Blue Monday" : nil }
-        rig.desktop.opens = HandsApp(name: "Spotify", bundleID: "com.spotify.client", pid: 42)
-        #expect(await rig.tell("open Spotify and play music") == "Done." && asked == 6)
+        var asked: [MusicPlayer?] = []
+        rig.engine.musicControl = { _, player in asked.append(player); return asked.count > 5 ? "Blue Monday" : nil }
+        rig.desktop.opens = spotify
+        #expect(await rig.tell("open Spotify and play music") == "Done." && asked == Array(repeating: .spotify, count: 6))
+    }
+
+    /// The song it skipped to may have no name. And whoever takes the mouse meanwhile has something else in mind.
+    @Test func aPlayerIsToldOnce() async {
+        let rig = rig()
+        var asked: [String] = []
+        rig.engine.musicControl = { command, _ in asked.append(command); return asked.count < 4 ? "" : "Blue Monday" }
+        rig.desktop.opens = spotify
+        #expect(await rig.tell("open Spotify and next song") == "Done." && asked == ["next"])
+        rig.engine.musicControl = { command, _ in
+            asked.append(command)
+            if asked.count == 3 { rig.desktop.user.acts += 1 }
+            return asked.count > 10 ? "Blue Monday" : nil
+        }
+        #expect(await rig.tell("open Spotify and play music")?.hasPrefix("You took over, so I stopped.") == true && asked.count == 3)
+    }
+
+    /// To allow it they have been to System Settings, and it was not that window they spoke of.
+    @Test func afterThePermissionTheirOwnWindowIsMoved() async {
+        var desktop: FakeDesktop?, moved: [String] = []
+        let rig = rig(clock: EventfulClock(at: 1000) {
+            guard desktop?.granted.accessibility == false else { return }
+            desktop?.front = HandsApp(name: "System Settings", bundleID: "com.apple.systempreferences", pid: 43)
+            desktop?.granted.accessibility = true
+        })
+        desktop = rig.desktop
+        rig.desktop.granted.accessibility = false
+        rig.answers = [true]
+        rig.mac.whilePlacing = { moved.append("\(rig.desktop.front?.name ?? "-") \($0)") }
+        #expect(await rig.tell("put this window on the left and volume 30") == "Done." && moved == ["TextEdit left"], "\(moved)")
+        #expect(rig.questions == ["You are in System Settings now. Go back to TextEdit and carry on?"])
     }
 
     @Test func thePermissionIsAskedForBeforeTheFirstStep() async {

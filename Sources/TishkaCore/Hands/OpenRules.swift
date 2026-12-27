@@ -79,7 +79,7 @@ enum OpenRules {
 
     private static let folders = [
         "desktop": "Desktop", "documents": "Documents", "downloads": "Downloads", "applications": "Applications",
-        "pictures": "Pictures", "music": "Music", "movies": "Movies",
+        "pictures": "Pictures", "movies": "Movies",   // and Music is the app
         "рабочий стол": "Desktop", "документы": "Documents", "загрузки": "Downloads", "изображения": "Pictures", "картинки": "Pictures",
     ]
 

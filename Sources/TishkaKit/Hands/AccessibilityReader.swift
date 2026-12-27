@@ -6,7 +6,7 @@ import TishkaCore
 /// most, by the timeout set here), so all of it runs on a queue of its own and never on the main
 /// thread. What is listed and what is left out is decided by `AccessibilityWalk`; this only fetches.
 final class AccessibilityReader: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "app.tishka.hands.accessibility", qos: .userInitiated)
+    private let queue: DispatchQueue
     /// Element #n of the last list is `nodes[n - 1]`. Touched on `queue` only, like the others below.
     private var nodes: [AXUIElement] = []
     /// The part of the display it can be seen in, and where it was there when he last knew.
@@ -17,6 +17,9 @@ final class AccessibilityReader: @unchecked Sendable {
     private var woken: [pid_t: String] = [:]
     /// When he first asked an app about anything. Its pages come a little later.
     private var asked: [pid_t: ContinuousClock.Instant] = [:]
+
+    /// - Parameter queue: the main one in tests: a process that asks about itself is answered on the thread that asks.
+    init(queue: DispatchQueue = DispatchQueue(label: "app.tishka.hands.accessibility", qos: .userInitiated)) { self.queue = queue }
 
     private static let timeout: Float = 1
     private static let attributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute,
@@ -124,11 +127,19 @@ final class AccessibilityReader: @unchecked Sendable {
     /// through a big page takes half a second, and one can be bigger than he walks through at all.
     /// nil: nothing there is called that, or there may be more than it says.
     private static func search(_ page: AXUIElement, for name: SpokenName, silent: inout Bool) -> [AXUIElement]? {
-        let most = 100, what: [String: Any] = ["AXSearchKey": "AXAnyTypeSearchKey", "AXSearchText": name.clue, "AXVisibleOnly": true, "AXResultsLimit": most]
-        var list: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, what as CFDictionary, &list) == .success,
-              let found = list as? [AXUIElement], found.count < most else { return nil }
-        return found.contains { name.distance(to: AccessibilityWalk.caption(read($0, silent: &silent))) != nil } ? found : nil
+        let most = 100
+        var all: [AXUIElement] = []
+        for clue in name.clues {
+            let what: [String: Any] = ["AXSearchKey": "AXAnyTypeSearchKey", "AXSearchText": clue, "AXVisibleOnly": true, "AXResultsLimit": most]
+            var list: CFTypeRef?
+            guard AXUIElementCopyParameterizedAttributeValue(page, "AXUIElementsForSearchPredicate" as CFString, what as CFDictionary, &list) == .success,
+                  let found = list as? [AXUIElement], found.count < most else { return nil }
+            all += found.filter { !all.contains($0) }
+        }
+        return all.contains {
+            let info = read($0, silent: &silent)
+            return name.distance(to: AccessibilityWalk.caption(info), field: HandsTarget(role: info.role).isText) != nil
+        } ? all : nil
     }
 
     /// What is at `point` (pt), or with nil what has the keyboard.
@@ -267,25 +278,36 @@ final class AccessibilityReader: @unchecked Sendable {
     /// Gives element #n the keyboard, and puts the cursor at its place. Nothing else is ever written to an app: text goes in
     /// by typing.
     func focus(_ id: Int, at place: TextPlace) async throws {
-        try await act(id, "that element can't take focus") { field in
-            let error = AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-            var range = Self.range(of: place, in: Self.length(field) ?? 0)
-            // Not every app takes this, and none says that it has not: see `isPlaced`.
-            if let range = AXValueCreate(.cfRange, &range) { AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, range) }
-            return error
+        let failure = "that element can't take focus"
+        try await act(id, failure) { AXUIElementSetAttributeValue($0, kAXFocusedAttribute as CFString, kCFBooleanTrue) }
+        // An app that corrects the last word when the cursor leaves it puts the cursor back behind that word, so it is told again.
+        // ponytail: polled, a quarter of a second at most; behind an app that takes longer the text goes where the cursor is.
+        for _ in 0..<5 {
+            try await act(id, failure) { field in
+                var range = Self.range(of: place, in: Self.length(field) ?? 0)
+                // Not every app takes this, and none says that it has not: see `isPlaced`.
+                if let range = AXValueCreate(.cfRange, &range) { AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, range) }
+                return .success
+            }
+            if await isPlaced(id, at: place) != false { return }
+            if await isInPage(id) { return }   // there he goes to it by keys
+            try await Task.sleep(for: .milliseconds(50))
         }
     }
 
-    /// Whether the cursor of element #n is at `place` now, as far as the app tells. In an empty field it is.
-    func isPlaced(_ id: Int, at place: TextPlace) async -> Bool {
+    /// Whether the cursor of element #n is at `place` now. In an empty field it is. nil: nobody can tell.
+    func isPlaced(_ id: Int, at place: TextPlace) async -> Bool? {
         await onQueue {
-            guard self.nodes.indices.contains(id - 1), let length = Self.length(self.nodes[id - 1]) else { return false }
-            guard length > 0 else { return true }
-            var now = CFRange()
-            guard let range = Self.copy(self.nodes[id - 1], kAXSelectedTextRangeAttribute).flatMap({ Self.axValue($0, .cfRange) }),
-                  AXValueGetValue(range, .cfRange, &now) else { return false }
-            let wanted = Self.range(of: place, in: length)
-            return now.location == wanted.location && now.length == wanted.length
+            guard self.nodes.indices.contains(id - 1), let length = Self.length(self.nodes[id - 1]) else { return nil }
+            return length == 0 ? true : Self.selects(Self.range(of: place, in: length), in: self.nodes[id - 1])
+        }
+    }
+
+    /// Whether all of the text with the keyboard is selected now. nil: nobody can tell.
+    func isAllSelected() async -> Bool? {
+        await onQueue {
+            guard let field = Self.focused(), let length = Self.length(field) else { return nil }
+            return Self.selects(Self.range(of: .replace, in: length), in: field)
         }
     }
 
@@ -300,6 +322,13 @@ final class AccessibilityReader: @unchecked Sendable {
 
     private static func range(of place: TextPlace, in length: Int) -> CFRange {
         CFRange(location: place == .end ? length : 0, length: place == .replace ? length : 0)
+    }
+
+    /// Whether just that is selected in `field`. nil: it does not tell.
+    private static func selects(_ wanted: CFRange, in field: AXUIElement) -> Bool? {
+        var now = CFRange()
+        guard let range = copy(field, kAXSelectedTextRangeAttribute).flatMap({ axValue($0, .cfRange) }), AXValueGetValue(range, .cfRange, &now) else { return nil }
+        return now.location == wanted.location && now.length == wanted.length
     }
 
     /// How long the text of `field` is. nil: it does not tell.
@@ -351,7 +380,7 @@ final class AccessibilityReader: @unchecked Sendable {
     /// Puts the window in front of an app in its place on the screen that has most of it. false: there is none, or it stays where it was.
     static func put(_ place: WindowPlace, windowOf pid: pid_t, on screens: [CGRect]) -> Bool {
         let app = app(pid)
-        guard let window = element(copy(app, kAXFocusedWindowAttribute) ?? copy(app, kAXMainWindowAttribute)) else { return false }
+        guard let window = window(of: pid) else { return false }
         // While an app is told that somebody reads its screen, its windows glide, and take no second word on the way.
         let read = "AXEnhancedUserInterface" as CFString, isRead = copy(app, read as String) as? Bool == true
         if isRead { AXUIElementSetAttributeValue(app, read, kCFBooleanFalse) }
@@ -368,6 +397,11 @@ final class AccessibilityReader: @unchecked Sendable {
         size()   // where it stood there may not have been room for it
         // One that fills the screen says yes to all of it, and does not move.
         return now().map { abs($0.minX - origin.x) < 2 && abs($0.minY - origin.y) < 2 } == true
+    }
+
+    static func window(of pid: pid_t) -> AXUIElement? {
+        let app = app(pid)
+        return element(copy(app, kAXFocusedWindowAttribute) ?? copy(app, kAXMainWindowAttribute))
     }
 
     private static func app(_ pid: pid_t) -> AXUIElement {

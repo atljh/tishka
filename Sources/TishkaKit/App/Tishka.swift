@@ -98,7 +98,7 @@ import TishkaCore
         brain.hands = hands
         hands.musicControl = { [ambient] in
             guard let command = MusicCommand(rawValue: $0) else { return nil }
-            return await ambient.music(command)?.name
+            return await ambient.music(command, of: $1)?.name
         }
         mic.onChange = { [unowned self] in island.post(mic.state.event) }
         // Timers do not count the time asleep, and go off when they were to by the clock of that time.
