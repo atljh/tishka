@@ -40,7 +40,7 @@ public final class EventServer: @unchecked Sendable {
     }
 
     #if os(Windows)
-    private typealias Listening = WindowsEar
+    fileprivate typealias Listening = WindowsEar
     #else
     /// What exists while the server listens.
     fileprivate struct Listening {
