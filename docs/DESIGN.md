@@ -402,9 +402,13 @@ them, those in the background included, by their names.
 - A session is gone when two lists in a row have not had it. It leaves without a chime and without a tile: the user has
   closed it. The same goes for one the island remembers from before he was started, except that a finished one nobody has
   seen stays to be seen. The agent scan does likewise.
-- "Open": a background session opens in a new tab of the terminal Claude Code is open in (`claude attach`, by way of
-  a small `.command` file: no permission needed), or, in Warp, in the tab where that already runs: Warp gives every tab
-  a link to itself, and of the environment only that link is read. Any other session opens by bringing its app forward.
+- "Open": a background session opens in a tab of the terminal Claude Code is open in (`claude attach`, by way of
+  a small `.command` file: no permission needed). In Warp, which gives every tab a link to itself, it is one tab for all of
+  them: the script stays under the `claude` that shows a session, and a click on another one leaves its id in
+  `~/.tishka/tab.next`, ends that `claude` and brings the tab forward. The session goes on in the background, with what was
+  typed and not sent. Only a `claude` that this script has started is ever ended. ← there shows the list of all agents, so
+  whoever works in `claude agents` needs no other tab. In other terminals every click opens a new one. Any other session
+  opens by bringing its app forward.
 
 ### Hooks
 
@@ -714,7 +718,7 @@ them, those in the background included, by their names.
   A mute goes with the user from one microphone to the next and through a restart. One that he only finds muted says
   nothing of the next, and what another hand does with the switch he says only where it undoes the user's mute.
 - **Not in v0.1.** Update check and news (nothing phones home), neural voices, Whisper, tab-precise terminal
-  focus, approving a Claude Code permission from the notch, Windows and Linux shells.
+  focus (but for background sessions in Warp), approving a Claude Code permission from the notch, Windows and Linux shells.
 
 ### A model on your own machine
 
@@ -746,8 +750,8 @@ the Calculator and a form to fill in (`qwen3-vl` with 4 and 8 billion parameters
 - The island shows a folder name, a redacted first line of the prompt and short tool lines, and while his hands work the
   names of what they press, redacted too. No file contents, no command output, no transcripts.
 - On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the
-  microphones he has muted with the level of each, the day of the last disk warning, and the two files the user may
-  write, `me.md` and `soul.md`. Of the settings he writes only what was changed, over what the file holds, and keeps what
+  microphones he has muted with the level of each, the day of the last disk warning, the process and the link of
+  his tab in the terminal, and the two files the user may write, `me.md` and `soul.md`. Of the settings he writes only what was changed, over what the file holds, and keeps what
   he does not know; a file that is not JSON is put aside as `settings.json.broken`. What is edited there by hand counts
   from the next start.
 - The hook socket accepts JSON events only; it cannot be used to drive the app.

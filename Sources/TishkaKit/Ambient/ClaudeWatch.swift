@@ -41,14 +41,14 @@ import TishkaCore
     /// Not while he is switched off: the island lets those go by, so what they said is not known there.
     public func heard(_ event: IslandEvent) -> IslandEvent { on ? tracker.heard(event, at: Date()) : event }
 
-    /// Opens a session where it can be answered: one in the background in a new tab of the terminal, any other by
+    /// Opens a session where it can be answered: one in the background in his tab of the terminal, any other by
     /// bringing its window forward.
     /// - Returns: false when it is not in the list, or has no window here.
     public func open(_ id: String) async -> Bool {
         guard let session = sessions[id] else { return false }
         if let job = session.job {
             guard let claude = ClaudeCode.executable else { return false }
-            return await TerminalTab.run([claude.path, "attach", job], called: "claude-\(job)")
+            return await TerminalTab.show(job, claude: claude.path)
         }
         return AppFocus.activate(bundleID: session.pid.flatMap(ProcessTable.app(hosting:)), term: nil)
     }

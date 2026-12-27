@@ -75,11 +75,6 @@ enum ProcessTable {
         launch(of: pid, into: buffer).flatMap { parseArguments($0) }
     }
 
-    /// One variable of its environment; see `parseEnvironment`.
-    static func variable(_ name: String, of pid: pid_t, into buffer: UnsafeMutableRawBufferPointer) -> String? {
-        launch(of: pid, into: buffer).flatMap { parseEnvironment($0, name) }
-    }
-
     /// What the process was started with, as the kernel keeps it.
     private static func launch(of pid: pid_t, into buffer: UnsafeMutableRawBufferPointer) -> UnsafeRawBufferPointer? {
         var name = [CTL_KERN, KERN_PROCARGS2, pid]

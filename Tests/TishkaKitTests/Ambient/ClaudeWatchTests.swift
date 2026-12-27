@@ -132,32 +132,88 @@ import TishkaCore
     }
 }
 
-@Suite struct TerminalTabTests {
-    @Test func theScriptRunsExactlyThatCommand() throws {
-        let script = TerminalTab.script(["/usr/bin/printf", "%s|", "it's", "$(id)", "a b", "; ls"])
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-script-\(UUID().uuidString).command")
-        defer { try? FileManager.default.removeItem(at: file) }
-        try Data(script.replacingOccurrences(of: "clear\n", with: "").utf8).write(to: file)
-        let process = Process(), pipe = Pipe()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = [file.path]
-        process.standardOutput = pipe
-        try process.run()
-        #expect(String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "it's|$(id)|a b|; ls|")
-        process.waitUntilExit()
+@Suite(.timeLimit(.minutes(1))) struct TerminalTabTests {
+    /// His tab without a terminal round it: the script as he writes it, with a `claude` that notes what it is asked to show, and stays.
+    private final class Tab: Sendable {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-tab-\(UUID().uuidString)")
+        let shell = Process()
+        init(_ job: String, link: String = "warp://session/88a1b2c3", called name: String = TerminalTab.scriptName) throws {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let claude = folder.appendingPathComponent("it's claude/claude")
+            try FileManager.default.createDirectory(at: claude.deletingLastPathComponent(), withIntermediateDirectories: true)
+            // `claude attach x` is then bash with the script `attach`: a process that is called `claude`, as the real one is.
+            try FileManager.default.createSymbolicLink(at: claude, withDestinationURL: URL(fileURLWithPath: "/bin/bash"))
+            try Data("echo \"$1\" >> shown\nwhile [ ! -e quit ]; do sleep 0.05; done\n".utf8).write(to: folder.appendingPathComponent("attach"))
+            let script = folder.appendingPathComponent(name)
+            try Data(TerminalTab.script(job, claude: claude.path, folder: folder).utf8).write(to: script)
+            shell.executableURL = URL(fileURLWithPath: "/bin/sh")
+            shell.arguments = [script.path]
+            shell.currentDirectoryURL = folder
+            shell.environment = ["PATH": "/usr/bin:/bin", "WARP_FOCUS_URL": link]
+            shell.standardError = FileHandle.nullDevice
+            shell.standardOutput = FileHandle.nullDevice
+            try shell.run()
+        }
+        deinit {
+            FileManager.default.createFile(atPath: folder.appendingPathComponent("quit").path, contents: nil)
+            shell.waitUntilExit()
+            try? FileManager.default.removeItem(at: folder)
+        }
+        var shown: [String] { ((try? String(contentsOf: folder.appendingPathComponent("shown"), encoding: .utf8)) ?? "").split(separator: "\n").map(String.init) }
+        func wait(for jobs: [String]) async throws {
+            for _ in 0..<500 where shown != jobs { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(shown == jobs)
+        }
+        func turn(to job: String) async -> String? { await offMain { [folder] in TerminalTab.turn(to: job, in: folder)?.absoluteString } }
     }
 
-    /// A session that is open in a tab of Warp already is gone back to; every other one gets a new tab.
-    @Test func theTabThatIsOpenAlready() {
-        let open = ["/Users/me/.local/bin/claude", "attach", "1f2e3d4c"], link = "warp://session/88a1b2c3d4e5f60718293a4b5c6d7e8f"
-        #expect(TerminalTab.tab(running: open, argv: open, link: link)?.absoluteString == link)
-        #expect(TerminalTab.tab(running: open, argv: ["claude", "attach", "1f2e3d4c"], link: link) != nil, "typed by hand")
-        for other in [["claude", "attach", "b70b6b97"], ["claude", "agents"], ["claude"], ["vim", "attach", "1f2e3d4c"], []] {
-            #expect(TerminalTab.tab(running: open, argv: other, link: link) == nil, "\(other)")
+    @Test func oneTabShowsOneSessionAfterTheOther() async throws {
+        let tab = try Tab("a1")
+        try await tab.wait(for: ["a1"])
+        #expect(await tab.turn(to: "b2") == "warp://session/88a1b2c3")
+        try await tab.wait(for: ["a1", "b2"])
+        #expect(await tab.turn(to: "b2") == "warp://session/88a1b2c3")   // it is there already
+        #expect(await tab.turn(to: "a1") != nil)
+        try await tab.wait(for: ["a1", "b2", "a1"])
+        #expect(tab.shell.isRunning)
+    }
+
+    @Test func theTabEndsWithWhatItShows() async throws {
+        let tab = try Tab("a1")
+        try await tab.wait(for: ["a1"])
+        FileManager.default.createFile(atPath: tab.folder.appendingPathComponent("quit").path, contents: nil)
+        await offMain { tab.shell.waitUntilExit() }
+        #expect(await tab.turn(to: "b2") == nil, "nobody is there: a new tab")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: tab.folder.path).filter { $0.hasPrefix("tab") } == [])
+    }
+
+    @Test(arguments: ["", "warp://session/", "warp://action/new_tab", "https://session/88a1", "warp://session/88a1?command=ls", "warp://session/../action"])
+    func aTabThatCannotBeShownIsLeftAlone(link: String) async throws {
+        let tab = try Tab("a1", link: link)
+        try await tab.wait(for: ["a1"])
+        #expect(await tab.turn(to: "b2") == nil)
+        #expect(tab.shown == ["a1"])
+    }
+
+    @Test func aProcessThatIsNotHisTabIsLeftAlone() async throws {
+        let tab = try Tab("a1", called: "somebody-elses.command")   // the number of a tab that is gone, given to another process
+        try await tab.wait(for: ["a1"])
+        #expect(await tab.turn(to: "b2") == nil)
+        #expect(tab.shown == ["a1"])
+    }
+
+    /// In the real terminal: `TISHKA_TEST_TAB=<id>,<id> TISHKA_HOME=<folder>`, with two background sessions that may be looked at.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TISHKA_TEST_TAB"] != nil && ProcessInfo.processInfo.environment["TISHKA_HOME"] != nil))
+    @MainActor func realTab() async throws {
+        let jobs = try #require(ProcessInfo.processInfo.environment["TISHKA_TEST_TAB"]).split(separator: ",").map(String.init)
+        let claude = try #require(ClaudeCode.executable).path
+        var tabs: [String] = []
+        for job in [jobs[0], jobs[1], jobs[0]] {
+            #expect(await TerminalTab.show(job, claude: claude))
+            try await Task.sleep(for: .seconds(4))
+            tabs.append(try String(contentsOf: Paths.home.appendingPathComponent("tab"), encoding: .utf8))
         }
-        for wrong in [nil, "", "warp://session/", "warp://action/new_tab", "https://session/88a1", "warp://session/88a1?command=ls", "warp://session/../action"] {
-            #expect(TerminalTab.tab(running: open, argv: open, link: wrong) == nil, "\(wrong ?? "nil")")
-        }
+        #expect(Set(tabs).count == 1, "one tab for all of them")
     }
 
     @Test func whoIsClaude() {
