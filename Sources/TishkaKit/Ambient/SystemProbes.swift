@@ -44,8 +44,10 @@ enum MemoryProbe {
 enum DiskProbe {
     /// Free space on the startup disk as the system counts it for what the user asks for: it
     /// includes what can be cleared on demand, so a full Trash or local snapshots raise no alarm.
+    /// When it has not counted that it says 0, and then what is free already is the answer.
     static func freeBytes(at url: URL = URL(fileURLWithPath: "/")) -> Int64? {
-        (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+        let volume = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        return [volume?.volumeAvailableCapacityForImportantUsage, volume?.volumeAvailableCapacity.map(Int64.init)].compactMap { $0 }.max()
     }
 }
 
