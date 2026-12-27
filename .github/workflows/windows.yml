@@ -18,7 +18,12 @@ env:
   SWIFT: "6.4.4"
 
 jobs:
-  app:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [test, app]
+    name: ${{ matrix.job }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -37,5 +42,24 @@ jobs:
             if ($sdk) { "SDKROOT=$sdk" | Add-Content $env:GITHUB_ENV }
           }
       - run: swift --version
-      - run: swift build --build-tests
-      - run: swift test --skip-build
+      # A test process that ends too early ends with status 0. Only its verdict says that every test was run.
+      - name: Test
+        if: matrix.job == 'test'
+        shell: bash
+        run: |
+          swift build --build-tests
+          swift test --skip-build 2>&1 | tee test.log
+          grep -q 'Test run with .* passed' test.log
+      - name: Build the app
+        if: matrix.job == 'app'
+        run: scripts/build-windows.ps1
+      - name: Use it
+        if: matrix.job == 'app'
+        run: scripts/check-windows.ps1
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.job == 'app'
+        with:
+          name: Tishka-windows
+          path: |
+            dist/*.zip
+            dist/shots

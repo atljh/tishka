@@ -3,7 +3,7 @@ import AVFoundation
 import Foundation
 import SwiftUI
 import Testing
-import TishkaCore
+@testable import TishkaCore
 @testable import TishkaKit
 
 @Suite struct IslandThemeTests {
