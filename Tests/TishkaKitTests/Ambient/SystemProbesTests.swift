@@ -75,6 +75,13 @@ import TishkaCore
         #expect(DiskProbe.freeBytes(at: URL(fileURLWithPath: "/nonexistent-\(UUID().uuidString)")) == nil)
     }
 
+    /// Of this volume, which every Mac has, the system never counts what could be cleared, and says 0. Of the startup disk it
+    /// does so now and then, and that is no full disk.
+    @Test func whatTheSystemHasNotCountedIsNoFullDisk() throws {
+        let free = try #require(DiskProbe.freeBytes(at: URL(fileURLWithPath: "/System/Volumes/Preboot")))
+        #expect(free > 0)
+    }
+
     @Test func idleTimeAndHeatCanBeReadWithoutAsking() {
         let idle = IdleProbe.seconds
         #expect(idle >= 0 && idle.isFinite)
