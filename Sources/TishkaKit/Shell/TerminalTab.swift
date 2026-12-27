@@ -8,8 +8,8 @@ enum TerminalTab {
     /// The ones that run a script they are asked to open. An editor would show its text.
     static let runners: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.mitchellh.ghostty", "net.kovidgoyal.kitty"]
 
-    // ponytail: only Warp tells a program which tab it is in; in any other terminal, and for a session looked at from the list
-    // of agents, it is always a new tab. iTerm2 and Terminal could be asked by Apple events, for one more permission.
+    // ponytail: only Warp tells a program which tab it is in; in any other terminal it is always a new tab. In the list of agents
+    // the user picks the session: Claude Code has no way to pick it from outside. iTerm2 and Terminal could be asked by Apple events, for one more permission.
     /// - Parameter called: names the script. The same command keeps the same name, so there is never more than one file for it.
     /// - Returns: whether the terminal took it.
     @MainActor static func run(_ command: [String], called name: String) async -> Bool {
@@ -31,23 +31,31 @@ enum TerminalTab {
         }
     }
 
-    /// The link to the tab `command` runs in. Reads every process.
+    /// The link to the tab to go to for `command`. Reads every process.
     private static func tab(running command: [String]) -> URL? {
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: ProcessTable.argumentsLimit, alignment: MemoryLayout<Int32>.alignment)
         defer { buffer.deallocate() }
-        return ProcessTable.pids().lazy.compactMap { pid in
-            guard let argv = ProcessTable.arguments(of: pid, into: buffer) else { return nil }
-            guard isClaude(argv) else { return nil }   // nobody else is asked for a link
-            return tab(running: command, argv: argv, link: ProcessTable.variable("WARP_FOCUS_URL", of: pid, into: buffer))
-        }.first
+        return tab(running: command, among: ProcessTable.pids().lazy.compactMap { pid in
+            guard let argv = ProcessTable.arguments(of: pid, into: buffer), isClaude(argv) else { return nil }   // nobody else is asked for a link
+            return (argv, ProcessTable.variable("WARP_FOCUS_URL", of: pid, into: buffer))
+        })
     }
 
-    /// `link` if that process is `command` of Claude Code, wherever its `claude` lies, and it is a link to a tab and nothing else.
-    static func tab(running command: [String], argv: [String], link: String?) -> URL? {
-        let start = "warp://session/"
-        guard isClaude(argv), argv.dropFirst().elementsEqual(command.dropFirst()), let link, link.hasPrefix(start) else { return nil }
-        let id = link.dropFirst(start.count)
-        return !id.isEmpty && id.allSatisfy { $0.isHexDigit || $0 == "-" } ? URL(string: link) : nil
+    /// The tab where that very `command` of Claude Code runs, wherever its `claude` lies; else the one with its list of all agents.
+    static func tab(running command: [String], among processes: some Sequence<(argv: [String], link: String?)>) -> URL? {
+        var list: URL?
+        for (argv, link) in processes where isClaude(argv) {
+            guard let link = link.flatMap(tabLink) else { continue }
+            if argv.dropFirst().elementsEqual(command.dropFirst()) { return link }
+            if argv.dropFirst().first == "agents", !argv.contains(where: { $0 == "--json" || $0.hasPrefix("--cwd") }) { list = list ?? link }
+        }
+        return list
+    }
+
+    /// A link to a tab of Warp, and nothing else that its links can do.
+    private static func tabLink(_ link: String) -> URL? {
+        let start = "warp://session/", id = link.dropFirst(start.count)
+        return link.hasPrefix(start) && !id.isEmpty && id.allSatisfy { $0.isHexDigit || $0 == "-" } ? URL(string: link) : nil
     }
 
     static func script(_ command: [String]) -> String {
