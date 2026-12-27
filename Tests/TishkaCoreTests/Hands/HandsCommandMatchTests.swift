@@ -428,7 +428,7 @@ private func inField(_ text: String) -> InstantCommand { .inField(try! KeyCombo.
     /// Somebody speaks Russian to a Mac in English, and which word is written there only the screen says.
     @Test(arguments: [
         ("отправить", "Send"), ("отправить", "Submit"), ("кнопку «Сохранить»", "Save…"), ("отмену", "Cancel"), ("войти", "Log In"), ("войти", "Sign in"), ("не сохранять", "Don’t Save"),
-        ("пропустить рекламу", "Skip Ads"), ("меню правка", "Edit"), ("ещё", "More"), ("ок", "OK"), ("следующую", "Next"), ("кнопке поделиться", "Share"), ("новые сообщения", "New messages"), ("истории", "Stories"),
+        ("пропустить рекламу", "Skip Ads"), ("меню правка", "Edit"), ("ещё", "More"), ("ок", "OK"), ("следующую", "Next"), ("кнопке поделиться", "Share"), ("новые сообщения", "New messages"), ("истории", "Stories"), ("историю", "History"),
     ])
     func whatItIsCalledInEnglish(said: String, label: String) {
         #expect(distance(said, label) != nil)
@@ -437,7 +437,7 @@ private func inField(_ text: String) -> InstantCommand { .inField(try! KeyCombo.
     @Test func theirOwnWordsComeBeforeTheEnglishOnes() {
         #expect(distance("отправить", "Отправить") == 0 && distance("отправить", "Send") == 2 && distance("отправить", "Sent") == nil && distance("send", "Отправить") == nil)
         #expect(distance("отправить", "Send") == distance("отправить", "Submit"), "with both on the screen nobody can tell")
-        #expect(distance("новые сообщения", "New Message") == nil && distance("истории", "History") == nil)
+        #expect(distance("новые сообщения", "New Message") == nil && distance("истории", "History") == nil && distance("историю", "Stories") == nil)
         #expect(distance("архив", "Archive") == nil && distance("спам", "Junk") == nil, "the button puts the letter there, and the mailbox is only a label")
         let entries = SpokenName.inEnglish
         #expect(entries.count > 120 && entries.allSatisfy { !$0.said.isEmpty && !$0.names.isEmpty && !$0.names.contains("") })
