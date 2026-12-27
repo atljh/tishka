@@ -2457,6 +2457,16 @@ def in_russian():
     told("напечатай сметана", lambda: text().lower() == "сметана", "writes into the empty document")
     told("сотри всё и напечатай сливки", lambda: text().lower() == "сливки", "writes in the place of all that was there")
     told("сотри всё", lambda: text() == "", "empties the document")
+    # The same for a model, which says where in a text its words go.
+    seen = []
+    def anew(v):
+        for words, place in (("сметана", "replace"), ("сливки", "replace"), ("раз ", "start")):
+            yield [type_into(v.need("textarea"), words, place=place)]
+            seen.append(text())
+        return "Written."
+    scenario("in Russian: a word that waits to be corrected", anew, "замени слово", app="TextEdit", asks=0)
+    check("in Russian: a model's words stand in the place of the one that waits to be corrected, and before it",
+          [s.lower() for s in seen] == ["сметана", "сливки", "раз сливки"], seen)
     shown = count()
     told("сверни текст эдит", lambda: count() == shown - 1, "puts its window into the Dock")
     subprocess.run(["open", "-a", "TextEdit"]); nap(2)
