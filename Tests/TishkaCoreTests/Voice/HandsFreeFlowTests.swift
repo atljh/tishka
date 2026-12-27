@@ -67,6 +67,24 @@ import Testing
         #expect(rig.sessions.count == 3)
     }
 
+    /// Safari may take seconds to come up. What is said meanwhile is the next command.
+    @Test(arguments: ["Safari on the left", "Open Safari and maximize it", "Open Notes and type hello"])
+    func heListensOnWhateverTheCommandIs(first: String) async {
+        let rig = await VoiceRig.listening()
+        rig.transcripts = [.success(first + "."), .success("Notes on the right.")]
+        rig.quiet(0.3)
+        rig.speech(1)
+        rig.partial?(first)
+        rig.quiet(1.1)
+        await rig.settle()
+        #expect(rig.sent == [first + "."])
+        rig.speech(1)
+        rig.reply("Done.")
+        rig.quiet(1.1)
+        await rig.settle()
+        #expect(rig.sent == [first + ".", "Notes on the right."])
+    }
+
     /// Half a second is a breath as well: whoever has said "and" is not at the end.
     @Test func whoGoesOnIsHeardOut() async {
         let rig = await VoiceRig.listening()
@@ -140,6 +158,27 @@ import Testing
         #expect(rig.sent.isEmpty && rig.begun.isEmpty, "Mail would come forward, and Save be pressed there")
         rig.sessions.forEach { $0.deliver() }
         await rig.settle()
+    }
+
+    /// A dictation is typed only into the app it was meant for. It is still being tidied, and Mail would come in between.
+    @Test func aDictationIsTypedBeforeAnotherAppComesForward() async {
+        let (tidied, goOn) = AsyncStream<Void>.makeStream()
+        let rig = VoiceRig(llm: VoiceTestLLM { _ in
+            for await _ in tidied { break }
+            return LLMReply(turn: LLMAssistantTurn(text: "I'll be ten minutes late."), stop: .end)
+        })
+        rig.flow.toggleHandsFree()
+        await rig.settle()
+        rig.transcripts = [.success("I'll be ten minutes late"), .success("Open Mail and write to Ana.")]
+        await rig.hold()
+        for _ in 0..<5000 where rig.llm.requests.isEmpty { try? await Task.sleep(nanoseconds: 1_000_000) }
+        rig.quiet(2)
+        rig.speech(1)
+        rig.partial?("Open Mail and write")
+        #expect(rig.partial != nil && rig.pasted.isEmpty && rig.begun.isEmpty)
+        goOn.yield()
+        await rig.settle()
+        #expect(rig.pasted.count == 1)
     }
 
     /// "My back hurts on the right" is made like "Safari on the right", and half a second is a breath.

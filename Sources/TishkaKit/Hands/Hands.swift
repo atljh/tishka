@@ -28,7 +28,7 @@ import TishkaCore
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
     /// Not set: he says he cannot control music yet.
-    public var musicControl: (@MainActor (String) async -> String?)? {
+    public var musicControl: (@MainActor (String, MusicPlayer?) async -> String?)? {
         get { engine.musicControl }
         set { engine.musicControl = newValue }
     }

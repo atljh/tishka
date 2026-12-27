@@ -171,12 +171,59 @@ import Testing
         // ⌘R answers a mail, and fills the cells of a table: that one is a browser's. Terminals have tabs with numbers as well.
         for said in ["refresh", "second tab"] { #expect(await rig.tell(said) == nil) }
         rig.llm.can(tools: false)
-        #expect(await rig.tell("refresh") == "That is for a browser, and none is in front." && rig.desktop.inputs.count == 6)
+        // And in Pages ⌘[ moves a paragraph.
+        for said in ["refresh", "the previous page"] { #expect(await rig.tell(said) == "That is for a browser, and none is in front." && rig.desktop.inputs.count == 6) }
         rig.desktop.front = HandsApp(name: "Safari", bundleID: "com.apple.Safari", pid: 20)
         #expect(await rig.tell("refresh and second tab") == "Done.")
         rig.desktop.front = HandsApp(name: "Terminal", bundleID: "com.apple.Terminal", pid: 21)
         #expect(await rig.tell("third tab") == "Done." && rig.desktop.inputs.suffix(3).map(\.combo?.normalized) == ["cmd+r", "cmd+2", "cmd+3"])
-        #expect(await rig.tell("refresh") != "Done." && rig.desktop.inputs.count == 9 && rig.questions.isEmpty && rig.llm.requests.isEmpty)
+        for said in ["refresh", "the previous page"] { #expect(await rig.tell(said) != "Done." && rig.desktop.inputs.count == 9 && rig.questions.isEmpty && rig.llm.requests.isEmpty) }
+    }
+
+    /// In a document the same keys would take the letter away.
+    @Test func onlyAFieldIsCleared() async {
+        rig.llm.can(tools: false)
+        for (role, name) in [("AXTextArea", "Body"), ("AXWebArea", "A page")] {
+            rig.desktop.focus = HandsTarget(role: role, name: name, app: "TextEdit", value: "Dear Ana")
+            #expect(await rig.tell("clear the search field and type cats") == "The cursor isn't in a field.")
+        }
+        #expect(rig.desktop.inputs.isEmpty)
+        for (role, name) in [("AXTextField", "Name"), ("AXTextArea", "Search")] {   // Google has one of many lines
+            (rig.desktop.inputs, rig.desktop.focus) = ([], HandsTarget(role: role, name: name, app: "TextEdit", value: "dogs"))
+            #expect(await rig.tell("очисти поле") == "Done.", "\(role)")
+            #expect(rig.desktop.inputs.map(\.combo?.normalized) == ["cmd+a", "delete"], "\(role)")
+        }
+        #expect(rig.questions.isEmpty)
+    }
+
+    /// TextEdit makes "Hello" of "hello" as soon as ⌘A leaves the word, and then nothing is selected any more: Delete took one letter.
+    @Test func whatACorrectionLetsGoIsSelectedAgain() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
+        func written(_ text: String, _ selected: Bool?) {
+            (rig.desktop.inputs, rig.desktop.allSelected) = ([], selected)
+            rig.desktop.focus = HandsTarget(role: "AXTextArea", app: "TextEdit", value: text)
+        }
+        rig.desktop.during = { action in
+            guard action.combo?.normalized == "cmd+a" else { return }
+            if rig.desktop.focus?.value == "hello" { rig.desktop.focus?.value = "Hello" } else if rig.desktop.focus?.value == "Hello" { rig.desktop.allSelected = true }
+        }
+        written("hello", false)
+        #expect(await rig.tell("сотри всё") == "Done.")
+        #expect(rig.desktop.inputs.map(\.combo?.normalized) == ["cmd+a", "cmd+a", "delete"])
+        // One press does where nothing was corrected, whether it can be seen or not.
+        for (text, selected) in [("Hello", false), ("dogs", false), ("hello", nil)] as [(String, Bool?)] {
+            written(text, selected)
+            #expect(await rig.tell("сотри всё") == "Done.")
+            #expect(rig.desktop.inputs.map(\.combo?.normalized) == ["cmd+a", "delete"], "\(text)")
+        }
+        // Another text because the keyboard has gone to another field is no correction, and there nothing is to be selected.
+        written("milk", false)
+        rig.desktop.during = { action in
+            if action.combo?.normalized == "cmd+a" { rig.desktop.focus = HandsTarget(role: "AXTextField", name: "Subject", app: "TextEdit", value: "Lunch", element: 2) }
+        }
+        _ = await rig.tell("сотри всё")
+        #expect(rig.desktop.inputs.filter { $0.combo?.normalized == "cmd+a" }.count == 1)
+        #expect(rig.questions.isEmpty)
     }
 
     /// What is searched for on a page never lands in the document, and what is pasted is the picture and not what was copied before.
@@ -413,6 +460,18 @@ import Testing
         #expect(rig.desktop.inputs == [.click(at: CGPoint(x: 40, y: 50), button: .left, count: 1, modifiers: [])])
     }
 
+    /// The date of a reminder on macOS 27: the field has a name, and what lies in the middle of it has none.
+    @Test func whatLiesThereWithoutANameIsCalledAsTheyCalledIt() async {
+        rig.show([button(1, "Add Date", role: "AXTextField"), button(2, "Send", role: "AXTextField")])
+        rig.desktop.covered = [1: false, 2: false]
+        rig.desktop.hit = { _ in HandsTarget(role: "AXGroup", app: "Reminders") }
+        #expect(await rig.tell("press add date") == "Pressed “Add Date”.")
+        #expect(rig.questions.isEmpty && rig.desktop.inputs.count == 1)
+        rig.answers = [false]
+        _ = await rig.tell("press send")
+        #expect(rig.questions == ["Click “Send” in Reminders?"] && rig.desktop.inputs.count == 1)
+    }
+
     @Test func aPasswordManagerIsLeftAlone() async {
         rig.desktop.front = HandsApp(name: "Passwords", bundleID: "com.apple.Passwords", pid: 7)
         #expect(await rig.tell("press copy password") == "I don't touch password managers, so you need to do that yourself.")
@@ -596,11 +655,16 @@ import Testing
         #expect(open == 1 && rig.desktop.opened.count == 1 && outcome.actions == ["Opening Notes", "Pressing “Item 2”"] && outcome.notes == ["Written."])
         #expect(rig.llm.text(1).contains("Front app: Notes.") && rig.llm.text(1).contains("Done so far:\n0. opened Notes\n"))
         #expect(rig.last?.icon == nil && rig.desktop.meant == ["Notes"], "a model was at it")
+        // The rest reads like a command as well, and there is no app called "text".
+        rig.desktop.opened = []
+        for task in ["Open Notes and center the text", "open Notes and move text to the left"] { _ = await rig.engine.run(task: task) }
+        #expect(rig.desktop.opened.count == 2 && rig.llm.requests.count == 4)
+        (rig.desktop.opened, rig.desktop.meant) = ([.path("")], [])
         // Of what is no app, and of what opens nothing, only the model can tell.
         for task in ["Open Xyzzy and write a poem", "write a poem and open Notes", "Open note 5 and write a poem", "Open the note and write a poem", "Open the note"] {
             _ = await rig.engine.run(task: task)
         }
-        #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 7, "\(rig.desktop.meant)")
+        #expect(rig.desktop.opened.count == 1 && rig.llm.requests.count == 9, "\(rig.desktop.meant)")
     }
 
     /// The chat asks this before it hands a sentence over: only what is called just that is beyond doubt.
@@ -715,7 +779,7 @@ import Testing
     // MARK: - Mac commands
 
     @Test func macCommandsComeFirst() async {
-        rig.engine.musicControl = { $0 == "next" ? "Midnight City" : nil }
+        rig.engine.musicControl = { command, _ in command == "next" ? "Midnight City" : nil }
         #expect(await rig.tell("next") == "Now: Midnight City.")
         #expect(await rig.tell("next tab") == "Done.")
         #expect(rig.desktop.inputs.count == 1)
@@ -896,8 +960,8 @@ import Testing
 
     @Test func musicGoesThroughWhateverIsConnected() async {
         #expect(await rig.tell("pause the music") == "I can't control music yet.")
-        rig.engine.musicControl = { [mac = rig.mac] command in
-            mac.calls.append(command)
+        rig.engine.musicControl = { [mac = rig.mac] command, player in
+            mac.calls.append(command + (player?.name ?? ""))
             return command == "previous" ? nil : "Midnight City\nM83"
         }
         #expect(await rig.tell("pause") == "Paused Midnight City M83.")

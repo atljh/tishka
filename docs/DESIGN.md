@@ -501,39 +501,59 @@ them, those in the background included, by their names.
   "search YouTube for jazz and play the first video"), and a search for what only the screen can tell ("google this
   error"): to do half of it, or the wrong thing at once, would be worse than to wait. A text without quotation marks
   goes on until they plainly say what to do: "type sales went up and down" is all text, "type hello and press enter" is
-  not.
+  not. A question is no command either («удалить весь текст?»), as long as it is typed: dictation writes no question
+  mark, and said aloud it is an order, which ⌘Z takes back. Nor is "make a new one" where nothing before it says of
+  what.
+  The Russian recogniser writes neither commas nor full stops, often an infinitive for what is told, and the letters of a
+  shortcut as they sound. So in Russian a verb that tells him to do something begins the next command, with nothing before
+  it, unless it only ends the one it stands in («вверх прокрути») or a text that begins with a condition («если не
+  открывается нажми обновить»), «прокрутить вниз» scrolls, «нажми команд цэ» is ⌘C, and the recogniser is given the names of
+  the usual shortcuts and of Return to listen for. English it hears well, and hints only confuse it there.
   What is to be pressed or written in is found by the name they give it, in the windows of the app in front and then in
   its menus, closed ones too: by the very words; without "the" and "button"; in Russian with other endings; and where
   several fit, something to press before a mere label, and the window in front before those behind it. Of two that are
-  alike in all of this he takes neither. In a web page the browser searches for him, as far as the page is in sight.
+  alike in all of this he takes neither. People speak Russian to a Mac in English: what stands on the usual buttons, menus
+  and fields is known in both («отправить» is Send or Submit), and counts behind the words themselves. A field is where
+  one searches if its name begins so ("Search mail"). In a web page the browser searches for him, as far as the page is in sight.
   What the command before has to bring up first is waited for, two seconds at the most and five where he has just opened
   an app or a page, and so is a page that only begins to describe itself: the browser's own menus have a "History" as
   well. "The first video" is written on nothing, so nobody waits for that. What is greyed out gets a quarter of a second
   and is then said to be so: a menu answers that it was pressed all the same. "Delete" is a key as well, if nothing in
   the windows is called that; what a menu calls so is not meant.
   A few words can take several of them: "press Tab three times", twenty at the most, or "new note". Where one means
-  something else in the next app, he looks first: "refresh" and "second tab" are for a browser, what is searched for on
-  a page is typed only when a field for it has come up, never into the document, and what is typed after a page was
-  opened goes into the page and not into the address above it. A picture of the screen that is to be pasted goes to the
-  clipboard, and he waits for it, or something old would be pasted.
+  something else in the next app, he looks first: "refresh", "second tab" and "the previous page" are for a browser,
+  only a field is cleared, not the document the cursor stands in, what is searched for on a page is typed only when a
+  field for it has come up, never into the document, and what is typed after a page was opened goes into the page and
+  not into the address above it. A picture of the screen that is to be pasted goes to the clipboard, and he waits for
+  it, or something old would be pasted.
   "Google cats" and "open YouTube and search for cats" are one address each, made of the very words, and a link opens in
-  the browser that is in front. What they want open is a page of System Settings if it is called that ("the Sound
-  settings"), else an app, and else a site that everybody calls by it ("YouTube"). Apps are found by their sound too,
-  for people say English names in Russian ("дискорд"), but then by the whole name only.
+  the browser that is in front. "Open Safari and find cats" is a search there, unless it is for what a browser has itself
+  (a tab, a bookmark, a button) or for something of theirs ("the invoice", "the article I was reading", «письмо от
+  банка»): to put that into Google would tell it what it need not know, and find nothing. What they want open is a page
+  of System Settings if it is called that ("the Sound settings"), else an app, and else a site that everybody calls by
+  it ("YouTube"). Apps are found by their sound too, for people say English names in Russian ("дискорд"), but then by
+  the whole name only. Some are called what one looks at in others too ("show me the code", "close the preview window",
+  «покажи часы»): there only "open" means the app.
   What the Mac does by itself (music, sound, dark mode, the desktop) stands in one row with the rest; what ends his
-  work, asks or has something to tell does not. Nor does a bare "play" or "next" behind something else: after "open
-  Keynote" it is for Keynote. "Safari on the left and Notes on the right" opens each and puts its window there: half of
+  work, asks or has something to tell does not. Nor does a bare "play", "next" or "mute" behind something else: after "open
+  Keynote", or "Keynote on the left", it is for Keynote. A player that he has just opened is told itself, once, as soon as
+  it holds a song, and no other goes on in its place. "Pause the music and open Zoom" goes on where nothing plays, if no
+  model could look for another player, and he says so at the end. "Safari on the left and Notes on the right" opens each and puts its window there: half of
   what the menu bar and the Dock leave of the screen it is on, through Accessibility and at once, with no mouse.
   "Maximize Safari" is made the same way. Only the window of that very app is moved, and it is waited for as long as a
-  button in it would be; behind "new window" it is the new one. "On the left" is a place, and whoever only answers "the
+  button in it would be; behind "new window" it is the new one, and where none comes up, as in a calendar, whose ⌘N makes an
+  event, nothing moves and he says so. "On the left" is a place, and whoever only answers "the
   window on the left" moves nothing. Only an app that is called just that goes there: "the text on the left" is not
-  TextEdit, and "the word on the left", with no verb, is one of the things on the screen. And "it" is a window only behind
+  TextEdit, and "the word on the left", with no verb, is one of the things on the screen. With "the" it is a thing in a
+  document as a rule ("center the pictures"), but for an app that everybody calls so ("the calendar"), one named beside
+  another that has its side, and "the Safari window". And "it" is a window only behind
   what brings one up ("open Notes and move it to the left"). By itself it may be a picture in a document: that is for the
   model.
   While a sentence is still being said, the app or folder it begins with is opened as soon as the rest can no longer turn
   out to be about "it" or "them": "open the photos and send them" is about photos, and not about Photos. Only if it is
   called just that, and only what may be opened without a yes and once more at the end: no page, which would get a second
-  tab, and not Mission Control, which would go away again. Nothing begins before the sentence that came first is done, and
+  tab, and not Mission Control, which would go away again. Nothing begins before the sentence that came first is done, nor
+  before a dictation that is on its way has been typed where it was meant for, and
   where no model has hands, only what is all commands so far. At its end the whole of it is carried out as ever.
   Each of them goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find
   goes to the model, with the record of what is done already, and nothing is done twice; without a model he says what is
@@ -579,11 +599,13 @@ them, those in the background included, by their names.
 
   He waits for what he did to show, and never for a time to pass: after a key that moves the keyboard until something
   else has it, after a text that is to be sent until its end stands in the field, after a copy until the clipboard has
-  changed, after `open` until the app is in front and has the keyboard. Such things tell nobody that they are over, so he
-  looks every 15 ms, a quarter of a second at the most, and only between two actions of his own. Between two presses, or two
-  pieces of text, there is nothing to wait for. Where nothing can be seen (a scroll, a drag, a web page) the wait is a fixed
-  one, and before the next look at the screen it is there as well. The drop that shows where he is runs after his hand,
-  which does not wait for it.
+  changed, after ⌘A until the text is selected, after `open` until the app is in front and has the keyboard. (An app may
+  correct the last word when the cursor leaves it, "hello" to "Hello", and with that nothing is selected any more. So it
+  gets ⌘A once more, and where he puts the cursor himself, he does that again.) Such things tell nobody that they are
+  over, so he looks every 15 ms, a quarter of a second at the most, and only between two actions of his own. Between two
+  presses, or two pieces of text, there is nothing to wait for. Where nothing can be seen (a scroll, a drag, a web page)
+  the wait is a fixed one, and before the next look at the screen it is there as well. The drop that shows where he is
+  runs after his hand, which does not wait for it.
 
   The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes
   back by itself after about half a second, or at once with a question or when the user wants to write to him. Another
@@ -603,7 +625,8 @@ them, those in the background included, by their names.
   whether its words go after what stands there, before it or in its place. A text on a web page may take the keyboard and
   not the cursor's place; there he goes to it by ⌘↓, ⌘↑ or ⌘A. A label or the name of a row takes a click and
   knows no press, and those in System Settings say that they were pressed when nothing has happened: so he asks everything
-  whether it knows one, and clicks where it is if not, unless something else lies there. What calls itself a field and
+  whether it knows one, and clicks where it is if not, unless something else lies there. A part of it that has no name of
+  its own goes by the name of the whole when he asks the user. What calls itself a field and
   knows of no text, such as the time of a reminder on macOS 27, is listed as the button that it is: it takes the keyboard
   and no letter, and the field comes up behind it.
 

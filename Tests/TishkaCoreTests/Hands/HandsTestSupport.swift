@@ -279,6 +279,9 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         return point.map(hit) ?? focus
     }
     func hasKeyboard(element id: Int) async -> Bool { focused == id }
+    /// nil: nobody can tell.
+    var allSelected: Bool?
+    func isAllSelected() async -> Bool? { allSelected }
     /// Elements that know no press, and whether something else lies over them.
     var covered: [Int: Bool] = [:]
     func clickSpot(of element: Int) async throws -> CGPoint? {
@@ -431,6 +434,9 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         if windowless < 0 { calls.append("window \(place)") }
         return windowless < 0
     }
+    /// Which window is in front.
+    var window = 1
+    func frontWindow() async -> Int { window }
     func setSound(_ sound: MacCommand.Sound) async throws -> Int? { try note("sound \(sound)"); return volume }
     /// Each call takes the next list; the last one repeats.
     func listeners(on port: Int) async throws -> [PortListener] {

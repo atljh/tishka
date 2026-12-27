@@ -100,6 +100,11 @@ import os
         return await offMain { [pid = app.processIdentifier] in AccessibilityReader.put(place, windowOf: pid, on: screens) }
     }
 
+    func frontWindow() async -> Int {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return 0 }
+        return await offMain { [pid = app.processIdentifier] in AccessibilityReader.window(of: pid).map { Int(bitPattern: CFHash($0)) } ?? 0 }
+    }
+
     func setSound(_ sound: MacCommand.Sound) async throws -> Int? {
         func ask(_ lines: String...) async throws -> Int? {
             Int(try await Self.run("/usr/bin/osascript", (lines + ["output volume of (get volume settings)"]).flatMap { ["-e", $0] }).trimmingCharacters(in: .whitespacesAndNewlines))

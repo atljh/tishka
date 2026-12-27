@@ -9,8 +9,8 @@ import TishkaCore
     init(settings: SettingsStore) { self.settings = settings }
 
     func session(onPartial: (@MainActor @Sendable (String) -> Void)?) -> any TranscriptSession {
-        let value = settings.value
-        return SpeechSession(language: Self.language(value.voiceLanguage), vocabulary: Self.terms(value.vocabulary), onPartial: onPartial)
+        let value = settings.value, language = Self.language(value.voiceLanguage)
+        return SpeechSession(language: language, vocabulary: Self.terms(value.vocabulary) + SpokenName.hints(in: language), onPartial: onPartial)
     }
 
     /// The settings file is edited by hand: only so many terms, of a sane length, reach the recogniser.
