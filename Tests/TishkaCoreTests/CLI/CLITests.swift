@@ -231,6 +231,27 @@ final class HookTestOutput: @unchecked Sendable {
         #expect(CLI.shown(URL(fileURLWithPath: home.path + "-other/x")) == home.path + "-other/x")
     }
 
+    #if os(Windows)
+    /// npm puts a `claude.cmd` on the PATH, Claude Code's own installer a `claude.exe`.
+    @Test func claudeCodeIsAskedForItsVersion() throws {
+        func script(_ name: String, _ body: String) throws -> URL {
+            let url = folder.file("bin-\(name)/claude.cmd")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("@echo off\r\n\(body)\r\n".utf8).write(to: url)
+            return url
+        }
+        let good = try script("good", "echo 2.1.358 (Claude Code)")
+        #expect(ClaudeCode.version(of: good) == "2.1.358 (Claude Code)")
+        #expect(ClaudeCode.version(of: try script("args", "echo %1 %2")) == "--version")
+        #expect(ClaudeCode.version(of: try script("fails", "echo 9.9.9\r\nexit /b 3")) == nil)
+        #expect(ClaudeCode.version(of: folder.file("bin-none/claude.cmd")) == nil)
+        let started = Date()
+        #expect(ClaudeCode.version(of: try script("hangs", "ping -n 20 127.0.0.1 >nul"), timeout: 0.3) == nil)
+        #expect(Date().timeIntervalSince(started) < 5)
+        let path = [folder.file("bin-none"), folder.file("bin-good")].map(\.path).joined(separator: ";")
+        #expect(ClaudeCode.candidates(path: path, home: folder.file("empty-home")).first?.standardizedFileURL == good.standardizedFileURL)
+    }
+    #else
     /// A program in a folder of its own, instead of a real `claude` or the user's shell.
     private func script(_ name: String, _ body: String) throws -> URL {
         let url = folder.file("bin-\(name)/claude")
@@ -283,4 +304,5 @@ final class HookTestOutput: @unchecked Sendable {
         #expect(found.prefix(3).map(\.path) == [folder.file("bin-args/claude"), folder.file("bin-good/claude"), home.appendingPathComponent(".local/bin/claude")].map(\.path))
         #expect(ClaudeCode.candidates(path: nil, home: folder.file("empty-home")).allSatisfy { !$0.path.hasPrefix(folder.url.path) })
     }
+    #endif
 }

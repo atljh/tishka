@@ -65,6 +65,26 @@ open dist/Tishka.app
 <sub>Runs on macOS 14 or later. To build him you need macOS 15.6 or later with Apple's Command Line Tools
 (<code>xcode-select --install</code>), which bring Swift 6.2. Xcode is not needed.</sub>
 
+<details>
+<summary><b>On Windows: the island and Claude Code, for a start</b></summary>
+<br>
+
+There he only [watches Claude Code](#he-watches-your-agents): the island at the top of the screen, his looks, the sounds, and
+a click that brings the session's window forward. No chat, no voice, no hands yet. It is new and has been tried on test
+machines only, so [tell us](https://github.com/atljh/tishka/issues) what breaks.
+
+You need 64-bit Windows 10 or 11, [Swift 6.4](https://www.swift.org/install/windows/) and Claude Code 2.1.139 or later:
+
+```powershell
+git clone https://github.com/atljh/tishka; cd tishka
+pwsh scripts\build-windows.ps1
+dist\Tishka\TishkaApp.exe
+```
+
+Then click his icon beside the clock → **Connect Claude Code**. He is started from that folder, so leave it where it is.
+
+</details>
+
 1. **Press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd> and say or type what you want.** Plain commands he carries out by
    himself, at once, with no model and no key:
    - "open Notes and press Command N"
@@ -238,7 +258,7 @@ and waits for an answer, while Skydive's [watches it as live video](https://open
 before you have finished your sentence. By then Tishka has only opened the app you named. How the two compare there nobody
 has measured.
 
-What else Skydive has and he does not: Windows, drawings and notes on the screen, a choice of speeds, and a company that
+What else Skydive has and he does not: hands on Windows, drawings and notes on the screen, a choice of speeds, and a company that
 tests it. <sub>Tishka has nothing to do with OpenAI. The right column is from its help pages, except where it links
 elsewhere.</sub>
 
@@ -301,7 +321,7 @@ flowchart LR
 Before each action the rules look at what it would land on at that very moment, and decide by that: not by what the model
 says it is doing. [docs/DESIGN.md](docs/DESIGN.md) says what is free, what he asks about, what he refuses whatever the
 answer, and what no rule can see. Every rule lives in a portable core that knows nothing of the Mac, is tested without a
-screen, and also builds on Linux; the Mac part draws, listens and presses. The looks are code as well: vector light
+screen, and also builds on Linux and Windows; the Mac part draws, listens and presses. The looks are code as well: vector light
 computed from the time and the mood, with no images and no engine.
 
 ## Contributing

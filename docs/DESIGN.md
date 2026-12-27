@@ -21,15 +21,17 @@ builds on Linux and Windows.
 
 ## 1. Shape of the code
 
-One Swift package, no third-party code, three targets.
+One Swift package, no third-party code, three targets on the Mac and four on Windows.
 
 | Target | What | Builds on |
 |---|---|---|
 | `TishkaCore` | Every rule and every decision: events, the island's logic, hooks, the hook server, the mascot as vector data, model clients, the pure halves of voice, hands and ambient. Foundation only. | macOS, Linux, Windows |
 | `TishkaKit` | The Mac: the island's window and views, menu bar, permissions, microphone, speech, Accessibility, calendar, processes. | macOS |
+| `TishkaWin` | Windows: the island's window, the icon beside the clock, the way back to a session's window. See "Windows" below. | Windows |
 | `tishka` | The binary. With a command it is a CLI (`tishka install`, `tishka status`…); without one it is the app. | everywhere (CLI), macOS (app) |
+| `TishkaApp` | The app on Windows, where a program with commands and one without a console have to be two. | Windows |
 
-Rules for `TishkaCore` (the Linux CI job enforces them):
+Rules for `TishkaCore` (the Linux and Windows CI jobs enforce them):
 
 - `import Foundation` only, plus `Observation`, and `FoundationNetworking` / `FoundationXML` behind `#if canImport`.
   What CoreGraphics adds to `CGPoint` and `CGRect` (`==`, `.zero`, `contains`…) needs
@@ -63,6 +65,7 @@ Rules for everything:
 |---|---|
 | `Sources/TishkaCore/Base` | App names, paths, log, localisation, order-preserving JSON, the vector canvas (paths, gradients, blur, additive blending). |
 | `Sources/TishkaCore/Island` | The island's inputs (`IslandEvent`), its output (`IslandSnapshot`), and the rules between them (`Island`, `Logic/`). |
+| `Sources/TishkaCore/Draw` | The island laid out and painted without a Mac: for the shells that have no SwiftUI. |
 | `Sources/TishkaCore/Settings` | `Settings` and the store that keeps them in one file. |
 | `Sources/TishkaCore/Mascot` | His looks. `Mascot.swift`, `Look.swift` and `Motion.swift` say what a look has to give; each form lives in a directory of its own (`Whirl/`, `Aurora/`…). |
 | `Sources/TishkaCore/Hooks`, `Server`, `CLI` | A hook's payload to events, the socket they arrive on, the installer, the command line. |
@@ -94,6 +97,24 @@ Brain (chat), Voice ────────────────────
 
 A feature gets the island (or a closure to post events to) and the settings, and offers a handful of methods.
 `Sources/TishkaKit/App/Tishka.swift` makes them all and connects them; reading it is the quickest way in.
+
+### Windows **[ours]**
+
+The first other shell has the island and Claude Code's hooks, and nothing else: no chat, voice, hands, meetings or music, no
+list of the sessions (`claude agents`) and no scan for other agents. What is not there is not in his menu
+(`buildWindowsMenu`). The rules of the island, the hooks and the looks are the Mac's own code.
+
+- **The picture.** `IslandPicture` lays a snapshot out, `IslandPainter` paints it into pixels, `Raster` fills the paths:
+  all in Core, so a test on the Mac can look at it (`TISHKA_PORTABLE=<dir> swift test --filter PortableIsland`). The shell
+  brings the letters (`IslandLetters`; GDI, in Segoe UI) and puts the pixels into a layered window, which is as big as
+  the shape, never takes the keyboard, and lets a click beside the shape through.
+- **Where.** The middle of the top edge of the primary display, below the taskbar if that is up there. It hangs from the
+  edge at rest as well: there is no notch and no menu bar.
+- **Time.** One timer for the island's next deadline and one for the picture: 60 a second while something moves, one shot
+  when he only waits to breathe, none while he is hidden. The main thread waits for Windows' messages, so other threads
+  hand it work through `Mailbox`, never through `DispatchQueue.main`.
+- **Two programs.** `tishka.exe` has the commands and is what a hook starts; `TishkaApp.exe` is the app. They lie side by
+  side, with the parts of Swift they need (`scripts/build-windows.ps1`).
 
 ## 2. The island's rules
 
@@ -418,6 +439,12 @@ them, those in the background included, by their names.
   ```
   `async: true` for every event but `SessionEnd`, which Claude Code waits for (milliseconds; a second at most if he
   hangs): a `claude -p` run kills its background hooks when it exits.
+- On Windows **[ours]** there may be no `sh`, so the hook is a program with arguments (`args`, from Claude Code 2.1.139;
+  the installer refuses an older one): `tishka.exe hook #tishka`. It sends the same request over the same kind of socket,
+  gives up after a second, prints nothing and always succeeds. It also looks for the window the session is in, for only the
+  hook has the session among its parents: the console of the nearest parent that has one on the screen (inside Windows
+  Terminal that is the terminal's window), or else the nearest parent's own window (an editor). Its handle and process go
+  where the Mac sends an app's identifier. "Open" brings that window forward, but not the tab.
 - Events: the reference's ten, plus `SessionEnd` (the tile leaves with the session; closed by the user's own hand, it
   leaves nothing to be seen; nor does one that ends more than 10 s after its turn, as when its window is closed),
   `Interrupt` (Esc ends the turn without `Stop`) and `PostToolBatch` (every call of a reply
@@ -709,7 +736,8 @@ them, those in the background included, by their names.
   A mute goes with the user from one microphone to the next and through a restart. One that he only finds muted says
   nothing of the next, and what another hand does with the switch he says only where it undoes the user's mute.
 - **Not in v0.1.** Update check and news (nothing phones home), neural voices, Whisper, tab-precise terminal
-  focus, approving a Claude Code permission from the notch, Windows and Linux shells.
+  focus, approving a Claude Code permission from the notch, a Linux shell, and on Windows whatever is
+  not named in section 1.
 
 ### A model on your own machine
 

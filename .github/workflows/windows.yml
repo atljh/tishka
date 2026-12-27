@@ -47,7 +47,7 @@ jobs:
         if: matrix.job == 'test'
         shell: bash
         run: |
-          swift build --build-tests
+          swift build --build-tests -Xswiftc -continue-building-after-errors
           swift test --skip-build 2>&1 | tee test.log
           grep -q 'Test run with .* passed' test.log
       - name: Build the app
