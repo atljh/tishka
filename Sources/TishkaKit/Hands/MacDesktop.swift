@@ -261,6 +261,7 @@ import UniformTypeIdentifiers
             try await Task.sleep(for: .milliseconds(10))
         }
     }
+    func isAllSelected() async -> Bool? { await reader.isAllSelected() }
     func defaultButton() async -> HandsTarget? { await reader.defaultButton(front: frontApp()) }
 
     func screenshot(region: CGRect?, side: Int) async throws -> HandsShot {

@@ -41,6 +41,8 @@ public struct HandsShot: Sendable, Equatable {
     func inspect(element id: Int) async -> HandsTarget?
     /// Whether that very element has the keyboard now.
     func hasKeyboard(element id: Int) async -> Bool
+    /// Whether all of the text with the keyboard is selected now. nil: nobody can tell.
+    func isAllSelected() async -> Bool?
     /// The button that Return presses in the window with the keyboard; nil when it names none.
     func defaultButton() async -> HandsTarget?
     /// Takes the keyboard from whichever window of Tishka's own has it, so that keys reach the app in front.

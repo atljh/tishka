@@ -288,12 +288,15 @@ final class AccessibilityReader: @unchecked Sendable {
     func isPlaced(_ id: Int, at place: TextPlace) async -> Bool {
         await onQueue {
             guard self.nodes.indices.contains(id - 1), let length = Self.length(self.nodes[id - 1]) else { return false }
-            guard length > 0 else { return true }
-            var now = CFRange()
-            guard let range = Self.copy(self.nodes[id - 1], kAXSelectedTextRangeAttribute).flatMap({ Self.axValue($0, .cfRange) }),
-                  AXValueGetValue(range, .cfRange, &now) else { return false }
-            let wanted = Self.range(of: place, in: length)
-            return now.location == wanted.location && now.length == wanted.length
+            return length == 0 || Self.selects(Self.range(of: place, in: length), in: self.nodes[id - 1]) == true
+        }
+    }
+
+    /// Whether all of the text with the keyboard is selected now. nil: nobody can tell.
+    func isAllSelected() async -> Bool? {
+        await onQueue {
+            guard let field = Self.focused(), let length = Self.length(field) else { return nil }
+            return Self.selects(Self.range(of: .replace, in: length), in: field)
         }
     }
 
@@ -308,6 +311,13 @@ final class AccessibilityReader: @unchecked Sendable {
 
     private static func range(of place: TextPlace, in length: Int) -> CFRange {
         CFRange(location: place == .end ? length : 0, length: place == .replace ? length : 0)
+    }
+
+    /// Whether just that is selected in `field`. nil: it does not tell.
+    private static func selects(_ wanted: CFRange, in field: AXUIElement) -> Bool? {
+        var now = CFRange()
+        guard let range = copy(field, kAXSelectedTextRangeAttribute).flatMap({ axValue($0, .cfRange) }), AXValueGetValue(range, .cfRange, &now) else { return nil }
+        return now.location == wanted.location && now.length == wanted.length
     }
 
     /// How long the text of `field` is. nil: it does not tell.

@@ -196,6 +196,29 @@ import Testing
         #expect(rig.questions.isEmpty)
     }
 
+    /// TextEdit makes "Hello" of "hello" as soon as ⌘A leaves the word, and then nothing is selected any more: Delete took one letter.
+    @Test func whatACorrectionLetsGoIsSelectedAgain() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
+        func written(_ text: String, _ selected: Bool?) {
+            (rig.desktop.inputs, rig.desktop.allSelected) = ([], selected)
+            rig.desktop.focus = HandsTarget(role: "AXTextArea", app: "TextEdit", value: text)
+        }
+        rig.desktop.during = { action in
+            guard action.combo?.normalized == "cmd+a" else { return }
+            if rig.desktop.focus?.value == "hello" { rig.desktop.focus?.value = "Hello" } else if rig.desktop.focus?.value == "Hello" { rig.desktop.allSelected = true }
+        }
+        written("hello", false)
+        #expect(await rig.tell("сотри всё") == "Done.")
+        #expect(rig.desktop.inputs.map(\.combo?.normalized) == ["cmd+a", "cmd+a", "delete"])
+        // One press does where nothing was corrected, whether it can be seen or not.
+        for (text, selected) in [("Hello", false), ("dogs", false), ("hello", nil)] as [(String, Bool?)] {
+            written(text, selected)
+            #expect(await rig.tell("сотри всё") == "Done.")
+            #expect(rig.desktop.inputs.map(\.combo?.normalized) == ["cmd+a", "delete"], "\(text)")
+        }
+        #expect(rig.questions.isEmpty)
+    }
+
     /// What is searched for on a page never lands in the document, and what is pasted is the picture and not what was copied before.
     @Test func whatOneStepBringsUpIsWaitedFor() async {
         let rig = Rig(clock: LeapingClock())

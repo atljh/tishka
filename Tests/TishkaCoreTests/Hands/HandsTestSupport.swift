@@ -279,6 +279,9 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         return point.map(hit) ?? focus
     }
     func hasKeyboard(element id: Int) async -> Bool { focused == id }
+    /// nil: nobody can tell.
+    var allSelected: Bool?
+    func isAllSelected() async -> Bool? { allSelected }
     /// Elements that know no press, and whether something else lies over them.
     var covered: [Int: Bool] = [:]
     func clickSpot(of element: Int) async throws -> CGPoint? {
