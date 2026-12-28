@@ -138,7 +138,7 @@ extension VoiceFlow {
         }
         // Nobody had anything to say to his hands: what is said from now on is for them only if they still ask.
         if current.asked, !current.take.spoke, current.take.endpointer.quiet >= Endpointer.silenceMs { current.asked = effects.confirmPending() }
-        // Half the pause that ends a question is over: more than likely it is the end. Hands-free hears the television as well.
+        // A third of the pause that ends a question is over: likely enough it is the end. Hands-free hears the television as well.
         let pause = current.take.endpointer
         if current.owner == .question, !current.asked, !step.ended, pause.loud, pause.quiet >= Self.earlyMs, !current.text.isEmpty,
            current.pauses < Self.earlyTimes, !effects.chatBusy(), becoming == 0 {
