@@ -13,6 +13,8 @@ class IslandPanel: NSPanel {
     var onSecondaryClick: (() -> Void)?
     /// Esc while the panel has the keyboard but the text field does not.
     var onCancel: (() -> Void)?
+    /// ⌘D while the panel has the keyboard.
+    var onSwitchVoice: (() -> Void)?
     /// A click outside Tishka's windows while the panel holds the keyboard.
     var onClickElsewhere: (() -> Void)?
     /// It was given the keyboard and has not let go of it since. Meanwhile something else may have it, a menu of another app
@@ -107,12 +109,21 @@ class IslandPanel: NSPanel {
 
     /// Tishka has no Edit menu, and the standard editing shortcuts are that menu's key equivalents.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if isKeyWindow, Self.switchesVoice(event) {
+            if !event.isARepeat { onSwitchVoice?() }
+            return true
+        }
         guard let action = Self.editAction(for: event), firstResponder?.tryToPerform(action, with: self) == true else {
             return super.performKeyEquivalent(with: event)
         }
         // Of an undo AppKit does not say that it has changed the text: the words taken back would still be sent.
         NotificationCenter.default.post(name: NSText.didChangeNotification, object: firstResponder)
         return true
+    }
+
+    /// ⌘D, as in Skydive. In other apps it is theirs.
+    nonisolated static func switchesVoice(_ event: NSEvent) -> Bool {
+        event.type == .keyDown && event.characters?.lowercased() == "d" && event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command
     }
 
     /// By what the key says with Command held, as a menu reads it: on a Russian or a Greek layout that is a Latin letter.

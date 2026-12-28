@@ -7,7 +7,7 @@ import TishkaCore
 @MainActor final class Tishka: NSObject, NSApplicationDelegate {
     private let settings: SettingsStore
     let island: Island
-    private let window: IslandWindowController
+    let window: IslandWindowController
     private let looks: LookWindow
     private let ambient: Ambient
     private let scanner: AgentScanner
@@ -20,6 +20,10 @@ import TishkaCore
     let voice: Voice
     private let server: EventServer
     private let hotKeys: HotKeys
+    /// It was the chat that had him listen without hands.
+    private var listensForChat = false
+    /// The key for the chat that the island names.
+    private var namedKey: HotKey?
     private let chimes = Chimes()
     private var status: StatusItem?
     private var privacy: PermissionWatch?
@@ -72,7 +76,13 @@ import TishkaCore
         connect()
         status = StatusItem(state: { [unowned self] in menu() }, perform: { [unowned self] in perform($0) })
         hotKeys.register(.handsFree) { [unowned self] in toggleHandsFree() }
-        hotKeys.register(.chat) { [unowned self] in toggleChat() }
+        hotKeys.register(.chatToo) { [unowned self] in toggleChat() }
+        takeChatKey()
+        // Where the user gives ⌃Space away, or takes it back.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            guard (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == "com.apple.systempreferences" else { return }
+            MainActor.assumeIsolated { self?.takeChatKey() }
+        }
         hotKeys.register(.micMute) { [unowned self] in toggleMic() }
         privacy = Permissions.watch { [unowned self] in permissionsChanged() }
         permissionsChanged()
@@ -175,6 +185,8 @@ import TishkaCore
         effects.stopReply = { [brain] in brain.cancel() }
         effects.talk = { [voice] in voice.talk() }
         effects.cancelVoice = { [voice] in voice.cancel() }
+        effects.session = { [unowned self] in chatStays($0) }
+        effects.switchVoice = { [unowned self] in switchVoice() }
         effects.stopHandsFree = { [voice] in if voice.handsFree { voice.toggleHandsFree() } }
         effects.toggleMusic = { [ambient] in Task { await ambient.music(ambient.track?.playing == true ? .pause : .play) } }
         effects.chime = { [chimes] in chimes.play($0) }
@@ -221,6 +233,7 @@ import TishkaCore
         island.sounds = new.sounds
         if old?.hidden != new.hidden { new.hidden ? window.hide() : window.show() }
         if let old, old.language != new.language { island.tick() }   // what is on show, in the new language
+        if let old, old.chatKey != new.chatKey { takeChatKey() }
         if let old, (old.provider, old.localURL, old.localFast) != (new.provider, new.localURL, new.localFast) { askBrains() }
         if let old, new.meetings, !old.meetings { Task { await Permissions.allow(.calendar) } }
         if let old, new.meetings, new.cameraCheck, !old.cameraCheck { Task { await Permissions.allow(.camera) } }
@@ -228,7 +241,7 @@ import TishkaCore
 
     private func permissionsChanged() {
         let talks = Permissions.status(.microphone) == .granted && Permissions.status(.speech) == .granted
-        window.hints = IslandHints(handsFree: talks, dictation: talks && Permissions.status(.accessibility) == .granted)
+        window.hints = IslandHints(handsFree: talks, dictation: talks && Permissions.status(.accessibility) == .granted, chat: chatKey)
         ambient.refreshMeetings()
     }
 
@@ -252,6 +265,7 @@ import TishkaCore
         state.focus = ambient.focusPhase
         state.brains = brains
         state.islandVisible = !settings.value.hidden
+        takeChatKey()
         state.refusedHotKeys = hotKeys.refused
         askBrains()   // for the next time it opens: a key may have been added since
         if claudeCode.version == nil { askClaudeCode() }
@@ -304,11 +318,44 @@ import TishkaCore
     /// The key that brings the chat puts it away again, unless the user has been typing elsewhere since.
     func toggleChat() { window.hasKeyboard ? island.handle(.closeChat) : perform(.openChat) }
 
+    /// The one to name where there is room for one.
+    private var chatKey: HotKey { hotKeys.refused.contains(settings.value.chatHotKey) ? .chatToo : settings.value.chatHotKey }
+
+    func takeChatKey() {
+        let wanted = settings.value.chatHotKey
+        for other in [HotKey.chat, .chatCommand] where other != wanted { hotKeys.unregister(other) }
+        hotKeys.registerIfFree(wanted) { [unowned self] in toggleChat() }
+        NativeInput.chatKey = wanted
+        guard chatKey != namedKey else { return }
+        namedKey = chatKey
+        window.hints.chat = chatKey
+        Log.info("the key for the chat: \(chatKey.modifiers.contains(.control) ? "Control" : chatKey.modifiers.contains(.command) ? "Command" : "Option Shift") Space")
+    }
+
+    /// ⌘D in the chat. What it switches on ends with the chat; what ⇧⌘Space has switched on does not.
+    private func switchVoice() {
+        let on = !voice.handsFree
+        voice.toggleHandsFree()
+        listensForChat = on
+        settings.update { $0.chatListens = on }
+    }
+
+    /// The chat has come to stay, and listens if that was the last choice made in it; or it goes, and he stops listening with it.
+    private func chatStays(_ on: Bool) {
+        if on {
+            guard settings.value.chatListens, !voice.handsFree, window.hints.handsFree else { return }   // it asks for no permission
+            return switchVoice()
+        }
+        if listensForChat, voice.handsFree { voice.toggleHandsFree() }
+        listensForChat = false
+    }
+
     private func toggleMic() { island.post(mic.toggle().event) }
 
-    private func toggleHandsFree() {
+    func toggleHandsFree() {
         if !voice.handsFree { settings.update { $0.hidden = false } }   // he does not listen out of sight
         voice.toggleHandsFree()
+        listensForChat = false
     }
 
     /// Writes Claude Code's settings away from the main thread, then says how it went.

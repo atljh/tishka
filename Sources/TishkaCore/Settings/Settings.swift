@@ -16,6 +16,11 @@ public struct Settings: Codable, Equatable, Sendable {
     /// The island is hidden; the menu bar icon brings it back, and so does opening the app again.
     public var hidden = false
 
+    /// The key for the chat, with Space: "control" or "command". ⌥⇧Space brings it as well.
+    public var chatKey = "control"
+    /// The same as a key; anything unknown is ⌃Space.
+    public var chatHotKey: HotKey { chatKey == "command" ? .chatCommand : .chat }
+
     // MARK: Look
     /// The form he takes: one of `MascotForm` ("whirl", "aurora", ...).
     public var form = "whirl"
@@ -43,6 +48,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var localStrong = ""
 
     // MARK: Voice
+    /// The last choice made with ⌘D in the chat: it listens when it is opened again.
+    public var chatListens = false
     /// Read replies to spoken questions out loud.
     public var speak = false
     /// A locale id ("en-US", "ru-RU") for listening and speaking, or "system".

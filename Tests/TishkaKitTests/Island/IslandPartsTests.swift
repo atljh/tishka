@@ -239,4 +239,14 @@ import Testing
         #expect(try action("c", "c", [.command, .option]) == nil)
         #expect(try action("c", "c", []) == nil)
     }
+
+    /// ⌘D, on whatever layout: with Command held the key says a Latin letter. Any other modifier makes it another shortcut.
+    @Test func commandDSwitchesBetweenVoiceAndWriting() throws {
+        func switches(_ says: String, _ letter: String, _ flags: NSEvent.ModifierFlags) throws -> Bool {
+            IslandPanel.switchesVoice(try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                                                                    characters: says, charactersIgnoringModifiers: letter, isARepeat: false, keyCode: 2)))
+        }
+        #expect(try switches("d", "d", .command) && switches("d", "в", .command) && switches("D", "D", [.command, .capsLock]))
+        #expect(try !switches("d", "d", []) && !switches("d", "d", [.command, .shift]) && !switches("c", "c", .command))
+    }
 }

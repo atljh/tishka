@@ -36,7 +36,9 @@ final class ChatDraft { var text = "" }
 public struct IslandHints: Equatable, Sendable {
     public var handsFree: Bool
     public var dictation: Bool
-    public init(handsFree: Bool = true, dictation: Bool = true) { self.handsFree = handsFree; self.dictation = dictation }
+    /// What brings the chat.
+    public var chat: HotKey
+    public init(handsFree: Bool = true, dictation: Bool = true, chat: HotKey = .chat) { (self.handsFree, self.dictation, self.chat) = (handsFree, dictation, chat) }
 }
 
 /// The bar beside the face: the status line, then the microphone's dot. Mostly nothing.

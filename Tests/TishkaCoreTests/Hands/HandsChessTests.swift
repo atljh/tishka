@@ -74,6 +74,86 @@ import Testing
         #expect(rig.desktop.reads == ["TextEdit: AXCloseButton"] && rig.desktop.shots.count == 1 && rig.llm.requests[0].tools.map(\.name) == ["chess_move"], "a picture and one tool: no page tells what stands on a board")
     }
 
+    private let chrome = HandsApp(name: "Google Chrome", bundleID: "com.google.Chrome", pid: 12), settings = HandsApp(name: "System Settings", bundleID: "com.apple.systempreferences", pid: 13)
+    private func tabs(_ titles: [String], chosen: Int, others: [HandsElement] = []) {
+        rig.desktop.running = [settings, chrome]
+        let all = titles.enumerated().map { HandsElement(id: $0.offset + 1, role: "AXRadioButton", subrole: "AXTabButton", name: $0.element, value: $0.offset == chosen ? "1" : "0",
+                                                         frame: CGRect(x: 200 * $0.offset, y: 40, width: 190, height: 30)) } + others
+        rig.show(all, app: chrome.name)
+        // A tab that is pressed is the chosen one.
+        rig.desktop.during = { [rig, chrome] action in
+            guard case .pressElement(let id) = action else { return }
+            for index in rig.desktop.lists[chrome.name]!.elements.indices { rig.desktop.lists[chrome.name]!.elements[index].value = index == id - 1 ? "1" : "0" }
+        }
+    }
+
+    /// Whether the user has said it or the chat has put it into its own words.
+    @Test(arguments: ["покажи лучший ход", "Найти лучший ход в шахматах на экране и показать его стрелкой"]) func heBringsTheBoardForwardHimself(_ task: String) async {
+        plays("move g1f3")
+        tabs(["He finds the best move at a chessboard", "Learn chess", "Puzzles, and a title so long that a list would cut its end off - Chess.com"], chosen: 0)
+        rig.desktop.front = settings
+        rig.llm.then(.calls(call()))
+        let outcome = await rig.engine.show(task: task, asked: "какой ход?")
+        #expect(rig.desktop.inputs == [.pressElement(3)] && rig.desktop.front == chrome && rig.questions.isEmpty)
+        #expect(outcome.state == .done && rig.desktop.arrows.count == 1 && rig.desktop.shots.count == 1 && outcome.actions.count == 1, "and then he looks: the arrow is what he did")
+    }
+
+    /// A page about chess is in front, as this very change is on GitHub.
+    @Test func aPageAboutChessIsNoBoard() async {
+        plays("move g1f3")
+        tabs(["Asked for a move at chess he brings the board forward", "Puzzles - Chess.com"], chosen: 0)
+        rig.desktop.front = chrome
+        rig.llm.then(.calls(call()))
+        _ = await rig.engine.show(task: "best move in chess", asked: "best move in chess")
+        #expect(rig.desktop.inputs == [.pressElement(2)] && rig.desktop.arrows.count == 1)
+    }
+
+    /// Chrome says in the name that a tab was asleep, and the page has a new title for every puzzle.
+    @Test func aTabThatChangesItsNameIsFoundAllTheSame() async {
+        plays("move g1f3")
+        tabs(["Mail", "Puzzles - Chess.com - Inactive tab"], chosen: 0)
+        rig.desktop.front = settings
+        var reads = 0
+        rig.desktop.whileReading = { [rig, chrome] in
+            reads += 1
+            rig.desktop.lists[chrome.name]?.elements[1].name = "Puzzle \(reads) - Chess.com"
+        }
+        rig.llm.then(.calls(call()))
+        let began = rig.clock.now
+        _ = await rig.engine.show(task: "best move in chess", asked: "best move in chess")
+        #expect(rig.desktop.inputs == [.pressElement(2)] && rig.desktop.arrows.count == 1 && rig.clock.now.timeIntervalSince(began) < HandsLimits.coming)
+    }
+
+    @Test func aBoardBehindAWindowNeedsNoPress() async {
+        plays("move g1f3")
+        tabs(["Mail", "Puzzles - Chess.com"], chosen: 1)
+        rig.desktop.front = settings
+        rig.llm.then(.calls(call()))
+        _ = await rig.engine.show(task: "best move in chess", asked: "best move in chess")
+        #expect(rig.desktop.inputs.isEmpty && rig.desktop.front == chrome && rig.desktop.arrows.count == 1)
+    }
+
+    @Test func whatIsNoBoardStaysWhereItIs() async {
+        // In front already; only a page about one and a bookmark; and a task that has nothing to do with it.
+        for (titles, chosen, front, task) in [(["Play - Chess.com", "lichess.org"], 0, chrome, "покажи лучший ход"), (["He finds a move at a chessboard"], 0, settings, "покажи лучший ход"),
+                                              (["Mail", "Puzzles - Chess.com"], 0, settings, "show me where the sound settings are")] {
+            tabs(titles, chosen: chosen, others: [HandsElement(id: titles.count + 1, role: "AXButton", name: "Chess.com", frame: CGRect(x: 0, y: 80, width: 80, height: 20))])
+            rig.desktop.front = front
+            rig.llm.then(.says("There is nothing."), .says("There is nothing."))
+            _ = await rig.engine.show(task: task, asked: task)
+            #expect(rig.desktop.inputs.isEmpty && rig.desktop.front == front, "\(task), \(titles)")
+        }
+    }
+
+    @Test func toPlayHeBringsItForwardAsWell() async {
+        plays("move e2e4")
+        tabs(["Mail", "Puzzles - Chess.com"], chosen: 0)
+        rig.desktop.front = settings
+        rig.llm.then(.calls(call()), .says("Done."))
+        _ = await rig.engine.run(task: "make a move for me")
+        #expect(rig.desktop.inputs.first == .pressElement(2) && rig.desktop.inputs.count == 3 && rig.questions.isEmpty)
+    }
+
     @Test func aBoardThatNamesItsSquaresIsGoneBy() async {
         plays("move e2e4")
         rig.desktop.front = HandsApp(name: "Chess", bundleID: "com.apple.Chess", pid: 11)

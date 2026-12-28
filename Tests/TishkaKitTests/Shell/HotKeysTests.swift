@@ -10,6 +10,8 @@ import TishkaCore
     @MainActor final class FakeSystem {
         struct Holding: Equatable { var key: HotKey; var id: UInt32; var exclusive: Bool }
         var refuse: Set<HotKey> = []
+        /// What macOS itself does something with.
+        var used: Set<HotKey> = []
         var held: [Int: Holding] = [:]
         var asked = 0
 
@@ -22,7 +24,8 @@ import TishkaCore
                     held[handle] = Holding(key: key, id: id, exclusive: exclusive)
                     return OpaquePointer(bitPattern: handle)
                 },
-                unregister: { [self] ref in held[Int(bitPattern: ref)] = nil })
+                unregister: { [self] ref in held[Int(bitPattern: ref)] = nil },
+                uses: { [self] in used.contains($0) })
         }
         func id(of key: HotKey) -> UInt32? { held.values.first { $0.key == key }?.id }
         var keys: Set<HotKey> { Set(held.values.map(\.key)) }
@@ -31,7 +34,7 @@ import TishkaCore
     @Test func theKeyCodesAreTheOnesTheSpecNames() {
         // Carbon's numbers: Space 49, M 46, Return 36, Enter on the number pad 76, Esc 53; cmd 256, shift 512, option 2048.
         #expect(HotKey.handsFree.keyCode == 49 && HotKey.handsFree.carbonModifiers == 256 + 512)
-        #expect(HotKey.chat.keyCode == 49 && HotKey.chat.carbonModifiers == 2048 + 512)
+        #expect(HotKey.chat.keyCode == 49 && HotKey.chat.carbonModifiers == 4096 && HotKey.chatToo.keyCode == 49 && HotKey.chatToo.carbonModifiers == 2048 + 512)
         #expect(HotKey.micMute.keyCode == 46 && HotKey.micMute.carbonModifiers == 2048 + 512)
         #expect(HotKey.allow.keyCode == 36 && HotKey.allow.carbonModifiers == 256)
         #expect(HotKey.allowKeypad.keyCode == 76 && HotKey.allowKeypad.carbonModifiers == 256)
@@ -44,6 +47,21 @@ import TishkaCore
         #expect(HotKey.micMute.menuKey == "m" && HotKey.micMute.menuModifiers == [.option, .shift])
         #expect(HotKey.quit.menuKey == "q" && HotKey.quit.menuModifiers == [.command])
         #expect(HotKey.allow.menuKey == "\r" && HotKey.cancel.menuKey == "\u{1B}")
+    }
+
+    /// ⌃Space switches the input source where there are two: with both, he would come up with every change of language.
+    @Test func whatMacOSUsesIsLeftToIt() {
+        let fake = FakeSystem(), keys = HotKeys(system: fake.system)
+        fake.used = [.chat]
+        keys.registerIfFree(.chat) {}
+        #expect(fake.keys.isEmpty && keys.refused == [.chat])
+        fake.used = []
+        keys.registerIfFree(.chat) {}
+        keys.registerIfFree(.chat) {}
+        #expect(fake.keys == [.chat] && fake.held.count == 1 && keys.refused.isEmpty)
+        fake.used = [.chat]
+        keys.registerIfFree(.chat) {}
+        #expect(fake.keys.isEmpty && keys.refused == [.chat])
     }
 
     @Test func aPressRunsTheHandlerOfThatKeyUntilItIsGivenBack() throws {

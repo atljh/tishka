@@ -58,6 +58,8 @@ final class IslandRig {
         effects.toggleMusic = { [unowned self] in self.asked.append(.toggleMusic) }
         effects.chime = { [unowned self] in self.asked.append(.chime($0)) }
         effects.holdConfirmKeys = { [unowned self] in self.asked.append(.holdConfirmKeys($0)) }
+        effects.session = { [unowned self] in self.asked.append(.session($0)) }
+        effects.switchVoice = { [unowned self] in self.asked.append(.switchVoice) }
         effects.showMenu = { [unowned self] in self.asked.append(.showMenu) }
         effects.schedule = { [unowned self] in self.next = $0 }
         island.effects = effects

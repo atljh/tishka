@@ -59,7 +59,7 @@ final class AccessibilityReader: @unchecked Sendable {
             }
             var name: SpokenName?
             switch look {
-            case .windows, .again: break
+            case .windows, .again, .tabs: break
             case .toShow, .called:
                 if case .called(let said) = look { name = said }
                 guard let bar = Self.element(Self.copy(element, kAXMenuBarAttribute)) else { break }
@@ -76,6 +76,10 @@ final class AccessibilityReader: @unchecked Sendable {
                 var info = Self.read(node, silent: &silent)
                 if found.contains(node) { info.children = [] }   // what is in it was found as well
                 guard info.role == "AXWebArea" else { return info }
+                if look == .tabs {
+                    info.children = []
+                    return info
+                }
                 if info.children.isEmpty { bare += 1 } else { pages += 1 }
                 if let name, let these = Self.search(node, for: name, silent: &silent) {
                     found.formUnion(these)

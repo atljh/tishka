@@ -29,12 +29,20 @@ extension Island {
         private(set) var composing = false
         /// The user has opened it since they last said something: for what comes next, perhaps.
         private(set) var summoned = false
+        /// The user has opened it to write in, and has not closed it: it stays, as a mere field when there is nothing more to
+        /// read. Also while it is out of sight because he points at something.
+        private(set) var isSession = false
+        /// Nothing in it but the place for the next words.
+        var isResting: Bool {
+            guard isSession, !composing, let chat = shown else { return false }
+            return !chat.replying && !chat.listening && chat.reply.isEmpty && chat.heard?.isEmpty != false && chat.notice?.isEmpty != false
+        }
 
         mutating func open(typing field: Bool) {
             show()
             if field {
                 shown?.typing = true
-                summoned = true
+                (summoned, isSession) = (true, true)
             }
             foldAt = nil
         }
@@ -44,13 +52,23 @@ extension Island {
             away = nil
         }
 
-        mutating func close() {
+        /// - Parameter comesBack: he only makes way.
+        mutating func close(comesBack: Bool = false) {
             guard var chat = shown else { return }
+            let stays = isSession && comesBack
             self = ChatBox()
+            isSession = stays
             guard chat.replying else { return }
             chat.typing = false
             chat.listening = false
             away = chat
+        }
+
+        /// There again after he has made way. Without the text field, which would take the keyboard from the app the user is in.
+        mutating func comeBack(now: Date) {
+            guard isSession, shown == nil else { return }
+            open(typing: false)
+            if !isReplying { foldAt = now.addingTimeInterval(Self.lingersFor) }
         }
 
         /// The last reply makes way for what the user says next. While it is still on its way the words are for what his
@@ -133,12 +151,19 @@ extension Island {
             if !on, let fold = foldAt { foldAt = max(fold, now.addingTimeInterval(Self.typingGrace)) }
         }
 
-        /// Fold when it is time and nobody is using it: `held` is the pointer on the island, or his voice.
+        /// Fold, or in a session clear away the words, when it is time and nobody is using it: `held` is the pointer on the island, or his voice.
         /// Returns when to look again.
         mutating func advance(held: Bool, now: Date) -> Date? {
             foldAt = foldAt?.within(Self.lingersFor, of: now)
             guard let chat = shown, let fold = foldAt, !held, !composing, !chat.listening, !chat.replying else { return nil }
-            if now >= fold { close(); return nil }
+            if now >= fold {
+                guard isSession else { close(); return nil }
+                shown?.heard = nil
+                shown?.notice = nil
+                shown?.reply = ""
+                foldAt = nil
+                return nil
+            }
             return fold
         }
     }

@@ -18,6 +18,16 @@ enum ChessRequest: Equatable {
     static func namesSide(_ text: String) -> Bool { sides.matches(text) }
     private static let sides = HandsPattern(#"\b(?:white|black|бел(?:ы[ехм]|ыми)|ч[её]рн(?:ы[ехм]|ыми))\b"#)
 
+    /// Whether it is about a move at chess in any words: the chat puts a request into its own.
+    static func isAbout(_ text: String) -> Bool { ChessRequest(text, sure: true) != nil || game.matches(text) && moves.matches(text) }
+    private static let game = HandsPattern(#"\b(?:chess|lichess|шахмат\w*)\b"#)
+    private static let moves = HandsPattern(#"\b(?:(?:best|strongest|next|good|a|my) (?:chess )?moves?|puzzles?|ход(?:ы|а|ов|ить|и)?|(?:с|по)ходи(?:ть)?|задач[аиу]|пазл\w*)\b"#)
+
+    /// How surely a tab called that has a chessboard, 0 for the most. nil: not at all. "Chessboard" is what a page about one says.
+    static func rank(ofTab title: String) -> Int? { sites.matches(title) ? 0 : named.matches(title) ? 1 : nil }
+    private static let sites = HandsPattern(#"\b(?:chess\.com|lichess)\b"#)
+    private static let named = HandsPattern(#"\b(?:chess|шахматы)\b"#)
+
     /// What may stand behind it.
     private static let tail = #"(?:,?\s+(?:here|now|please|in chess|with an? arrow|(?:on|in) (?:the|this|my) (?:chess ?)?(?:board|screen|position|game)|for (?:me|white|black)"#
         + #"|тут|здесь|сейчас|теперь|пожалуйста|стрелк(?:ой|ами)|стрелочк(?:ой|ами)|в шахматах|(?:на|в) (?:этой )?(?:шахматной )?(?:доске|партии|позиции|игре)|на экране|(?:on|at|на|в) (?:сайте )?(?:chess\.com|lichess(?:\.org)?)"#

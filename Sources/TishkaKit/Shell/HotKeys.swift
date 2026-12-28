@@ -12,6 +12,8 @@ import TishkaCore
     struct System {
         var register: @MainActor (_ key: HotKey, _ id: UInt32, _ exclusive: Bool) -> OpaquePointer?
         var unregister: @MainActor (OpaquePointer) -> Void
+        /// macOS does something of its own with the key. It does not refuse it for that.
+        var uses: @MainActor (HotKey) -> Bool = { _ in false }
     }
 
     private struct Holding {
@@ -60,6 +62,13 @@ import TishkaCore
         HotKeys.handlers[id] = handler
         refused.remove(key)
         return true
+    }
+
+    /// Takes a key only for as long as macOS has no use for it: call it again when that may have changed.
+    public func registerIfFree(_ key: HotKey, handler: @escaping @MainActor () -> Void) {
+        guard system.uses(key) else { register(key, handler: handler); return }
+        unregister(key)
+        refused.insert(key)
     }
 
     /// Gives a key back. A key that was refused stops being reported.
@@ -144,7 +153,15 @@ extension HotKeys.System {
                                                  GetEventDispatcherTarget(), exclusive ? OptionBits(kEventHotKeyExclusive) : 0, &ref)
                 return status == noErr ? ref : nil
             },
-            unregister: { UnregisterEventHotKey($0) })
+            unregister: { UnregisterEventHotKey($0) },
+            uses: { key in
+                var list: Unmanaged<CFArray>?
+                guard CopySymbolicHotKeys(&list) == noErr, let all = list?.takeRetainedValue() as? [[String: Any]] else { return false }
+                return all.contains {
+                    $0[kHISymbolicHotKeyEnabled as String] as? Bool == true && $0[kHISymbolicHotKeyCode as String] as? Int == Int(key.keyCode)
+                        && $0[kHISymbolicHotKeyModifiers as String] as? Int == Int(key.carbonModifiers)
+                }
+            })
     }()
 }
 

@@ -52,7 +52,7 @@ struct IslandLineTests {
         rig.watch = Self.text
         rig.act { $0.openChat(typing: true) }
         rig.post(.hands(.done, "Written.", meta: "3 steps"))
-        #expect(rig.take() == [.chime(.done)])
+        #expect(rig.take() == [.session(true), .chime(.done)])
         rig.to(5)
         rig.handle(.closeChat)
         rig.post(.hands(.done, "Written.", meta: "3 steps"))
@@ -178,11 +178,12 @@ struct IslandLineTests {
     @Test func aNudgeThatWaitedTooLongIsNoLongerNews() {
         let rig = IslandRig()
         rig.handle(.tapBar)
+        rig.handle(.typing(true))
         rig.post(.nudge("Standup in 2 minutes"))
         rig.to(1)
         rig.post(.nudge("Drink some water"))
         rig.to(300)
-        #expect(rig.snapshot.line == nil, "the chat is open")
+        #expect(rig.snapshot.line == nil, "the user is writing")
         rig.handle(.closeChat)
         #expect(rig.snapshot.line?.text == "Drink some water", "five minutes old is too old; a second younger is still news")
     }

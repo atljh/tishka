@@ -271,17 +271,18 @@ import TishkaCore
         await open()
         // Meanwhile a question asked by voice is answered.
         island.chatReplyBegan()
+        island.chatReply(appending: "Yes.")
         island.chatReplyEnded()
         clock.now += 60
         island.tick()
-        #expect(island.snapshot.chat != nil && words == "half a question that takes a while to write")
+        #expect(island.snapshot.chat?.reply == "Yes." && words == "half a question that takes a while to write")
         // The words gone, it does.
         field?.currentEditor()?.selectAll(nil)
         field?.currentEditor()?.delete(nil)
         #expect(told.last == .typing(false))
         clock.now += 60
         island.tick()
-        #expect(island.snapshot.chat == nil)
+        #expect(island.snapshot.chat?.reply == "")
     }
 
     /// Words left from before are not typing: the voice question being asked goes on.
@@ -315,11 +316,11 @@ import TishkaCore
         controller.show()
         clock.now += 60
         island.tick()
-        #expect(island.snapshot.chat != nil)
+        #expect(island.snapshot.chat?.notice != nil)
         controller.hide()
         clock.now += 60
         island.tick()
-        #expect(island.snapshot.chat == nil)
+        #expect(island.snapshot.chat != nil && island.snapshot.chat?.notice == nil)
     }
 
     /// The views are built anew in the other language.

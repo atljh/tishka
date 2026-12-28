@@ -42,7 +42,7 @@ import Testing
 
     @Test func hotKeysAreWrittenTheWayMacOSWritesThem() {
         #expect(HotKey.handsFree.label == "⇧⌘Space")
-        #expect(HotKey.chat.label == "⌥⇧Space")
+        #expect(HotKey.chat.label == "⌃Space" && HotKey.chatToo.label == "⌥⇧Space" && HotKey.chatToo.caps == ["⌥", "⇧", "Space"])
         #expect(HotKey.micMute.label == "⌥⇧M")
         #expect(HotKey.allow.label == "⌘↩")
         #expect(HotKey.allowKeypad.label == "⌘⌤")
