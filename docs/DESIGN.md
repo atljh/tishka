@@ -601,7 +601,8 @@ them, those in the background included, by their names.
   goes to the model, with the record of what is done already, and nothing is done twice; without a model he says what is
   missing. The permission is asked for before the first of them, and not in the middle.
 - **[ours] The question before the end.** A second of quiet ends a sentence, and a model takes longer than that to
-  answer. So after 0.3 s of it he asks already, with the words read so far. What is his hands' beyond doubt goes to the
+  answer. So after 0.3 s of it he asks already, with the words read so far, once no other has come
+  for 0.2 s: the recogniser is up to 0.6 s behind the voice. What is his hands' beyond doubt goes to the
   strong model with the look at the screen that the first step takes; anything else to the chat's model. Nothing shows,
   nothing is spoken and nothing is done before the sentence is over. Then the answer is taken only if the final words
   are the same but for capitals and commas, it was asked no more than five seconds ago, and what it was asked about is
@@ -665,6 +666,10 @@ them, those in the background included, by their names.
   be seen (a scroll, a drag, a web page) the wait is a fixed one, and before the next look at the screen it is there as
   well. The drop that shows where he is
   runs after his hand, which does not wait for it.
+  A model that asks him to wait can only guess for how long. Up to five seconds that is the most: he goes on once the
+  screen has changed since the last thing he did and then kept still for 0.8 s. After a Return, a link or an `open` only
+  another title counts, because the suggestions under an address close long before its server answers. Another app that has come to the front
+  meanwhile counts as a change, and he does not read it. A longer wait is meant for a download or a build and is kept.
 
   The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes
   back by itself after about half a second, or at once with a question or when the user wants to write to him. Another

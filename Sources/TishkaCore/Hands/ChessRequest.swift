@@ -10,9 +10,12 @@ enum ChessRequest: Equatable {
     /// - Parameter sure: only what can mean nothing else. "What's the best move?" may be about a job as well: the chat knows.
     init?(_ text: String, sure: Bool = false) {
         let text = MacCommand.asked(text)
-        if Self.playsOn.matches(text) { self = .playOn } else if Self.plays.matches(text) { self = .play } else if Self.shows.matches(text) { self = .show } else if sure { return nil }
+        if Self.playsOn.matches(text) { self = .playOn } else if Self.plays.matches(text) { self = .play } else if Self.shows.matches(text) { self = .show } else if sure, !Self.names.matches(text) { return nil }
         else if Self.mayPlayOn.matches(text) { self = .playOn } else if Self.mayPlay.matches(text) { self = .play } else if Self.mayShow.matches(text) { self = .show } else { return nil }
     }
+
+    /// Whoever names the game can mean nothing else.
+    private static let names = HandsPattern(#"\b(?:chess|lichess|шахмат\w*)"#)
 
     /// Whether it says whose move is meant. Only who reads it knows what to make of that.
     static func namesSide(_ text: String) -> Bool { sides.matches(text) }
@@ -20,7 +23,7 @@ enum ChessRequest: Equatable {
 
     /// What may stand behind it.
     private static let tail = #"(?:,?\s+(?:here|now|please|in chess|with an? arrow|(?:on|in) (?:the|this|my) (?:chess ?)?(?:board|screen|position|game)|for (?:me|white|black)"#
-        + #"|тут|здесь|сейчас|теперь|пожалуйста|стрелк(?:ой|ами)|стрелочк(?:ой|ами)|в шахматах|(?:на|в) (?:этой )?(?:шахматной )?(?:доске|партии|позиции|игре)|на экране|(?:on|at|на|в) (?:сайте )?(?:chess\.com|lichess(?:\.org)?)"#
+        + #"|тут|здесь|сейчас|теперь|пожалуйста|стрелк(?:ой|ами)|стрелочк(?:ой|ами)|в шахмат(?:ах|ы)|(?:на|в) (?:этой )?(?:шахматной )?(?:доске|партии|позиции|игре)|на экране|(?:on|at|на|в) (?:сайте )?(?:chess\.com|lichess(?:\.org)?)"#
         + #"|(?:за|для|у) (?:меня|белых|ч[её]рных)))*\s*[.!?]*$"#
     private static let shows = HandsPattern(
         #"^(?:(?:show|find)\s+(?:me\s+)?(?:the\s+|my\s+)?(?:best|strongest)\s+(?:chess\s+)?moves?|what(?:['’]s| is)\s+(?:the\s+|my\s+)?best\s+chess\s+move"#
@@ -32,10 +35,10 @@ enum ChessRequest: Equatable {
         #"^(?:(?:make|play)\s+(?:the|my)\s+(?:next\s+)?best\s+(?:chess\s+)?move|(?:make|play)\s+(?:a|the|my|one)\s+(?:next\s+)?(?:chess\s+)?move\s+for\s+me"#
             + #"|(?:сделай|сыграй)(?:те)?\s+(?:за меня\s+)?(?:(?:этот|один|следующий|самый|лучший|мой)\s+)*ход|(?:с|по)ходи(?:те)?\s+за\s+(?:меня|белых|ч[её]рных))"# + tail)
     private static let playsOn = HandsPattern(
-        #"^(?:ходи(?:те)?(?:\s+(?:сам|дальше|до конца|за (?:меня|белых|ч[её]рных)))+(?:\s+и\s+(?:решай|играй|выиграй)(?:\s+(?:сам|дальше|до конца))*)?|(?:играй|доиграй)(?:те)?\s+(?:сам\s+)?(?:дальше\s+)?за\s+меня"#
+        #"^(?:ходи(?:те)?(?:\s+(?:сам|дальше|до конца|за (?:меня|белых|ч[её]рных)))+(?:\s+и\s+(?:решай|играй|выиграй)(?:\s+(?:сам|дальше|до конца))*)?|(?:играй|доиграй|сыграй|поиграй)(?:те)?\s+(?:сам\s+)?(?:дальше\s+)?(?:в\s+шахматы\s+)?за\s+меня"#
             + #"|(?:реши|доиграй)(?:те)?\s+(?:(?:за меня|сам|эту|этот)\s+)*(?:шахматную\s+(?:задачу|партию)|шахматный\s+(?:пазл|этюд))|(?:solve|finish)\s+(?:this|the|my)\s+chess\s+(?:puzzle|problem|game)|(?:play|finish)\s+(?:this|the|my)\s+(?:chess\s+)?game\s+for\s+me)"# + tail)
     private static let mayPlayOn = HandsPattern(
-        #"^(?:(?:реши|решай|доиграй)(?:те)?(?:\s+(?:сам|дальше|до конца|за меня|эту|этот|задачу|задачи|пазл|партию))*|играй(?:те)?(?:\s+(?:сам|дальше|до конца))+|solve\s+(?:this|the)\s+puzzle|(?:keep|go on)\s+(?:playing|solving)|play\s+on)"# + tail)
+        #"^(?:(?:реши|решай|доиграй)(?:те)?(?:\s+(?:сам|дальше|до конца|за меня|эту|этот|задачу|задачи|пазл|партию))*|играй(?:те)?(?:\s+(?:сам|дальше|до конца|в шахматы))+|solve\s+(?:this|the)\s+puzzle|(?:keep|go on)\s+(?:playing|solving)|play\s+on)"# + tail)
     private static let mayShow = HandsPattern(#"^(?:(?:tell|give)\s+me\s+|what(?:['’]s| is)\s+)?(?:the\s+|my\s+)?best\s+moves?"# + tail)
     private static let mayPlay = HandsPattern(#"^(?:make|play)\s+(?:a|the|my|one)\s+(?:next\s+)?(?:chess\s+)?move"# + tail)
 }

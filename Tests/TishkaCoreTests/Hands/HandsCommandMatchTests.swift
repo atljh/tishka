@@ -276,7 +276,8 @@ private func inField(_ text: String) -> InstantCommand { .inField(try! KeyCombo.
     @Test func whatIsForHisHandsIsToldByHowItBegins() {
         for said in ["click the third link", "press on the third link and wait", "type the address into the form", "Double-click the first file", "scroll down until you see the comments",
                      "close all the windows", "turn off Bluetooth", "Open the message and reply that I agree", "close every tab but this one", "Hey Tishka, please open the page about refunds",
-                     "Тишка, нажми на третью ссылку", "Включите Bluetooth", "закрой все окна", "перетащи файл отчёт в папку Работа", "введи в форму адрес", "открой последнее письмо и ответь"] {
+                     "Тишка, нажми на третью ссылку", "Включите Bluetooth", "закрой все окна", "перетащи файл отчёт в папку Работа", "введи в форму адрес", "открой последнее письмо и ответь",
+                     "Открой в Chrome YouTube и найди видео про котиков", "Поставь видео на паузу", "включи следующее видео", "Зайди на сайт банка", "перейди в браузер и обнови"] {
             #expect(InstantCommand.isForHands(said), "\(said)")
         }
         for said in ["what should I open", "find a flight to Berlin", "write to Ana", "select a name for the cat", "typewriters are fun", "open source licences", "type of fish without bones",
@@ -285,7 +286,7 @@ private func inField(_ text: String) -> InstantCommand { .inField(try! KeyCombo.
                      "Close enough, thanks", "Close with a warmer sentence", "Quit being so formal", "Turn off the sarcasm", "Launch date of the new MacBook", "Type faster, I'm in a hurry",
                      "Open letter to the mayor, proofread it: dear mayor, the park is dirty", "Close call today, a car nearly hit me", "Open up a little, how was your day", "Tap dancing for beginners",
                      "Включи режим пирата", "Выключи занудство", "Включи в список ещё молоко", "Разверни ответ подробнее", "Сверни ответ до двух предложений", "Вставь туда шутку",
-                     "Закрой тему, давай о другом", "Открой секрет, как ты это делаешь", "Открой мне глаза на эту ситуацию", "Введи меня в курс дела", "Закрыть ипотеку досрочно или копить дальше"] {
+                     "Закрой тему, давай о другом", "Открой секрет, как ты это делаешь", "Открой мне глаза на эту ситуацию", "Введи меня в курс дела", "Поставь себя на моё место", "Поставь в письме другую подпись", "Перейди к делу", "Останови меня, если я не прав", "Закрыть ипотеку досрочно или копить дальше"] {
             #expect(!InstantCommand.isForHands(said), "\(said)")
         }
     }

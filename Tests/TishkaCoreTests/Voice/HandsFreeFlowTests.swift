@@ -148,6 +148,23 @@ import Testing
         #expect(rig.sent.count == 1)
     }
 
+    /// The recogniser is behind the voice, and its last words come one by one into the silence.
+    @Test func wordsThatStillComeAreWaitedFor() async {
+        let rig = VoiceRig.raw()
+        await rig.talk()
+        rig.quiet(0.3)
+        rig.speech(1)
+        rig.partial?("find a video about")
+        rig.quiet(0.2)
+        rig.partial?("find a video about ca")
+        rig.quiet(0.15)
+        rig.partial?("find a video about cats")
+        rig.quiet(0.15)
+        #expect(rig.early.isEmpty)
+        rig.quiet(0.15)
+        #expect(rig.early == ["find a video about cats"])
+    }
+
     /// Hands-free hears the television as well, and what is said over his work is for the task he is at.
     @Test func aPauseIsLeftAloneWhereItIsNoQuestionToHim() async {
         let free = await VoiceRig.listening()
