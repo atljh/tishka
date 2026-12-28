@@ -21,6 +21,22 @@ enum ScreenCapture {
         return HandsShot(jpeg: data as Data, size: CGSize(width: image.width, height: image.height))
     }
 
+    /// `region` (pt) stretched to a square of `side` px: red, green and blue, from the top.
+    static func pixels(_ region: CGRect, side: Int) async throws -> [UInt8] {
+        let image = try await image(region: region, longEdge: 2 * side)
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let drawn = pixels.withUnsafeMutableBytes { bytes in
+            guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: space,
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        guard drawn else { throw failed }
+        return pixels.indices.filter { $0 % 4 != 3 }.map { pixels[$0] }
+    }
+
     /// `image` at the top left of a black square.
     static func square(_ image: CGImage, side: Int) -> CGImage? {
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),

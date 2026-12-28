@@ -20,6 +20,7 @@ extension HandsEngine {
         var latest: (action: HandsAction, before: HandsSight?)?   // the last thing he did, and how it looked before that
         func note(_ did: Did, _ risk: String?) {
             run.history.did(step: run.step, did.line, risk: risk)   // at once: the quick check reads the step so far
+            Log.info("hands: step \(run.step): \(risk ?? "asked the user")")   // a fixed line of ours, with nothing from the screen or the model
             done.append(did)
         }
         for (index, raw) in calls.enumerated() {
@@ -92,6 +93,7 @@ extension HandsEngine {
             case .show(let spot, let text, let last):
                 did.line = "\(call.label): \(try await show(spot, text, last: last, run))"
                 (did.wantShot, did.endsStep) = (true, true)   // the rest was thought out for the screen as it was
+            case .chess(let board): return try await chess(board, call, run)
             default:
                 run.allowed = false
                 guard try await gate(action, run) else {
@@ -206,7 +208,7 @@ extension HandsEngine {
     private func execute(_ action: HandsAction, _ run: HandsRun, _ did: inout Did) async throws {
         did.changed = !action.isLook
         switch action {
-        case .plan, .ask, .done, .show, .screenshot: did.wantShot = true
+        case .plan, .ask, .done, .show, .chess, .screenshot: did.wantShot = true
         case .click, .move, .drag, .scroll:
             try await desktop.perform(action, in: run.app)
             did.wantShot = true   // it went by a point on the last picture

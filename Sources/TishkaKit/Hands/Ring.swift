@@ -30,6 +30,23 @@ enum RingGeometry {
         return path
     }
 
+    /// An arrow from the middle of `from` to the middle of the ring, and the ring, all in a window that holds both.
+    static func arrow(from: CGRect, to ring: CGRect, in window: CGRect) -> CGPath {
+        func inside(_ rect: CGRect) -> CGPoint { CGPoint(x: rect.midX - window.minX, y: rect.midY - window.minY) }
+        let start = inside(from), tip = inside(ring), angle = atan2(tip.y - start.y, tip.x - start.x), path = CGMutablePath()
+        path.move(to: start)
+        path.addLine(to: tip)
+        for (index, side) in [0.8, -0.8].enumerated() {
+            let barb = CGPoint(x: tip.x - cos(angle + side) * head, y: tip.y - sin(angle + side) * head)
+            if index == 0 { path.move(to: barb); path.addLine(to: tip) } else { path.addLine(to: barb) }
+        }
+        let around = ring.insetBy(dx: -margin, dy: -margin)
+        path.addPath(Self.path(in: around.size), transform: CGAffineTransform(translationX: around.minX - window.minX, y: around.minY - window.minY))
+        return path
+    }
+    /// How long the two short lines at an arrow's tip are.
+    private static let head: CGFloat = 16
+
     private static func rounding(_ ring: CGRect) -> CGFloat { min(radius, ring.width / 2, ring.height / 2) }
 
     /// The drop's tip touches the lower right corner of the ring; at the display's edge the drop stays whole.
@@ -81,15 +98,17 @@ enum RingGeometry {
         panel.contentView = view
     }
 
-    /// - Parameter ring: as AppKit has it.
-    func show(_ ring: CGRect) {
-        lay(ring)
+    /// - Parameters:
+    ///   - ring: as AppKit has it.
+    ///   - from: where an arrow to it begins.
+    func show(_ ring: CGRect, from: CGRect? = nil) {
+        lay(ring, from: from)
         panel.appear()
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         for layer in [edge, line] {
-            for key in ["strokeStart", "strokeEnd"] {
+            for key in from == nil ? ["strokeStart", "strokeEnd"] : ["strokeEnd"] {   // an arrow draws itself from its beginning
                 let draw = CABasicAnimation(keyPath: key)
-                draw.fromValue = 0.5
+                draw.fromValue = from == nil ? 0.5 : 0
                 draw.duration = 0.5
                 draw.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
                 layer.add(draw, forKey: key)
@@ -98,12 +117,12 @@ enum RingGeometry {
     }
 
     /// The window and the line in it, finished.
-    func lay(_ ring: CGRect) {
+    func lay(_ ring: CGRect, from: CGRect? = nil) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let window = ring.insetBy(dx: -RingGeometry.margin, dy: -RingGeometry.margin)
+        let window = (from.map(ring.union) ?? ring).insetBy(dx: -RingGeometry.margin, dy: -RingGeometry.margin)
         panel.setFrame(window, display: false)
-        let path = RingGeometry.path(in: window.size)
+        let path = from.map { RingGeometry.arrow(from: $0, to: ring, in: window) } ?? RingGeometry.path(in: window.size)
         for layer in [edge, line] { layer.path = path }
         line.strokeColor = DropGeometry.blue.cgColor
         CATransaction.commit()

@@ -288,6 +288,8 @@ this order, each present only when its data is:
 2. Work: what he is doing (15, semibold), "Stop" on the right, "Step 3 · task" in grey 11 below, a quiet progress line.
 3. Chat: what was heard (grey 12), the reply (white 14, grows to 6 lines then scrolls), then the input row: text
    field, microphone button (while he answers and his hands rest, a Stop in its place **[ours]**), a chevron to close.
+   **[ours]** While the tiles show and there is no chat, something that looks like that field and its microphone stands in
+   the same place, with the shortcut in it: a click makes it the real one.
 4. Dictation **[ours]**, above the chat: the last three lines of what has been read, in grey (14), because the words may
    still change; when it goes on without the key, the keys that end it below, and "Speak…" until there is a word.
 5. Tiles: one row each, 44 pt: mark (project dot or icon), title (13, semibold, one line) over the activity or
@@ -497,7 +499,9 @@ them, those in the background included, by their names.
   the talk and the last three commands, for "write that down". The chat's model still gets what only sounds like an order
   ("open up about it", "type up a summary for me"), what is a question or about the coding agents, what names something
   that is written in `me.md` or calls it "my", for his hands do not know that file, and everything where the model is a
-  local one. Where it passes on all that was said, as it was said, what his hands say last is the answer: it is not asked
+  local one. A plain question for a move at the chessboard is the exception, and so is one for where a
+  control is that it calls by its kind («где кнопка экспорта», "show me where the sound settings are"): those go to his
+  hands (below). Where it passes on all that was said, as it was said, what his hands say last is the answer: it is not asked
   to say that once more. What the user has said while they worked may have been meant for him and not for them: then it
   is asked after all, with their report and without tools. History: 20 turns, in memory only. The claims check runs for
   providers that do not stream. Of what a model declined only what his hands did is kept, or it would get the next
@@ -693,7 +697,8 @@ them, those in the background included, by their names.
   Asked where something is, or how it is done, he shows it instead (`show_on_screen`): the same loop with other rules
   and other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu
   as well, and leaves out what is scrolled out of sight; of a window on another display it says that there is one. He
-  puts a ring round one control, says in a few words what to do there, and waits; what the user does is his next step,
+  puts a ring round one control, says in a few words what to do there, and waits. The first ring comes with the first
+  reply, and the plan, if it takes one, beside it: every reply of the model is seconds that the user waits; what the user does is his next step,
   and he is told a right click from a left one and a scroll from either.
   Asked by voice, he says the words aloud too. A click inside the ring means they followed him, and so does one between
   the ring and the edge of the display, where macOS takes it for the menu or the Dock's icon beside it; anything else
@@ -703,6 +708,32 @@ them, those in the background included, by their names.
   follows them into any app and fetches nobody back, but whoever has passed by eight rings in a row is doing something
   else, and he stops. The last ring outlives the task, by the same rules (`HandsRing`): it goes once it is followed,
   with the user's next act, or when what it is round moves or goes. Five minutes of nothing are the end.
+
+  At a chessboard the model only reads the position (`chess_move`, a FEN); the move comes from an engine, as no language
+  model plays well and each is sure of its move. The engine is the one inside the Mac's own Chess (`sjeng.ChessEngine`,
+  spoken to in xboard's language), and it thinks for half a second. What the model has read and what the engine answers are
+  both checked against the rules of the board (`ChessBoard`), and what does not fit is read again. Asked for the best move he
+  draws an arrow, which is a ring with a beginning: it stays while the man is picked up, and goes once the button is let go
+  in the ring. Asked to play he presses the two squares, each through the gate. Where an app names its 64 squares, as the
+  Mac's Chess does, he goes by those, and elsewhere by the edges of the board on the picture. Against a person he does
+  neither, here or online: an engine's move is cheating there. The model has to say who the opponent is, and on a site where
+  people play each other it is a person unless the page shows a bot, a puzzle, an analysis or a finished game. That is his
+  last word on the task.
+
+  A sentence that asks for a move and for nothing else («покажи лучший ход», "make a move for me") goes to his hands without
+  the chat's model (`ChessRequest`), and there it takes one look and not the steps of a task: a picture, one request with a
+  few rules and the one tool, the engine, the arrow. The list of what is on the screen is left out, as a page
+  does not tell what stands on a board; only the Mac's own Chess is asked for its squares. If the user has clicked or scrolled meanwhile he looks once
+  more. He remembers what the
+  men on that board look like (`ChessMemory`, in memory only), and next time he reads it himself. He believes that only
+  where the whole position comes of the last one by one move or two: with that it is known whose move it is, and that it
+  is the same game with the same opponent. Another window, a board near the beginning of a game, ten minutes, the same
+  position once more, a side that the user names or one man he cannot tell, and the model reads it again. After a move of his own he sees in the same
+  way that it was made. Asked for more than one («ходи сам дальше», "solve this puzzle"; the model says so with `go_on`) he
+  waits for the answer on the board, up to five seconds, and makes the next move, with no model in between. Each of them
+  goes through the gate and waits for the user's hands like the first. He stops at the end of the game, when a move is
+  not taken, which he never makes twice, and at the user's word; where no answer comes that he can read, a model looks
+  whether it is finished. He does not begin the next puzzle by himself. What does not work out like that goes on as a task, and so does a move he has made and cannot see.
 
   The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user
   has opened it since they last said something: they are about to write. What he has said beside the last ring is
@@ -728,7 +759,8 @@ them, those in the background included, by their names.
     forward and up, and for the ways to list the files. A question about a prompt sends the user to the line
     itself, and in a question the system's dialogs are "macOS": nobody knows the helpers behind them by name. An app
     missing from this list loses the lock and is treated like any other: what follows still holds there.
-  - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing.
+  - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing. Nor does a square
+    of the board in the Mac's own Chess.
   - *Everywhere else he asks before* pressing anything whose name says that it sends, pays, deletes, installs, signs in,
     runs or quits something, or that is a program; a shortcut that quits, logs out or deletes; a Return, also one inside
     typed text, that presses such a button or, outside a text field, one he cannot find out; a Return in an address bar

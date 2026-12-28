@@ -22,9 +22,11 @@ struct ChatView: View {
             said.transition(.content())
             HStack(spacing: 8) {
                 if chat.typing {
-                    ChatField(prompt: working ? tr("Correct me as I go…", "Поправьте на ходу…") : tr("Ask Tishka…", "Спросите Тишку…"), chat: chat, ctx: ctx)
+                    ChatField(prompt: ChatInvite.prompt(working: working), chat: chat, ctx: ctx)
+                } else if !chat.listening {
+                    ChatInvite(working: working, ctx: ctx)
                 } else {
-                    Text(verbatim: chat.listening ? tr("Listening…", "Слушаю…") : "")
+                    Text(verbatim: tr("Listening…", "Слушаю…"))
                         .font(.island(13)).foregroundStyle(ink.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -103,6 +105,35 @@ struct ReplyText: View {
         }
         .frame(maxHeight: Self.maxHeight)
         .fixedSize(horizontal: false, vertical: true)   // as tall as the words, not as tall as allowed
+    }
+}
+
+/// What looks like the text field before there is one: the island takes the keyboard only for whoever means to write.
+struct ChatInvite: View {
+    var working = false
+    var ctx: IslandContext
+    @Environment(\.ink) private var ink
+
+    static func prompt(working: Bool) -> String {
+        working ? tr("Correct me as I go…", "Поправьте на ходу…") : tr("Ask Tishka…", "Спросите Тишку…")
+    }
+
+    var body: some View {
+        Button { ctx.send(.tapBar) } label: {
+            HStack(spacing: 3) {
+                Text(verbatim: Self.prompt(working: working))
+                    .font(.island(13)).foregroundStyle(ink.secondary)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                KeyCap("⌥"); KeyCap("⇧"); KeyCap(tr("Space", "Пробел"))
+            }
+            .padding(.leading, 12).padding(.trailing, 8)
+            .frame(height: Dim.control)
+            .background(Capsule().fill(ink.fill))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(BareButtonStyle())
+        .accessibilityLabel(tr("Message to Tishka", "Сообщение Тишке"))
     }
 }
 

@@ -11,7 +11,8 @@ import TishkaCore
     private final class Sent { var actions: [IslandAction] = [] }
 
     /// What a click on each row of pixels down the middle of the island sends, from its top edge to its bottom one.
-    private func clicks(on snapshot: IslandSnapshot, step: Double = 7) async throws -> [(y: Double, actions: [IslandAction])] {
+    /// - Parameter right: that far from its right edge instead.
+    private func clicks(on snapshot: IslandSnapshot, step: Double = 7, right: Double? = nil) async throws -> [(y: Double, actions: [IslandAction])] {
         _ = NSApplication.shared
         let sent = Sent()
         var ctx = IslandContext(metrics: IslandRenderer.metrics(.capsule))
@@ -32,7 +33,7 @@ import TishkaCore
             sent.actions = []
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 panel.sendEvent(try #require(NSEvent.mouseEvent(
-                    with: type, location: CGPoint(x: size.width / 2, y: size.height - IslandMetrics.overhang - y), modifierFlags: [],
+                    with: type, location: CGPoint(x: right.map { size.width / 2 + model.place.rect.width / 2 - $0 } ?? size.width / 2, y: size.height - IslandMetrics.overhang - y), modifierFlags: [],
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
                 try await Task.sleep(for: .milliseconds(12))
             }
@@ -56,6 +57,12 @@ import TishkaCore
         for (y, actions) in clicks { #expect(actions == [.tapBar] || actions == [.openTile("a")], "y \(y): \(actions)") }
         #expect(clicks.contains { $0.actions == [.openTile("a")] })
         #expect(clicks.last?.actions == [.tapBar], "the hint under the list does what it says")
+    }
+
+    @Test func theMicrophoneBesideTheFieldOnlyListens() async throws {
+        let clicks = try await clicks(on: list, right: Dim.pad + Dim.control / 2)
+        #expect(clicks.contains { $0.actions == [.talk] })
+        #expect(clicks.allSatisfy { $0.actions.count == 1 }, "never the chat as well")
     }
 
     @Test func aClickWithNowhereToGoIsAnswered() {
