@@ -7,6 +7,7 @@ struct ChatView: View {
     var chat: ChatSnapshot
     /// His hands are at work for it: what is typed or said now is for them.
     var working = false
+    var handsFree = false
     var ctx: IslandContext
     @Environment(\.ink) private var ink
 
@@ -22,7 +23,7 @@ struct ChatView: View {
             said.transition(.content())
             HStack(spacing: 8) {
                 if chat.typing {
-                    ChatField(prompt: ChatInvite.prompt(working: working), chat: chat, ctx: ctx)
+                    ChatField(prompt: ChatInvite.prompt(working: working, handsFree: handsFree), chat: chat, ctx: ctx)
                 } else if !chat.listening {
                     ChatInvite(working: working, ctx: ctx)
                 } else {
@@ -114,8 +115,8 @@ struct ChatInvite: View {
     var ctx: IslandContext
     @Environment(\.ink) private var ink
 
-    static func prompt(working: Bool) -> String {
-        working ? tr("Correct me as I go…", "Поправьте на ходу…") : tr("Ask Tishka…", "Спросите Тишку…")
+    static func prompt(working: Bool, handsFree: Bool = false) -> String {
+        handsFree ? tr("Speak, or write…", "Говорите или пишите…") : working ? tr("Correct me as I go…", "Поправьте на ходу…") : tr("Ask Tishka…", "Спросите Тишку…")
     }
 
     var body: some View {
@@ -125,7 +126,7 @@ struct ChatInvite: View {
                     .font(.island(13)).foregroundStyle(ink.secondary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                KeyCap("⌥"); KeyCap("⇧"); KeyCap(tr("Space", "Пробел"))
+                ForEach(ctx.hints.chat.caps, id: \.self) { KeyCap($0) }
             }
             .padding(.leading, 12).padding(.trailing, 8)
             .frame(height: Dim.control)
@@ -149,7 +150,7 @@ struct ChatField: View {
     var body: some View {
         Group {
             if ctx.live {
-                TypingField(draft: ctx.draft, prompt: prompt, waits: waits, ink: ink, onEdit: edit, onReturn: send) { ctx.send(.closeChat) }
+                TypingField(draft: ctx.draft, prompt: prompt, waits: waits, ink: ink, onEdit: edit, onReturn: send) { ctx.send(.escape) }
             } else {
                 Text(verbatim: prompt).foregroundStyle(ink.tertiary).frame(maxWidth: .infinity, alignment: .leading)
             }

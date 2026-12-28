@@ -5,7 +5,13 @@ import Testing
 /// docs/DESIGN.md, "Reveal, tiles, chat": the chat's coming and going.
 @Suite @MainActor
 struct IslandChatTests {
-    private static let openOrClosed: (IslandSnapshot) -> String = { $0.chat == nil ? "closed" : "open" }
+    /// A field that only stays, with nothing in it, counts as closed.
+    private static let openOrClosed: (IslandSnapshot) -> String = {
+        var empty = ChatSnapshot()
+        empty.typing = true
+        empty.stopped = $0.chat?.stopped == true
+        return $0.chat == nil || $0.chat == empty ? "closed" : "open"
+    }
 
     /// A chat opened by a click on the bar, with one question asked and answered by second 2.
     private func answered() -> IslandRig {
@@ -30,13 +36,13 @@ struct IslandChatTests {
         expected.typing = true
         #expect(rig.snapshot.chat == expected)
         #expect(rig.snapshot.isOpen)
-        #expect(rig.take() == [])
+        #expect(rig.take() == [.session(true)])
 
         rig.rest()
         #expect(rig.snapshot.chat != nil, "nothing folds a chat that is waiting to be typed in")
         rig.handle(.tapBar)
         #expect(rig.snapshot.chat == nil)
-        #expect(rig.take() == [.cancelVoice])
+        #expect(rig.take() == [.cancelVoice, .session(false)])
     }
 
     @Test func aReplyFoldsHalfAMinuteAfterItEnded() {
@@ -46,11 +52,67 @@ struct IslandChatTests {
         expected.reply = "Standup in 5 minutes."
         expected.typing = true
         #expect(rig.snapshot.chat == expected)
-        #expect(rig.take() == [.sendChat("What's next?")], "trimmed, sent once, and no chime for his own reply")
+        #expect(rig.take() == [.session(true), .sendChat("What's next?")], "trimmed, sent once, and no chime for his own reply")
 
         rig.to(40)
         #expect(rig.diary == ["0.0 closed", "0.0 open", "32.0 closed"])
         #expect(rig.take() == [])
+    }
+
+    // MARK: - It stays
+
+    /// Opened to write in, it is there for the next thing until the user closes it.
+    @Test func whatWasOpenedToWriteInStaysAsAnEmptyField() {
+        let rig = answered()
+        rig.rest()
+        var empty = ChatSnapshot()
+        empty.typing = true
+        #expect(rig.snapshot.chat == empty)
+        rig.act { $0.chatNotice("I didn't catch that.") }
+        rig.rest()
+        #expect(rig.snapshot.chat == empty)
+        rig.take()
+        rig.handle(.closeChat)
+        #expect(rig.snapshot.chat == nil && rig.take() == [.cancelVoice, .session(false)])
+        rig.act { $0.chatHeard("What's next?"); $0.chatReplyBegan(); $0.chatReply(appending: "Standup."); $0.chatReplyEnded() }
+        rig.rest()
+        #expect(rig.snapshot.chat == nil, "a question by voice alone keeps nothing open")
+    }
+
+    /// An arrow on the screen: he makes way for it and is there again, without taking the keyboard from the app in front.
+    @Test func itComesBackAfterAnArrowWithoutTheKeyboard() {
+        let rig = answered()
+        rig.act { $0.setPointing(true) }
+        #expect(rig.snapshot.chat == nil)
+        rig.to(60)
+        rig.take()
+        rig.act { $0.setPointing(false) }
+        #expect(rig.snapshot.chat?.typing == false)
+        rig.rest()
+        #expect(rig.snapshot.chat == ChatSnapshot() && rig.take() == [], "one session, all along")
+        rig.handle(.tapBar)
+        #expect(rig.snapshot.chat?.typing == true && rig.take() == [])
+    }
+
+    @Test func anEmptyFieldKeepsNoLineBack() {
+        let rig = IslandRig()
+        rig.act { $0.openChat(typing: true) }
+        rig.post(IslandEvent(text: "Drink some water"))
+        #expect(rig.snapshot.line?.text == "Drink some water")
+        rig.handle(.typing(true))
+        rig.post(IslandEvent(text: "Battery low"))
+        #expect(rig.snapshot.line == nil, "not into what the user is writing")
+    }
+
+    /// Esc twice stops his hands, and the first of the two must not close the chat on the way.
+    @Test func escClosesItButNotOverHisWork() {
+        let rig = IslandRig()
+        rig.act { $0.openChat(typing: true); $0.setWork(WorkStatus(doing: "Opening Notes", task: "a note", step: 1)) }
+        rig.handle(.escape)
+        #expect(rig.snapshot.chat != nil)
+        rig.act { $0.setWork(nil) }
+        rig.handle(.escape)
+        #expect(rig.snapshot.chat == nil)
     }
 
     @Test func aNewQuestionClearsTheLastAnswerOnceTheBrainHasTakenIt() {
@@ -145,7 +207,7 @@ struct IslandChatTests {
         rig.act { $0.chatListening(false) }
         rig.rest()
         #expect(rig.snapshot.chat?.typing == true, "there is a text field to come back to")
-        #expect(rig.take() == [.talk])
+        #expect(rig.take() == [.session(true), .talk])
     }
 
     @Test func aReplyStaysWhileThePointerIsOnTheIsland() {
@@ -253,7 +315,7 @@ struct IslandChatTests {
         rig.handle(.typing(true))
         rig.act { $0.chatListening(true) }
         rig.handle(.typing(false))
-        #expect(rig.take() == [], "emptying the field to talk instead is not typing")
+        #expect(rig.take() == [.session(true)], "emptying the field to talk instead is not typing")
         #expect(rig.snapshot.chat?.listening == true)
         rig.handle(.typing(true))
         #expect(rig.take() == [.cancelVoice])
@@ -329,7 +391,7 @@ struct IslandChatTests {
         rig.handle(.tapBar)
         rig.act { $0.chatReplyBegan(); $0.chatReply(appending: "A long answer") }
         rig.handle(.closeChat)
-        #expect(rig.take() == [.cancelVoice])
+        #expect(rig.take() == [.session(true), .cancelVoice, .session(false)])
         #expect(rig.snapshot.chat == nil)
 
         let stirred = rig.island.stirredAt

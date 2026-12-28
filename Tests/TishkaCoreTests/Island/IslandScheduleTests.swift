@@ -132,7 +132,9 @@ struct IslandScheduleTests {
         #expect(snapshot.question == nil || snapshot.waitingCount > 0, sourceLocation: location)
         let above = snapshot.question?.session ?? (snapshot.work == nil ? "" : SessionID.hands)
         #expect(!snapshot.tiles.contains { $0.id == above }, "said once", sourceLocation: location)
-        if snapshot.question != nil || snapshot.work != nil || snapshot.chat != nil {
+        // An empty field that only stays is no card.
+        let says = snapshot.chat.map { $0.heard?.isEmpty == false || $0.notice?.isEmpty == false || !$0.reply.isEmpty || $0.replying || $0.listening } ?? false
+        if snapshot.question != nil || snapshot.work != nil || says {
             #expect(snapshot.line == nil || snapshot.line?.kind == .dictating, "nothing is said under an open card", sourceLocation: location)
         }
     }

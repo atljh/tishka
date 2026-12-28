@@ -224,8 +224,15 @@ beside him but the microphone's dot while it is open: how many sessions there ar
   counted: the same words would stand there twice **[ours]**. `openTile`: a session is marked seen and focused (a PR tile
   opens the PR); a meeting opens its link; music toggles play; "Held back" shows what was held, then goes. `dismissTile`
   removes a session (it returns with its next event) or hides a card until it changes.
-- `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, or Esc,
-  closes it. `talk` is the microphone button. A reply folds 30 s after it ends unless the pointer is on the
+- `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, the chevron, or
+  Esc, closes it. Until then it stays, as in Skydive **[ours]**: when there is nothing more to read, only the empty field is
+  left, and that is no open card, so lines, nudges and what the sessions say show as if it were not there. While he points
+  at something it makes way, and comes back without the keyboard, which is in the app the user is in. While his hands work
+  Esc does not close it: pressed twice it stops them, and the first of the two must not take the chat away. A chat that
+  was opened by voice alone folds as a whole. `switchVoice` (⌘D in the field, and nowhere else: in other apps it is theirs)
+  switches hands-free listening. What it has switched on ends when the chat is closed, and begins with it the next time
+  (`Settings.chatListens`), if nobody has to be asked for a permission; what ⇧⌘Space has switched on is left alone.
+  `talk` is the microphone button. A reply folds 30 s after it ends unless the pointer is on the
   island, the user is typing, or he is still reading it aloud (`setSpeaking`: the 30 s count from the last word, whether
   or not the voice listens again). **[ours]** A chat closed in the middle of a reply does not lose it: he goes on out
   of sight, says "The answer is ready", and it is there when the chat is opened again. **[ours]** While he answers, the
@@ -334,6 +341,14 @@ On macOS 27 the menu of the app in front, too, gives the keyboard back to the ch
 next would stand there. So, from the moment the panel gets the keyboard until it lets go of it, and at no other time, a
 global monitor tells it that the user has clicked in another app, and it lets go at the click. Measured with real keys:
 five ways to lose every one of them on 27.0.1 and four on 26.7.3 and 15.8.3, and none lost since in 27 cases on each.
+
+The key for the chat is ⌃Space, as in Skydive, and ⌥⇧Space as well **[ours]**: with the keyboard in the field it closes the
+chat, otherwise it brings the keyboard there. With two input sources macOS switches between them with ⌃Space, and
+does not refuse the key to an app that asks for it. Not to come up with every change of language, he asks macOS first
+(`CopySymbolicHotKeys`) and takes the key only while it is free; the menu says why, and the field names the key that works.
+He looks again whenever System Settings loses the front, and when his menu opens. Whoever would rather have ⌘Space takes it
+from Spotlight and sets `chatKey` to "command" in `settings.json`. He never takes it by himself, because where Spotlight does
+not have it another launcher mostly does.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times

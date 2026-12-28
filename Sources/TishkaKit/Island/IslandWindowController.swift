@@ -74,7 +74,8 @@ public final class IslandWindowController {
         panel.contentView = content
         panel.title = AppInfo.name
         panel.onSecondaryClick = { [weak island] in island?.handle(.menu) }
-        panel.onCancel = { [weak island] in island?.handle(.closeChat) }
+        panel.onCancel = { [weak island] in island?.handle(.escape) }
+        panel.onSwitchVoice = { [weak island] in island?.handle(.switchVoice) }
         panel.onClickElsewhere = { [weak self] in self?.releaseKeyboard() }
 
         refresh()

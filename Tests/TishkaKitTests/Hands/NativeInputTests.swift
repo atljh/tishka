@@ -57,7 +57,7 @@ extension CGEvent {
     /// By the keys it takes on this keyboard: one of them turns the microphone on for every app.
     @Test func hisOwnShortcutsAreTheUsersToPress() async throws {
         let layout = KeyLayout(current: ["m": .init(code: UInt16(HotKey.micMute.keyCode)), "t": .init(code: 17)])
-        for own in [HotKey.handsFree, .chat, .micMute] {
+        for own in [HotKey.handsFree, .chat, .chatToo, .micMute] {
             let combo = KeyCombo(modifiers: own.modifiers, key: own == .micMute ? "m" : "space")
             await #expect(throws: HandsError.self, "\(combo)") { try await sink.input(layout: layout).key(combo, repeats: 1) }
             await #expect(throws: HandsError.self, "\(combo)") { try await sink.input(layout: layout).hold(combo, seconds: 1) }

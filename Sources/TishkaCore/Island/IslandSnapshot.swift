@@ -208,8 +208,12 @@ public enum IslandAction: Sendable, Equatable {
     case typing(Bool)
     /// The chat's mic button: ask one question by voice (or, while recording, send it now).
     case talk
-    /// Tuck the chat away (its chevron, or Esc in the field).
+    /// Tuck the chat away (its chevron).
     case closeChat
+    /// Esc, while the chat has the keyboard: tuck it away too, but not over the work of his hands.
+    case escape
+    /// ⌘D in the chat: listen without hands, or write.
+    case switchVoice
     /// A click on the orange dot.
     case stopHandsFree
     /// A right-click anywhere on the island.

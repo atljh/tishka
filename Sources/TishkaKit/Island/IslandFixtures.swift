@@ -181,6 +181,10 @@ public enum IslandFixtures {
                 $0.chat = chat
             },
             make("chat-typing") { $0.chat = { var chat = ChatSnapshot(); chat.typing = true; return chat }() },
+            make("chat-resting", mood: .needsYou) {
+                $0.chat = { var chat = ChatSnapshot(); chat.typing = true; return chat }()
+                $0.line = StatusLine(kind: .lasting, icon: .exclamation, tint: .attention, text: t("Needs you · api", "Ждёт вас · api"))
+            },
             make("chat-listening", mood: .listening, level: 0.6) { $0.chat = { var chat = ChatSnapshot(); chat.listening = true; return chat }() },
             make("chat-replying", mood: .working) {
                 var chat = ChatSnapshot()

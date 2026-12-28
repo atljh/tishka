@@ -63,10 +63,15 @@ import Testing
     }
 
     @Test func aHotKeyTheSystemRefusedIsExplainedInsteadOfShown() {
-        let menu = F.menu { $0.refusedHotKeys = [.handsFree, .chat, .micMute] }
+        let menu = F.menu { $0.refusedHotKeys = [.handsFree, .chat, .chatToo, .micMute] }
         #expect(menu.row(.toggleHandsFree)?.hotKey == nil)
         #expect(menu.row(.toggleHandsFree)?.sublabel?.contains("⇧⌘Space") == true)
         #expect(menu.row(.openChat)?.hotKey == nil && menu.row(.openChat)?.sublabel?.contains("⌥⇧Space") == true)
+        // Where macOS switches the input source with the first one, there is the second.
+        let other = F.menu { $0.refusedHotKeys = [.chat] }.row(.openChat)
+        #expect(other?.hotKey == .chatToo && other?.sublabel?.contains("⌃Space") == true && F.menu().row(.openChat)?.sublabel == nil)
+        #expect(F.menu { $0.settings.chatKey = "command" }.row(.openChat)?.hotKey == .chatCommand)
+        #expect(F.menu { $0.settings.chatKey = "command"; $0.refusedHotKeys = [.chatCommand] }.row(.openChat)?.hotKey == .chatToo)
         #expect(menu.row(.toggleMic)?.hotKey == nil)
         #expect(menu.row(.toggleMic)?.sublabel?.contains("⌥⇧M") == true)
     }
