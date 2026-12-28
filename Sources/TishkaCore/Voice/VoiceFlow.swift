@@ -122,6 +122,12 @@ import Foundation
     /// Why the last hold could not become a dictation, until one can.
     var refused: VoiceProblem?
     var typing: Task<Void, Never>?
+    /// When the dictation key was last tapped, by the key event's time stamp. nil: the next tap is a first one.
+    var lastTap: TimeInterval?
+    /// Dictations that are over and not typed yet.
+    var untyped: [UUID: any TranscriptSession] = [:]
+    /// Esc is ours.
+    var holdsEscape = false
     var lastTyped: (text: String, app: String?, at: Date)?
 
     private var jobs: [Int: Task<Void, Never>] = [:]
@@ -163,6 +169,8 @@ import Foundation
     /// Nobody is at the Mac any more: it is locked, dark, asleep, or another user's. He lets go of
     /// the microphone and falls silent, and nothing of it starts again by itself.
     public func leave() {
+        // The screen goes dark over a long dictation too, because no hand is at the Mac: what was said is not lost.
+        if hold?.latched == true, let current = recording, current.owner == .dictation { dictationEnded(current) }
         endHold()
         setHandsFree(false)
         cancel()

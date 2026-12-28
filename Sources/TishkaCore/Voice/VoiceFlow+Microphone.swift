@@ -49,6 +49,11 @@ extension VoiceFlow {
             self.reading = reading
             effects.setSpeaking(reading)
         }
+        let escape = hold?.stage == .dictating || !untyped.isEmpty
+        if escape != holdsEscape {
+            holdsEscape = escape
+            effects.holdEscape(escape)
+        }
         let next = nextDeadline
         if next != scheduled {
             scheduled = next
@@ -126,9 +131,8 @@ extension VoiceFlow {
         let step = current.take.feed(samples, rms: rms)
         if !step.transcribe.isEmpty {
             if current.session == nil {
-                var onPartial: (@MainActor @Sendable (String) -> Void)?
-                if current.owner != .dictation { onPartial = { [weak self, id = current.id] text in self?.partial(text, of: id) } }
-                current.session = effects.transcribe(onPartial)
+                let id = current.id, dictation = current.owner == .dictation
+                current.session = effects.transcribe { [weak self] text in dictation ? self?.dictated(text, of: id) : self?.partial(text, of: id) }
             }
             for frame in step.transcribe { current.session?.feed(frame) }
         }
@@ -136,15 +140,29 @@ extension VoiceFlow {
         if current.asked, !current.take.spoke, current.take.endpointer.quiet >= Endpointer.silenceMs { current.asked = effects.confirmPending() }
         recording = current
         tell(level: step.level)
-        guard step.ended else { return }
+        let wordless = current.owner == .dictation && hold?.latched == true
+            && effects.now().timeIntervalSince(hold?.wordsAt ?? effects.now()) >= Dictation.wordless
+        guard step.ended || wordless else { return }
         switch current.owner {
         case .question: questionEnded(current, sendNow: false)
         case .handsFree: handsFreeEnded(current)
-        case .dictation:   // a minute of it, and the key is still down
+        case .dictation:   // as long as one can be, and the key is still down; or nobody talks any more
             dictationEnded(current)
             holdIsOver()
             reconcile()
         }
+    }
+
+    /// The recogniser has read this much of a dictation that is still going on. It is shown, and that is all: it is meant
+    /// for the caret, so nothing in it is a command, or an answer to his hands.
+    private func dictated(_ text: String, of id: UUID) {
+        guard let current = recording, current.id == id, let hold else { return }
+        let words = NoiseFilter.words(text)
+        if words != current.words {
+            recording?.words = words
+            self.hold?.wordsAt = effects.now()
+        }
+        effects.dictated(text, hold.latched)
     }
 
     /// The recogniser has read this much of a recording that is still going on.

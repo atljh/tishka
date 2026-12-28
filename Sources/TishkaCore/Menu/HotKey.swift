@@ -21,6 +21,8 @@ public struct HotKey: Sendable, Hashable {
     public static let allowKeypad = HotKey(.keypadEnter, .command)
     /// ⌘⎋: Cancel. Held only while a confirm is armed.
     public static let cancel = HotKey(.escape, .command)
+    /// ⎋: drop the dictation. Held only until it is typed.
+    public static let dropDictation = HotKey(.escape, [])
     /// ⌘Q on the Quit row. A menu key: it works while the menu is open and is never registered system-wide.
     public static let quit = HotKey(.q, .command)
 

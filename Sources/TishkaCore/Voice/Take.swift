@@ -8,7 +8,7 @@ public struct Take<Frame> {
     public enum Mode: Sendable {
         /// Ends by itself: a pause after speech, or nothing said at all.
         case auto
-        /// Ends when its owner says so (a key is being held); a pause means nothing.
+        /// Ends when its owner says so (a dictation), or after `Dictation.longest`; a pause means nothing.
         case held
     }
 
@@ -62,7 +62,7 @@ public struct Take<Frame> {
     /// The next frame, with its loudness.
     public mutating func feed(_ frame: Frame, rms: Double) -> Step {
         let decision = endpointer.feed(rms: rms)
-        var step = Step(level: Endpointer.level(rms: rms), transcribe: [frame], ended: mode == .auto ? decision.done : endpointer.full)
+        var step = Step(level: Endpointer.level(rms: rms), transcribe: [frame], ended: mode == .auto ? decision.done : endpointer.total >= Dictation.longest * 1000)
         if tail {
             step.transcribe = []
             step.ended = false

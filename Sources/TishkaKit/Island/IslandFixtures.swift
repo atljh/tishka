@@ -95,6 +95,24 @@ public enum IslandFixtures {
                 $0.line = StatusLine(kind: .dictating, icon: .mic, tint: .listening, text: t("Dictating", "Диктовка"), meta: "0:07")
                 $0.mic = true
             },
+            make("dictating-words", mood: .listening, level: 0.7) {
+                $0.line = StatusLine(kind: .dictating, icon: .mic, tint: .listening, text: t("Dictating", "Диктовка"), meta: "0:04")
+                $0.mic = true
+                $0.dictation = DictationSnapshot(text: t("Hi, I looked at the draft", "Привет, посмотрел черновик"), stays: false)
+            },
+            make("dictating-tapped", mood: .listening, level: 0.2) {
+                $0.line = StatusLine(kind: .dictating, icon: .mic, tint: .listening, text: t("Dictating", "Диктовка"), meta: "0:00")
+                $0.mic = true
+                $0.dictation = DictationSnapshot(text: "", stays: true)
+            },
+            make("dictating-long", mood: .listening, level: 0.7) {
+                $0.line = StatusLine(kind: .dictating, icon: .mic, tint: .listening, text: t("Dictating", "Диктовка"), meta: "2:41")
+                $0.mic = true
+                $0.dictation = DictationSnapshot(text: t(
+                    "Hi, I looked at the draft and I like where it is going, but the second part repeats the first one almost word for word, so let us cut it down to a paragraph, move the numbers into a table and send it to everyone on Friday",
+                    "Привет, посмотрел черновик, и мне нравится, куда он движется, но вторая часть почти слово в слово повторяет первую, поэтому давай сократим её до абзаца, перенесём цифры в таблицу и в пятницу разошлём всем"),
+                    stays: true)
+            },
             make("hands-free", mood: .listening, level: 0.4) { $0.mic = true; $0.handsFree = true },
             make("question-folded", mood: .needsYou) {
                 $0.line = StatusLine(kind: .lasting, icon: .exclamation, tint: .attention, text: t("Needs you · api", "Ждёт вас · api"))

@@ -5,10 +5,10 @@ extension MenuBuilder {
     var dictationMenu: MenuItem {
         let on = settings.dictation, rightOption = settings.dictationKey == "rightOption"
         let hint = !on ? tr("Off", "Выключена")
-            : rightOption ? tr("Hold right Option anywhere", "Удерживайте правый Option в любом приложении")
-            : tr("Hold fn anywhere", "Удерживайте fn в любом приложении")
+            : rightOption ? tr("Hold right Option anywhere, or press it twice", "Удерживайте правый Option где угодно или нажмите дважды")
+            : tr("Hold fn anywhere, or press it twice", "Удерживайте fn где угодно или нажмите дважды")
         return MenuItem(tr("Dictation", "Диктовка"), sublabel: hint, children: [
-            tick(tr("Dictate while a key is held", "Диктовать, пока удерживается клавиша"), .dictation),
+            tick(tr("Dictate with a key", "Диктовать по клавише"), .dictation),
             radio("fn", .dictationKey("fn"), checked: !rightOption, enabled: on),
             radio(tr("Right Option", "Правый Option"), .dictationKey("rightOption"), checked: rightOption,
                   sublabel: tr("For a Mac where fn switches the keyboard language", "Если fn на этом Mac переключает раскладку"), enabled: on),

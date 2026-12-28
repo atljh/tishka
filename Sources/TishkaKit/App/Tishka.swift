@@ -100,6 +100,11 @@ import TishkaCore
             guard let command = MusicCommand(rawValue: $0) else { return nil }
             return await ambient.music(command, of: $1)?.name
         }
+        // Held, not watched: the app in front must not get it as well. In a terminal it would stop Claude Code.
+        voice.holdEscape = { [unowned self] on in
+            guard on else { return hotKeys.unregister(.dropDictation) }
+            hotKeys.register(.dropDictation, exclusive: true) { [unowned self] in voice.cancelDictation() }
+        }
         mic.onChange = { [unowned self] in island.post(mic.state.event) }
         // Timers do not count the time asleep, and go off when they were to by the clock of that time.
         for (center, name) in [(NSWorkspace.shared.notificationCenter, NSWorkspace.didWakeNotification), (.default, .NSSystemClockDidChange)] {
