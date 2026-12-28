@@ -17,7 +17,7 @@ import TishkaCore
     private let router: LLMRouter
     private let brain: Brain
     let hands: Hands
-    private let voice: Voice
+    let voice: Voice
     private let server: EventServer
     private let hotKeys: HotKeys
     private let chimes = Chimes()
@@ -102,8 +102,9 @@ import TishkaCore
         }
         // Held, not watched: the app in front must not get it as well. In a terminal it would stop Claude Code.
         voice.holdEscape = { [unowned self] on in
-            guard on else { return hotKeys.unregister(.dropDictation) }
-            hotKeys.register(.dropDictation, exclusive: true) { [unowned self] in voice.cancelDictation() }
+            for key in HotKey.dropDictation {
+                if on { hotKeys.register(key, exclusive: true) { [unowned self] in voice.cancelDictation() } } else { hotKeys.unregister(key) }
+            }
         }
         mic.onChange = { [unowned self] in island.post(mic.state.event) }
         // Timers do not count the time asleep, and go off when they were to by the clock of that time.

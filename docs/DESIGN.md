@@ -521,7 +521,8 @@ them, those in the background included, by their names.
   opens System Settings, the only place that can change it. If the chat was closed or the Mac locked meanwhile, nothing
   starts. The dictation key never asks: without Accessibility, fn held with the arrows looks just like it.
 - **Dictation.** Hold fn (or right ⌥); or tap it twice, and it goes on without the key until the next press of it. One tap
-  would not do: with fn it switches the input source, and he cannot keep that from happening. The words show under the bar
+  would not do: with fn it switches the input source, and he cannot keep that from happening. Where the user has set the
+  Mac's own dictation to two presses of the same key, both start; right ⌥ is the way out. The words show under the bar
   as they are read, and nothing else is done with them: they are for the caret, no command and no answer to his hands. Ten
   minutes at most; without the key it also ends after a minute without a new word (a fan is loud, but says none), and when
   the screen goes dark, and what was said is typed. Esc drops it, also while it is being read or tidied. The key is held as
