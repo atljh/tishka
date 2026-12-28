@@ -14,11 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-latest, xcode-27]
+        machine: [xcode-27]
         # The parts of live/run.py to run, by the names of their functions; with "" it is all of them, the probes and the films as well.
         # "old": only how fast he was before he could do anything by himself.
         # "ask": only live/ax.swift, which asks other apps what they say of themselves.
-        parts: ["speed", "by_name on_pages hangs"]
+        parts: ["before and after"]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 75
     env:
@@ -36,8 +36,14 @@ jobs:
         run: git rm -rfq Sources && git checkout 3a15455 -- Sources Package.swift scripts && echo LIVE_OLD=1 >> "$GITHUB_ENV"
       - name: Let the drop and the ring be filmed, him say what the system tells him, and the script judge
         run: live/patch.sh
+      - name: Both, as he was and as he is
+        if: matrix.parts == 'before and after'
+        run: |
+          scripts/build-app.sh && mv dist/Tishka.app /tmp/live/after.app
+          git checkout -fq -- Sources && git rm -rfq Sources && git checkout e7f566b -- Sources && live/patch.sh > /dev/null
+          scripts/build-app.sh && cp -R dist/Tishka.app /tmp/live/before.app
       - run: scripts/build-app.sh
-        if: ${{ !startsWith(matrix.parts, 'ask') }}
+        if: ${{ !startsWith(matrix.parts, 'ask') && matrix.parts != 'before and after' }}
       - run: xcrun vtool -show-build "$LIVE_APP/Contents/MacOS/tishka" || true   # which SDK: the system may treat him by it
       - name: Tools
         id: tools
@@ -89,16 +95,31 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         run: python3 live/probes.py
+      - name: Limits
+        if: matrix.parts == 'before and after'
+        run: |
+          for tool in flash limits; do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift & done; wait
+          /tmp/live/flash > /dev/null & flash=$!; sleep 3; /tmp/live/limits $flash | tee "$LIVE_OUT/limits.log"; kill $flash || true
+      - name: Before and after
+        if: matrix.parts == 'before and after'
+        timeout-minutes: 30
+        run: |
+          failed=0
+          for turn in before-1 after-1 before-2 after-2; do
+            mkdir -p "$LIVE_OUT/$turn"
+            LIVE_OUT="$LIVE_OUT/$turn" LIVE_APP="/tmp/live/${turn%-*}.app" python3 live/run.py speed > "$LIVE_OUT/$turn/all.log" 2>&1 || failed=1
+            echo "== $turn"; grep -E "MEASURED|FAIL" "$LIVE_OUT/$turn/all.log" || true
+          done
+          python3 live/laps.py "$LIVE_OUT/after-1/app.log"; python3 live/laps.py "$LIVE_OUT/after-2/app.log"
+          exit $failed
       - name: Checks
-        if: ${{ !startsWith(matrix.parts, 'ask') }}
+        if: ${{ !startsWith(matrix.parts, 'ask') && matrix.parts != 'before and after' }}
         timeout-minutes: 30
         run: python3 live/run.py $PARTS
       - name: Films
         if: ${{ !cancelled() && env.PARTS == '' && steps.tools.outcome == 'success' }}
         timeout-minutes: 16
         run: python3 live/film.py
-      - run: python3 live/laps.py "$LIVE_OUT/app.log"
-        if: ${{ !cancelled() }}
       - run: cp ~/Library/Logs/DiagnosticReports/tishka* "$LIVE_OUT/" 2>/dev/null || true
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v7
