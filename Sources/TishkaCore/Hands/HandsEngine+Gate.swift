@@ -129,7 +129,7 @@ extension HandsEngine {
         switch action {
         case .pressElement(let id), .typeInto(let id, _, _):
             guard var now = await desktop.inspect(element: id) else { throw HandsError("#\(id) is not there any more; look again first") }
-            // Once in some five thousand presses an app that is busy leaves out the name it has just told him.
+            // Once in some thousands of presses an app leaves out the name it has just told him.
             if now.name == nil, element(of: action, run)?.name != nil {
                 try await until(pauses.hover) {
                     if let again = await self.desktop.inspect(element: id) { now = again }

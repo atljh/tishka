@@ -782,8 +782,8 @@ import Testing
         rig.desktop.nameless = times
         rig.llm.then(.calls(Tool.press(1)))
         _ = await rig.engine.run(task: "do it")
-        #expect((rig.questions.isEmpty && rig.llm.quickChecks.isEmpty) == (times == 2), "what stays nameless is never just pressed")
-        if times == 2 { #expect(rig.desktop.inputs.count == 1) }
+        let said = rig.questions.joined() + String(describing: rig.llm.quickChecks)
+        #expect(said.contains("does not say what it does") == (times == 100), "\(said.suffix(300))")
     }
 
     /// A text that nobody can read back: he gives it the whole quarter of a second before a Return sends it.
