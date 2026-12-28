@@ -164,7 +164,7 @@ that is what the pause is for.
 
 ## Open
 
-- **A button read without its name**, and after that the limit of a press: see the first entry.
+- **A button read without its name**, and after that the limit of a press: see "before and after on one Mac".
 - **The step of a model**: 400 ms from press to press with a model that needs 15. 250 of them are the fixed wait before the
   next look (`HandsPauses.settle`). To look sooner may show the model a screen that is not finished, and one wrong step
   costs more than many of these waits save.
