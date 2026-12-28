@@ -112,12 +112,17 @@ public final class Brain: ChatPort {
     // MARK: A turn
 
     private func answer(_ words: String, _ reply: Reply) async {
-        if let early, early.words != NoiseFilter.words(words) { dropEarly() }
-        defer { dropEarly() }
+        if let early, case let said = NoiseFilter.words(words), early.words != said {
+            dropEarly("asked after \(early.words.count) words of \(said.count), \(zip(early.words, said).prefix { $0 == $1 }.count) of them the same")
+        }
+        defer { dropEarly("not needed") }
+        let start = clock()
+        func since() -> Int { Int((clock().timeIntervalSince(start) * 1000).rounded()) }
         if let hands {
             handsAtWork = true
             let answer = await hands.instant(words)
             handsAtWork = false
+            Log.info("chat: \(answer == nil ? "no command" : "a command"), known after \(since()) ms")
             if let answer {
                 if answer.isSeen {
                     surface.append(answer.text)
@@ -140,6 +145,7 @@ public final class Brain: ChatPort {
         do {
             if let hands, !turn.tools.isEmpty, abilities.provider != .local, case let chess = ChessRequest(words, sure: true),
                case let shows = chess == .show || chess == nil && InstantCommand.isForShowing(words, me: turn.me), shows || chess != nil ? true : await isForHands(words, me: turn.me, hands) {
+                Log.info("chat: straight to his hands after \(since()) ms")
                 if let next = try await straight(to: hands, shows: shows, turn, llm, reply) { await answer(next, reply) }
                 return
             }
@@ -197,7 +203,7 @@ public final class Brain: ChatPort {
             if own { return await hands?.early(words, before: lately) ?? () }
             guard !InstantCommand.isCommand(words) else { return }
             let request = request(next, memory.history + [.user(next.user)], round: 1), (pieces, feed) = AsyncStream<String>.makeStream()
-            dropEarly()
+            dropEarly("the sentence went on")
             Log.info("chat: early question asked")
             early = Early(words: NoiseFilter.words(words), asked: clock(), request: request, pieces: pieces, reply: Task {
                 defer { feed.finish() }
@@ -213,7 +219,7 @@ public final class Brain: ChatPort {
         same.messages = request.messages
         guard early.words == NoiseFilter.words(turn.words), same == request, early.request.messages.dropLast() == request.messages.dropLast(),
               0..<Brain.earlySeconds ~= clock().timeIntervalSince(early.asked) else {
-            dropEarly()
+            dropEarly(same == request ? "too old, or something was said since" : "he would be told something else now")
             return nil
         }
         self.early = nil
@@ -221,11 +227,11 @@ public final class Brain: ChatPort {
         return early
     }
 
-    private func dropEarly() {
+    private func dropEarly(_ why: String) {
         guard let early else { return }
         self.early = nil
         early.reply.cancel()
-        Log.info("chat: early question dropped")
+        Log.info("chat: early question dropped, \(why)")
     }
 
     /// One provider, with its model and address, for the whole turn, and what it is told.
@@ -314,7 +320,7 @@ public final class Brain: ChatPort {
             func ask(_ early: Early? = nil) async throws -> LLMReply {
                 turn.streams ? try await streamed(request, llm, reply, early) : try await llm.complete(request)
             }
-            let answer: LLMReply
+            let answer: LLMReply, asked = clock()
             do {
                 answer = try await ask(early)
             } catch let error as LLMError where error.provider == .local && error.status == 400 && round == 1 && !memory.history.isEmpty {
@@ -331,6 +337,7 @@ public final class Brain: ChatPort {
             if answer.stop == .refusal { throw Refused() }
             // Its tools' shape was never met. Asking again can help: the hands' next step does, here the user decides.
             if answer.stop == .misshapen { throw LLMError.misshapen(.claude) }
+            Log.info("chat: round \(round) took \(Int((clock().timeIntervalSince(asked) * 1000).rounded())) ms")
             let calls = round < Brain.rounds && answer.stop == .toolUse ? answer.turn.toolCalls : []
             let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
 

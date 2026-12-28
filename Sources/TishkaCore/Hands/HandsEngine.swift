@@ -380,6 +380,8 @@ import CoreGraphics
     var deadline: Date
     /// When it came, for the log; until he has done the first thing for it.
     var began: Date?
+    /// How it looked before what he did last, when a wait follows that.
+    var unwaited: HandsSight?
     /// One provider, with its model and address, from the first step to the last.
     var llm: any LLMClient
     /// Whether its fast model may let a thing through that the rules cannot judge.

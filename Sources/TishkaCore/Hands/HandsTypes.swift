@@ -50,6 +50,8 @@ public enum HandsLimits {
     public static let busyLooks = 2
     /// How long the last thing he did may take to show, before a model has to look whether the task is done.
     public static let showing: TimeInterval = 1
+    /// A model that waits no longer than this waits for the screen, and that has settled once it has changed and kept still this long.
+    public static let settling: TimeInterval = 5, still: TimeInterval = 0.8
     /// How often he looks whether the user has pressed what he shows.
     public static let showPoll: TimeInterval = 0.25
     /// Whoever has written something where he showed them to, and nothing more for this long, may be waiting for him.

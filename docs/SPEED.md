@@ -13,6 +13,33 @@ last press of a run of twelve, so it leaves out how long the first one takes. A 
 compared on one and the same Mac, in turns: before, after, before, after (`before and after` in `live.yml` on `live-clicks`).
 The two tables of 28 December below are from before that rule, each column from another run.
 
+## 28 December 2026: a wait ends when the screen has settled
+
+From the user's own log, two tasks by voice in Russian (macOS 27.3, Claude), in seconds:
+
+| | 16:13 | 16:14 |
+|---|---|---|
+| from the text to the start of his hands | about 3 | about 1 |
+| the model, all steps | 2.3 + 1.0 + 4.5 + the last | 4.3 + 1.5 + the last |
+| waits that the model asked for | about 3 | about 3 and 4 |
+| one action that took 2 to 3 s by itself | the first press | Return after 66 characters |
+| the whole task | 24.1 | 18.3 |
+
+**The wait.** The tool said "wait for the screen to settle" and slept for as long as the model had guessed. Now that is the most
+(up to 5 s): he goes on once the screen has changed since his last action and kept still for 0.8 s. Not measured on a real page yet.
+
+**The first question, asked early, was dropped 10 times of 10** in those tasks. Nine sentences in Russian by a synthetic voice, read by the
+same recogniser in real time: the last word comes up to 0.6 s after it was said, so after 0.3 s of quiet he sometimes asked with a sentence
+that had no end. Now no other word may have come for 0.2 s, and he may ask three times. In a simulation over those nine that takes 11 questions
+in place of 12 and all nine are of use, but so they were before: why the *second* question was dropped as well is **not explained**. The log now
+says why, in numbers and never in words.
+
+**The way through the chat.** "Open YouTube in Chrome and find …", "pause the video" and the like go straight to his hands, in Russian too.
+
+**What the log says now:** when it was known that a sentence is no command, how long each round of the chat took, when his hands got it, how
+long the fast model took to check an action, and when the first action was really done. The line before, "first action within", counted
+the whole first reply with its waits: do not compare with it.
+
 ## 28 December 2026: he asks before you have finished
 
 His own share of what Skydive does: not a live model, but the first question goes out while the sentence is still being ended.
@@ -32,7 +59,7 @@ one before it, dropped or not (`aDroppedLookIsOverBeforeTheNextBegins`).
 **What it costs.** Each dropped question is paid for, two at most in a sentence.
 
 **What the log says now**, for the two questions that were left open below: the tools of each step by name, for the steps that did
-"1 actions 0 ms"; and once a task `first action within … ms of the task`.
+"1 actions 0 ms"; and once a task `first action done … ms into the task`.
 
 **Not changed, because nothing here can tell whether it would do harm:** the wording that has him write a plan first, the effort of the
 first step, and the model. Claude's Haiku 5.5 costs a twentieth of Sonnet 5.6 and may well be quicker; whether it hits what it means

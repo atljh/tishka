@@ -69,7 +69,7 @@ import Testing
                      .calls(("scroll", ["x": 5, "y": 5, "direction": "down", "amount": 3, "modifiers": "", "say": ""])),   // 9: picture
                      .says("Done."))
         async let running = rig.engine.run(task: "look around")
-        await rig.eventually("waiting half a second") { rig.clock.waits.contains(0.5) }
+        await rig.eventually("waiting half a second") { rig.isWaiting }
         rig.clock.advance(by: 0.5)
         _ = await running
 

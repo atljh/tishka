@@ -131,10 +131,10 @@ public enum InstantCommand: Sendable, Equatable {
             + #"|наж(?:ми|ать)|жми|клик(?:ни|нуть)|щ[её]лкн(?:и|уть)|тапни|ткни|(?:на|в)печата(?:й|ть)|прокрути(?:ть)?|пролиста(?:й|ть)|листай|промота(?:й|ть)|перетащи(?:ть)?)(?:те)?\s"#
             + #"|(?:open|type)\s+(?:the|this|that|these|those|an?)\s"#
             + #"|(?:open|launch|close|quit|turn\s+(?:on|off)|enable|disable|введи|ввести"#
-            + #"|(?:откр|закр)(?:ой|ыть)|запуст(?:и|ить)|(?:с|раз)верн(?:и|уть)|(?:включ|выключ|отключ)(?:и|ить))(?:те)?\s+(?:\S+\s+){0,3}?"#
+            + #"|(?:откр|закр)(?:ой|ыть)|запуст(?:и|ить)|(?:с|раз)верн(?:и|уть)|(?:включ|выключ|отключ)(?:и|ить)|зайди|перейди|поставь|останови)(?:те)?\s+(?:\S+\s+){0,3}?"#
             + #"(?:windows?|tabs?|apps?|applications?|programs?|pages?|sites?|websites?|links?|files?|folders?|menus?|settings|documents?|fields?|forms?|wi-?fi|bluetooth|airdrop|vpn"#
-            + #"|(?:dark|light|airplane|full ?screen) mode|night shift|do not disturb|пол[ея]|форм[уые]|не беспокоить"#
-            + #"|(?:окн|вкладк|приложени|программ|страниц|сайт|ссылк|файл|папк|меню|настройк|документ|письм|сообщени|ва[йи]-?фа|блютуз|авиарежим|т[её]мн)\w*)\b)"#)
+            + #"|(?:dark|light|airplane|full ?screen) mode|night shift|do not disturb|пол[ея]|форм[уые]|не беспокоить|хроме?|сафари|(?:google )?chrome|safari|firefox|youtube|ютубе?"#
+            + #"|(?:окн|вкладк|приложени|программ|страниц|сайт|ссылк|файл|папк|меню|настройк|документ|письм|сообщени|видео|ролик|браузер|ва[йи]-?фа|блютуз|авиарежим|т[её]мн)\w*)\b)"#)
 
     /// Whether it asks something, or speaks of what only the chat knows or can do: the coding agents, showing the way, and, if
     /// the file about the user says anything (`me`), what is theirs, their family, and whose name stands in it.
