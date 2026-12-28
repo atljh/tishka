@@ -118,7 +118,8 @@ He is started from that folder, so leave it where it is.
 | **The Mac itself** | "open the Sound settings" · "volume 30" · "dark mode" · "next song" · "lock the screen" · "copy the text on screen" · "what's on port 3000?" |
 | **Several in one sentence** | "open Notes, press Command N and type milk" |
 
-Everything else you say in your own words, and [a model](#who-does-the-thinking) works out the steps: "order what is on my list".
+Everything else you say in your own words, and [a model](#who-does-the-thinking) works out the steps:
+"order what is on my list with the form on the right".
 
 ### Shortcuts
 
@@ -275,7 +276,7 @@ you about more, for he does not trust such a model to tell what is harmless.
   question shows you what he is about to press and where.
 - **Speech is recognised on this Mac.**
 
-<details>
+<details open>
 <summary><b>What goes to the model, and when</b></summary>
 <br>
 
@@ -304,7 +305,7 @@ you about more, for he does not trust such a model to tell what is harmless.
 
 Skydive is closed and thinks with OpenAI's model; Tishka is open and works with the one you choose.
 What Skydive has and he does not: hands on Windows, drawings and notes on the screen, a choice of speeds, and a company that
-tests it.
+tests it. Tishka has nothing to do with OpenAI.
 
 <details>
 <summary><b>Side by side</b></summary>
@@ -324,7 +325,7 @@ and waits for an answer, while Skydive's [watches it as live video](https://open
 before you have finished your sentence. By then Tishka has only opened the app you named. How the two compare there nobody
 has measured.
 
-<sub>Tishka has nothing to do with OpenAI. The right column is from its help pages, except where it links
+<sub>The right column is from its help pages, except where it links
 elsewhere.</sub>
 
 </details>
