@@ -291,9 +291,9 @@ you about more, for he does not trust such a model to tell what is harmless.
   last three commands, the time, and what the windows of that app say, those behind included: titles, buttons, and how each
   text begins and ends, never a password field.
 - When he has to look at the screen, a picture of it, without the windows of password managers. He says so when he does.
-- With Claude all of this may go already when you pause in a spoken request, before you have finished it: that saves you a part
-  of the wait. A picture sent then is not announced. If you go on, the answer is thrown away. He does nothing until you have finished, and never sends hands-free
-  talk early.
+- With Claude all of this may go already when you pause in a spoken request, before you have finished it: that saves
+  you a part of the wait. A picture sent then is not announced. If you go on, the answer is thrown away. He does
+  nothing until you have finished, and never sends hands-free talk early.
 - Dictated text to tidy up, with the name of the app it goes into; this can be switched off.
 
 </details>
