@@ -5,6 +5,8 @@ import Darwin
 import Glibc
 #elseif canImport(Musl)
 import Musl
+#elseif os(Windows)
+import WinSDK
 #endif
 
 /// Reading and replacing a settings file that belongs to the user: nothing is lost if we fail half way,
@@ -27,7 +29,12 @@ enum ClaudeSettingsFile {
         for _ in 0..<16 {
             guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: url.path) else { return url }
             // Not standardized: "link/../x" means what the system says it means.
-            url = URL(fileURLWithPath: destination.hasPrefix("/") ? destination : url.deletingLastPathComponent().path + "/" + destination)
+            #if os(Windows)
+            let whole = destination.hasPrefix("\\") || destination.hasPrefix("/") || destination.dropFirst().hasPrefix(":")
+            #else
+            let whole = destination.hasPrefix("/")
+            #endif
+            url = URL(fileURLWithPath: whole ? destination : url.deletingLastPathComponent().path + "/" + destination)
         }
         throw HooksInstaller.Failure.unreadable(file: file.path, detail: tr("too many symbolic links", "слишком много символических ссылок"))
     }
@@ -109,10 +116,13 @@ enum ClaudeSettingsFile {
     }
 
     private static func move(_ temporary: URL, over target: URL) throws {
-        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
-        guard rename(temporary.path, target.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        #if os(Windows)
+        let moved = temporary.path.withCString(encodedAs: UTF16.self) { from in
+            target.path.withCString(encodedAs: UTF16.self) { MoveFileExW(from, $0, DWORD(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) }
+        }
+        guard moved else { throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: target.path]) }
         #else
-        _ = try FileManager.default.replaceItemAt(target, withItemAt: temporary)
+        guard rename(temporary.path, target.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         #endif
     }
 

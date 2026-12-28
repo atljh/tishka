@@ -40,19 +40,28 @@ import Testing
     }
 
     /// Our handler for an event. Claude Code waits for the one that says the session is over: `claude -p` kills those in the background as it leaves.
-    static func mine(_ event: String, command: String = HooksInstallerTests.command) -> JSONValue {
-        event == "SessionEnd" ? ["type": "command", "command": .string(command)] : ["type": "command", "command": .string(command), "async": true]
+    /// - Parameter before: the handler it was made of, if one was there.
+    static func mine(_ event: String = "Stop", from before: JSONValue = ["type": "command"], socket: URL = HooksInstallerTests.socket) -> JSONValue {
+        let call = HooksInstaller.call(socket: socket)
+        var handler = before
+        handler["command"] = .some(.string(call.command))
+        if let args = call.args { handler["args"] = .some(.array(args.map(JSONValue.string))) }
+        if event != "SessionEnd" { handler["async"] = .some(true) }
+        return handler
     }
 
     /// What `JSON.stringify(settings, null, 2)` gives for our hooks alone, spelled out by hand.
-    static func fresh(_ events: [String], command: String = HooksInstallerTests.command) -> String {
-        let quoted = "\"" + command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    static func fresh(_ events: [String], socket: URL = HooksInstallerTests.socket) -> String {
+        func quoted(_ text: String) -> String { "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+        let call = HooksInstaller.call(socket: socket)
+        let args = call.args.map { ",\n            \"args\": [\n" + $0.map { "              " + quoted($0) }.joined(separator: ",\n") + "\n            ]" } ?? ""
         var text = "{\n  \"hooks\": {\n"
         for (index, event) in events.enumerated() {
             text += "    \"\(event)\": [\n      {\n"
             if event == "PreToolUse" || event == "PostToolUse" { text += "        \"matcher\": \"*\",\n" }
-            text += "        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \(quoted)\(event == "SessionEnd" ? "" : ",\n            \"async\": true")\n          }\n        ]\n      }\n    ]"
-            text += index == events.count - 1 ? "\n" : ",\n"
+            text += "        \"hooks\": [\n          {\n            \"type\": \"command\",\n            \"command\": \(quoted(call.command))\(args)"
+            text += event == "SessionEnd" ? "" : ",\n            \"async\": true"
+            text += "\n          }\n        ]\n      }\n    ]" + (index == events.count - 1 ? "\n" : ",\n")
         }
         return text + "  }\n}\n"
     }
@@ -95,7 +104,7 @@ import Testing
         #expect(status() == .noFile)
         #expect(try install() == .changed(backup: nil))
         #expect(try text() == Self.fresh(HooksInstaller.events))
-        #expect(HookTestFolder.mode(file) == 0o600)
+        #expect(HookTestFolder.has(file, mode: 0o600))
         #expect(status() == .installed)
         #expect(folder.names(in: "claude") == ["settings.json"])
     }
@@ -223,12 +232,12 @@ import Testing
         #expect(status() == .outdated)
         guard case .changed(let backup?) = try install() else { Issue.record("no backup"); return }
         #expect(try text(backup) == original)
-        #expect(HookTestFolder.mode(backup) == 0o640)
-        #expect(HookTestFolder.mode(file) == 0o640)
+        #expect(HookTestFolder.has(backup, mode: 0o640))
+        #expect(HookTestFolder.has(file, mode: 0o640))
 
         let after = try settings()
         // Still first in its event, its own extra key kept, the missing one added at the end.
-        #expect(after["hooks"]?["Stop"]?[0] == ["hooks": [["command": .string(Self.command), "timeout": 3, "type": "command", "async": true]]])
+        #expect(after["hooks"]?["Stop"]?[0] == ["hooks": [Self.mine(from: ["command": "", "timeout": 3, "type": "command"])]])
         #expect(after["hooks"]?["Stop"]?[1] == ["hooks": [["type": "command", "command": "~/bin/after.sh"]]])
         #expect(after.members?.map(\.key) == ["hooks", "model"])
         #expect(after["hooks"]?.members?.first?.key == "Stop")
@@ -238,7 +247,7 @@ import Testing
         // Another socket is another command.
         #expect(HooksInstaller.status(file: file, socket: URL(fileURLWithPath: "/elsewhere/hook.sock"), claudeVersion: Self.current).state == .outdated)
         #expect(try install(socket: URL(fileURLWithPath: "/elsewhere/hook.sock")) != .unchanged)
-        #expect(try text().contains("--unix-socket '/elsewhere/hook.sock'") && !(try text().contains("/tmp/tishka-tests")))
+        #expect(try text().contains("/elsewhere/hook.sock") && !(try text().contains("/tmp/tishka-tests")))
     }
 
     @Test func aGroupWeShareIsNotBentToOurNeeds() throws {
@@ -251,7 +260,7 @@ import Testing
         try write((["hooks": ["PreToolUse": [group(matcher: nil)], "PostToolUse": [group(matcher: "")], "PermissionRequest": [group(matcher: "*")]]] as JSONValue).serialized(indent: "  "))
         try install()
         var after = try settings()
-        let mine: JSONValue = ["type": "command", "command": .string(Self.command), "async": true]
+        let mine = Self.mine(from: ["type": "command", "command": "old #tishka", "async": true])
         #expect(after["hooks"]?["PreToolUse"] == [["hooks": [["type": "command", "command": "theirs.sh"], mine]]])
         #expect(after["hooks"]?["PostToolUse"] == [["matcher": "", "hooks": [["type": "command", "command": "theirs.sh"], mine]]])
         #expect(after["hooks"]?["PermissionRequest"] == [["matcher": "*", "hooks": [["type": "command", "command": "theirs.sh"], mine]]])
@@ -260,11 +269,11 @@ import Testing
         try write((["hooks": ["PreToolUse": [group(matcher: "Bash")]]] as JSONValue).serialized(indent: "  "))
         try install()
         after = try settings()
-        #expect(after["hooks"]?["PreToolUse"] == [["matcher": "Bash", "hooks": [["type": "command", "command": "theirs.sh"]]], ["matcher": "*", "hooks": [mine]]])
+        #expect(after["hooks"]?["PreToolUse"] == [["matcher": "Bash", "hooks": [["type": "command", "command": "theirs.sh"]]], ["matcher": "*", "hooks": [Self.mine()]]])
     }
 
     @Test func aGroupOfOursGetsItsMatcherBack() throws {
-        let old: JSONValue = ["type": "command", "command": .string(Self.command), "async": true]
+        let old = Self.mine()
         try write((["hooks": ["PostToolUse": [["matcher": "Bash", "hooks": [old]]], "Stop": [["matcher": "x", "hooks": [old]]],
                               "PreToolUse": [["hooks": [old]]]]] as JSONValue).serialized(indent: "  "))
         #expect(status() == .outdated)
@@ -282,7 +291,7 @@ import Testing
         try install()
         let after = try settings()
         #expect(after["hooks"]?["Stop"] == [["hooks": [["type": "command", "command": "theirs.sh"]]],
-                                            ["hooks": [["type": "command", "command": .string(Self.command), "async": true]]]])
+                                            ["hooks": [Self.mine()]]])
         // An event we do not listen to (any more): ours leaves it, and the event with it.
         #expect(after["hooks"]?["SessionStart"] == nil)
         for event in HooksInstaller.events { #expect(Self.ours(after, event).count == 1, "\(event)") }
@@ -325,7 +334,7 @@ import Testing
         #expect(status(nil) == .installed)
         #expect(try install(nil) == .unchanged)
         try install(nil, socket: URL(fileURLWithPath: "/elsewhere/hook.sock"))
-        #expect(try text() == Self.fresh(older + Self.newest, command: HooksInstaller.command(socket: URL(fileURLWithPath: "/elsewhere/hook.sock"))))
+        #expect(try text() == Self.fresh(older + Self.newest, socket: URL(fileURLWithPath: "/elsewhere/hook.sock")))
         // Known and too old for one: it goes, since that Claude Code would complain about it at every start.
         #expect(status("2.1.334 (Claude Code)") == .outdated)
         try install("2.1.334 (Claude Code)")

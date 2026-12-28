@@ -334,10 +334,12 @@ extension HandsEngine {
         }
     }
 
-    /// Asks the system for Screen Recording, and says so.
+    /// Asks the system for Screen Recording, which opens its page of System Settings, and says so. A running app does not
+    /// see a fresh grant: he has to be reopened.
     func cannotSee() -> HandsError {
         desktop.requestPermissions(SetupState(accessibility: true, screen: false))
-        return HandsError(tr("I can't see your screen.", "Я не вижу экран.") + " " + Permission.screen.allowIt)
+        return HandsError(tr("I can't see your screen. I have opened System Settings: allow \(AppInfo.name) there, then quit and reopen me.",
+                             "Я не вижу экран. Я открыл Системные настройки: разрешите там \(AppInfo.name), а потом закройте и снова откройте меня."))
     }
 }
 

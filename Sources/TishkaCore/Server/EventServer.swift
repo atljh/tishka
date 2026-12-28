@@ -22,8 +22,6 @@ public final class EventServer: @unchecked Sendable {
         case notASocket(path: String)
         /// A system call failed: which one, and the system's reason.
         case system(String)
-        /// No Unix sockets on this platform yet.
-        case unsupported
 
         public var description: String {
             switch self {
@@ -37,12 +35,13 @@ public final class EventServer: @unchecked Sendable {
                           "\(Paths.shown(path)) уже есть, и это не сокет. Уберите его и запустите Тишку снова.")
             case .system(let reason):
                 return tr("Could not open the hook socket (\(reason)).", "Не удалось открыть сокет для хуков (\(reason)).")
-            case .unsupported:
-                return tr("The hook socket does not work on this system yet.", "На этой системе сокет для хуков пока не работает.")
             }
         }
     }
 
+    #if os(Windows)
+    fileprivate typealias Listening = WindowsEar
+    #else
     /// What exists while the server listens.
     fileprivate struct Listening {
         var descriptor: Int32
@@ -68,20 +67,26 @@ public final class EventServer: @unchecked Sendable {
         }
     }
 
+    /// In the order they connected. Touched on `queue` only.
+    private var visits: [Visit] = []
+    private let queue = DispatchQueue(label: "tishka.hook-server")
+    private static let owner = DispatchSpecificKey<ObjectIdentifier>()
+    #endif
+
     private let socket: URL
     private let onEvents: @Sendable ([IslandEvent]) -> Void
     /// The longest one connection may take, start to end.
     private let patience: TimeInterval
     private let mapper: HookMapper
-    private let queue = DispatchQueue(label: "tishka.hook-server")
     private let health: String
     private let lock = NSLock()
     private var listening: Listening?
-    /// In the order they connected. Touched on `queue` only.
-    private var visits: [Visit] = []
     /// Connections open at once; more wait in the system's queue. An app may have 256 files open, and needs some for itself.
+    #if os(Windows)
+    static let connectionLimit = 62   // the system waits for 64 things at a time, and the listener and the end are two of them
+    #else
     static let connectionLimit = 64
-    private static let owner = DispatchSpecificKey<ObjectIdentifier>()
+    #endif
 
     /// - Parameters:
     ///   - socket: where to listen. Its folder is created (user only) when missing.
@@ -99,7 +104,9 @@ public final class EventServer: @unchecked Sendable {
         self.onEvents = onEvents
         health = (["name": .string(AppInfo.name), "version": .string(AppInfo.version),
                    "pid": JSONValue(Int(ProcessInfo.processInfo.processIdentifier))] as JSONValue).serialized()
+        #if !os(Windows)
         queue.setSpecific(key: Self.owner, value: ObjectIdentifier(self))
+        #endif
     }
 
     deinit { shutDown(wait: false) }
@@ -118,7 +125,6 @@ public final class EventServer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard listening == nil else { return }
-        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
         do {
             listening = try beginListening()
         } catch {
@@ -126,9 +132,6 @@ public final class EventServer: @unchecked Sendable {
             Log.error("hook server: not started (\(Mirror(reflecting: error).children.first?.label ?? "unknown"))")
             throw error
         }
-        #else
-        throw Failure.unsupported
-        #endif
     }
 
     /// Stops listening and removes the socket file. When this returns, `onEvents` is not called any more
@@ -143,12 +146,12 @@ public final class EventServer: @unchecked Sendable {
 
     /// The file at `socket` is still the one made for it.
     private func holds(_ listening: Listening) -> Bool {
-        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        #if os(Windows)
+        return UnixSocket.isSocket(socket.path)   // nobody else can have made it: `listening` holds the lock
+        #else
         var info = stat()
         return lstat(socket.path, &info) == 0 && UInt64(truncatingIfNeeded: info.st_dev) == listening.device
             && UInt64(truncatingIfNeeded: info.st_ino) == listening.inode
-        #else
-        return true
         #endif
     }
 
@@ -158,7 +161,9 @@ public final class EventServer: @unchecked Sendable {
         listening = nil
         lock.unlock()
         guard let old else { return }
-        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+        #if os(Windows)
+        old.stop(wait: wait)
+        #else
         // The file goes before the descriptor: from here on a new instance finds either us answering or nothing at all.
         if holds(old) { unlink(socket.path) }
         old.source.cancel()
@@ -168,8 +173,25 @@ public final class EventServer: @unchecked Sendable {
     }
 }
 
-#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
 private extension EventServer {
+    /// The events of one hook, if it said anything of interest.
+    func handOn(_ event: HTTPExchange.Event) {
+        guard let payload = try? JSONValue.parse(event.body) else { return }
+        let events = mapper.events(for: payload, app: event.app, term: event.term)
+        if !events.isEmpty { onEvents(events) }
+    }
+
+    #if os(Windows)
+    func beginListening() throws -> Listening {
+        let path = socket.path
+        guard path.utf8.count <= UnixSocket.pathLimit else { throw Failure.pathTooLong(path: path, limit: UnixSocket.pathLimit) }
+        // The folder takes its rights from the one it is made in, and in the user's own that is the user alone.
+        do { try FileManager.default.createDirectory(at: socket.deletingLastPathComponent(), withIntermediateDirectories: true) } catch {
+            throw Failure.system(error.localizedDescription)
+        }
+        return try WindowsEar(socket: socket, patience: patience, health: health) { [weak self] in self?.handOn($0) }
+    }
+    #else
     func beginListening() throws -> Listening {
         let path = socket.path
         guard path.utf8.count <= UnixSocket.pathLimit else { throw Failure.pathTooLong(path: path, limit: UnixSocket.pathLimit) }
@@ -308,9 +330,7 @@ private extension EventServer {
     func handOn() {
         while let first = visits.first, first.isOver {
             visits.removeFirst()
-            guard let event = first.event, let payload = try? JSONValue.parse(event.body) else { continue }
-            let events = mapper.events(for: payload, app: event.app, term: event.term)
-            if !events.isEmpty { onEvents(events) }
+            if let event = first.event { handOn(event) }
         }
     }
 
@@ -318,5 +338,5 @@ private extension EventServer {
         visits.forEach(hangUp)
         visits = []
     }
+    #endif
 }
-#endif

@@ -12,7 +12,7 @@ extension HooksInstallerTests {
         try FileManager.default.createSymbolicLink(atPath: file.path, withDestinationPath: "../dotfiles/claude-settings.json")
 
         guard case .changed(let backup?) = try install() else { Issue.record("no backup"); return }
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: file.path) == "../dotfiles/claude-settings.json")
+        #expect(try HookTestFolder.link(file) == "../dotfiles/claude-settings.json")
         #expect(try text(real).contains("#tishka"))
         #expect(backup.deletingLastPathComponent().path == file.deletingLastPathComponent().path)       // next to the name the user knows
         #expect(try text(backup) == "{\n  \"model\": \"opus\"\n}\n")
@@ -21,7 +21,7 @@ extension HooksInstallerTests {
 
         try HooksInstaller.uninstall(file: file)
         #expect(try text(real) == "{\n  \"model\": \"opus\"\n}\n")
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: file.path) == "../dotfiles/claude-settings.json")
+        #expect(try HookTestFolder.link(file) == "../dotfiles/claude-settings.json")
     }
 
     @Test func linksThatLeadNowhere() throws {
@@ -31,7 +31,7 @@ extension HooksInstallerTests {
         #expect(status() == .noFile)
         #expect(try install() == .changed(backup: nil))
         #expect(try text(folder.file("later/settings.json")) == Self.fresh(HooksInstaller.events))
-        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: file.path) == folder.file("later/settings.json").path)
+        #expect(try HookTestFolder.link(file) == folder.file("later/settings.json").path)
 
         // Links in a circle: said, not followed for ever.
         let one = folder.file("claude/one.json"), two = folder.file("claude/two.json")
@@ -115,7 +115,7 @@ extension HooksInstallerTests {
     }
 
     /// "I may not look" is not "there is nothing": what we take for no file we write over without a backup. (The superuser may always look.)
-    @Test(.enabled(if: NSUserName() != "root")) func aFileWeMayNotLookAtIsNotAMissingOne() throws {
+    @Test(.enabled(if: NSUserName() != "root" && !onWindows)) func aFileWeMayNotLookAtIsNotAMissingOne() throws {
         try write("{\"model\": \"opus\"}")
         let home = file.deletingLastPathComponent().path
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: home)
@@ -125,14 +125,14 @@ extension HooksInstallerTests {
         #expect(try text() == "{\"model\": \"opus\"}")
     }
 
-    @Test(arguments: [0o600, 0o644, 0o640, 0o444])
+    @Test(.enabled(if: !onWindows, "Windows has no modes"), arguments: [0o600, 0o644, 0o640, 0o444])
     func theModeStays(_ mode: Int) throws {
         try write("{}\n", mode: mode)
         guard case .changed(let backup?) = try install() else { Issue.record("no backup"); return }
-        #expect(HookTestFolder.mode(file) == mode)
-        #expect(HookTestFolder.mode(backup) == mode)
+        #expect(HookTestFolder.has(file, mode: mode))
+        #expect(HookTestFolder.has(backup, mode: mode))
         try HooksInstaller.uninstall(file: file)
-        #expect(HookTestFolder.mode(file) == mode)
+        #expect(HookTestFolder.has(file, mode: mode))
         #expect(try text() == "{}\n")
     }
 

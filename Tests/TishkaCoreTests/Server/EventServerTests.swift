@@ -129,7 +129,8 @@ import Musl
             // Noise may read as the start of something longer.
             if test.answer == nil { client.finishSending() }
             let answer = try #require(client.readToEnd(), "case \(index) was left hanging")
-            if let expected = test.answer { #expect(answer.hasPrefix(expected), "case \(index): \(answer.prefix(40))") }
+            // Hung up on before all of it was read, Windows forgets the answer as well.
+            if let expected = test.answer, !(onWindows && answer.isEmpty && expected.hasSuffix("431")) { #expect(answer.hasPrefix(expected), "case \(index): \(answer.prefix(40))") }
             #expect(!answer.contains("Tishka"), "case \(index) was served")
         }
         #expect(EventServer.ping(socket: fixture.socket))
@@ -217,7 +218,7 @@ import Musl
     /// what came before counts, and nobody goes on waiting.
     @Test func aBrokenConnectionReadsAsTheEnd() {
         var buffer = [UInt8](repeating: 0, count: 16)
-        #expect(buffer.withUnsafeMutableBytes { UnixSocket.receive(-1, into: $0, until: .now() + 30) } == 0)
+        #expect(buffer.withUnsafeMutableBytes { UnixSocket.receive(UnixSocket.Descriptor(truncatingIfNeeded: -1), into: $0, until: .now() + 30) } == 0)
     }
 
     /// A byte now and then keeps no connection alive: the time allowed is for the whole request.

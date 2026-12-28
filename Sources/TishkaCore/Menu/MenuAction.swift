@@ -84,6 +84,9 @@ public enum MenuAction: Sendable, Equatable {
         case display(String)
         /// "fn" or "rightOption".
         case dictationKey(String)
+        /// His look, where there is no window to choose it in: a `MascotForm`, an `AccentPreset` (empty: the form's own colour).
+        case form(String)
+        case accent(String)
 
         public func apply(to settings: inout Settings) {
             switch self {
@@ -92,6 +95,8 @@ public enum MenuAction: Sendable, Equatable {
             case .language(let id): settings.language = id
             case .display(let id): settings.display = id
             case .dictationKey(let id): settings.dictationKey = id
+            case .form(let id): settings.form = id
+            case .accent(let id): settings.accent = id
             }
         }
     }

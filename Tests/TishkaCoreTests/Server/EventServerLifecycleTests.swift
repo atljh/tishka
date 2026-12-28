@@ -9,8 +9,8 @@ extension EventServerTests {
         let socket = folder.file("made/by/us/hook.sock")
         let server = EventServer(socket: socket) { _ in }
         try server.start()
-        #expect(HookTestFolder.mode(socket) == 0o600)
-        #expect(HookTestFolder.mode(socket.deletingLastPathComponent()) == 0o700)
+        #expect(HookTestFolder.has(socket, mode: 0o600))
+        #expect(HookTestFolder.has(socket.deletingLastPathComponent(), mode: 0o700))
         #expect(EventServer.ping(socket: socket))
         try server.start()                                       // already listening: nothing happens
         #expect(EventServer.ping(socket: socket))
@@ -21,8 +21,8 @@ extension EventServerTests {
         try FileManager.default.createDirectory(at: theirs, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o755])
         let second = EventServer(socket: theirs.appendingPathComponent("hook.sock")) { _ in }
         try second.start()
-        #expect(HookTestFolder.mode(theirs) == 0o755)
-        #expect(HookTestFolder.mode(theirs.appendingPathComponent("hook.sock")) == 0o600)
+        #expect(HookTestFolder.has(theirs, mode: 0o755))
+        #expect(HookTestFolder.has(theirs.appendingPathComponent("hook.sock"), mode: 0o600))
         second.stop()
     }
 
@@ -46,10 +46,10 @@ extension EventServerTests {
         let folder = try HookTestFolder(), socket = folder.file("home/hook.sock")
         let server = EventServer(socket: socket) { _ in }
         try server.start()
-        try FileManager.default.removeItem(at: folder.file("home"))
+        try FileManager.default.removeItem(at: onWindows ? socket : folder.file("home"))   // Windows keeps the folder: the lock in it is in use
         #expect(!EventServer.ping(socket: socket))
         try server.start()
-        #expect(EventServer.ping(socket: socket) && HookTestFolder.mode(socket) == 0o600)
+        #expect(EventServer.ping(socket: socket) && HookTestFolder.has(socket, mode: 0o600))
         // The guard against a second copy is there again as well.
         #expect(throws: EventServer.Failure.alreadyRunning(path: socket.path)) { try EventServer(socket: socket) { _ in }.start() }
         server.stop()
@@ -61,12 +61,12 @@ extension EventServerTests {
         // What a crashed instance leaves: the file, and nobody behind it.
         let stale = try #require(UnixSocket.bound(to: fixture.socket.path).descriptor)
         close(stale)
-        #expect(FileManager.default.fileExists(atPath: fixture.socket.path))
+        #expect(fixture.folder.names().contains(fixture.socket.lastPathComponent))
         #expect(!EventServer.ping(socket: fixture.socket))
 
         try fixture.server.start()
         #expect(fixture.settle())
-        #expect(HookTestFolder.mode(fixture.socket) == 0o600)
+        #expect(HookTestFolder.has(fixture.socket, mode: 0o600))
     }
 
     @Test func aSecondInstanceIsRefused() throws {
@@ -74,8 +74,10 @@ extension EventServerTests {
         let second = EventServer(socket: fixture.socket) { _ in }
         #expect(throws: EventServer.Failure.alreadyRunning(path: fixture.socket.path)) { try second.start() }
         // The same answer when only the first one's reply says it is alive.
-        try FileManager.default.removeItem(atPath: fixture.socket.path + ".lock")
-        #expect(throws: EventServer.Failure.alreadyRunning(path: fixture.socket.path)) { try second.start() }
+        if !onWindows {   // where nobody can take the lock away
+            try FileManager.default.removeItem(atPath: fixture.socket.path + ".lock")
+            #expect(throws: EventServer.Failure.alreadyRunning(path: fixture.socket.path)) { try second.start() }
+        }
         #expect(fixture.settle("still-here"))
 
         fixture.server.stop()
@@ -181,7 +183,7 @@ extension EventServerTests {
 
     @Test func everyFailureHasSomethingToSay() {
         let failures: [EventServer.Failure] = [.pathTooLong(path: "/p", limit: 103), .alreadyRunning(path: "/p"), .notASocket(path: "/p"),
-                                               .system("bind: Address already in use"), .unsupported]
+                                               .system("bind: Address already in use")]
         for failure in failures {
             #expect(!failure.description.isEmpty && !failure.description.contains("—"))
         }

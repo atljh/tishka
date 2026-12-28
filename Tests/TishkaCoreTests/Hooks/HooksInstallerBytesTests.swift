@@ -109,7 +109,7 @@ extension HooksInstallerTests {
             var theirs: [String] = []
             let groups = (0..<Int.random(in: 1...4, using: &random)).map { _ -> String in
                 let handlers = (0..<Int.random(in: 1...3, using: &random)).map { _ -> String in
-                    if Bool.random(using: &random) { return Self.mine("Stop", command: ["an older one #tishka", Self.command].randomElement(using: &random)!).serialized() }
+                    if Bool.random(using: &random) { return (Bool.random(using: &random) ? Self.mine() : ["type": "command", "command": "an older one #tishka", "async": true]).serialized() }
                     theirs.append(JSONPatchTests.scrawl(["command": .string(["го/x", "\"ding\"", "x"].randomElement(using: &random)!)], &random))
                     return theirs.last!
                 }

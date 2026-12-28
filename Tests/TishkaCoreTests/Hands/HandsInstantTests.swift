@@ -3,7 +3,7 @@ import Testing
 @testable import TishkaCore
 
 /// Commands carried out at once: no model is ever asked.
-@MainActor @Suite(.timeLimit(.minutes(5))) struct HandsInstantTests {
+@MainActor @Suite(.timeLimit(.minutes(5)), .enabled(if: !onWindows, "his hands open the Mac's paths, and are not there")) struct HandsInstantTests {
     let rig = Rig()
     /// Takes a question or a checklist off the island, and says nothing.
     private let closing = IslandEvent(session: SessionID.hands, interrupted: true)
@@ -854,7 +854,7 @@ import Testing
     @Test func lookingForTextOrACodeSaysWhichPermissionIsMissing() async {
         rig.desktop.granted.screen = false
         rig.mac.text = ["One"]
-        let sentence = "I can't see your screen. Allow it in my menu: Permissions › See your screen."
+        let sentence = "I can't see your screen. I have opened System Settings: allow \(AppInfo.name) there, then quit and reopen me."
         #expect(await rig.tell("copy the text on screen") == sentence)
         #expect(await rig.tell("scan the barcode") == sentence)
         #expect(await rig.engine.run(task: "scan qr").error == sentence)

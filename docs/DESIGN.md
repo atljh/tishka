@@ -21,15 +21,17 @@ builds on Linux and Windows.
 
 ## 1. Shape of the code
 
-One Swift package, no third-party code, three targets.
+One Swift package, no third-party code, three targets on the Mac and four on Windows.
 
 | Target | What | Builds on |
 |---|---|---|
 | `TishkaCore` | Every rule and every decision: events, the island's logic, hooks, the hook server, the mascot as vector data, model clients, the pure halves of voice, hands and ambient. Foundation only. | macOS, Linux, Windows |
 | `TishkaKit` | The Mac: the island's window and views, menu bar, permissions, microphone, speech, Accessibility, calendar, processes. | macOS |
+| `TishkaWin` | Windows: the island's window, the icon beside the clock, the way back to a session's window. See "Windows" below. | Windows |
 | `tishka` | The binary. With a command it is a CLI (`tishka install`, `tishka status`…); without one it is the app. | everywhere (CLI), macOS (app) |
+| `TishkaApp` | The app on Windows, where a program with commands and one without a console have to be two. | Windows |
 
-Rules for `TishkaCore` (the Linux CI job enforces them):
+Rules for `TishkaCore` (the Linux and Windows CI jobs enforce them):
 
 - `import Foundation` only, plus `Observation`, and `FoundationNetworking` / `FoundationXML` behind `#if canImport`.
   What CoreGraphics adds to `CGPoint` and `CGRect` (`==`, `.zero`, `contains`…) needs
@@ -63,6 +65,7 @@ Rules for everything:
 |---|---|
 | `Sources/TishkaCore/Base` | App names, paths, log, localisation, order-preserving JSON, the vector canvas (paths, gradients, blur, additive blending). |
 | `Sources/TishkaCore/Island` | The island's inputs (`IslandEvent`), its output (`IslandSnapshot`), and the rules between them (`Island`, `Logic/`). |
+| `Sources/TishkaCore/Draw` | The island laid out and painted without a Mac: for the shells that have no SwiftUI. |
 | `Sources/TishkaCore/Settings` | `Settings` and the store that keeps them in one file. |
 | `Sources/TishkaCore/Mascot` | His looks. `Mascot.swift`, `Look.swift` and `Motion.swift` say what a look has to give; each form lives in a directory of its own (`Whirl/`, `Aurora/`…). |
 | `Sources/TishkaCore/Hooks`, `Server`, `CLI` | A hook's payload to events, the socket they arrive on, the installer, the command line. |
@@ -94,6 +97,24 @@ Brain (chat), Voice ────────────────────
 
 A feature gets the island (or a closure to post events to) and the settings, and offers a handful of methods.
 `Sources/TishkaKit/App/Tishka.swift` makes them all and connects them; reading it is the quickest way in.
+
+### Windows **[ours]**
+
+The first other shell has the island and Claude Code's hooks, and nothing else: no chat, voice, hands, meetings or music, no
+list of the sessions (`claude agents`) and no scan for other agents. What is not there is not in his menu
+(`buildWindowsMenu`). The rules of the island, the hooks and the looks are the Mac's own code.
+
+- **The picture.** `IslandPicture` lays a snapshot out, `IslandPainter` paints it into pixels, `Raster` fills the paths:
+  all in Core, so a test on the Mac can look at it (`TISHKA_PORTABLE=<dir> swift test --filter PortableIsland`). The shell
+  brings the letters (`IslandLetters`; GDI, in Segoe UI) and puts the pixels into a layered window, which is as big as
+  the shape, never takes the keyboard, and lets a click beside the shape through.
+- **Where.** The middle of the top edge of the primary display, below the taskbar if that is up there. It hangs from the
+  edge at rest as well: there is no notch and no menu bar.
+- **Time.** One timer for the island's next deadline and one for the picture: 60 a second while something moves, one shot
+  when he only waits to breathe, none while he is hidden. The main thread waits for Windows' messages, so other threads
+  hand it work through `Mailbox`, never through `DispatchQueue.main`.
+- **Two programs.** `tishka.exe` has the commands and is what a hook starts; `TishkaApp.exe` is the app. They lie side by
+  side, with the parts of Swift they need (`scripts/build-windows.ps1`).
 
 ## 2. The island's rules
 
@@ -402,8 +423,13 @@ them, those in the background included, by their names.
 - A session is gone when two lists in a row have not had it. It leaves without a chime and without a tile: the user has
   closed it. The same goes for one the island remembers from before he was started, except that a finished one nobody has
   seen stays to be seen. The agent scan does likewise.
-- "Open": a background session opens in a new tab of the terminal Claude Code is open in (`claude attach`, by way of
-  a small `.command` file: no permission needed), any other by bringing its app forward.
+- "Open": a background session opens in a tab of the terminal Claude Code is open in (`claude attach`, by way of
+  a small `.command` file: no permission needed). In Warp, which gives every tab a link to itself, it is one tab for all of
+  them: the script stays under the `claude` that shows a session, and a click on another one leaves its id in
+  `~/.tishka/tab.next`, ends that `claude` and brings the tab forward. The session goes on in the background, with what was
+  typed and not sent. Only a `claude` that this script has started is ever ended. ← there shows the list of all agents, so
+  whoever works in `claude agents` needs no other tab. In other terminals every click opens a new one. Any other session
+  opens by bringing its app forward.
 
 ### Hooks
 
@@ -418,6 +444,13 @@ them, those in the background included, by their names.
   ```
   `async: true` for every event but `SessionEnd`, which Claude Code waits for (milliseconds; a second at most if he
   hangs): a `claude -p` run kills its background hooks when it exits.
+- On Windows **[ours]** there may be no `sh`, so the hook is a program with arguments (`args`, from Claude Code 2.1.139;
+  the installer refuses an older one): `tishka.exe hook #tishka`. It sends the same request over the same kind of socket,
+  gives up after a second, prints nothing and always succeeds. It also looks for the window the session is in, for only the
+  hook has the session among its parents: the console of the nearest parent that has one on the screen (inside Windows
+  Terminal that is the terminal's window), or else the nearest parent's own window (an editor). Its handle and process go
+  where the Mac sends an app's identifier. "Open" brings that window forward, but not the tab.
+  The socket's folder has no `0700` there: other users are kept out by the permissions of the user's profile, in which it lies.
 - Events: the reference's ten, plus `SessionEnd` (the tile leaves with the session; closed by the user's own hand, it
   leaves nothing to be seen; nor does one that ends more than 10 s after its turn, as when its window is closed),
   `Interrupt` (Esc ends the turn without `Stop`) and `PostToolBatch` (every call of a reply
@@ -452,7 +485,8 @@ them, those in the background included, by their names.
   not count: it was given to another program. Provider, model and endpoint are fixed for the length of a turn.
 - **Chat.** One loop for every provider, with capabilities instead of branches. Five tool rounds at most, one tool at a
   time; of a reply that asks for more, five calls are carried out. That he looks at the screen is said in the chat,
-  because it is the model that decides on it. The chat's messages have no picture in them, so its rules say that his
+  because it is the model that decides on it. When he may not look, he asks macOS and opens that page of System Settings.
+  The chat's messages have no picture in them, so its rules say that his
   hands do see the screen: without that, "add tea to this list" was answered with "which list?". An order that is for his
   hands beyond doubt, because it presses, clicks or scrolls, opens or closes a window, an app, a page or the like, or
   begins with opening what is called just that on this Mac ("нажми на вторую", "open Notes and write a list"), is not
@@ -479,7 +513,10 @@ them, those in the background included, by their names.
   stands on the island and is not read out. The rest of a sentence that began before he listened (to
   somebody else while he was thinking, under a dictation, before a change of microphone) is let go by, up to the pause
   of a second that ends one. A microphone that does not open, or opens and gives no sound, is given up after five
-  seconds, and two phrases in a row that could not be read are mentioned.
+  seconds, and two phrases in a row that could not be read are mentioned. The click that needs the microphone or speech
+  recognition asks for them there and then, one after the other, and he listens once he has both; after a refusal it
+  opens System Settings, the only place that can change it. If the chat was closed or the Mac locked meanwhile, nothing
+  starts. The dictation key never asks: without Accessibility, fn held with the arrows looks just like it.
 - **Dictation.** Hold fn (or right ⌥). The front app is read at key-down by bundle id. Paste restores the
   clipboard only if it is still ours, the marker of a copied password included, marks its own item transient, and refuses
   while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one
@@ -594,8 +631,13 @@ them, those in the background included, by their names.
   correct the last word when the cursor leaves it, "hello" to "Hello", and with that nothing is selected any more. So it
   gets ⌘A once more, and where he puts the cursor himself, he does that again.) Such things tell nobody that they are
   over, so he looks every 15 ms, a quarter of a second at the most, and only between two actions of his own. Between two
-  presses, or two pieces of text, there is nothing to wait for. Where nothing can be seen (a scroll, a drag, a web page)
-  the wait is a fixed one, and before the next look at the screen it is there as well. The drop that shows where he is
+  presses, or two pieces of text, there is nothing to wait for. A button answers a press only once it has stopped
+  flashing, a tenth of a second after it did what it is for; he asks the app something else instead, and it gets to that
+  when it is through with the press. Before a click the pointer rests for a tenth of a second, since a row shows its
+  buttons only under it, and what he judges has to be what he hits. Over a button, a switch or a pop-up of the app's own
+  40 ms will do, if it is still the same one then; in a page, over a tab and in a menu they never do. Where nothing can
+  be seen (a scroll, a drag, a web page) the wait is a fixed one, and before the next look at the screen it is there as
+  well. The drop that shows where he is
   runs after his hand, which does not wait for it.
 
   The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes
@@ -732,7 +774,8 @@ them, those in the background included, by their names.
   A mute goes with the user from one microphone to the next and through a restart. One that he only finds muted says
   nothing of the next, and what another hand does with the switch he says only where it undoes the user's mute.
 - **Not in v0.1.** Update check and news (nothing phones home), neural voices, Whisper, tab-precise terminal
-  focus, approving a Claude Code permission from the notch, Windows and Linux shells.
+  focus (but for background sessions in Warp), approving a Claude Code permission from the notch, a Linux shell, and on
+  Windows whatever is not named in section 1.
 
 ### A model on your own machine
 
@@ -764,10 +807,11 @@ the Calculator and a form to fill in (`qwen3-vl` with 4 and 8 billion parameters
 - The island shows a folder name, a redacted first line of the prompt and short tool lines, and while his hands work the
   names of what they press, redacted too. No file contents, no command output, no transcripts.
 - On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the
-  microphones he has muted with the level of each, the day of the last disk warning, and the two files the user may
-  write, `me.md` and `soul.md`. Of the settings he writes only what was changed, over what the file holds, and keeps what
+  microphones he has muted with the level of each, the day of the last disk warning, the process and the link of
+  his tab in the terminal, and the two files the user may write, `me.md` and `soul.md`. Of the settings he writes only what was changed, over what the file holds, and keeps what
   he does not know; a file that is not JSON is put aside as `settings.json.broken`. What is edited there by hand counts
   from the next start.
 - The hook socket accepts JSON events only; it cannot be used to drive the app.
+- Windows has no `0600`. What Tishka keeps there is as private as the user's profile is.
 - A link that came from outside (a pull request, a calendar event) is opened only if it is http(s). What his hands open
   goes through their gate.

@@ -8,6 +8,21 @@ import Glibc
 import Musl
 #endif
 
+#if os(Windows)
+import WinSDK
+let onWindows = true
+func usleep(_ microseconds: UInt32) { Thread.sleep(forTimeInterval: Double(microseconds) / 1_000_000) }
+func setenv(_ name: String, _ value: String, _ overwrite: Int32) {
+    if overwrite != 0 || ProcessInfo.processInfo.environment[name] == nil { _ = _putenv_s(name, value) }
+}
+func unsetenv(_ name: String) { _ = _putenv_s(name, "") }
+let SHUT_WR = SD_SEND
+@discardableResult func close(_ socket: SOCKET) -> Int32 { closesocket(socket) }
+func listen(_ socket: SOCKET, _ waiting: Int32) -> Int32 { WinSDK.listen(socket, waiting) }
+#else
+let onWindows = false
+#endif
+
 /// A fresh folder under the system's temporary directory, gone with the value.
 /// Its name is short on purpose: a socket's path has to fit about a hundred bytes.
 final class HookTestFolder: Sendable {
@@ -30,6 +45,14 @@ final class HookTestFolder: Sendable {
     /// The permission bits of something inside, as `ls -l` would show them.
     static func mode(_ url: URL) -> Int? {
         (try? FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)?.intValue
+    }
+
+    /// Whether those are its permission bits. Windows has none: there a file belongs to the user because their folder does.
+    static func has(_ url: URL, mode: Int) -> Bool { onWindows || self.mode(url) == mode }
+
+    /// Where a link points, with the slashes this way round.
+    static func link(_ url: URL) throws -> String {
+        try FileManager.default.destinationOfSymbolicLink(atPath: url.path).replacingOccurrences(of: "\\", with: "/")
     }
 }
 
@@ -93,7 +116,7 @@ final class HookTestServer: @unchecked Sendable {
 
 /// A bare connection to a server, for saying things no HTTP client would.
 struct HookTestClient {
-    let descriptor: Int32
+    let descriptor: UnixSocket.Descriptor
 
     /// Connects, trying again for a moment while the server's queue of waiting connections is full.
     init?(_ socket: URL) {
@@ -125,7 +148,7 @@ struct HookTestClient {
     /// Says that nothing more will be sent, and goes on listening.
     func finishSending() { shutdown(descriptor, Int32(SHUT_WR)) }
 
-    func hangUp() { close(descriptor) }
+    func hangUp() { UnixSocket.hangUp(descriptor) }
 }
 
 enum HookTest {

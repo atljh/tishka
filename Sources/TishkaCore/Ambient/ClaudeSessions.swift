@@ -72,7 +72,7 @@ public struct ClaudeSession: Sendable, Equatable {
         if let job { return name == job }
         // Of the folder's name it takes four words and 40 characters, and makes a "-" of whatever is no Latin letter or digit.
         // It is the folder it was started in: in a worktree it may have been the repository's.
-        return [cwd.split(separator: "/").last.map(String.init) ?? "", AgentTracker.project(cwd, home: "")].contains { folder in
+        return [HookText.basename(cwd), AgentTracker.project(cwd, home: "")].contains { folder in
             let words = folder.split(whereSeparator: \.isWhitespace).prefix(4).joined(separator: " ").lowercased()
             let slug = words.replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression).prefix(40).trimmingCharacters(in: ["-"])
             return name.range(of: "^\(slug.isEmpty ? "claude" : slug)-[0-9a-f]{2}$", options: .regularExpression) != nil

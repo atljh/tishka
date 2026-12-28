@@ -4,6 +4,10 @@ import TishkaCore
 import TishkaKit
 
 MainActor.assumeIsolated { TishkaApp.main() }
+#elseif canImport(TishkaWin)
+import TishkaWin
+
+exit(MainActor.assumeIsolated { TishkaProgram.runCommand() })
 #else
 // No island on this platform yet, only the commands.
 MainActor.assumeIsolated { L10n.language = L10n.resolve(SettingsStore().value.language) }
