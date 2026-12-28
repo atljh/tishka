@@ -256,6 +256,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         case .button(let kind):
             reads.append("\(app.name): \(kind)")
             keep { $0.subrole == kind }
+        case .tabs: break
         }
         whileReading()
         return listed

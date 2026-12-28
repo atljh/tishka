@@ -723,6 +723,9 @@ them, those in the background included, by their names.
   model plays well and each is sure of its move. The engine is the one inside the Mac's own Chess (`sjeng.ChessEngine`,
   spoken to in xboard's language), and it thinks for half a second. What the model has read and what the engine answers are
   both checked against the rules of the board (`ChessBoard`), and what does not fit is read again. Asked for the best move he
+  first brings the board forward (`fetchBoard`), if it is in a browser behind another window or another tab: asked for a move
+  they mean that one, and to be told to look for it themselves helps nobody. It is found by the names of the tabs, pressed
+  through the gate, and is the only thing he ever presses while he shows. He does so once, before the first look. Then he
   draws an arrow, which is a ring with a beginning: it stays while the man is picked up, and goes once the button is let go
   in the ring. Asked to play he presses the two squares, each through the gate. Where an app names its 64 squares, as the
   Mac's Chess does, he goes by those, and elsewhere by the edges of the board on the picture. Against a person he does
