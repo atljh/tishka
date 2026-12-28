@@ -29,6 +29,8 @@ public enum HandsAction: Sendable, Equatable {
     case wait(Double)
     /// Shows the user where to press, and what to do there. Only for a task that shows; `last`: nothing follows.
     case show(HandsSpot, text: String, last: Bool)
+    /// Finds the best move in the position on the board, and shows it or, in a task that acts, plays it.
+    case chess(ChessBoard)
 
     /// Changes nothing on the Mac, so it is never recorded as something he did.
     public var isLook: Bool {
@@ -186,6 +188,9 @@ extension HandsAction {
         case "zoom": return .zoom(try a.region())
         case "show_element": return .show(.element(try a.element("element", count: elements)), text: try a.toDo(), last: try a.flag("last"))
         case "show_area": return .show(.area(try a.region()), text: try a.toDo(), last: try a.flag("last"))
+        case "chess_move":
+            return .chess(try ChessBoard(fen: try a.text("fen", limit: 100), area: try a.region(), whiteBelow: try a.flag("white_at_bottom"),
+                                         opponent: try a.choice("opponent", ChessBoard.Opponent.self)))
         case "wait":
             let seconds = try a.number("seconds")
             return .wait(min(seconds > 0 ? seconds : 1, HandsLimits.waitSeconds))

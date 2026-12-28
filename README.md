@@ -49,6 +49,8 @@ own words, typed or spoken, and he works in your apps with the mouse and the key
 
 - **Or he shows you where.** Ask "where is…" or "how do I…", and he draws a ring round the control, with two words beside
   it. Once you have pressed it, the next one. Here he presses nothing himself.
+- **He helps at the chessboard.** Ask for the best move and he draws an arrow, or have him play it. The moves come from the
+  engine in the Mac's own Chess. For games against the computer, puzzles and analysis; never against a person.
 - **Your hands come first.** While they are at the mouse or the keyboard, his wait. <kbd>Esc</kbd> twice, or "stop", and
   it is over.
 - **You choose [who does his thinking](#who-does-the-thinking):** Claude, Gemini, or, for talking and showing the way, a

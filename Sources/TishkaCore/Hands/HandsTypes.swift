@@ -121,6 +121,9 @@ public struct HandsUser: Sendable, Equatable {
     /// How many of them were clicks, and where the last one was, in pt.
     public var clicks = 0
     public var clicked: CGPoint?
+    /// How often the left button was let go, and where last: what is dragged ends there. No act of its own.
+    public var releases = 0
+    public var released: CGPoint?
     /// Whether that was one with the right button, or with Control held.
     public var right = false
     /// How many of them only scrolled.

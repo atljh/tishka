@@ -276,9 +276,9 @@ import UniformTypeIdentifiers
         drop.show()   // it left with the last ring
         await drop.glide(to: RingGeometry.tip(at: line, on: display, inMenu: inMenu))
         guard !Task.isCancelled else { return }
-        let ring = RingGeometry.flip(line, screenHeight: display.height)
-        self.ring.show(ring)
-        drop.say(text, ring: ring, inMenu: inMenu)
+        let around = RingGeometry.flip(line, screenHeight: display.height), from = ring.from.map { RingGeometry.flip($0, screenHeight: display.height) }
+        self.ring.show(around, from: from)
+        drop.say(text, ring: from.map(around.union) ?? around, inMenu: inMenu)
     }
 
     /// The drop goes with the ring: under it there may be the menu that has just opened.

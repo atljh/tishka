@@ -689,6 +689,16 @@ them, those in the background included, by their names.
   else, and he stops. The last ring outlives the task, by the same rules (`HandsRing`): it goes once it is followed,
   with the user's next act, or when what it is round moves or goes. Five minutes of nothing are the end.
 
+  At a chessboard the model only reads the position (`chess_move`, a FEN); the move comes from an engine, as no language
+  model plays well and each is sure of its move. The engine is the one inside the Mac's own Chess (`sjeng.ChessEngine`,
+  spoken to in xboard's language), and it thinks for three seconds. What the model has read and what the engine answers are
+  both checked against the rules of the board (`ChessBoard`), and what does not fit is read again. Asked for the best move he
+  draws an arrow, which is a ring with a beginning: it stays while the man is picked up, and goes once the button is let go
+  in the ring. Asked to play he presses the two squares, each through the gate. Where an app names its 64 squares, as the
+  Mac's Chess does, he goes by those, and elsewhere by the edges of the board on the picture. Against a person he does
+  neither, here or online: an engine's move is cheating there. The model has to say who the opponent is, and on a site where
+  people play each other it is a person unless the page shows a bot, a puzzle, an analysis or a finished game.
+
   The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user
   has opened it since they last said something: they are about to write. What he has said beside the last ring is
   announced once that has gone. A question of another session waits in its line, because its card would unfold under a
@@ -713,7 +723,8 @@ them, those in the background included, by their names.
     forward and up, and for the ways to list the files. A question about a prompt sends the user to the line
     itself, and in a question the system's dialogs are "macOS": nobody knows the helpers behind them by name. An app
     missing from this list loses the lock and is treated like any other: what follows still holds there.
-  - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing.
+  - *In the Calculator nothing asks* but its menus and its shortcuts: a sum sends, runs and loses nothing. Nor does a square
+    of the board in the Mac's own Chess.
   - *Everywhere else he asks before* pressing anything whose name says that it sends, pays, deletes, installs, signs in,
     runs or quits something, or that is a program; a shortcut that quits, logs out or deletes; a Return, also one inside
     typed text, that presses such a button or, outside a text field, one he cannot find out; a Return in an address bar

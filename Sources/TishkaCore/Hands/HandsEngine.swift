@@ -32,6 +32,9 @@ import CoreGraphics
     /// Not set: he says he cannot control music yet.
     public var musicControl: (@MainActor (String, MusicPlayer?) async -> String?)?
 
+    /// A chess engine: takes what `ChessBoard.script` says and returns the line of its answer. Throws `HandsError`. nil: there is none.
+    public var chessEngine: (@Sendable (String) async throws -> String)?
+
     /// - Parameters:
     ///   - work: what he is doing right now, for the island's working view; nil when a task is over.
     ///   - post: everything else the island shows: status lines, questions, the permission checklist, how it ended.

@@ -16,8 +16,8 @@ import Testing
     }
 
     @Test func everyToolIsStrictAndTheParserReadsExactlyWhatItsSchemaPromises() throws {
-        #expect(HandsTools.all.count == 17 && HandsTools.shows.count == 6)
-        for tool in HandsTools.all + HandsTools.shows.suffix(2) {
+        #expect(HandsTools.all.count == 18 && HandsTools.shows.count == 7)
+        for tool in HandsTools.all + HandsTools.shows.suffix(3) {
             let properties = tool.schema["properties"]?.members ?? []
             #expect(tool.schema["type"] == "object" && tool.schema["additionalProperties"] == false, "\(tool.name)")
             #expect(tool.schema["required"]?.array == properties.map { .string($0.key) }, "\(tool.name): every property is required")
@@ -27,6 +27,7 @@ import Testing
                 let value: JSONValue
                 switch (property.value["type"]?.string, property.key) {
                 case (_, "keys"): value = "cmd+t"
+                case (_, "fen"): value = "4k3/8/8/8/8/8/8/4K3 w -"
                 case (_, "modifiers"): value = "shift"
                 case (_, "right"), (_, "bottom"): value = 300
                 case ("boolean", _): value = true
@@ -148,6 +149,6 @@ import Testing
                                    .scroll(at: nil, direction: .up, amount: 1, modifiers: []), .key(KeyCombo(key: "a"), repeats: 1),
                                    .holdKey(KeyCombo(key: "a"), seconds: 1)]
         #expect(looks.allSatisfy(\.isLook) && !acts.contains(where: \.isLook) && HandsTools.looks.count == looks.count - 1)
-        #expect(looks.count + acts.count == HandsTools.all.count)
+        #expect(looks.count + acts.count + 1 == HandsTools.all.count, "and chess_move, which has tests of its own")
     }
 }

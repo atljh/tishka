@@ -406,7 +406,7 @@ import Testing
                        "You did not do it: they did"] {
             #expect(rules.contains(needle), "\(needle)")
         }
-        #expect(Set(HandsTools.shows.map(\.name)) == ["plan", "screenshot", "zoom", "wait", "show_element", "show_area"])
+        #expect(Set(HandsTools.shows.map(\.name)) == ["plan", "screenshot", "zoom", "wait", "show_element", "show_area", "chess_move"])
         #expect(!HandsTools.all.contains { $0.name.hasPrefix("show") })
     }
 }
