@@ -29,9 +29,13 @@ name in Counter?": he had read the button without its name. That run is left out
 pressed nothing wrong, but it is a fault. Whether it came with the shorter wait is being tried: twelve hundred presses with
 each version (`endurance`). Until that is known the change is not ready.
 
+On an M5 Pro with macOS 27.3 it does not happen: his own reader found, read and pressed 1819 buttons in 40 s, all arrived and
+none was without its name; the small programs pressed 15,900 more with limits from 5 ms to 1 s, 3,366 of them on a busy
+Mac. Nor does the system ever fail to say whose process it is (680,000 questions), which would hide a name as well.
+
 **The limit of a press**, the small programs on that Mac: 1 s → 110 ms, 50 → 102, 15 → 38, 5 → 27, 1 → 5 (medians). It comes
 back late there, and in the app later still (53). No press was lost with any of them, and none was read too early. A limit of
-5 ms or 1 would be faster yet; it waits for the fault above.
+5 ms or 1 would be faster yet, by 10 ms a press on an M5 Pro. He keeps 15: a refusal has to get back in that time.
 
 ## 28 December 2026: where the time of a click goes
 
