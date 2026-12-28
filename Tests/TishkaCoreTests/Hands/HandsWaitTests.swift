@@ -6,8 +6,8 @@ import Testing
 @MainActor @Suite struct HandsWaitTests {
     /// How long a wait of `seconds` took, in ms, while the screen changes at these times after it began.
     private func waited(_ seconds: Double, after press: Bool = false, changes: [Int]) async -> Int {
-        let clock = LeapingClock(), rig = Rig(clock: clock), rest = fiveLinks.dropFirst().dropLast() + [button(5, "Item 5")]
-        rig.show(fiveLinks.prefix(1) + rest)
+        let clock = LeapingClock(), rig = Rig(clock: clock), rest = Array(fiveLinks[1...3]) + [button(5, "Item 5")]
+        rig.show([fiveLinks[0]] + rest)
         var began: Int?, ended = 0, left = changes
         let turn = {
             guard let began else { return }
