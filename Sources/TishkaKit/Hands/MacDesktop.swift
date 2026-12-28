@@ -322,11 +322,13 @@ import UniformTypeIdentifiers
 
     /// Under his own card nothing would notice the pointer, so the card makes way for the look as well.
     func hover(at point: CGPoint) -> Bool {
-        let moves = hypot(pointer.x - point.x, pointer.y - point.y) >= 1
+        let moves = !isPointer(at: point)
         if Self.own(NSApplication.shared.windows, at: [point], screenHeight: display.height).contains(where: { $0 is IslandPanel }) { stepAside(Self.aside) }
         try? input.move(to: point)
         return moves
     }
+
+    func isPointer(at point: CGPoint) -> Bool { hypot(pointer.x - point.x, pointer.y - point.y) < 1 }
 
     func isInPage(at point: CGPoint) async -> Bool { await reader.isInPage(at: point, owner: owner(at: point)) }
 

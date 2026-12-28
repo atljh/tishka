@@ -44,10 +44,13 @@ extension HandsEngine {
         // The model was offered nothing else. Should that ever change, nothing else gets through here either.
         guard !run.showing || action.isLook else { throw HandsError("here you only show; the user presses") }
         // He points first, so that a question is about what the drop shows. Nothing waits for the drop: it follows his hand.
+        lap("gate")
         let spot = self.spot(of: action, run)
         if let spot { desktop.point(at: spot) }
         if !action.isLook || spot != nil { try await yield(run) }   // only to move the pointer takes it out of their hand as well
+        lap("yielded")
         let scene = try await look(action, run)
+        lap("looked")
         if case .click(_, .left, _, _) = action { run.hit = RiskRules.pressedTitle(scene.target) } else { run.hit = nil }
 
         var verdict = try await judge(action, scene, run)
@@ -117,12 +120,14 @@ extension HandsEngine {
         }
         if action.usesKeyboard, !(await desktop.freeKeyboard()) { throw keyboardKept }
         try inFront(run)
+        var seen: HandsTarget?
         switch action {
-        case .click(let at, _, _, _), .drag(let at, _, _): try await hover(at)
+        case .click(let at, _, _, _): seen = try await rest(at)
+        case .drag(let at, _, _): try await hover(at)
         default: break
         }
         // Behind the hover, the focus and the question, which are not its doing, and before what is judged is looked at.
-        if run.closes { run.sight = await sight() }
+        if run.closes { (run.sight, seen) = (await sight(), nil) }   // that takes a while
 
         switch action {
         case .pressElement(let id), .typeInto(let id, _, _):
@@ -135,7 +140,9 @@ extension HandsEngine {
                 scene.behind = window.app + (window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)")
             }
         case .click(let at, _, _, _):
-            scene.target = await desktop.inspect(at: at) ?? HandsTarget()
+            if seen == nil { seen = await desktop.inspect(at: at) }
+            lap("target")
+            scene.target = seen ?? HandsTarget()
             // A nameless part of what was to be pressed (`clickSpot`) goes by the name of the whole.
             if scene.target.name == nil, let id = run.clicksFor { scene.target.name = await desktop.inspect(element: id)?.name }
         case .drag(let from, let to, _):
@@ -173,6 +180,30 @@ extension HandsEngine {
     /// The pointer goes there before he looks: a row that shows its buttons only then has "Delete" under it by the time of the click.
     private func hover(_ at: CGPoint) async throws {
         if desktop.hover(at: at) { try await pause(pauses.hover) }
+    }
+
+    /// The same before a click. Over a control that shows nothing more under the pointer it is brief, if that is still the same
+    /// one once the pointer has got to the app.
+    /// - Returns: what lies there now, if he has just looked.
+    private func rest(_ at: CGPoint) async throws -> HandsTarget? {
+        lap("freed")
+        let before = desktop.isPointer(at: at) ? nil : await desktop.inspect(at: at)
+        lap("before")
+        guard desktop.hover(at: at) else { return nil }
+        let moved = clock.now
+        func pause(until rested: TimeInterval) async throws { try await self.pause(min(rested, rested - clock.now.timeIntervalSince(moved))) }
+        // Something else may come up anywhere but there: a row shows its buttons only under the pointer, a tab its ×, an item
+        // its submenu, and a page anything: "Following" becomes "Unfollow".
+        if let before, before.element != nil, RiskRules.plainControls.contains(before.role ?? ""), !(await desktop.isInPage(at: at)) {
+            lap("no page")
+            try await pause(until: pauses.click)
+            lap("rested")
+            let now = await desktop.inspect(at: at)
+            lap(now == before ? "same" : "other")
+            if now == before { return now }
+        }
+        try await pause(until: pauses.hover)
+        return nil
     }
 
     /// Throws when the task is over, or when the user has gone to another app than the one this step was thought out for,

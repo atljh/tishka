@@ -45,8 +45,8 @@ import Testing
         rig.answers = [true]
         let outcome = await task([Tool.click(100, 50, count: 2, modifiers: "shift"), Tool.click(1, 1)])
         // Model pixels become screen points (2 pt per px here), for the hit test and for the click alike.
-        let looks = [CGPoint(x: 200, y: 100), CGPoint(x: 2, y: 2)].flatMap { Array(repeating: $0, count: 4) }
-        #expect(rig.desktop.inspected.compactMap { $0 } == looks, "before the pointer goes there and after, and both again after each wait")
+        let looks = [CGPoint(x: 200, y: 100), CGPoint(x: 2, y: 2)].flatMap { Array(repeating: $0, count: 3) }
+        #expect(rig.desktop.inspected.compactMap { $0 } == looks, "before the pointer goes there, after that, and again after each wait")
         #expect(rig.questions == ["Click “Place order” ×2 in Safari, holding shift?"], "the check found nothing wrong with the other")
         #expect(rig.desktop.inputs == [.click(at: CGPoint(x: 200, y: 100), button: .left, count: 2, modifiers: .shift),
                                        .click(at: CGPoint(x: 2, y: 2), button: .left, count: 1, modifiers: [])])
@@ -763,7 +763,9 @@ import Testing
             rig.answers = [true]
             rig.llm.then(.calls(Tool.click(5, 5)))
             _ = await rig.engine.run(task: "do it")
-            #expect(rig.desktop.inputs.count == 1)
+            // Before the pointer goes there and after, and once more where he was made to wait: by a check, a question or another control.
+            let waited = !rig.llm.quickChecks.isEmpty || !rig.questions.isEmpty, looks = 2 + (waited ? 1 : 0) + (other == nil ? 0 : 1)
+            #expect(rig.desktop.inputs.count == 1 && rig.desktop.inspected.compactMap { $0 }.count == looks, "\(role)")
             return clock.passed - 250   // before the next look, whatever he did
         }
         for role in ["AXButton", "AXCheckBox"] { #expect(await rests(role) == 40, "\(role)") }

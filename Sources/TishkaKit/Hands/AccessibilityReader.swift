@@ -272,7 +272,7 @@ final class AccessibilityReader: @unchecked Sendable {
 
     /// The accessibility "press" on element #n. The pointer stays where it is.
     func press(_ id: Int) async throws {
-        try await act(id, "that element can't be pressed", Self.press)
+        try await act(id, "that element can't be pressed") { Self.press($0) }
     }
 
     /// A button of AppKit answers only once it has stopped flashing, a tenth of a second after it did what it is for, and the app
@@ -280,9 +280,12 @@ final class AccessibilityReader: @unchecked Sendable {
     /// and to this one it comes when it is through with the press.
     // ponytail: a refusal that takes longer than `flash` counts as a press; the next look at the screen tells.
     private static func press(_ element: AXUIElement) -> AXError {
+        lap("press sent")
         AXUIElementSetMessagingTimeout(element, flash)
         let answer = AXUIElementPerformAction(element, kAXPressAction as CFString)
         AXUIElementSetMessagingTimeout(element, timeout)
+        lap("press answered \(answer.rawValue)")
+        defer { lap("press confirmed") }
         guard answer == .cannotComplete else { return answer }
         var on: CFTypeRef?
         // Any answer will do, also that it is gone: a press may close its window.
