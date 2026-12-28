@@ -22,6 +22,8 @@ import TishkaCore
     private let hotKeys: HotKeys
     /// It was the chat that had him listen without hands.
     private var listensForChat = false
+    /// The key for the chat that the island names.
+    private var namedKey: HotKey?
     private let chimes = Chimes()
     private var status: StatusItem?
     private var privacy: PermissionWatch?
@@ -231,6 +233,7 @@ import TishkaCore
         island.sounds = new.sounds
         if old?.hidden != new.hidden { new.hidden ? window.hide() : window.show() }
         if let old, old.language != new.language { island.tick() }   // what is on show, in the new language
+        if let old, old.chatKey != new.chatKey { takeChatKey() }
         if let old, (old.provider, old.localURL, old.localFast) != (new.provider, new.localURL, new.localFast) { askBrains() }
         if let old, new.meetings, !old.meetings { Task { await Permissions.allow(.calendar) } }
         if let old, new.meetings, new.cameraCheck, !old.cameraCheck { Task { await Permissions.allow(.camera) } }
@@ -316,13 +319,17 @@ import TishkaCore
     func toggleChat() { window.hasKeyboard ? island.handle(.closeChat) : perform(.openChat) }
 
     /// The one to name where there is room for one.
-    private var chatKey: HotKey { hotKeys.refused.contains(.chat) ? .chatToo : .chat }
+    private var chatKey: HotKey { hotKeys.refused.contains(settings.value.chatHotKey) ? .chatToo : settings.value.chatHotKey }
 
-    private func takeChatKey() {
-        let before = chatKey
-        hotKeys.registerIfFree(.chat) { [unowned self] in toggleChat() }
+    func takeChatKey() {
+        let wanted = settings.value.chatHotKey
+        for other in [HotKey.chat, .chatCommand] where other != wanted { hotKeys.unregister(other) }
+        hotKeys.registerIfFree(wanted) { [unowned self] in toggleChat() }
+        NativeInput.chatKey = wanted
+        guard chatKey != namedKey else { return }
+        namedKey = chatKey
         window.hints.chat = chatKey
-        if chatKey != before { Log.info("the key for the chat: \(chatKey == .chat ? "Control Space" : "Option Shift Space, macOS uses Control Space")") }
+        Log.info("the key for the chat: \(chatKey.modifiers.contains(.control) ? "Control" : chatKey.modifiers.contains(.command) ? "Command" : "Option Shift") Space")
     }
 
     /// ⌘D in the chat. What it switches on ends with the chat; what ⇧⌘Space has switched on does not.

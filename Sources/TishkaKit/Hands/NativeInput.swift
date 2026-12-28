@@ -21,6 +21,9 @@ import TishkaCore
     }
     nonisolated static let dragSteps = 12
 
+    /// The key for the chat, as the user has chosen it.
+    static var chatKey = HotKey.chat
+
     private let post: (CGEvent) -> Void
     private let layout: @MainActor () -> KeyLayout
     let pace: Pace
@@ -93,7 +96,7 @@ import TishkaCore
         guard let key = layout().key(name, with: combo.modifiers) else { throw HandsError("no key on this keyboard is \(name) in that combination") }
         let held = key.shift ? combo.modifiers.union(.shift) : combo.modifiers
         // Whatever it is called on this keyboard. One of them turns the microphone on for every app.
-        guard ![HotKey.handsFree, .chat, .chatToo, .micMute].contains(where: { $0.keyCode == key.code && $0.modifiers == held }) else {
+        guard ![HotKey.handsFree, .chat, .chatToo, .micMute, Self.chatKey].contains(where: { $0.keyCode == key.code && $0.modifiers == held }) else {
             throw HandsError("that shortcut is \(AppInfo.name)'s own, and only the user presses it")
         }
         let flags = Self.flags(held)

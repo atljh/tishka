@@ -346,7 +346,9 @@ The key for the chat is ⌃Space, as in Skydive, and ⌥⇧Space as well **[ours
 chat, otherwise it brings the keyboard there. With two input sources macOS switches between them with ⌃Space, and
 does not refuse the key to an app that asks for it. Not to come up with every change of language, he asks macOS first
 (`CopySymbolicHotKeys`) and takes the key only while it is free; the menu says why, and the field names the key that works.
-He looks again whenever System Settings loses the front, and when his menu opens.
+He looks again whenever System Settings loses the front, and when his menu opens. Whoever would rather have ⌘Space takes it
+from Spotlight and sets `chatKey` to "command" in `settings.json`. He never takes it by himself, because where Spotlight does
+not have it another launcher mostly does.
 
 **Mascot.** `Mascot.draw` gives a `VectorCanvas`, and a painter of our own (Core Graphics, with vImage for the blur)
 draws it into a plain layer, in a box as high as the bar minus 8 (a capsule minus 4, 52 in a card) and `MascotForm.aspect` times

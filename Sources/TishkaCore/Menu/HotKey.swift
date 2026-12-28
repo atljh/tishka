@@ -14,6 +14,9 @@ public struct HotKey: Sendable, Hashable {
     /// ⌃Space: the chat, ready to type into, from any app; once more, and it is put away. The key of OpenAI's Skydive. Where more
     /// than one input source is in use macOS itself switches them with it, and then it is left to macOS.
     public static let chat = HotKey(.space, .control)
+    /// ⌘Space instead, for whoever has taken it from Spotlight for him (`Settings.chatKey`). Never by itself: where Spotlight does
+    /// not have it, another launcher mostly does.
+    public static let chatCommand = HotKey(.space, .command)
     /// ⌥⇧Space: the same, wherever ⌃Space is not to be had.
     public static let chatToo = HotKey(.space, [.option, .shift])
     /// ⌥⇧M: mute or unmute the microphone for every app.

@@ -143,7 +143,8 @@ Everything else you say in your own words, and [a model](#who-does-the-thinking)
 | <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd> | the microphone is off, for every app that uses the same one |
 
 <sub>If macOS switches your input source with <kbd>⌃</kbd><kbd>Space</kbd>, it keeps that key, and the other one is yours. To give it to
-Tishka: System Settings → Keyboard → Keyboard Shortcuts → Input Sources.</sub>
+Tishka: System Settings → Keyboard → Keyboard Shortcuts → Input Sources. For <kbd>⌘</kbd><kbd>Space</kbd> instead, take it from Spotlight
+there and set <code>"chatKey": "command"</code> in <code>~/.tishka/settings.json</code>.</sub>
 
 ## He watches your agents
 

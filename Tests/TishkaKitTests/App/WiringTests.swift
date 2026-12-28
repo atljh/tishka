@@ -105,6 +105,17 @@ import TishkaCore
         #expect(app.island.snapshot.chat == nil)
     }
 
+    @Test func theKeyForTheChatIsTheChosenOne() {
+        defer { NativeInput.chatKey = .chat }
+        app.takeChatKey()
+        #expect(keys.keys == [.chat] && app.window.hints.chat == .chat)
+        settings.update { $0.chatKey = "command" }
+        #expect(keys.keys == [.chatCommand] && app.window.hints.chat == .chatCommand && NativeInput.chatKey == .chatCommand)
+        keys.used = [.chatCommand]
+        app.takeChatKey()
+        #expect(keys.keys.isEmpty && app.window.hints.chat == .chatToo)
+    }
+
     /// ⌘D has him listen for as long as the chat is there, and he does again when it is opened again. ⇧⌘Space is nobody else's.
     @Test func theChatRemembersThatHeListened() {
         app.voice.flow.effects.problem = { _ in nil }
