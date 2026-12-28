@@ -544,6 +544,9 @@ extension HandsPauses {
         desktop.lists[app] = HandsScreen(elements: elements, windows: windows ?? [HandsWindow(app: app, title: "", front: true)])
     }
 
+    /// He waits for the screen to settle, as a model has asked him to, and looks at it again in a moment.
+    var isWaiting: Bool { clock.waits.contains { abs($0 - HandsLimits.comingPoll) < 0.001 } }
+
     /// Waits for something another task does. Fails the test when it never happens.
     func eventually(_ what: Comment, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async {
         for _ in 0..<4000 where !condition() {

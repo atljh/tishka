@@ -59,7 +59,14 @@ extension HandsEngine {
             run.closes = !call.action.isLook && calls.dropFirst(index + 1).first { !HandsTools.looks.contains($0.name) }?.name == "done"
             run.sight = nil   // the gate takes it as it looks
             if run.closes, last != nil { try await pause(pauses.settle) }   // what the one before did is not to pass for its doing
+            // What he waits for may have come by the time he begins to: he has to know how it looked before.
+            let next = calls.indices.contains(index + 1) ? calls[index + 1].name : nil
+            if !call.action.isLook { run.unwaited = next == "wait" ? await sight() : nil }
             let did = try await perform(call, run)
+            if let began = run.began, did.changed {
+                Log.info("hands: first action done \(milliseconds(since: began)) ms into the task")
+                run.began = nil
+            }
             last = did.changed ? did.action : nil
             if !call.action.isLook { latest = (did.action ?? call.action, did.changed ? run.sight : nil) }
             // The answer to the model's own question is not for the quick check: its yes would speak for whatever comes next.
@@ -181,6 +188,35 @@ extension HandsEngine {
         return screen.silent ? nil : HandsSight(app: app, windows: screen.windows, elements: screen.elements)
     }
 
+    /// Until the screen has changed and then kept still, and never longer than the model asked for: how long a page takes it
+    /// can only guess. Where nothing changes, or something always moves, that is the time.
+    // ponytail: any change will do, a list of suggestions that closes too. Behind a page that takes longer than `still` to
+    // answer the model sees the old one and waits once more. Whoever waits for longer than `settling` waits for something
+    // of its own, a download or a build, and a quiet screen says nothing about that.
+    private func wait(_ seconds: TimeInterval, since before: HandsSight?, _ run: HandsRun) async throws {
+        /// Another app in front may be the user's doing: that it came is seen, and what is in it is not read.
+        func look() async -> HandsSight? {
+            if let front = desktop.frontApp(), run.app?.isSame(as: front) != true { return HandsSight(app: front) }
+            return await sight()
+        }
+        guard seconds <= HandsLimits.settling else { return try await pause(seconds) }
+        let end = clock.now.addingTimeInterval(seconds)
+        var last = before, changed: Date?
+        if last == nil { last = await look() }
+        // Counted as well as timed: the clock may be set back.
+        for _ in 0...Int(seconds / HandsLimits.comingPoll) {
+            let left = end.timeIntervalSince(clock.now)
+            if left <= 0 { return }
+            try await pause(min(left, HandsLimits.comingPoll))
+            // Who does not answer is busy, and that is not still.
+            guard let now = await look() else { changed = changed.map { _ in clock.now }; continue }
+            if now != last {
+                if last != nil { changed = clock.now }
+                last = now
+            } else if let changed, clock.now.timeIntervalSince(changed) >= HandsLimits.still { return }
+        }
+    }
+
     /// Whether the last thing he did can be seen by now. Only then is a task over that the model has called done without
     /// another look; and not when an app has come up with a question of its own.
     // ponytail: any change to what the list says will do, a clock in the window too. What has to show only the model knew.
@@ -237,7 +273,10 @@ extension HandsEngine {
             if run.app?.isSame(as: app) == true { run.app = nil }   // done with it: the task goes on in whatever comes forward
             did.line = "quit \(app.name)"
         case .zoom(let region): did.zoom = try await capture(region)
-        case .wait(let seconds): try await uncut(action, run) { try await self.pause(seconds) }
+        case .wait(let seconds):
+            let before = run.unwaited
+            run.unwaited = nil   // the next wait is for something else
+            try await uncut(action, run) { try await self.wait(seconds, since: before, run) }
         }
     }
 

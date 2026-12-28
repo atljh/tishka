@@ -268,10 +268,6 @@ extension HandsEngine {
             }
 
             Log.info("hands: step \(step): waited \(milliseconds(since: start) - milliseconds(since: free)) ms, read \(milliseconds(since: free) - milliseconds(since: listed)) ms, picture \(milliseconds(since: listed) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms (\(tools))")
-            if let began = run.began, reply.turn.toolCalls.contains(where: { !HandsTools.looks.contains($0.name) }) {
-                Log.info("hands: first action within \(milliseconds(since: began)) ms of the task")
-                run.began = nil
-            }
             if let result = run.result { return finish(run, said: keep(result, run)) }
             plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first

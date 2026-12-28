@@ -261,12 +261,12 @@ import Testing
         rig.answers = [true]
         rig.desktop.during = { [rig] _ in rig.desktop.front = notes }   // what he presses in step 2 opens Notes
         async let running = rig.engine.run(task: "stay")
-        await rig.eventually("waiting") { rig.clock.waits.contains(1) }
+        await rig.eventually("waiting") { rig.isWaiting }
         rig.desktop.front = mail   // during step 1, which only looks, the user clicks into Mail
         rig.clock.advance(by: 1)
         let outcome = await running
 
-        #expect(rig.desktop.reads == ["TextEdit", "TextEdit", "Notes"], "Mail was the user's doing and is never read")
+        #expect(rig.desktop.reads == ["TextEdit", "TextEdit", "Notes"] && !rig.desktop.compared.contains("Mail"), "Mail was the user's doing and is never read")
         #expect(outcome.app == "Notes")
         #expect(rig.last?.project == "Notes")
     }
@@ -283,7 +283,7 @@ import Testing
         rig.llm.before { [rig] n in await MainActor.run { if n == 2, !waits { rig.desktop.front = mail } } }
         async let running = rig.engine.run(task: "write my diary")
         if waits {
-            await rig.eventually("waiting") { rig.clock.waits.contains(3) }
+            await rig.eventually("waiting") { rig.isWaiting }
             rig.desktop.front = mail
             rig.clock.advance(by: 3)
         }

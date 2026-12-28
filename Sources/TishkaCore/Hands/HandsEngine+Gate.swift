@@ -306,7 +306,8 @@ extension HandsEngine {
     private func quickCheck(_ description: String, _ fallback: String, _ run: HandsRun) async -> Verdict {
         let request = QuickCheck.request(description: description, asked: ([run.asked] + run.added).joined(separator: "\n"), task: run.task, app: run.app?.name ?? "none",
                                          window: run.list.windows.first(where: \.front)?.title ?? "", recent: run.history.forQuickCheck)
-        let reply = try? await run.llm.complete(request)
+        let start = clock.now, reply = try? await run.llm.complete(request)
+        Log.info("hands: the fast model checked an action in \(milliseconds(since: start)) ms")
         guard let reply, reply.stop == .end, QuickCheck.parse(reply.text) == false else { return .ask(fallback) }
         return .allow
     }
