@@ -17,6 +17,7 @@ extension HandsEngine {
             try await yield(run)
             try await retarget(run)
             try checkpoint(run)
+            if !run.added.isEmpty { return nil }   // what they have said besides is for the steps
             run.acts = desktop.user.acts
             measure(run)
             doing(tr("Looking at the board", "Смотрю на доску"), run)
@@ -24,8 +25,21 @@ extension HandsEngine {
             // The Mac's own board is seen at an angle, and names its squares at once.
             run.list = HandsScreen()
             if let app = run.app, app.bundleID == "com.apple.Chess" { run.list = await desktop.elements(of: app, .windows) }
-            // A browser says nothing of what lies under a click until it has been asked who it is; the gate wants to know that.
-            else if let app = run.app, !run.showing { _ = await desktop.elements(of: app, .button("AXCloseButton")) }
+            else if let app = run.app {
+                // The title of the window. And a browser says nothing of what lies under a click until it has been asked who it
+                // is; the gate wants to know that.
+                run.title = await desktop.elements(of: app, .button("AXCloseButton")).windows.first?.title
+                if let board = await recall(run) {
+                    run.recalled = true
+                    let did = try await perform(HandsCall(tool: tool.name, action: .chess(board), say: "", label: tool.name), run)
+                    run.history.did(step: step, did.line, risk: HandsStepText.riskLine(tool: tool.name, action: nil, failed: did.failed))
+                    Log.info("hands: chess: a board he knows, \(milliseconds(since: arrived)) ms")
+                    if let outcome = try await over(run) { return outcome }
+                    if !did.failed || !run.acted.isEmpty { return nil }
+                    run.recalled = false   // and the model reads it
+                    run.acts = desktop.user.acts
+                }
+            }
             let shot = try await capture(nil)
             fit(shot, run)
             run.known = run.added.count
@@ -46,13 +60,35 @@ extension HandsEngine {
             }
             let did = try await perform(reply.turn.toolCalls, run)
             Log.info("hands: chess: looked \(milliseconds(since: arrived) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, engine and move \(milliseconds(since: thought)) ms")
-            if run.shown || run.result != nil {
-                if let result = run.result { note(result, run) }
-                return finish(run, said: true)
-            }
+            if let outcome = try await over(run) { return outcome }
             guard did.last?.failed == true, run.acted.isEmpty, run.added.count == run.known, astray(run, since: run.acts) != nil else { return nil }
         }
         return nil
+    }
+
+    /// The board as he knows it from the last time. nil: a model has to read it.
+    private func recall(_ run: HandsRun) async -> ChessBoard? {
+        guard let area = chessMemory?.board.area, let picture = await desktop.pixels(of: area, side: ChessMemory.side) else { return nil }
+        return chessMemory?.read(picture, app: run.app, title: run.title, at: clock.now)
+    }
+
+    /// Whether the move is shown, or made and there to be seen, or refused. nil: somebody has to look.
+    private func over(_ run: HandsRun) async throws -> HandsOutcome? {
+        if let result = run.result {
+            note(result, run)
+            return finish(run, said: true)
+        }
+        if run.shown { return finish(run, said: true) }
+        guard run.played != nil, let memory = chessMemory else { return nil }
+        var isThere = false, last: [UInt8]?
+        try await until(HandsLimits.showing) {
+            // The answer to it may be there as well.
+            if let picture = await self.desktop.pixels(of: memory.board.area, side: ChessMemory.side), picture != last {
+                (last, isThere) = (picture, (memory.follow(picture)?.plies ?? 0) > 0)
+            }
+            return isThere
+        }
+        return isThere ? finish(run, said: true) : nil
     }
 
     func chess(_ board: ChessBoard, _ call: HandsCall, _ run: HandsRun) async throws -> Did {
@@ -63,7 +99,7 @@ extension HandsEngine {
             throw no
         }
         guard let chessEngine else { throw HandsError("there is no chess engine on this computer; do not work out a move yourself") }
-        let acts = desktop.user.acts, answer: String
+        let acts = desktop.user.acts, answer: String, picture = run.title == nil ? nil : await desktop.pixels(of: board.area, side: ChessMemory.side)
         do {
             answer = try await lasting(run, hands: true) { [script = board.script] in try await chessEngine(script) }.get()
         } catch is CancellationError {
@@ -71,6 +107,9 @@ extension HandsEngine {
             throw HandsError("\(astray(run, since: acts) ?? "the user came in between"); look again first")
         }
         let move = try board.move(from: answer), listed = ChessBoard.listed(in: run.list.elements)
+        if listed == nil, let picture, let app = run.app, let title = run.title, !run.recalled {
+            chessMemory = ChessMemory(board, picture, app: app, title: title, at: clock.now)
+        }
         guard run.showing else { return try await play(move, on: board, listed, call, run) }
 
         var from = board.frame(of: move.from)
@@ -96,6 +135,7 @@ extension HandsEngine {
             if did.failed { return did }
             last = did
         }
+        run.played = board
         return Did(line: "chess_move: pressed \(move.from) and then \(move.to); look whether the man has moved", wantShot: true, changed: true, action: last?.action, endsStep: true)
     }
 }

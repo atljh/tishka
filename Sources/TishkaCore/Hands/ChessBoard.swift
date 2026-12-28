@@ -10,9 +10,9 @@ public struct ChessBoard: Sendable, Equatable {
     public enum Opponent: String, Sendable, CaseIterable { case computer, nobody, person }
 
     /// The men as FEN writes them, from a8 to h1.
-    private let men: [Character?]
-    let isWhite: Bool
-    private let castling: String
+    private(set) var men: [Character?]
+    private(set) var isWhite: Bool
+    private(set) var castling: String
     /// The 64 squares, in pt.
     let area: CGRect
     let whiteBelow: Bool
@@ -41,6 +41,13 @@ public struct ChessBoard: Sendable, Equatable {
         let castling = String(homes.filter { asked.contains($0.0) && men[$0.1] == $0.2 && men[$0.3] == $0.4 }.map(\.0))
         self.men = men; self.castling = castling.isEmpty ? "-" : castling; isWhite = fields[1] == "w"
         self.area = area; self.whiteBelow = whiteBelow; self.opponent = opponent
+    }
+
+    /// The same board with the men as they stand now.
+    func with(_ position: ChessMoves) -> ChessBoard {
+        var board = self
+        (board.men, board.isWhite, board.castling) = (position.men, position.isWhite, position.castling.isEmpty ? "-" : position.castling)
+        return board
     }
 
     var fen: String {

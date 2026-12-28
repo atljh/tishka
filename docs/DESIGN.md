@@ -709,7 +709,12 @@ them, those in the background included, by their names.
   the chat's model (`ChessRequest`), and there it takes one look and not the steps of a task: a picture, one request with a
   few rules and the one tool, the engine, the arrow. The list of what is on the screen is left out, as a page
   does not tell what stands on a board; only the Mac's own Chess is asked for its squares. If the user has clicked or scrolled meanwhile he looks once
-  more. What does not work out like that goes on as a task, and so does a move he has made, to see whether it is there.
+  more. He remembers what the
+  men on that board look like (`ChessMemory`, in memory only), and next time he reads it himself. He believes that only
+  where the whole position comes of the last one by one move or two: with that it is known whose move it is, and that it
+  is the same game with the same opponent. Another window, a board near the beginning of a game, ten minutes, the same
+  position once more or one man he cannot tell, and the model reads it again. After a move of his own he sees in the same
+  way that it was made. What does not work out like that goes on as a task, and so does a move he has made and cannot see.
 
   The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user
   has opened it since they last said something: they are about to write. What he has said beside the last ring is

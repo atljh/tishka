@@ -29,6 +29,7 @@ extension HandsEngine {
         watch(run)
         status(tr("On it", "Приступаю"))
         if let outcome = try await glance(run) { return outcome }
+        run.title = nil   // in a longer task it may be another board by then
         return try await loop(run)
     }
 

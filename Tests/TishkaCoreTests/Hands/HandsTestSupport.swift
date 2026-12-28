@@ -313,6 +313,9 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         return HandsShot(jpeg: picture ?? Data([0xFF, 0xD8, 0xFF, UInt8(shots.count)]),
                          size: CGSize(width: (Double(size.width) * scale).rounded(), height: (Double(size.height) * scale).rounded()))
     }
+    /// What the board on the screen looks like.
+    var board: () -> [UInt8]? = { nil }
+    func pixels(of area: CGRect, side: Int) async -> [UInt8]? { board() }
     /// Where the cursor stands in the field that has the keyboard.
     var cursor = TextPlace.end
     func focus(element id: Int, at place: TextPlace) async throws {

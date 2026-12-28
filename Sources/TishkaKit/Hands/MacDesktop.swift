@@ -268,6 +268,8 @@ import UniformTypeIdentifiers
         try await ScreenCapture.jpeg(region: region, side: side)
     }
 
+    func pixels(of area: CGRect, side: Int) async -> [UInt8]? { try? await ScreenCapture.pixels(area, side: side) }
+
     // MARK: - Showing
 
     func circle(_ ring: HandsRing, _ text: String, stays: Bool) async {
