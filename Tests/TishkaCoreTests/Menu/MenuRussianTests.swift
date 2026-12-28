@@ -20,6 +20,11 @@ import Testing
                 if case .ask? = action { return true }
                 return false
             }
+            /// A language to speak in is written in itself.
+            func isLanguage(_ action: MenuAction?) -> Bool {
+                if case .setting(.voiceLanguage)? = action { return true }
+                return false
+            }
             var page = ""
 
             for state in MenuFixture.variety {
@@ -34,7 +39,7 @@ import Testing
                     // The same row in both languages: only the words differ.
                     #expect((en.action, en.checked, en.enabled, en.hotKey, en.children.count) == (ru.action, ru.checked, ru.enabled, ru.hotKey, ru.children.count)
                             || isPrompt(en.action), "\(en.label) and \(ru.label) are not the same row")
-                    if !names.contains(en.label) {
+                    if !names.contains(en.label), !isLanguage(en.action) {
                         #expect(ru.label.contains { ("а"..."я").contains($0) }, "\(ru.label) is not in Russian")
                     }
                     if let line = ru.sublabel, !names.contains(line) {

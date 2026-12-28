@@ -307,6 +307,7 @@ enum RiskRules {
         #"^com\.apple\.(?!.*menu).*(agent|angel|service|helper|server|host|warn|alert|usernotificationcenter|notificationcenterui|installer|loginwindow)$"#)
 
     static let controlRoles: Set<String> = ["AXButton", "AXMenuItem", "AXMenuBarItem", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXSwitch"]
+    static let plainControls: Set<String> = ["AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXSwitch"]
     static func isText(_ target: HandsTarget) -> Bool { ["AXTextField", "AXTextArea", "AXComboBox"].contains(target.role ?? "") }
 
     /// It can only be meant for a password, a code to log in with, a key or a card's number. Nothing goes in there.

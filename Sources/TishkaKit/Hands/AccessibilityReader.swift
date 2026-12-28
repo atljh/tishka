@@ -21,7 +21,7 @@ final class AccessibilityReader: @unchecked Sendable {
     /// - Parameter queue: the main one in tests: a process that asks about itself is answered on the thread that asks.
     init(queue: DispatchQueue = DispatchQueue(label: "app.tishka.hands.accessibility", qos: .userInitiated)) { self.queue = queue }
 
-    private static let timeout: Float = 1
+    private static let timeout: Float = 1, flash: Float = 0.015
     private static let attributes = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute,
                                      kAXValueAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXChildrenAttribute, kAXURLAttribute] as CFArray
     private static let windowAttributes = [kAXTitleAttribute, kAXPositionAttribute, kAXSizeAttribute, kAXMinimizedAttribute] as CFArray
@@ -306,7 +306,21 @@ final class AccessibilityReader: @unchecked Sendable {
 
     /// The accessibility "press" on element #n. The pointer stays where it is.
     func press(_ id: Int) async throws {
-        try await act(id, "that element can't be pressed") { AXUIElementPerformAction($0, kAXPressAction as CFString) }
+        try await act(id, "that element can't be pressed") { Self.press($0) }
+    }
+
+    /// A button of AppKit answers only once it has stopped flashing, a tenth of a second after it did what it is for, and the app
+    /// is free all that time. So he does not wait for that answer but for the next one: an app takes its questions in their order,
+    /// and to this one it comes when it is through with the press.
+    // ponytail: a refusal that takes longer than `flash` counts as a press; the next look at the screen tells.
+    private static func press(_ element: AXUIElement) -> AXError {
+        AXUIElementSetMessagingTimeout(element, flash)
+        let answer = AXUIElementPerformAction(element, kAXPressAction as CFString)
+        AXUIElementSetMessagingTimeout(element, timeout)
+        guard answer == .cannotComplete else { return answer }
+        var on: CFTypeRef?
+        // Any answer will do, also that it is gone: a press may close its window.
+        return AXUIElementCopyAttributeValue(element, kAXEnabledAttribute as CFString, &on) == .cannotComplete ? .cannotComplete : .success
     }
 
     /// Gives element #n the keyboard, and puts the cursor at its place. Nothing else is ever written to an app: text goes in
@@ -351,6 +365,19 @@ final class AccessibilityReader: @unchecked Sendable {
             guard self.nodes.indices.contains(id - 1) else { return false }
             return sequence(first: self.nodes[id - 1]) { Self.element(Self.copy($0, kAXParentAttribute)) }.prefix(100)
                 .contains { Self.copy($0, kAXRoleAttribute) as? String == "AXWebArea" }
+        }
+    }
+
+    /// Whether what lies at `point` (pt) is part of a page. What does not lead up to its app may be.
+    func isInPage(at point: CGPoint, owner: HandsApp?) async -> Bool {
+        await onQueue {
+            guard let hit = Self.hit(point, owner: owner?.pid) else { return true }
+            var last: String?
+            for node in sequence(first: hit, next: { Self.element(Self.copy($0, kAXParentAttribute)) }).prefix(100) {
+                last = Self.copy(node, kAXRoleAttribute) as? String
+                if last == "AXWebArea" { return true }
+            }
+            return last != kAXApplicationRole
         }
     }
 

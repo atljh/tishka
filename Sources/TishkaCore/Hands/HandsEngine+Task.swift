@@ -200,7 +200,7 @@ extension HandsEngine {
             try await yield(run)
             try await retarget(run)
             try checkpoint(run)
-            let arrived = clock.now   // until here he may have waited for the user's hands
+            let free = clock.now   // until here he may have waited for the user's hands
             run.acts = desktop.user.acts
             measure(run)
             let secretive = run.app.map(NeverRead.matches) == true
@@ -220,6 +220,7 @@ extension HandsEngine {
                 }
             }
             seen = run.app
+            let listed = clock.now
             run.title = run.list.windows.first { $0.front && !$0.menuBar }?.title
             if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
             // What he has typed can be read nowhere, so a picture has to tell whether it got there.
@@ -230,34 +231,24 @@ extension HandsEngine {
 
             // Every step is a new conversation of one message. No old screenshot and no tool result
             // is ever sent again: the plan and the history lines carry the task forward.
-            var shot: HandsShot?
-            if needShot {
+            let early = step == 1 ? await takeEarly(run) : nil
+            var shot = early?.shot
+            if needShot, shot == nil {
                 let taken = try await capture(nil)
                 fit(taken, run)
                 shot = taken
             }
             run.known = run.added.count
-            let table = secretive ? "(none: you never see a password manager, on a screenshot neither)" : HandsStepText.table(run.list, scale: run.scale)
-            let text = HandsStepText.block(task: run.task, asked: run.asked, before: run.before, added: run.added, plan: run.plan, history: run.history, app: app,
-                                           screen: run.screen, time: NowNote.time(at: clock.now), table: table, screenshot: shot != nil)
+            let text = stepText(run, picture: shot != nil)
             // The same step on another screen gets somewhere: a long page is read that way.
             // ponytail: a picture as long as the last one is the same picture; a blinking cursor makes it another, and then the steps run out.
-            let saw = run.list.elements.count < HandsLimits.fewElements ? "\(shot?.jpeg.count ?? 0) bytes" : table
-            var parts: [LLMPart] = [.text(text)]
-            if let shot { parts.append(.jpeg(shot.jpeg)) }
-            if let zoom {
-                parts += [.text("The zoomed view you asked for, to read from. Points are given on the screenshot of the whole screen, never on this one:"),
-                          .jpeg(zoom.jpeg)]
-            }
-            // Some small models would plan for ever: whoever has written a plan twice running can only act on it.
-            var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
-                                     tools: plans > 1 ? run.tools.filter { $0.name != "plan" } : run.tools, maxTokens: HandsLimits.replyTokens)
-            request.effort = begun ? .low : .medium
-            request.cacheSystem = true
+            let saw = run.list.elements.count < HandsLimits.fewElements ? "\(shot?.jpeg.count ?? 0) bytes" : HandsStepText.table(run.list, scale: run.scale)
+            let request = stepRequest(run, text, shot, zoom: zoom, begun: begun, plans: plans)
             let looked = clock.now
-            guard let reply = try await think(request, run) else { continue }   // the user said more: the same step again, with it
+            guard let reply = try await think(request, run, early?.reply) else { continue }   // the user said more: the same step again, with it
             let thought = clock.now
             begun = true
+            let tools = reply.turn.toolCalls.map { name in HandsTools.all.contains { $0.name == name.name } ? name.name : "?" }.joined(separator: " ")
 
             let did: [Did]
             switch reply.stop {
@@ -277,7 +268,7 @@ extension HandsEngine {
                 }
             }
 
-            Log.info("hands: step \(step): waited \(milliseconds(since: start) - milliseconds(since: arrived)) ms, looked \(milliseconds(since: arrived) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
+            Log.info("hands: step \(step): waited \(milliseconds(since: start) - milliseconds(since: free)) ms, read \(milliseconds(since: free) - milliseconds(since: listed)) ms, picture \(milliseconds(since: listed) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms (\(tools))")
             if let result = run.result { return finish(run, said: keep(result, run)) }
             plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first
@@ -292,8 +283,13 @@ extension HandsEngine {
     }
 
     /// The model's reply. nil: the user has said something more meanwhile, so it is no answer to what they want now.
-    func think(_ request: LLMRequest, _ run: HandsRun) async throws -> LLMReply? {
-        let reply = await lasting(run) { [llm = run.llm] in try await llm.complete(request) }
+    /// - Parameter early: the answer to the same question that is on its way already. Should it fail, the question is asked again.
+    func think(_ request: LLMRequest, _ run: HandsRun, _ early: Task<LLMReply, any Error>? = nil) async throws -> LLMReply? {
+        let reply = await lasting(run) { [llm = run.llm] in
+            if let early, let reply = try? await withTaskCancellationHandler(operation: { try await early.value }, onCancel: { early.cancel() }) { return reply }
+            try Task.checkCancellation()
+            return try await llm.complete(request)
+        }
         try checkpoint(run)
         return run.added.count > run.known ? nil : try reply.get()
     }

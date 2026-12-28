@@ -1,4 +1,5 @@
 import AVFoundation
+import IOKit
 import TishkaCore
 
 /// The microphone, as the frames the endpointer understands: 16 kHz, mono, 1024 samples each,
@@ -18,6 +19,10 @@ import TishkaCore
     /// Returns once frames are on their way, or with the reason they are not.
     func open() async -> VoiceProblem? {
         if let problem = VoiceAccess.microphone() { return problem }
+        if Self.isCutOff(input: InputDevice.find(nil)?.id, lidShut: Self.lidShut) {
+            Log.info("voice: the lid is shut")
+            return .lidShut
+        }
         opening += 1
         let opening = self.opening
         // An input device that hangs would have him listen to nothing for good.
@@ -37,6 +42,17 @@ import TishkaCore
         if let result { return result }
         if self.opening == opening { close() }   // should it open after all: this waits in the same queue
         return .noMicrophone
+    }
+
+    // ponytail: a lid that is shut while he listens goes unnoticed until the next time.
+    static func isCutOff(input: String?, lidShut: Bool) -> Bool { lidShut && input == "BuiltInMicrophoneDevice" }
+
+    /// false on a Mac without a lid.
+    private static var lidShut: Bool {
+        let power = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        guard power != 0 else { return false }
+        defer { IOObjectRelease(power) }
+        return IORegistryEntryCreateCFProperty(power, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Bool ?? false
     }
 
     func close() {

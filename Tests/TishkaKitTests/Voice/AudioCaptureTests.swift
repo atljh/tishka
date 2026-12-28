@@ -37,6 +37,13 @@ import Testing
         return collected.all
     }
 
+    /// The Mac's own microphone is dead under a shut lid, and only that one.
+    @Test @MainActor func aShutLidCutsOnlyTheMacsOwnMicrophoneOff() {
+        #expect(AudioCapture.isCutOff(input: "BuiltInMicrophoneDevice", lidShut: true))
+        #expect(!AudioCapture.isCutOff(input: "BuiltInMicrophoneDevice", lidShut: false))
+        #expect(!AudioCapture.isCutOff(input: "BuiltInHeadphoneInputDevice", lidShut: true) && !AudioCapture.isCutOff(input: nil, lidShut: true))
+    }
+
     @Test(arguments: [48_000.0, 44_100.0, 16_000.0, 96_000.0])
     func deviceAudioBecomesFramesOf1024SamplesAt16kHz(rate: Double) {
         let frames = delivered(rate: rate, amplitudes: [0.5])

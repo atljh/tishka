@@ -192,6 +192,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     /// Where the pointer itself went before he looked, and what that sets off.
     var hovered: [CGPoint] = []
     var whileHovering: () -> Void = {}
+    var inPage = false
     /// Runs while the drop is on its way there.
     var whilePointing: () -> Void = {}
     var shots: [CGRect?] = []
@@ -238,7 +239,23 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         front = app
         return true
     }
+    /// The next look takes until `letGo()`; how many are being taken, and the most there were at once.
+    var holdsLook = false
+    private(set) var looking = 0, together = 0
+    private var held: CheckedContinuation<Void, Never>?
+    func letGo() {
+        held?.resume()
+        held = nil
+    }
+
     func elements(of app: HandsApp, _ look: HandsLook) async -> HandsScreen {
+        looking += 1
+        together = max(together, looking)
+        defer { looking -= 1 }
+        if holdsLook {
+            holdsLook = false
+            await withCheckedContinuation { held = $0 }
+        }
         if look == .again {
             compared.append(app.name)
             whileReading()
@@ -300,8 +317,11 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     func inspect(element id: Int) async -> HandsTarget? {
         if let now = became[id] { return now }
         let element = listed.elements[id - 1]
-        return HandsTarget(role: element.role, subrole: element.subrole, name: element.name, value: element.value)
+        nameless -= 1
+        return HandsTarget(role: element.role, subrole: element.subrole, name: nameless < 0 ? element.name : nil, value: element.value)
     }
+    /// How many times more an element is read without its name.
+    var nameless = 0
     func freeKeyboard() async -> Bool {
         freed += 1
         return letsGo
@@ -394,6 +414,8 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         whileHovering()
         return hovered.last != point
     }
+    func isPointer(at point: CGPoint) -> Bool { hovered.last == point }
+    func isInPage(at point: CGPoint) async -> Bool { inPage }
     func point(at point: CGPoint) {
         pointed.append(point)
         whilePointing()
@@ -525,6 +547,9 @@ extension HandsPauses {
     func show(_ elements: [HandsElement], app: String = "TextEdit", windows: [HandsWindow]? = nil) {
         desktop.lists[app] = HandsScreen(elements: elements, windows: windows ?? [HandsWindow(app: app, title: "", front: true)])
     }
+
+    /// He waits for the screen to settle, as a model has asked him to, and looks at it again in a moment.
+    var isWaiting: Bool { clock.waits.contains { abs($0 - HandsLimits.comingPoll) < 0.001 } }
 
     /// Waits for something another task does. Fails the test when it never happens.
     func eventually(_ what: Comment, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async {

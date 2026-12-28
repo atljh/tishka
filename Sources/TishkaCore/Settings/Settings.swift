@@ -52,8 +52,8 @@ public struct Settings: Codable, Equatable, Sendable {
     public var chatListens = false
     /// Read replies to spoken questions out loud.
     public var speak = false
-    /// A locale id ("en-US", "ru-RU") for listening and speaking, or "system".
-    public var voiceLanguage = "system"
+    /// The language he listens in: a locale id ("en-US", "ru-RU"), or "system" for the first of the system's languages.
+    public var voiceLanguage = "en-US"
     /// A system voice identifier; empty picks the best voice for the language.
     public var voice = ""
     /// Hold a key anywhere to dictate.

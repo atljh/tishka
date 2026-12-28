@@ -7,15 +7,24 @@ import Testing
 //
 //     TISHKA_TEST_MODEL=qwen3-vl:8b-instruct swift test --filter RealModel
 //
+// Or Claude, which costs money, with a file that holds its key (ANTHROPIC_API_KEY=…):
+//
+//     TISHKA_TEST_MODEL=claude-haiku-5-5 TISHKA_TEST_KEYS=<file> swift test --filter RealModel
+//
 // The screens and their lists are those of a real Mac, recorded; what a press does there is played here. What the model did is
 // printed. A small one will fail some of these: they are for choosing a model and a wording, not for CI.
 
 private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
 
 @Suite(.enabled(if: model != nil), .serialized) @MainActor struct RealModelTests {
-    private let llm: OpenAICompatibleClient
+    private let llm: any LLMClient
 
     init() throws {
+        if let model, model.hasPrefix("claude-") {
+            let keys = try #require(ProcessInfo.processInfo.environment["TISHKA_TEST_KEYS"], "a file with the key")
+            llm = ClaudeClient(keys: KeyStore(file: URL(fileURLWithPath: keys)), fast: model, strong: model)
+            return
+        }
         let url = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL_URL"] ?? Settings().localURL
         llm = OpenAICompatibleClient(provider: .local, base: url, keys: KeyStore(file: try scratchDirectory().appendingPathComponent(".env")),
                                      fast: model ?? "", strong: "", transport: Patient())

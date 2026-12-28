@@ -26,6 +26,10 @@ import CoreGraphics
     var stopped = false
     /// A sentence of commands that he could not finish by their names. The model that is asked next goes on from there.
     private var half: HandsRun?
+    /// What the model was asked while the user was still talking.
+    var early: HandsEarly?
+    /// The last look taken for that, and all before it. One that was dropped may still be going on.
+    var looking: Task<Void, Never>?
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
@@ -178,6 +182,7 @@ import CoreGraphics
     /// - Parameter away: nobody is at the Mac any more (the screen locked or went dark), so it was not his choice.
     public func stop(away: Bool = false) {
         stopped = true
+        forgetEarly("stopped")
         if let run { halt(run, away ? .away : .user) } else { questions.cancel() }
     }
 
@@ -202,11 +207,16 @@ import CoreGraphics
                            _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
         let begun = clock.now
         let run = HandsRun(task: task, asked: asked, own: own, saying: saying, deadline: begun.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
+        run.began = begun
         self.run = run
         doing(tr("Getting ready", "Готовлюсь"), run)
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
         let job = Task {
+            // Two looks at once would mix up the numbers of the elements. One at another sentence is cut short.
+            if let early = self.early, early.words != NoiseFilter.words(task) { self.forgetEarly("the sentence went on") }
+            await self.looking?.value
             var outcome = await self.outcome(of: run, body)
+            self.forgetEarly("it took no model")
             (outcome.added, outcome.lost, outcome.unheard) = (run.added, run.lost, run.unheard)
             self.desktop.end()
             self.run = nil
@@ -382,6 +392,12 @@ import CoreGraphics
     var showing: Bool { saying != nil }
     /// Five minutes from the start, questions and setup included. While he shows: from the last thing the user did or said.
     var deadline: Date
+    /// When it came, for the log; until he has done the first thing for it.
+    var began: Date?
+    /// How it looked before what he did last, when a wait follows that.
+    var unwaited: HandsSight?
+    /// That may have asked a server for another page.
+    var turnsPage = false
     /// One provider, with its model and address, from the first step to the last.
     var llm: any LLMClient
     /// Whether its fast model may let a thing through that the rules cannot judge.

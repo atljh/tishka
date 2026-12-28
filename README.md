@@ -288,7 +288,8 @@ you about more, for he does not trust such a model to tell what is harmless.
   anybody answers.
 - **What a page or a mail says to him is no order of yours.** That is why he asks: a model can be talked into things, and the
   question shows you what he is about to press and where.
-- **Speech is recognised on this Mac.**
+- **Speech is recognised on this Mac,** in one language at a time: English, until you choose yours in his menu under
+  **You speak**.
 
 <details open>
 <summary><b>What goes to the model, and when</b></summary>
@@ -300,6 +301,9 @@ you about more, for he does not trust such a model to tell what is harmless.
   last three commands, the time, and what the windows of that app say, those behind included: titles, buttons, and how each
   text begins and ends, never a password field.
 - When he has to look at the screen, a picture of it, without the windows of password managers. He says so when he does.
+- With Claude all of this may go already when you pause in a spoken request, before you have finished it: that saves
+  you a part of the wait. A picture sent then is not announced. If you go on, the answer is thrown away. He does
+  nothing until you have finished, and never sends hands-free talk early.
 - Dictated text to tidy up, with the name of the app it goes into; this can be switched off.
 
 </details>
@@ -325,18 +329,18 @@ tests it. Tishka has nothing to do with OpenAI.
 <summary><b>Side by side</b></summary>
 <br>
 
-| <sub>26 December 2026</sub> | Tishka | [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) |
+| <sub>28 December 2026</sub> | Tishka | [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) |
 |---|---|---|
 | **Who can have him** | anyone with macOS 14 or later | ChatGPT Pro, but not in the EEA, the UK and Switzerland, and Premium seats of ChatGPT Business; macOS 26 or later, or Windows |
 | **What he costs** | what your model charges | 50 credits a minute at the default speed |
-| **Clicks a minute** | 350 to 490, measured on GitHub's Macs | 300 at its fastest, [says OpenAI](https://techcrunch.com/2026/12/14/openais-skydive-offers-high-speed-voice-controlled-computer-use/) |
+| **Clicks a minute** | 430 to 840 where he knows beforehand what to click, measured on GitHub's Macs; far fewer where the model has to look before each | 300 at its fastest, looking before each, [says OpenAI](https://techcrunch.com/2026/12/14/openais-skydive-offers-high-speed-voice-controlled-computer-use/) |
 | **Who thinks** | the model you choose; nobody, for a plain command | OpenAI's |
 | **Where your screen goes** | to that model; with one on your Mac nowhere | to OpenAI, which says it keeps no video or audio |
 | **Source** | open, MIT | closed |
 
 A click is the quick part. What takes time in a task of several steps is the model's thinking: Tishka shows it the screen
 and waits for an answer, while Skydive's [watches it as live video](https://openai.com/index/meet-skydive/) and begins
-before you have finished your sentence. By then Tishka has only opened the app you named. How the two compare there nobody
+before you have finished your sentence. By then Tishka has only opened the app you named, and asked the model if you paused. How the two compare there nobody
 has measured.
 
 <sub>The right column is from its help pages, except where it links

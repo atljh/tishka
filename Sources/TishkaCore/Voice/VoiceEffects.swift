@@ -56,6 +56,8 @@ public struct VoiceEffects {
     public var interject: @MainActor (String) -> Bool = { _ in false }
     /// `HandsEngine.ahead`: the beginning of a sentence that is still being said.
     public var ahead: @MainActor (String) -> Void = { _ in }
+    /// `Brain.early`: what has been said when they paused.
+    public var early: @MainActor (String) -> Void = { _ in }
 
     // MARK: The Mac
     /// What stands in the way (a permission, a missing usage string). nil: go ahead.
