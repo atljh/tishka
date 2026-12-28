@@ -626,7 +626,7 @@ them, those in the background included, by their names.
   still so: the chat before it, and for his hands the app in front and every element of a fresh list. The picture is
   not compared, so a screen whose list says little is never asked about early. Otherwise it is dropped and he asks as
   ever. What it wants done goes through the gate, which looks at the screen of that moment. A dropped answer has been
-  paid for: at most three in one sentence, only when he was asked to listen and never hands-free (it hears the
+  paid for: at most two in one sentence, only when he was asked to listen and never hands-free (it hears the
   television), only with Claude (a model on this Mac would keep the real question waiting, and Gemini without payment
   takes few a minute). Where something is and a move at chess are not asked about early: his hands put those questions
   in their own words. It asks for no permission, and does nothing with a password manager in front.
@@ -684,7 +684,8 @@ them, those in the background included, by their names.
   well. The drop that shows where he is
   runs after his hand, which does not wait for it.
   A model that asks him to wait can only guess for how long. Up to five seconds that is the most: he goes on once the
-  screen has changed since the last thing he did and then kept still for 0.8 s. Another app that has come to the front
+  screen has changed since the last thing he did and then kept still for 0.8 s. After a Return, a link or an `open` only
+  another title counts, because the suggestions under an address close long before its server answers. Another app that has come to the front
   meanwhile counts as a change, and he does not read it. A longer wait is meant for a download or a build and is kept.
 
   The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes

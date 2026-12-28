@@ -26,17 +26,19 @@ From the user's own log, two tasks by voice in Russian (macOS 27.3, Claude), in 
 | the whole task | 24.1 | 18.3 |
 
 **The wait.** The tool said "wait for the screen to settle" and slept for as long as the model had guessed. Now that is the most
-(up to 5 s): he goes on once the screen has changed since his last action and kept still for 0.8 s. Not measured on a real page yet.
+(up to 5 s): he goes on once the screen has changed since his last action and kept still for 0.8 s. After a Return, a link or an `open`
+only another title counts, or the closing suggestions of an address would pass for the page. Not measured on a real page yet.
 
-**The first question, asked early, was dropped 10 times of 10** in those tasks. Nine sentences in Russian by a synthetic voice, read by the
+**The first question, asked early, was dropped 12 times of 12**, in six sentences. Nine sentences in Russian by a synthetic voice, read by the
 same recogniser in real time: the last word comes up to 0.6 s after it was said, so after 0.3 s of quiet he sometimes asked with a sentence
-that had no end. Now no other word may have come for 0.2 s, and he may ask three times. In a simulation over those nine that takes 11 questions
-in place of 12 and all nine are of use, but so they were before: why the *second* question was dropped as well is **not explained**. The log now
+that had no end. Now no other word may have come for 0.2 s. In a simulation over those nine that takes 11 questions
+in place of 12, about 0.1 s later each, and all nine are of use, but so they were before: why the *second* question was dropped as well is **not explained**. The log now
 says why, in numbers and never in words.
 
-**The way through the chat.** "Open YouTube in Chrome and find …", "pause the video" and the like go straight to his hands, in Russian too.
+**The way through the chat.** "Open YouTube in Chrome and find …", "pause the video" and the like go straight to his hands, and so does whatever names the
+game of chess and asks for a move ("Реши задачу в шахматах").
 
-**What the log says now:** when it was known that a sentence is no command, how long each round of the chat took, when his hands got it, how
+**What the log says now:** how long each wait took and whether the screen had settled, when it was known that a sentence is no command, how long each round of the chat took, when his hands got it, how
 long the fast model took to check an action, and when the first action was really done. The line before, "first action within", counted
 the whole first reply with its waits: do not compare with it.
 

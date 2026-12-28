@@ -6,14 +6,14 @@ import Testing
 @MainActor @Suite struct HandsWaitTests {
     /// How long a wait of `seconds` took, in ms, while the screen changes at these times after it began.
     private func waited(_ seconds: Double, after press: Bool = false, changes: [Int]) async -> Int {
-        let clock = LeapingClock(), rig = Rig(clock: clock)
-        rig.show(fiveLinks)
+        let clock = LeapingClock(), rig = Rig(clock: clock), rest = fiveLinks.dropFirst().dropLast() + [button(5, "Item 5")]
+        rig.show(fiveLinks.prefix(1) + rest)
         var began: Int?, ended = 0, left = changes
         let turn = {
             guard let began else { return }
             while let next = left.first, clock.passed - began >= next {
                 left.removeFirst()
-                rig.show([button(1, "Item at \(next)")] + fiveLinks.dropFirst())
+                rig.show([button(1, "Item at \(next)")] + rest)
             }
             ended = clock.passed
         }
@@ -42,6 +42,44 @@ import Testing
         #expect((2800...3100).contains(still), "\(still)")
         let moving = await waited(3, changes: Array(stride(from: 0, to: 6000, by: 300)))
         #expect((2800...3100).contains(moving), "\(moving)")
+    }
+
+    /// The suggestions under an address close at once, and the page comes when its server answers.
+    @Test func theEchoOfAReturnIsNotThePage() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock)
+        rig.show(fiveLinks)
+        var began: Int?
+        let page = { rig.show([button(1, "Welcome")], windows: [HandsWindow(app: "TextEdit", title: "Example", front: true)]) }
+        rig.desktop.during = { _ in
+            began = clock.passed
+            rig.show(Array(fiveLinks.dropLast()))
+        }
+        rig.desktop.whileReading = { if let began, clock.passed - began >= 1500 { page() } }
+        var asked = 0
+        rig.llm.before { n in if n == 2 { await MainActor.run { asked = clock.passed } } }
+        rig.llm.then(.calls(Tool.key("return"), Tool.wait(5)), .says("Done."))
+        rig.answers = [true]
+        _ = await rig.engine.run(task: "open the page")
+        let took = asked - (began ?? 0)
+        #expect((2300...2700).contains(took), "\(took)")
+    }
+
+    /// It has loaded while the model was thinking about how long that may take.
+    @Test func aWaitForWhatIsThereAlreadyIsShort() async {
+        let clock = LeapingClock(), rig = Rig(clock: clock)
+        rig.show(fiveLinks)
+        var began = 0, asked = 0
+        rig.llm.before { n in
+            await MainActor.run {
+                if n == 1 {
+                    rig.show([button(1, "Loaded")])
+                    began = clock.passed
+                } else { asked = clock.passed }
+            }
+        }
+        rig.llm.then(.calls(Tool.wait(5)), .says("Done."))
+        _ = await rig.engine.run(task: "read it")
+        #expect((800...1100).contains(asked - began), "\(asked - began)")
     }
 
     /// For a download or a build: a quiet screen says nothing about that.

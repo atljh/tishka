@@ -15,7 +15,7 @@ import Foundation
     /// Hands-free waits this long for his answer before it listens again regardless.
     static let replyWait: TimeInterval = 60
     /// So long a pause may be the end of a question to him; and how many of them count in one.
-    static let earlyMs = 300.0, steadyMs = 200.0, earlyTimes = 3
+    static let earlyMs = 300.0, steadyMs = 200.0, earlyTimes = 2
     /// The room still rings for a moment after he stops talking: hands-free starts listening
     /// only then, so he never takes his own last word for an answer.
     static let afterSpeech: TimeInterval = 0.3
