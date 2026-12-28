@@ -75,7 +75,9 @@ extension HandsEngine {
     func perform(_ call: HandsCall, _ run: HandsRun) async throws -> Did {
         let element = element(of: call.action, run)
         var action = call.action
+        lap("action \(call.label)")
         doing(phrase(action, run), run)
+        lap("told")
         var did = Did(line: "\(call.label): ok")
         do {
             action = try await reachable(action, run)
@@ -101,7 +103,9 @@ extension HandsEngine {
                 let before = run.copies ? await desktop.clipboard(reading: false).change : nil
                 let push = (acts: desktop.user.acts, running: desktop.runningApps(), fresh: true)
                 if !action.isLook { (run.push, run.clicks) = (nil, desktop.user.clicks) }
+                lap("gated")
                 try await execute(action, run, &did)
+                lap("done")
                 if action != call.action { (did.wantShot, run.hit) = (false, run.hit ?? element?.label) }
                 if run.allowed { did.line += " (asked first: the user said yes)" }
                 if action.bringsForward { run.push = push }

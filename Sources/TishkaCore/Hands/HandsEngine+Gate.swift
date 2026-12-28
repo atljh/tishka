@@ -44,10 +44,14 @@ extension HandsEngine {
         // The model was offered nothing else. Should that ever change, nothing else gets through here either.
         guard !run.showing || action.isLook else { throw HandsError("here you only show; the user presses") }
         // He points first, so that a question is about what the drop shows. Nothing waits for the drop: it follows his hand.
+        lap("gate")
         let spot = self.spot(of: action, run)
         if let spot { desktop.point(at: spot) }
+        lap("pointed")
         if !action.isLook || spot != nil { try await yield(run) }   // only to move the pointer takes it out of their hand as well
+        lap("yielded")
         let scene = try await look(action, run)
+        lap("looked")
         if case .click(_, .left, _, _) = action { run.hit = RiskRules.pressedTitle(scene.target) } else { run.hit = nil }
 
         var verdict = try await judge(action, scene, run)
@@ -136,7 +140,9 @@ extension HandsEngine {
                 scene.behind = window.app + (window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)")
             }
         case .click(let at, _, _, _):
+            lap("hovered")
             scene.target = await desktop.inspect(at: at) ?? HandsTarget()
+            lap("target")
             // A nameless part of what was to be pressed (`clickSpot`) goes by the name of the whole.
             if scene.target.name == nil, let id = run.clicksFor { scene.target.name = await desktop.inspect(element: id)?.name }
         case .drag(let from, let to, _):
@@ -176,17 +182,25 @@ extension HandsEngine {
     ///   pointer has got to the app, there is nothing else to wait for.
     private func hover(_ at: CGPoint, still control: HandsTarget? = nil) async throws {
         guard desktop.hover(at: at) else { return }
+        lap(control == nil ? "moved, full" : "moved, short")
         guard let control else { return try await pause(pauses.hover) }
         try await pause(pauses.click)
-        if await desktop.inspect(at: at) != control { try await pause(pauses.hover - pauses.click) }
+        lap("rested")
+        let now = await desktop.inspect(at: at)
+        lap(now == control ? "same" : "other: \(String(describing: control)) -> \(String(describing: now))")
+        if now != control { try await pause(pauses.hover - pauses.click) }
     }
 
     /// What lies there, if it is a control of the app's own. nil: something else may come up there under the pointer. A row shows
     /// its buttons only then, a tab its ×, an item its submenu, and a page anything: "Following" becomes "Unfollow".
     private func plainControl(_ at: CGPoint) async -> HandsTarget? {
-        guard let there = await desktop.inspect(at: at), there.element != nil, RiskRules.plainControls.contains(there.role ?? ""),
-              !(await desktop.isInPage(at: at)) else { return nil }
-        return there
+        lap("freed")
+        guard let there = await desktop.inspect(at: at) else { return nil }
+        lap("before: \(there.role ?? "-") \(there.element.map(String.init) ?? "no element")")
+        guard there.element != nil, RiskRules.plainControls.contains(there.role ?? "") else { return nil }
+        let page = await desktop.isInPage(at: at)
+        lap(page ? "a page" : "no page")
+        return page ? nil : there
     }
 
     /// Throws when the task is over, or when the user has gone to another app than the one this step was thought out for,
