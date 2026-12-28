@@ -92,6 +92,8 @@ public enum HandsAction: Sendable, Equatable {
     var usesKeyboard: Bool { combo != nil || text != nil }
 
     /// A line break in typed text is a Return press.
+    /// Something may have to come from a server, and the screen moves before that does.
+    var turnsPage: Bool { if case .open = self { true } else { pressesReturn } }
     var pressesReturn: Bool { combo?.plain == "return" || text?.contains("\n") == true }
 
     /// Text as he may type it: line breaks are "\n", and no control character but Tab survives. In a terminal the others

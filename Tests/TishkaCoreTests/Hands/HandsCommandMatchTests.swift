@@ -286,7 +286,7 @@ private func inField(_ text: String) -> InstantCommand { .inField(try! KeyCombo.
                      "Close enough, thanks", "Close with a warmer sentence", "Quit being so formal", "Turn off the sarcasm", "Launch date of the new MacBook", "Type faster, I'm in a hurry",
                      "Open letter to the mayor, proofread it: dear mayor, the park is dirty", "Close call today, a car nearly hit me", "Open up a little, how was your day", "Tap dancing for beginners",
                      "Включи режим пирата", "Выключи занудство", "Включи в список ещё молоко", "Разверни ответ подробнее", "Сверни ответ до двух предложений", "Вставь туда шутку",
-                     "Закрой тему, давай о другом", "Открой секрет, как ты это делаешь", "Открой мне глаза на эту ситуацию", "Введи меня в курс дела", "Поставь себя на моё место", "Перейди к делу", "Останови меня, если я не прав", "Закрыть ипотеку досрочно или копить дальше"] {
+                     "Закрой тему, давай о другом", "Открой секрет, как ты это делаешь", "Открой мне глаза на эту ситуацию", "Введи меня в курс дела", "Поставь себя на моё место", "Поставь в письме другую подпись", "Перейди к делу", "Останови меня, если я не прав", "Закрыть ипотеку досрочно или копить дальше"] {
             #expect(!InstantCommand.isForHands(said), "\(said)")
         }
     }

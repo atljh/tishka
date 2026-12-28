@@ -129,9 +129,9 @@ public enum InstantCommand: Sendable, Equatable {
     private static let byHand = HandsPattern(
         #"^(?:(?:press(?!\s+(?:release|conference|on with)\b)|click|(?:double|right|triple)[- ]click|scroll|minimi[sz]e|maximi[sz]e|(?:tap|drag)(?=\s+(?:on|the|this|that|every|all)\b)"#
             + #"|наж(?:ми|ать)|жми|клик(?:ни|нуть)|щ[её]лкн(?:и|уть)|тапни|ткни|(?:на|в)печата(?:й|ть)|прокрути(?:ть)?|пролиста(?:й|ть)|листай|промота(?:й|ть)|перетащи(?:ть)?)(?:те)?\s"#
-            + #"|(?:open|type)\s+(?:the|this|that|these|those|an?)\s"#
+            + #"|(?:open|type)\s+(?:the|this|that|these|those|an?)\s|(?:поставь|останови)(?:те)?\s+(?:(?:это|следующее|первое)\s+)?(?:видео|ролик)\b"#
             + #"|(?:open|launch|close|quit|turn\s+(?:on|off)|enable|disable|введи|ввести"#
-            + #"|(?:откр|закр)(?:ой|ыть)|запуст(?:и|ить)|(?:с|раз)верн(?:и|уть)|(?:включ|выключ|отключ)(?:и|ить)|зайди|перейди|поставь|останови)(?:те)?\s+(?:\S+\s+){0,3}?"#
+            + #"|(?:откр|закр)(?:ой|ыть)|запуст(?:и|ить)|(?:с|раз)верн(?:и|уть)|(?:включ|выключ|отключ)(?:и|ить)|зайди|перейди)(?:те)?\s+(?:\S+\s+){0,3}?"#
             + #"(?:windows?|tabs?|apps?|applications?|programs?|pages?|sites?|websites?|links?|files?|folders?|menus?|settings|documents?|fields?|forms?|wi-?fi|bluetooth|airdrop|vpn"#
             + #"|(?:dark|light|airplane|full ?screen) mode|night shift|do not disturb|пол[ея]|форм[уые]|не беспокоить|хроме?|сафари|(?:google )?chrome|safari|firefox|youtube|ютубе?"#
             + #"|(?:окн|вкладк|приложени|программ|страниц|сайт|ссылк|файл|папк|меню|настройк|документ|письм|сообщени|видео|ролик|браузер|ва[йи]-?фа|блютуз|авиарежим|т[её]мн)\w*)\b)"#)

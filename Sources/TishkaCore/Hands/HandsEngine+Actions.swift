@@ -18,6 +18,9 @@ extension HandsEngine {
         var noted = false, ran = false
         var last: HandsAction?   // what he has just done, as far as it may not show yet
         var latest: (action: HandsAction, before: HandsSight?)?   // the last thing he did, and how it looked before that
+        // A wait that begins a reply is for what the model has not seen yet: it may have come while that was thinking.
+        run.unwaited = HandsSight(app: desktop.frontApp(), windows: run.list.windows, elements: run.list.elements)
+        run.turnsPage = false
         func note(_ did: Did, _ risk: String?) {
             run.history.did(step: run.step, did.line, risk: risk)   // at once: the quick check reads the step so far
             Log.info("hands: step \(run.step): \(risk ?? "asked the user")")   // a fixed line of ours, with nothing from the screen or the model
@@ -61,7 +64,10 @@ extension HandsEngine {
             if run.closes, last != nil { try await pause(pauses.settle) }   // what the one before did is not to pass for its doing
             // What he waits for may have come by the time he begins to: he has to know how it looked before.
             let next = calls.indices.contains(index + 1) ? calls[index + 1].name : nil
-            if !call.action.isLook { run.unwaited = next == "wait" ? await sight() : nil }
+            if !call.action.isLook {
+                run.unwaited = next == "wait" ? await sight() : nil
+                run.turnsPage = call.action.turnsPage || element(of: call.action, run)?.role == "AXLink"
+            }
             let did = try await perform(call, run)
             if let began = run.began, did.changed {
                 Log.info("hands: first action done \(milliseconds(since: began)) ms into the task")
@@ -190,31 +196,38 @@ extension HandsEngine {
 
     /// Until the screen has changed and then kept still, and never longer than the model asked for: how long a page takes it
     /// can only guess. Where nothing changes, or something always moves, that is the time.
-    // ponytail: any change will do, a list of suggestions that closes too. Behind a page that takes longer than `still` to
-    // answer the model sees the old one and waits once more. Whoever waits for longer than `settling` waits for something
-    // of its own, a download or a build, and a quiet screen says nothing about that.
-    private func wait(_ seconds: TimeInterval, since before: HandsSight?, _ run: HandsRun) async throws {
+    /// After what may turn a page only another title counts: the suggestions under an address close long before its server answers.
+    // ponytail: a page that comes under the title of the last one takes the full time, and after any other action any change
+    // will do. Whoever waits for longer than `settling` waits for something of its own, a download or a build, and a quiet
+    // screen says nothing about that.
+    /// - Returns: whether it has settled.
+    private func wait(_ seconds: TimeInterval, since before: HandsSight?, _ run: HandsRun) async throws -> Bool {
         /// Another app in front may be the user's doing: that it came is seen, and what is in it is not read.
         func look() async -> HandsSight? {
             if let front = desktop.frontApp(), run.app?.isSame(as: front) != true { return HandsSight(app: front) }
             return await sight()
         }
-        guard seconds <= HandsLimits.settling else { return try await pause(seconds) }
+        guard seconds <= HandsLimits.settling else {
+            try await pause(seconds)
+            return false
+        }
         let end = clock.now.addingTimeInterval(seconds)
         var last = before, changed: Date?
         if last == nil { last = await look() }
+        let title = last?.windows, turnsPage = run.turnsPage
         // Counted as well as timed: the clock may be set back.
         for _ in 0...Int(seconds / HandsLimits.comingPoll) {
             let left = end.timeIntervalSince(clock.now)
-            if left <= 0 { return }
+            if left <= 0 { return false }
             try await pause(min(left, HandsLimits.comingPoll))
             // Who does not answer is busy, and that is not still.
             guard let now = await look() else { changed = changed.map { _ in clock.now }; continue }
             if now != last {
                 if last != nil { changed = clock.now }
                 last = now
-            } else if let changed, clock.now.timeIntervalSince(changed) >= HandsLimits.still { return }
+            } else if let changed, clock.now.timeIntervalSince(changed) >= HandsLimits.still, !turnsPage || now.windows != title { return true }
         }
+        return false
     }
 
     /// Whether the last thing he did can be seen by now. Only then is a task over that the model has called done without
@@ -276,7 +289,10 @@ extension HandsEngine {
         case .wait(let seconds):
             let before = run.unwaited
             run.unwaited = nil   // the next wait is for something else
-            try await uncut(action, run) { try await self.wait(seconds, since: before, run) }
+            let start = clock.now
+            var settled = false
+            try await uncut(action, run) { settled = try await self.wait(seconds, since: before, run) }
+            Log.info("hands: waited \(milliseconds(since: start)) of \(Int(seconds * 1000)) ms, \(settled ? "the screen has settled" : "the full time")")
         }
     }
 

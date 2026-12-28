@@ -382,6 +382,8 @@ import CoreGraphics
     var began: Date?
     /// How it looked before what he did last, when a wait follows that.
     var unwaited: HandsSight?
+    /// That may have asked a server for another page.
+    var turnsPage = false
     /// One provider, with its model and address, from the first step to the last.
     var llm: any LLMClient
     /// Whether its fast model may let a thing through that the rules cannot judge.
