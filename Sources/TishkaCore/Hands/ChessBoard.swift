@@ -53,6 +53,7 @@ public struct ChessBoard: Sendable, Equatable {
             }
             return text + (empty > 0 ? "\(empty)" : "")
         }
+        // ponytail: no en passant, as a picture does not tell what moved last; ask the model for it if that capture is missed.
         return "\(ranks.joined(separator: "/")) \(isWhite ? "w" : "b") \(castling) - 0 1"
     }
 
