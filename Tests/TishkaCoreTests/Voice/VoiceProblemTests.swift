@@ -5,7 +5,7 @@ import Testing
 /// What he says when he cannot listen or type.
 @Suite struct VoiceProblemTests {
     static let everyProblem: [VoiceProblem] = [
-        .needsAppBundle, .microphone, .noMicrophone, .speechRecognition, .accessibility, .secureInput, .anotherApp,
+        .needsAppBundle, .microphone, .noMicrophone, .lidShut, .speechRecognition, .accessibility, .secureInput, .anotherApp,
         .languageUnavailable("ru-RU"), .languagePreparing("en-US"), .failed,
     ]
 
