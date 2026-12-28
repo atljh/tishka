@@ -120,7 +120,7 @@ final class AccessibilityReader: @unchecked Sendable {
                 }
                 stack += children.reversed()
             }
-            return silent ? nil : page
+            return silent || !stack.isEmpty ? nil : page   // of half a page nobody knows what is missing
         }
     }
     private static let pageAttributes = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, "AXDOMClassList", kAXPositionAttribute,

@@ -61,7 +61,8 @@ extension HandsEngine {
     /// what is on the screen, as a board says nothing of itself there, and no plan.
     /// - Returns: nil where that was not enough, and for whether a move he has made is there: the steps of a task go on from here.
     func glance(_ run: HandsRun) async throws -> HandsOutcome? {
-        let near = if let app = run.app { await isAtBoard(app) } else { false }
+        // Only where the words may be such: it lists the tabs.
+        let near = if let app = run.app, [run.asked, run.task].contains(where: { ChessRequest($0) == nil && ChessRequest(atBoard: $0) != nil }) { await isAtBoard(app) } else { false }
         func request(in text: String) -> ChessRequest? { ChessRequest(text) ?? (near ? ChessRequest(atBoard: text) : nil) }
         let own = request(in: run.asked)
         if own == nil, request(in: run.task) == nil, ChessRequest.isAbout(run.task) { Log.info("hands: chess: takes the steps of a task: more than a move is asked for") }
@@ -129,9 +130,9 @@ extension HandsEngine {
 
     /// The board as the page tells it, for an address that says whom they play. It waits for a move that is still being made, and
     /// for the page to come. nil: a model has to look, and the log says why.
-    private func page(of app: HandsApp, _ request: ChessRequest, _ run: HandsRun) async throws -> ChessBoard? {
+    private func page(of app: HandsApp, _ request: ChessRequest, within patience: TimeInterval = HandsLimits.boardComes, _ run: HandsRun) async throws -> ChessBoard? {
         guard !ChessRequest.namesSide(run.asked), !ChessRequest.namesSide(run.task) else { return nil }
-        let end = clock.now.addingTimeInterval(HandsLimits.boardComes)
+        let end = clock.now.addingTimeInterval(patience)
         var why = "it is no page that he knows"
         while true {
             let isLast = clock.now >= end
@@ -157,7 +158,7 @@ extension HandsEngine {
                             break
                         }
                         try await until(HandsLimits.answerToMove) { await self.desktop.page(of: app).flatMap(ChessPage.init).map { $0.men != page.men && !$0.isOver } ?? false }
-                        return try await self.page(of: app, .play, run)   // once: what comes now is the board
+                        return try await self.page(of: app, .play, within: HandsLimits.nextPuzzleComes, run)   // once: what comes now is the board
                     }
                     why = "it is not their move, or the page does not say"
                     if let board = page.board, page.isMarked || isLast && page.opponent == .computer || board.men == ChessMemory.start {
@@ -244,11 +245,7 @@ extension HandsEngine {
             Log.info("hands: chess: board \(chessMemory == nil ? "not " : "")learned")
         }
         if run.paged != nil {
-            // The page tells what stands on a board that nobody can see.
-            for square in [move.from, move.to] {
-                let there = await desktop.inspect(at: board.frame(of: square).middle)
-                if let app = there?.app, app != run.app?.name { throw HandsError("a window of \(app) lies over the board") }
-            }
+            if let app = await cover(of: move, on: board, run) { throw HandsError("a window of \(app) lies over the board") }
             if let app = run.app { chessMemory = ChessMemory(board, app: app, title: run.title ?? "", at: clock.now) }
         }
         guard run.showing else {
@@ -268,6 +265,15 @@ extension HandsEngine {
         }
         let to = listed?[move.to].map { HandsSpot.element($0.id) } ?? .area(board.frame(of: move.to))
         return Did(line: "\(call.label): \(try await show(to, from: from, move.text, last: true, run))", wantShot: true, endsStep: true)
+    }
+
+    /// The app whose window lies over one of the two squares: the page tells what stands on a board that nobody can see.
+    private func cover(of move: ChessBoard.Move, on board: ChessBoard, _ run: HandsRun) async -> String? {
+        guard run.paged != nil else { return nil }
+        for square in [move.from, move.to] {
+            if let app = await desktop.inspect(at: board.frame(of: square).middle)?.app, app != run.app?.name { return app }
+        }
+        return nil
     }
 
     /// What becomes of a move he has made.
@@ -330,6 +336,7 @@ extension HandsEngine {
                     return end("the game is over")
                 }
                 move = try board.move(from: line)
+                if await cover(of: move, on: board, run) != nil { return end("then a window lay over the board") }
                 let acted = run.acted.count, next = try await play(move, on: board, nil, call, run)
                 if !next.failed { break }
                 if run.acted.count == acted, run.added.count == run.known, astray(run, since: run.acts) != nil { continue }

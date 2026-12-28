@@ -87,6 +87,7 @@ import CoreGraphics
     /// Whether it asks for a move at the chessboard that is in front of them, in whatever words: to be shown (true) or made.
     /// There "next move?" and "solve it" can mean nothing else.
     public func chess(_ text: String) async -> Bool? {
+        guard run == nil else { return nil }   // the numbers of a task's list are not to change under it
         guard let request = ChessRequest(text) ?? ChessRequest(atBoard: text) else {
             if ChessRequest.isAbout(text) { Log.info("hands: chess: the chat gets it: more than a move is asked for") }
             return nil

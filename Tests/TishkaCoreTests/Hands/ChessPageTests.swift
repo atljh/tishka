@@ -97,6 +97,10 @@ import Testing
         let rig = Rig(clock: clock), desktop = rig.desktop, asked = asked
         desktop.front = chrome
         rig.show([HandsElement(id: 1, role: "AXRadioButton", subrole: "AXTabButton", name: tab, value: "1", frame: CGRect(x: 0, y: 40, width: 190, height: 30))], app: chrome.name)
+        // As Chrome answers for what lies there.
+        desktop.hit = { [chrome] point in
+            point.x > 1000 ? HandsTarget(role: "AXButton", name: "Next Puzzle", app: chrome.name, appID: chrome.bundleID) : HandsTarget(role: "AXGroup", subrole: "AXEmptyGroup", app: chrome.name, appID: chrome.bundleID)
+        }
         desktop.web = { pages[min(desktop.inputs.count / 2, pages.count - 1)] }
         rig.engine.chessEngine = { script in
             asked.take(script)
@@ -145,7 +149,7 @@ import Testing
             return rig
         }
         let next = rigged(), outcome = await next.engine.run(task: "реши следующую задачу", asked: "реши следующую задачу")
-        #expect(next.desktop.inputs.first == .click(at: CGPoint(x: 1120, y: 724), button: .left, count: 1, modifiers: []) && next.desktop.inputs.count == 3)
+        #expect(next.desktop.inputs.first == .click(at: CGPoint(x: 1120, y: 724), button: .left, count: 1, modifiers: []) && next.desktop.inputs.count == 3 && next.questions.isEmpty)
         #expect(outcome.notes.last == "Solved: Knight e6 → f8." && next.llm.requests.isEmpty)
         let shown = rigged(), said = await shown.engine.show(task: "покажи лучший ход", asked: "покажи лучший ход")
         #expect(said.notes.last?.hasPrefix("This puzzle is done.") == true && shown.desktop.inputs.isEmpty && shown.desktop.arrows.isEmpty && shown.llm.requests.isEmpty)
@@ -177,15 +181,36 @@ import Testing
         #expect(stuck.llm.requests.count == 1 && stuck.desktop.arrows.isEmpty)
     }
 
+    /// The page goes on telling what stands on a board that has been covered since.
+    @Test func aWindowThatComesLaterStopsHim() async {
+        let rig = rig([Self.chessCom("1r4k1/pp1N4/8/8/8/8/8/6K1", last: ["c8", "b8"]), Self.chessCom("5rk1/pp1N4/8/8/8/8/6K1/8", last: ["b8", "f8"])], moves: ["move g1g2", "move d7f8"])
+        let open = rig.desktop.hit
+        rig.desktop.hit = { [desktop = rig.desktop] in desktop.inputs.count < 2 ? open($0) : HandsTarget(role: "AXWindow", app: "Notes", appID: "com.apple.Notes") }
+        rig.engine.chessEngine = { $0.contains("1r4k1/pp1N4") ? "move g1g2" : "move d7f8" }
+        rig.llm.then(.says("Notes covers the board."), .says("Notes covers the board."))
+        _ = await rig.engine.run(task: "реши", asked: "реши")
+        #expect(rig.desktop.inputs.count == 2)
+    }
+
+    /// Taken in passing: a man goes from a square that nobody has moved to.
+    @Test func aPawnTakenInPassingIsFollowed() async {
+        for said in ["сделай ход", "реши"] {
+            let rig = rig([Self.chessCom("4k3/8/8/3pP3/8/8/8/4K3", last: ["d7", "d5"]), Self.chessCom("4k3/8/3P4/8/8/8/8/4K3", last: ["e5", "d6"], over: said == "реши")], moves: ["move e5d6"])
+            let outcome = await rig.engine.run(task: said, asked: said)
+            #expect(outcome.state == .done && rig.desktop.inputs.count == 2 && rig.llm.requests.isEmpty && rig.questions.isEmpty, "\(said)")
+            #expect(asked.pieces.last?.contains("4k3/8/8/3pP3/8/8/8/4K3 w - d6") == true)
+        }
+    }
+
     // MARK: - What is asked
 
     @Test func atTheBoardAFewWordsAreEnough() {
-        for said in ["какой следующий ход", "Тишка, какой ход?", "что мне тут делать", "подскажи", "куда идти", "покажи стрелкой лучший ход, пожалуйста", "как решить", "дай подсказку", "next move?", "what should I do", "найди лучший ход",
+        for said in ["какой следующий ход", "можешь подсказать, какой ход сделать", "Тишка, какой ход?", "что мне тут делать", "подскажи", "куда идти", "покажи стрелкой лучший ход, пожалуйста", "как решить", "дай подсказку", "какой ход сделать", "подскажи, какой ход сделать", "что лучше сыграть", "which move to make", "what move should I play", "what move should I play on this board", "tell me what move to make", "next move?", "what should I do", "найди лучший ход",
                      "Найти лучший ход в шахматах на экране и показать его стрелкой"] { #expect(ChessRequest(atBoard: said) == .show, "\(said)") }
-        for said in ["сходи", "сделай следующий ход", "походи за меня", "найди лучший ход и сходи", "make the next move"] { #expect(ChessRequest(atBoard: said) == .play, "\(said)") }
+        for said in ["сходи", "сделай следующий ход", "походи за меня", "найди лучший ход и сходи", "можешь сделать ход", "make the next move"] { #expect(ChessRequest(atBoard: said) == .play, "\(said)") }
         for said in ["реши", "реши эту задачу", "реши следующую", "реши ещё одну", "давай решай дальше", "доиграй до конца", "solve it"] { #expect(ChessRequest(atBoard: said) == .playOn, "\(said)") }
         // One word that does not belong there, and the chat reads the sentence.
-        for said in ["почему этот ход лучший", "отмени ход", "верни ход назад", "не ходи", "сходи конём", "сходи e4", "какой ход сделал соперник", "сходи за хлебом", "реши задачу по физике", "играй музыку", "сдавайся", "закрой шахматы",
+        for said in ["should I play on", "почему этот ход лучший", "отмени ход", "верни ход назад", "не ходи", "сходи конём", "сходи e4", "какой ход сделал соперник", "сходи за хлебом", "реши задачу по физике", "играй музыку", "сдавайся", "закрой шахматы",
                      "why is that the best move", "undo the move", "don't make a move", "move the window", "привет", "сколько времени", "спасибо", "следующий", "открой следующую вкладку", ""] { #expect(ChessRequest(atBoard: said) == nil, "\(said)") }
     }
 
@@ -193,6 +218,7 @@ import Testing
         let board = rig([Self.chessCom(Self.first)], moves: []), mail = rig([], moves: [], tab: "Inbox - Mail")
         #expect(await board.engine.chess("какой следующий ход") == true)
         #expect(await board.engine.chess("реши") == false)
+        for said in ["какой ход сделать", "what move should I play on this board"] { #expect(await board.engine.chess(said) == true, "\(said)") }
         #expect(await board.engine.chess("почему этот ход лучший") == nil)
         #expect(await mail.engine.chess("реши") == nil)
         #expect(await Rig().engine.chess("реши") == nil)
