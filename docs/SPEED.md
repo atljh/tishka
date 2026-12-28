@@ -19,13 +19,13 @@ Run 52297116993, `xcode-27`, in turns: before, after, before, after. A minute:
 
 | | before | after | in the middle |
 |---|---|---|---|
-| twelve commands in one sentence | 443 to 456 (six) | 679 to 885 (six) | 449 → 747 |
+| twelve commands in one sentence | 443 to 456 (six) | 679 to 791 (five) | 449 → 713 |
 | a model's twelve presses in one reply | 413 to 456 (four) | 598 to 739 (four) | 421 → 693 |
 | a model's twelve clicks at a place in one reply | 322 to 411 (four) | 483 to 609 (four) | 379 → 563 |
 | a press a reply, the model answering at once | 137, 137 | 132, 157 | the same |
 
 **And one failure.** In the last turn a sentence of twelve stopped before "White", with the question "Click something without a
-name in Counter?": he had read the button without its name. The 885 above are the three presses before that. He asked and
+name in Counter?": he had read the button without its name. That run is left out above. He asked and
 pressed nothing wrong, but it is a fault. Whether it came with the shorter wait is being tried: twelve hundred presses with
 each version (`endurance`). Until that is known the change is not ready.
 
