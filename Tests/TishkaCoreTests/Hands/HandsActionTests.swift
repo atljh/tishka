@@ -36,7 +36,7 @@ import Testing
                 }
                 sample.append(.init(property.key, value))
             }
-            let offered = HandsTools.all.contains { $0.name == tool.name } ? HandsTools.all : HandsTools.shows
+            let offered = HandsTools.all.contains(tool) ? HandsTools.all : HandsTools.shows
             let call = try HandsAction.parse(name: tool.name, arguments: .object(sample), screen: screen, scale: 1, elements: 9, tools: offered)
             #expect(tool.name.replacingOccurrences(of: "_", with: "").hasPrefix("\(call.action)".prefix { $0 != "(" }.lowercased()), "\(tool.name) became \(call.action)")
             for property in properties where !["say", "place"].contains(property.key) && !(tool.name == "key" && property.key == "repeat") {

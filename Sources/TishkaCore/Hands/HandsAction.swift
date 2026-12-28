@@ -138,9 +138,9 @@ extension HandsAction {
     ///   - elements: how many elements this step's list has.
     ///   - tools: what the model was offered.
     public static func parse(name: String, arguments: JSONValue, screen: CGSize, scale: Double, elements: Int, tools: [LLMTool] = HandsTools.all) throws -> HandsCall {
-        let known = tools.contains { $0.name == name }
-        let label = Self.label(known ? name : nil, arguments)
-        guard known else {
+        let tool = tools.first { $0.name == name }
+        let label = Self.label(tool?.name, arguments)
+        guard let tool else {
             let shown = String(name.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == "_" }.prefix(30).map(Character.init))
             throw HandsRejection(label: label, reason: "I don't know how to \(shown.isEmpty ? "do that" : shown).", tool: nil)
         }
@@ -148,13 +148,14 @@ extension HandsAction {
         do {
             guard arguments.members != nil else { throw HandsError("the arguments must be a JSON object") }
             let say = (arguments["say"]?.string ?? "").oneLine.clipped(HandsLimits.statusCharacters)
-            return HandsCall(tool: name, action: try action(name, args, elements: elements), say: say, label: label)
+            return HandsCall(tool: name, action: try action(name, args, elements: elements, plays: tool.schema["properties"]?["go_on"] != nil), say: say, label: label)
         } catch let error as HandsError {
             throw HandsRejection(label: label, reason: error.message, tool: name)
         }
     }
 
-    private static func action(_ name: String, _ a: Arguments, elements: Int) throws -> HandsAction {
+    /// - Parameter plays: only who makes a chess move is asked how many.
+    private static func action(_ name: String, _ a: Arguments, elements: Int, plays: Bool) throws -> HandsAction {
         switch name {
         case "plan": return .plan(try a.text("steps", limit: 2000))
         case "ask_user": return .ask(try a.text("question", limit: HandsLimits.questionScalars).oneLine)
@@ -189,8 +190,10 @@ extension HandsAction {
         case "show_element": return .show(.element(try a.element("element", count: elements)), text: try a.toDo(), last: try a.flag("last"))
         case "show_area": return .show(.area(try a.region()), text: try a.toDo(), last: try a.flag("last"))
         case "chess_move":
-            return .chess(try ChessBoard(fen: try a.text("fen", limit: 100), area: try a.region(), whiteBelow: try a.flag("white_at_bottom"),
-                                         opponent: try a.choice("opponent", ChessBoard.Opponent.self)))
+            var board = try ChessBoard(fen: try a.text("fen", limit: 100), area: try a.region(), whiteBelow: try a.flag("white_at_bottom"),
+                                         opponent: try a.choice("opponent", ChessBoard.Opponent.self))
+            if plays { board.goesOn = try a.flag("go_on") }
+            return .chess(board)
         case "wait":
             let seconds = try a.number("seconds")
             return .wait(min(seconds > 0 ? seconds : 1, HandsLimits.waitSeconds))

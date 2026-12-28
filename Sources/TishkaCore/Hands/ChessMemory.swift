@@ -57,6 +57,9 @@ struct ChessMemory {
         return board.with(now.position)
     }
 
+    /// The same game, further on.
+    mutating func advance(to position: ChessMoves, at time: Date) { (self.position, seen) = (position, time) }
+
     /// Where the game has got to, if it is still the same.
     func follow(_ picture: [UInt8]) -> (position: ChessMoves, plies: Int)? {
         guard let cells = Self.cells(picture) else { return nil }

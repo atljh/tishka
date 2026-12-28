@@ -714,7 +714,11 @@ them, those in the background included, by their names.
   where the whole position comes of the last one by one move or two: with that it is known whose move it is, and that it
   is the same game with the same opponent. Another window, a board near the beginning of a game, ten minutes, the same
   position once more, a side that the user names or one man he cannot tell, and the model reads it again. After a move of his own he sees in the same
-  way that it was made. What does not work out like that goes on as a task, and so does a move he has made and cannot see.
+  way that it was made. Asked for more than one («ходи сам дальше», "solve this puzzle"; the model says so with `go_on`) he
+  waits for the answer on the board, up to five seconds, and makes the next move, with no model in between. Each of them
+  goes through the gate and waits for the user's hands like the first. He stops at the end of the game, when a move is
+  not taken, which he never makes twice, and at the user's word; where no answer comes that he can read, a model looks
+  whether it is finished. He does not begin the next puzzle by himself. What does not work out like that goes on as a task, and so does a move he has made and cannot see.
 
   The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user
   has opened it since they last said something: they are about to write. What he has said beside the last ring is

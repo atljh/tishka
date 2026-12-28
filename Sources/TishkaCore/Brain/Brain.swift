@@ -145,7 +145,7 @@ public final class Brain: ChatPort {
         }
         do {
             if let hands, !tools.isEmpty, abilities.provider != .local, case let chess = ChessRequest(words, sure: true),
-               case let shows = chess == .show || chess == nil && InstantCommand.isForShowing(words, me: files.me), shows || chess == .play ? true : await isForHands(words, me: files.me, hands) {
+               case let shows = chess == .show || chess == nil && InstantCommand.isForShowing(words, me: files.me), shows || chess != nil ? true : await isForHands(words, me: files.me, hands) {
                 if let next = try await straight(to: hands, shows: shows, turn, llm, reply) { await answer(next, reply) }
                 return
             }

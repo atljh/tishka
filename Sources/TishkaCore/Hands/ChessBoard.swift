@@ -17,6 +17,8 @@ public struct ChessBoard: Sendable, Equatable {
     let area: CGRect
     let whiteBelow: Bool
     let opponent: Opponent
+    /// Not one move, but the puzzle or the game to its end.
+    var goesOn = false
 
     /// Nothing the model has read is trusted: the engine takes any position, and answers it with nonsense.
     init(fen: String, area: CGRect, whiteBelow: Bool, opponent: Opponent) throws {

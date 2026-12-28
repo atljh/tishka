@@ -12,7 +12,7 @@ import Testing
     }
     /// The board takes 100...500 px each way: a square is 50 px, which is 100 pt.
     private func call(_ fen: String = start, whiteBelow: Bool = true, opponent: String = "computer") -> (String, JSONValue) {
-        ("chess_move", ["fen": .string(fen), "left": 100, "top": 100, "right": 500, "bottom": 500, "white_at_bottom": .bool(whiteBelow), "opponent": .string(opponent)])
+        ("chess_move", ["fen": .string(fen), "left": 100, "top": 100, "right": 500, "bottom": 500, "go_on": false, "white_at_bottom": .bool(whiteBelow), "opponent": .string(opponent)])
     }
     private func plays(_ answer: String) {
         rig.engine.chessEngine = { [asked] script in
@@ -168,13 +168,18 @@ import Testing
             #expect(ChessRequest(said, sure: true) == .show, "\(said)")
             #expect(InstantCommand.steps(said) == nil && MacCommand.match(said) == nil, "\(said)")
         }
-        for said in ["Сделай ход за меня", "сделай ход", "сделай лучший ход", "сделай ход за меня на chess.com", "Походи за меня", "сходи за меня, пожалуйста", "ходи за белых", "make a move for me", "play the best move"] {
+        for said in ["Сделай ход за меня", "сделай ход", "сделай лучший ход", "сделай ход за меня на chess.com", "Походи за меня", "сходи за меня, пожалуйста", "make a move for me", "play the best move"] {
             #expect(ChessRequest(said, sure: true) == .play, "\(said)")
             #expect(InstantCommand.steps(said) == nil && MacCommand.match(said) == nil, "\(said)")
         }
+        for said in ["ходи сам дальше и решай", "ходи за меня", "ходи за белых", "ходи сам", "реши эту шахматную задачу", "играй за меня", "доиграй за меня", "solve this chess puzzle", "finish the game for me"] {
+            #expect(ChessRequest(said, sure: true) == .playOn, "\(said)")
+            #expect(InstantCommand.steps(said) == nil && MacCommand.match(said) == nil, "\(said)")
+        }
+        for said in ["реши задачу", "решай сам", "играй дальше", "solve the puzzle"] { #expect(ChessRequest(said, sure: true) == nil && ChessRequest(said) == .playOn, "\(said)") }
         // A job, a flat, an evening out; and what is more than a move.
         for said in ["what's the best move?", "make a move"] { #expect(ChessRequest(said, sure: true) == nil && ChessRequest(said) != nil, "\(said)") }
-        for said in ["куда пойти сегодня вечером", "куда сходить", "сходи за хлебом", "ход конём", "сделай ход конём", "какой лучший ход, если меня зовут в другую фирму", "what's the best move for my career",
+        for said in ["куда пойти сегодня вечером", "куда сходить", "сходи за хлебом", "ходи в магазин", "реши задачу по физике", "играй музыку", "ход конём", "сделай ход конём", "какой лучший ход, если меня зовут в другую фирму", "what's the best move for my career",
                      "open chess.com and make a move", "покажи лучший ресторан", "какой ход лучше для карьеры", "покажи лучшие фильмы", "move the window", "best movie", "открой шахматы", ""] {
             #expect(ChessRequest(said) == nil, "\(said)")
         }

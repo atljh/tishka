@@ -127,7 +127,7 @@ import Testing
     // MARK: - In a task
 
     private func call(opponent: String = "computer") -> (String, JSONValue) {
-        ("chess_move", ["fen": .string(Self.middle), "left": 100, "top": 100, "right": 500, "bottom": 500, "white_at_bottom": true, "opponent": .string(opponent)])
+        ("chess_move", ["fen": .string(Self.middle), "left": 100, "top": 100, "right": 500, "bottom": 500, "go_on": false, "white_at_bottom": true, "opponent": .string(opponent)])
     }
 
     @Test func theNextMoveTakesNoModel() async throws {
@@ -176,6 +176,85 @@ import Testing
         stuck.engine.chessEngine = { _ in "move d1d2" }
         stuck.llm.then(.calls(call()), .says("It did not move."))
         #expect(await stuck.engine.run(task: "make a move for me").notes.last == "It did not move." && stuck.llm.requests.count == 2)
+    }
+
+    // MARK: - To the end
+
+    /// A page that answers his moves: after each pair of clicks, the position that comes next.
+    private func puzzle(_ rig: Rig, _ positions: [[Character?]], _ moves: [String]) {
+        let desktop = rig.desktop, said = moves
+        rig.show(fiveLinks)
+        desktop.board = { Self.draw(positions[min(desktop.inputs.count / 2, positions.count - 1)]) }
+        let asked = asked
+        rig.engine.chessEngine = { script in
+            let black = script.contains(" b ")
+            if !black { asked.take(script) }
+            return black ? "move a7a6" : said[min(asked.pieces.count, said.count) - 1]
+        }
+    }
+    private let asked = Heard()
+    private func goesOn(_ yes: Bool, opponent: String = "nobody") -> (String, JSONValue) {
+        var (name, arguments) = call(opponent: opponent)
+        arguments["go_on"] = .bool(yes)
+        return (name, arguments)
+    }
+
+    /// In whatever words: the model says that it goes on, and then it is asked no more until there is nothing to answer.
+    @Test func aPuzzleIsSolvedWithoutAskingBetweenMoves() async throws {
+        let rig = Rig(clock: LeapingClock()), men = try board(Self.middle).men
+        let one = Self.moved(men, "d1d2", "a8c8"), two = Self.moved(one, "e3h6", "g7h6"), three = Self.moved(two, "d2h6")
+        puzzle(rig, [men, one, two, three], ["move d1d2", "move e3h6", "move d2h6"])
+        rig.llm.then(.calls(goesOn(true)), .says("Solved."))
+        let outcome = await rig.engine.run(task: "keep going there until the puzzle is done")
+        #expect(outcome.state == .done && outcome.notes.last == "Solved." && rig.desktop.inputs.count == 6 && rig.llm.requests.count == 2)
+        #expect(rig.llm.text(2).contains("made 3 moves (Queen d1 → d2, Bishop e3 → h6, Queen d2 → h6)"))
+        #expect(asked.pieces.count == 3 && asked.pieces[1].contains("setboard 2rq1rk1/pp2bppp/2n1bn2/3p4/3N4/2N1B3/PPPQBPPP/R4RK1 w - - 0 1"))
+    }
+
+    @Test func oneMoveIsOne() async throws {
+        let rig = Rig(clock: LeapingClock()), men = try board(Self.middle).men
+        puzzle(rig, [men, Self.moved(men, "d1d2", "a8c8")], ["move d1d2", "move e3h6"])
+        rig.llm.then(.calls(goesOn(false)), .says("Made it."))
+        _ = await rig.engine.run(task: "play a chess move there please, just the one")
+        #expect(rig.desktop.inputs.count == 2)
+    }
+
+    @Test func aMoveThatIsTakenBackIsNotMadeAgain() async throws {
+        let rig = Rig(clock: LeapingClock()), men = try board(Self.middle).men, desktop = rig.desktop
+        puzzle(rig, [men], ["move d1d2"])
+        var looks = 0
+        desktop.board = {
+            if desktop.inputs.count == 2 { looks += 1 }
+            return Self.draw((1...3).contains(looks) ? Self.moved(men, "d1d2") : men)
+        }
+        rig.llm.then(.calls(goesOn(true)))
+        let outcome = await rig.engine.run(task: "ходи сам дальше и решай")
+        #expect(desktop.inputs.count == 2 && outcome.notes.last?.contains("not taken") == true && rig.llm.requests.count == 1)
+    }
+
+    @Test func mateIsTheEnd() async throws {
+        let rig = Rig(clock: LeapingClock()), men = try board(Self.middle).men
+        puzzle(rig, [men, Self.moved(men, "d1d2")], ["move d1d2"])
+        rig.engine.chessEngine = { $0.contains(" b ") ? "1-0 {White Mates}" : "move d1d2" }
+        rig.llm.then(.calls(goesOn(true)))
+        let outcome = await rig.engine.run(task: "ходи сам дальше и решай")
+        #expect(outcome.state == .done && outcome.notes.last == "Checkmate: Queen d1 → d2." && rig.llm.requests.count == 1)
+    }
+
+    /// Whoever clicks in between is waited for, and he goes on without a model.
+    @Test func aClickInBetweenOnlyHoldsHimUp() async throws {
+        let rig = Rig(clock: LeapingClock()), men = try board(Self.middle).men, desktop = rig.desktop
+        let one = Self.moved(men, "d1d2", "a8c8")
+        puzzle(rig, [men, one, Self.moved(one, "e3h6")], ["move d1d2", "move e3h6", "move e3h6"])
+        let answer = rig.engine.chessEngine!, asked = asked
+        rig.engine.chessEngine = { script in
+            let line = try await answer(script)
+            if asked.pieces.count == 2, !script.contains(" b ") { await MainActor.run { desktop.user.acts += 1 } }
+            return line
+        }
+        rig.llm.then(.calls(goesOn(true)), .says("Solved."))
+        let outcome = await rig.engine.run(task: "ходи сам дальше и решай")
+        #expect(outcome.notes.last == "Solved." && desktop.inputs.count == 4 && rig.llm.requests.count == 2)
     }
 
     /// Nothing of a game against a person is kept.

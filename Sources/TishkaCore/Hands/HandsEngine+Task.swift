@@ -29,7 +29,7 @@ extension HandsEngine {
         watch(run)
         status(tr("On it", "Приступаю"))
         if let outcome = try await glance(run) { return outcome }
-        run.title = nil   // in a longer task it may be another board by then
+        run.recalled = false
         return try await loop(run)
     }
 
@@ -219,6 +219,7 @@ extension HandsEngine {
                 }
             }
             seen = run.app
+            run.title = run.list.windows.first { $0.front && !$0.menuBar }?.title
             if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
             // What he has typed can be read nowhere, so a picture has to tell whether it got there.
             if let typed = run.typed, !typed.isEmpty, !run.list.elements.contains(where: { $0.value?.contains(typed) == true }) { needShot = true }
