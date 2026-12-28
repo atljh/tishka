@@ -185,11 +185,15 @@ import CoreGraphics
                            _ body: @escaping @MainActor (HandsRun) async throws -> HandsOutcome) async -> HandsOutcome {
         let begun = clock.now
         let run = HandsRun(task: task, asked: asked, own: own, saying: saying, deadline: begun.addingTimeInterval(HandsLimits.taskSeconds), llm: llm)
+        run.began = begun
         self.run = run
         doing(tr("Getting ready", "Готовлюсь"), run)
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
         let job = Task {
-            _ = await self.early?.view?.value   // two looks at once would mix up the numbers of the elements
+            // Two looks at once would mix up the numbers of the elements. One at another sentence is cut short.
+            let early = self.early
+            if let early, early.words != NoiseFilter.words(task) { self.forgetEarly() }
+            _ = await early?.view?.value
             var outcome = await self.outcome(of: run, body)
             self.forgetEarly()   // it was no model's task after all
             (outcome.added, outcome.lost, outcome.unheard) = (run.added, run.lost, run.unheard)
@@ -367,6 +371,8 @@ import CoreGraphics
     var showing: Bool { saying != nil }
     /// Five minutes from the start, questions and setup included. While he shows: from the last thing the user did or said.
     var deadline: Date
+    /// When it came, for the log; until he has done the first thing for it.
+    var began: Date?
     /// One provider, with its model and address, from the first step to the last.
     var llm: any LLMClient
     /// Whether its fast model may let a thing through that the rules cannot judge.

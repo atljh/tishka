@@ -13,6 +13,27 @@ last press of a run of twelve, so it leaves out how long the first one takes. A 
 compared on one and the same Mac, in turns: before, after, before, after (`before and after` in `live.yml` on `live-clicks`).
 The two tables of 28 December below are from before that rule, each column from another run.
 
+## 28 December 2026: he asks before you have finished
+
+His own share of what Skydive does: not a live model, but the first question goes out while the sentence is still being ended.
+Until now four waits stood in a row: a second of quiet, the text, a look, the model. Now after 0.3 s of quiet he looks and asks,
+and when the sentence is over the answer is on its way. If it goes on, or the screen has changed, the answer is dropped.
+
+**What it can save: worked out, not measured.** The rest of the pause is 0.7 s, the text took 0.06 s (one line of the owner's log), and
+the picture is not taken a second time. So **about 0.8 s, once a task**: of the 2.8 s that the model took in the middle, some 2 s are
+left to wait for. Every later step is as slow as before. Less is saved if the recogniser shows the last word late, nothing if
+its final text has other words than the last one before it, or if something on the screen changes by itself. How often that is, only
+use will tell: the log says `early question used` or `dropped`.
+
+**What it costs.** Each dropped question is paid for, two at most in a sentence.
+
+**What the log says now**, for the two questions that were left open below: the tools of each step by name, for the steps that did
+"1 actions 0 ms"; and once a task `first action within … ms of the task`.
+
+**Not changed, because nothing here can tell whether it would do harm:** the wording that has him write a plan first, the effort of the
+first step, and the model. Claude's Haiku 5.5 costs a twentieth of Sonnet 5.6 and may well be quicker; whether it hits what it means
+to click is for `RealModelTests` to say, which now takes Claude's models too. It costs money and has not been run.
+
 ## 28 December 2026: why Skydive answers at once
 
 Read, not measured. **Said by OpenAI** ([Meet Skydive](https://openai.com/index/meet-skydive/)): the model is GPT-6.1 Terra. Its
@@ -59,10 +80,10 @@ Which of them it was cannot be told any more. The log now has them apart: `waite
 **What follows for him**, the likeliest gain first:
 
 - See where those three seconds go. It is all on the Mac and costs nothing. Needs a few real tasks with the new log.
-- Measure from the last word to the first action. Nothing does yet. In a row stand there: half a second to a second of quiet, the
+- Measure from the last word to the first action. Nothing did then. In a row stand there: half a second to a second of quiet, the
   chat's model, a look, the strong model. A plain command needs neither model.
 - Look while the user is still talking. Costs no tokens.
-- Ask the model in the pause already, and drop the answer if the sentence goes on. Costs tokens: the owner's decision.
+- Ask the model in the pause already, and drop the answer if the sentence goes on. Costs tokens: the owner's decision. (Done, above.)
 
 **What does not help now.** Doing each action as it arrives from the model: a real step had one action, rarely two, and a call counts only
 once the reply has ended well. Claude's [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode): it writes faster but does not start sooner, and it

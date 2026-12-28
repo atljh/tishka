@@ -291,6 +291,9 @@ you about more, for he does not trust such a model to tell what is harmless.
   last three commands, the time, and what the windows of that app say, those behind included: titles, buttons, and how each
   text begins and ends, never a password field.
 - When he has to look at the screen, a picture of it, without the windows of password managers. He says so when he does.
+- With Claude all of this may go already when you pause in a spoken request, before you have finished it: that saves you a part
+  of the wait. A picture sent then is not announced. If you go on, the answer is thrown away. He does nothing until you have finished, and never sends hands-free
+  talk early.
 - Dictated text to tidy up, with the name of the app it goes into; this can be switched off.
 
 </details>
@@ -327,7 +330,7 @@ tests it. Tishka has nothing to do with OpenAI.
 
 A click is the quick part. What takes time in a task of several steps is the model's thinking: Tishka shows it the screen
 and waits for an answer, while Skydive's [watches it as live video](https://openai.com/index/meet-skydive/) and begins
-before you have finished your sentence. By then Tishka has only opened the app you named. How the two compare there nobody
+before you have finished your sentence. By then Tishka has only opened the app you named, and asked the model if you paused. How the two compare there nobody
 has measured.
 
 <sub>The right column is from its help pages, except where it links

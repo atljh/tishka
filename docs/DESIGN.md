@@ -586,6 +586,16 @@ them, those in the background included, by their names.
   Each of them goes through the gate below, and the user's own hands end them, as Esc twice does. What he cannot find
   goes to the model, with the record of what is done already, and nothing is done twice; without a model he says what is
   missing. The permission is asked for before the first of them, and not in the middle.
+- **[ours] The question before the end.** A second of quiet ends a sentence, and a model takes longer than that to answer. So
+  after 0.3 s of it he asks already, with the words read so far. What is his hands' beyond doubt goes to the strong model with
+  the look at the screen that the first step takes; anything else to the chat's model. Nothing shows, nothing is spoken and
+  nothing is done before the sentence is over. Then the answer is taken only if the final words are the same but for
+  capitals and commas, it was asked no more than five seconds ago, and what it was asked about is still so: the chat before it, and for his hands the app in front and every element of a fresh
+  list. The picture is not compared, so a screen whose list says little is never asked about early. Otherwise it is dropped
+  and he asks as ever. What it wants done goes through the gate, which looks at the screen of that moment.
+  A dropped answer has been paid for: at most two in one sentence, only when he was asked to listen and never hands-free (it
+  hears the television), only with Claude (a model on this Mac would keep the real question waiting, and Gemini without
+  payment takes few a minute). It asks for no permission, and does nothing with a password manager in front.
 - **Hands.** Start on the strong model; needs a provider that sees images. Every picture it gets is a square of 1000
   pixels a side, with the screen at the top left and black under it: some models name a place in pixels, others in
   thousandths of the picture's sides whatever they are told, and there both name the same place.
@@ -795,7 +805,7 @@ What to expect of one: he talks, and `qwen3-vl:8b-instruct` led to a setting whe
 in Russian. Work is another matter. In December 2026 five models that fit on an ordinary Mac were given sums to work out in
 the Calculator and a form to fill in (`qwen3-vl` with 4 and 8 billion parameters, `gemma4:12b`, `mimo-v2.6:9b`,
 `ornith-1.5:9b`), and none got to the end; only `qwen3-vl` hits what it means to click. For that he needs Claude or Gemini.
-`Tests/TishkaCoreTests/Brain/RealModelTests.swift` puts the same questions to any model you name.
+`Tests/TishkaCoreTests/Brain/RealModelTests.swift` puts the same questions to any model you name, Claude's among them.
 
 ## 6. Privacy and security
 
@@ -803,7 +813,8 @@ the Calculator and a form to fill in (`qwen3-vl` with 4 and 8 billion parameters
   the moment (the time, the sessions, the Mac's state) and what they wrote in `me.md` and `soul.md`; dictated text to tidy
   up, with the name of the app it goes into; and what a look at the screen takes. For his hands that is what
   Accessibility reads in the windows of the app they work in, those behind included (never a password field), with a
-  picture where that is not enough. A picture leaves out the windows of password managers.
+  picture where that is not enough. A picture leaves out the windows of password managers. With Claude this may go out in a
+  pause in the middle of a spoken sentence, before it is known to be over, and for one that then goes on differently.
 - The island shows a folder name, a redacted first line of the prompt and short tool lines, and while his hands work the
   names of what they press, redacted too. No file contents, no command output, no transcripts.
 - On disk: settings, keys (0600), the log (no payloads, prompts or keys), session tiles with their titles, the
