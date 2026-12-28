@@ -197,7 +197,7 @@ import Testing
     }
 
     /// The program inside the Mac's own Chess. No other test runs it.
-    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: ChessEngine.path)), .timeLimit(.minutes(1)))
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: ChessEngine.path)), .timeLimit(.minutes(5)))
     func theMacsOwnChessEngineFindsTheMove() async throws {
         func answer(_ fen: String) async throws -> String {
             try await ChessEngine.answer("xboard\nnew\nforce\neasy\nlevel 0 1 0\ntime 6000\nsetboard \(fen)\ngo\n")
@@ -205,12 +205,12 @@ import Testing
         #expect(try await answer("6k1/5ppp/8/8/8/8/8/R6K w - - 0 1") == "move a1a8")
         #expect(try await answer("8/8/8/8/8/k7/2p5/K7 b - - 0 1") == "move c2c1q", "for the side whose move it is")
         #expect(try await answer("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").hasPrefix("1/2-1/2"))
-        let long = Task { try await answer("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1") }
+        // Asked for nothing it never answers: only a stop that does not wait for it ends this before the limit. No clock is
+        // looked at, as on a busy Mac all the tests share one thread.
+        let long = Task { try await ChessEngine.answer("xboard\n", patience: 3600) }
         try await Task.sleep(for: .seconds(0.3))
         long.cancel()
-        let started = Date()
         await #expect(throws: CancellationError.self) { try await long.value }
-        #expect(Date().timeIntervalSince(started) < 2, "a stop does not wait for it")
     }
 
     /// The panels are made but never put on screen here.

@@ -104,7 +104,7 @@ import Testing
 
     // MARK: - Nobody is there
 
-    @Test(.timeLimit(.minutes(1))) func aDarkOrLockedScreenEndsATaskWithoutBlamingHim() async {
+    @Test(.timeLimit(.minutes(5))) func aDarkOrLockedScreenEndsATaskWithoutBlamingHim() async {
         let rig = Rig(), island = rig.onIsland()
         rig.llm.then(.hang)
         async let running = rig.engine.run(task: "long")

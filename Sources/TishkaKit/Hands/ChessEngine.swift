@@ -6,10 +6,9 @@ import TishkaCore
 /// is `ChessBoard`'s business.
 enum ChessEngine {
     static let path = "/System/Applications/Chess.app/Contents/Resources/sjeng.ChessEngine"
-    /// It answers within a second.
-    private static let patience: TimeInterval = 10
 
-    static func answer(_ script: String) async throws -> String {
+    /// - Parameter patience: it answers within a second.
+    static func answer(_ script: String, patience: TimeInterval = 10) async throws -> String {
         guard FileManager.default.isExecutableFile(atPath: path) else { throw HandsError("this Mac has no chess engine: its Chess app is missing; do not work out a move yourself") }
         // It writes what it has learned, which is nothing, into the folder it is started in.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("tishka-chess")
