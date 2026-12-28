@@ -53,7 +53,7 @@ import Testing
     }
 
     @Test func aCommandAndOtherModelsAreAskedNothing() async throws {
-        for (words, provider) in [("press Save", LLMProviderID.claude), ("lock the screen", .claude), ("tell me a joke", .gemini), ("tell me a joke", .local), ("tell me a joke", .apple)] {
+        for (words, provider) in [("press Save", LLMProviderID.claude), ("lock the screen", .claude), ("where is the Save button?", .claude), ("покажи лучший ход", .claude), ("tell me a joke", .gemini), ("tell me a joke", .local), ("tell me a joke", .apple)] {
             let chat = try Chat(ScriptedLLM(provider, []))
             chat.brain.early(words)
             try await Task.sleep(for: .milliseconds(30))

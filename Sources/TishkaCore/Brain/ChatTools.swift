@@ -4,7 +4,7 @@ import Foundation
 enum ChatTools {
     static let useComputer = LLMTool(
         name: "use_computer",
-        description: "Do something on the user's Mac with your hands: open an app, click, type, read what a window says. "
+        description: "Do something on the user's Mac with your hands: open an app, click, type, read what a window says, play a chess move for them. "
             + "Call it only when the user asks for something to be done. Your hands ask the user themselves before "
             + "anything that sends, deletes or pays. The result says how it ended (state), what was really done "
             + "(actions), what was found (notes) and what the user told your hands meanwhile. Call it once for a request; never call it again to check or to redo.",
@@ -16,7 +16,8 @@ enum ChatTools {
         name: "show_on_screen",
         description: "Show the user on their own screen where something is, or lead them through how something is done: your hands put "
             + "a ring round each control in turn, with a few words beside it, and the user presses it. Call it when they ask where "
-            + "something is, how to do something on this Mac, or to be shown. When they want it done for them, call use_computer. "
+            + "something is, how to do something on this Mac, or to be shown, and when they ask for the best move in the chess game on the "
+            + "screen: an engine finds it and an arrow shows it. When they want it done for them, call use_computer. "
             + "The result says how it ended (state), what the user was shown (actions), what was said (notes) and what they told your hands meanwhile.",
         schema: ["type": "object",
                  "properties": ["task": ["type": "string", "description": "What to show, in plain words, as the user put it."]],

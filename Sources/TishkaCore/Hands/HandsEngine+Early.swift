@@ -38,7 +38,8 @@ extension HandsEngine {
     /// - Parameter before: what was said last in the chat, as `run` gets it.
     public func early(_ text: String, before: String) async {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard run == nil, obstacle == nil, !said.isEmpty, early?.words != NoiseFilter.words(said), MacCommand.match(said) == nil else { return }
+        guard run == nil, obstacle == nil, !said.isEmpty, early?.words != NoiseFilter.words(said), MacCommand.match(said) == nil,
+              ChessRequest(said) == nil else { return }   // a move at chess has a short question of its own
         forgetEarly("the sentence went on")
         let early = HandsEarly(said, before: before), last = looking
         self.early = early
@@ -86,7 +87,7 @@ extension HandsEngine {
         // Where the list says little it is the picture that counts, and nobody can tell whether that is still the same.
         guard !Task.isCancelled, !run.list.silent, !run.list.woken, run.list.elements.count >= HandsLimits.fewElements, desktop.frontApp() == app,
               let shot = try? await desktop.screenshot(region: nil, side: HandsLimits.screenshotSide), !Task.isCancelled else { return nil }
-        fit(run, to: shot)
+        fit(shot, run)
         let text = stepText(run, picture: true), request = stepRequest(run, text, shot)
         early.asked = true
         Log.info("hands: early question asked")
@@ -118,13 +119,6 @@ extension HandsEngine {
     }
 
     // MARK: - What the model is shown
-
-    /// Points on the screenshot, and what they are on the screen.
-    func fit(_ run: HandsRun, to shot: HandsShot) {
-        guard shot.size.width > 0, shot.size.height > 0 else { return }
-        run.screen = shot.size
-        run.scale = Double(max(desktop.screenSize.width, desktop.screenSize.height)) / Double(max(shot.size.width, shot.size.height))
-    }
 
     /// - Parameter said: the task as it was heard before its end.
     func stepText(_ run: HandsRun, picture: Bool, said: String? = nil) -> String {

@@ -43,6 +43,9 @@ enum RiskRules {
         if scene.touched.allSatisfy({ $0.appID == "com.apple.calculator" }), target.role?.hasPrefix("AXMenu") != true,
            action.combo?.modifiers.isSubset(of: .shift) != false { return .allow }
 
+        // A square of the Mac's own chessboard.
+        if scene.touched.allSatisfy({ $0.appID == "com.apple.Chess" }), target.role == "AXButton", !action.usesKeyboard, ChessBoard.square(in: target.name) != nil { return .allow }
+
         let question = Self.question(action, scene), places = scene.touched.compactMap(place)
         if !places.isEmpty, !own || pastes || runs(action) { return place(target) == .lists && browses(action, target) ? .allow : .ask(question) }
         if own, !action.usesKeyboard { return scene.behind == nil ? named(target, places, question) : .ask(question) }

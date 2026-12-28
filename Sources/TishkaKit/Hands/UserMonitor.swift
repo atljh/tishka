@@ -22,7 +22,7 @@ import TishkaCore
     var onAct: (@MainActor () -> Void)?
 
     private static let watched: NSEvent.EventTypeMask = [
-        .keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
+        .keyDown, .flagsChanged, .leftMouseDown, .leftMouseUp, .rightMouseDown, .otherMouseDown, .scrollWheel,
         .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
     ]
 
@@ -57,6 +57,10 @@ import TishkaCore
             NotificationCenter.default.post(name: Self.sawHisKey, object: self)
         }
         guard !Self.isHis(event) else { return rested = at }
+        if event.type == .leftMouseUp {
+            if elsewhere { (user.releases, user.released) = (user.releases + 1, at) }
+            return
+        }
         let moved = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].contains(event.type)
         if moved, let at {
             // A mouse on a bad surface trembles by a point or two for ever. A careful hand moves no faster, but it gets somewhere.

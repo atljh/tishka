@@ -28,7 +28,7 @@ struct SectionsView: View {
     var body: some View {
         let asking = snapshot.question != nil
         let working = snapshot.work != nil && !asking
-        let dictating = snapshot.dictation != nil, chatting = snapshot.chat != nil
+        let dictating = snapshot.dictation != nil
         let bar = header ? ctx.metrics.header(open: true) : 0, top = Self.topPad(header: header)
         // A section moves as one, so that a line that joins it on the way (`geometryGroup`) is in its place from the start.
         VStack(alignment: .leading, spacing: 0) {
@@ -59,17 +59,32 @@ struct SectionsView: View {
                     .padding(.top, !(asking || working || dictating) && header ? 4 : 0).padding(.bottom, Dim.pad)
                     .geometryGroup()
                     .transition(.content())
+            } else if snapshot.revealed {
+                // Where the chat's own field comes: a click turns the one into the other, and nothing moves under the pointer.
+                if asking || working || dictating { SectionRule().padding(.bottom, 12) }
+                HStack(spacing: 8) {
+                    ChatInvite(working: snapshot.work != nil, ctx: ctx)
+                    TalkButton(listening: false, ctx: ctx)
+                }
+                .padding(.horizontal, Dim.pad)
+                .padding(.top, !(asking || working || dictating) && header ? 4 : 0).padding(.bottom, Dim.pad)
+                .contentShape(Rectangle())
+                .onTapGesture { ctx.send(.tapBar) }   // beside the field is as good as in it
+                .geometryGroup()
+                .transition(.content())
             }
             if snapshot.revealed {
-                if asking || working || dictating || chatting { SectionRule().padding(.bottom, 6) }
                 Group {
+                    SectionRule().padding(.bottom, 6)
                     TilesView(summary: snapshot.summary, tiles: snapshot.tiles, ctx: ctx, hovered: hoveredTile)
                         .geometryGroup()
-                    HintRow(handsFree: snapshot.handsFree, ctx: ctx)
-                        .padding(.top, 2).padding(.bottom, 6)
-                        .transition(.content(snapshot.tiles.count))
+                    if ctx.hints.handsFree || ctx.hints.dictation && ctx.settings.dictation {
+                        HintRow(handsFree: snapshot.handsFree, ctx: ctx)
+                            .padding(.top, 2).padding(.bottom, 6)
+                            .transition(.content(snapshot.tiles.count))
+                    } else { Color.clear.frame(height: 6) }
                 }
-                // The hint says a click opens the chat, so a click on the hint does, and on any free spot of the list.
+                // A click on any free spot of the list opens the chat as well.
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .gesture(TapGesture().onEnded { ctx.send(.tapBar) }, including: snapshot.chat?.typing == true ? .subviews : .all)

@@ -333,6 +333,9 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         return HandsShot(jpeg: picture ?? Data([0xFF, 0xD8, 0xFF, UInt8(shots.count)]),
                          size: CGSize(width: (Double(size.width) * scale).rounded(), height: (Double(size.height) * scale).rounded()))
     }
+    /// What the board on the screen looks like.
+    var board: () -> [UInt8]? = { nil }
+    func pixels(of area: CGRect, side: Int) async -> [UInt8]? { board() }
     /// Where the cursor stands in the field that has the keyboard.
     var cursor = TextPlace.end
     func focus(element id: Int, at place: TextPlace) async throws {
@@ -351,10 +354,13 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     }
     /// The rings so far; how each went: nil while it is up; and whether the one that is up outlives the task.
     var rings: [CGRect] = [], left: [Bool?] = [], stays = false
+    /// Where the arrows among them began.
+    var arrows: [CGRect] = []
     /// Runs while the drop is on its way to the ring.
     var whileCircling: () -> Void = {}
     func circle(_ ring: HandsRing, _ text: String, stays: Bool) async {
         rings.append(ring.frame)
+        if let from = ring.from { arrows.append(from) }
         left.append(nil)
         self.stays = stays
         said.append(text)

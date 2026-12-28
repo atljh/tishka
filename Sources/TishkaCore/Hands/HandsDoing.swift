@@ -35,6 +35,7 @@ public enum HandsDoing {
         case .done: return tr("Done", "Готово")
         case .move: return tr("Working", "Работаю")
         case .show(_, let text, _): return text
+        case .chess: return tr("Thinking about the move", "Думаю над ходом")
         }
     }
 

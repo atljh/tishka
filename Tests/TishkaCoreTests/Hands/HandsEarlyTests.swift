@@ -84,6 +84,7 @@ import Testing
         #expect(await asks(words) { $0.llm.can(.local) } == 0)
         #expect(await asks("press Save") == 0, "that takes no model")
         #expect(await asks("lock the screen") == 0)
+        #expect(await asks("make the best move") == 0, "the board has a question of its own")
     }
 
     /// The numbers of the elements are those of the last look: a dropped one must not end after the one that is used.
