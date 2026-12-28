@@ -19,6 +19,21 @@ extension MenuBuilder {
         ])
     }
 
+    /// What the user speaks, each language by its own name. One at a time: the recogniser of the system reads no two at once.
+    var speechMenu: MenuItem {
+        var languages = [("en-US", "English"), ("ru-RU", "Русский"), ("uk-UA", "Українська"), ("de-DE", "Deutsch"), ("es-ES", "Español"),
+                         ("fr-FR", "Français"), ("it-IT", "Italiano"), ("pl-PL", "Polski"), ("pt-BR", "Português"), ("tr-TR", "Türkçe"),
+                         ("zh-CN", "中文"), ("ja-JP", "日本語"), ("ko-KR", "한국어")]
+        let chosen = settings.voiceLanguage.isEmpty ? "system" : settings.voiceLanguage
+        // Another one can be written into the settings file.
+        if !languages.contains(where: { $0.0 == chosen }) {
+            languages.append((chosen, chosen == "system" ? tr("As in macOS", "Как в macOS") : Self.oneLine(chosen, max: 20)))
+        }
+        let name = languages.first { $0.0 == chosen }?.1 ?? chosen
+        return MenuItem(tr("You speak: \(name)", "Язык речи: \(name)"), sublabel: tr("For questions and dictation", "Для вопросов и диктовки"),
+                        children: languages.map { radio($0.1, .voiceLanguage($0.0), checked: $0.0 == chosen) })
+    }
+
     var showsMenu: MenuItem {
         MenuItem(tr("Tishka shows", "Тишка показывает"), children: [
             tick(tr("AI coding sessions", "Сессии ИИ-агентов"), .sessions,

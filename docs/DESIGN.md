@@ -523,9 +523,10 @@ them, those in the background included, by their names.
   messages declined too. What is typed stays in the field until he takes it, also across Esc, hiding and a change of
   language. Sent while he is still answering, it goes by itself when he is done, unless it is written on or he was
   stopped: after a stop nothing begins by itself.
-- **Voice.** Apple speech on device, streaming, in the user's language; `AVSpeechSynthesizer` for replies. One
-  audio engine and one arbiter: dictation over a question over hands-free. Noise is "no letter or digit in any
-  script" (the reference treats all non-Latin speech as noise). No Whisper, no neural voices: zero dependencies.
+- **Voice.** Apple speech on device, streaming, in the one language chosen in the menu (English until then);
+  `AVSpeechSynthesizer` for replies. One audio engine and one arbiter: dictation over a question over hands-free. Noise
+  is "no letter or digit in any script" (the reference treats all non-Latin speech as noise). No Whisper, no neural
+  voices: zero dependencies.
   He listens only while somebody is at the Mac: when the screen locks or goes dark, the Mac sleeps or another user takes
   over, he stops, and nothing starts again by itself. He also stops after 20 questions with no hand at the mouse or the
   keyboard between them: a television talks as loudly as a person. A question or a dictation outlives a change of
