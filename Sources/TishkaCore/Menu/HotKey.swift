@@ -11,8 +11,11 @@ public struct HotKey: Sendable, Hashable {
 
     /// ⇧⌘Space: hands-free listening on or off, from any app.
     public static let handsFree = HotKey(.space, [.shift, .command])
-    /// ⌥⇧Space: the chat, ready to type into, from any app; once more, and it is put away.
-    public static let chat = HotKey(.space, [.option, .shift])
+    /// ⌃Space: the chat, ready to type into, from any app; once more, and it is put away. The key of OpenAI's Skydive. Where more
+    /// than one input source is in use macOS itself switches them with it, and then it is left to macOS.
+    public static let chat = HotKey(.space, .control)
+    /// ⌥⇧Space: the same, wherever ⌃Space is not to be had.
+    public static let chatToo = HotKey(.space, [.option, .shift])
     /// ⌥⇧M: mute or unmute the microphone for every app.
     public static let micMute = HotKey(.m, [.option, .shift])
     /// ⌘↩: Allow. Held only while a confirm is armed.
@@ -27,19 +30,22 @@ public struct HotKey: Sendable, Hashable {
     public static let quit = HotKey(.q, .command)
 
     /// "⇧⌘Space": the modifiers in the order macOS writes them, then the key.
-    public var label: String {
-        var text = ""
-        if modifiers.contains(.control) { text += "⌃" }
-        if modifiers.contains(.option) { text += "⌥" }
-        if modifiers.contains(.shift) { text += "⇧" }
-        if modifiers.contains(.command) { text += "⌘" }
+    public var label: String { caps.joined() }
+
+    /// The same, key by key.
+    public var caps: [String] {
+        var text: [String] = []
+        if modifiers.contains(.control) { text.append("⌃") }
+        if modifiers.contains(.option) { text.append("⌥") }
+        if modifiers.contains(.shift) { text.append("⇧") }
+        if modifiers.contains(.command) { text.append("⌘") }
         switch key {
-        case .space: text += tr("Space", "Пробел")
-        case .m: text += "M"
-        case .q: text += "Q"
-        case .return: text += "↩"
-        case .keypadEnter: text += "⌤"
-        case .escape: text += "⎋"
+        case .space: text.append(tr("Space", "Пробел"))
+        case .m: text.append("M")
+        case .q: text.append("Q")
+        case .return: text.append("↩")
+        case .keypadEnter: text.append("⌤")
+        case .escape: text.append("⎋")
         }
         return text
     }

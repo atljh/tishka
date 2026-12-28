@@ -8,7 +8,7 @@ extension Island.Core {
             reveal.hover(on, now: now)
             return   // the pointer passing by is not worth stirring for
         case .tapBar:
-            if chat.shown?.typing == true { tuckChatAway() } else { chat.open(typing: true) }
+            if chat.shown?.typing == true { tuckChatAway() } else { openChat(typing: true) }
         case .openTile(let id):
             openTile(id, now: now)
         case .dismissTile(let id):
@@ -39,6 +39,10 @@ extension Island.Core {
             effects.append(.talk)
         case .closeChat:
             tuckChatAway()
+        case .escape:
+            if work == nil { tuckChatAway() }   // twice, it stops his hands: the first one must not close the chat on the way
+        case .switchVoice:
+            effects.append(.switchVoice)
         case .stopHandsFree:
             effects.append(.stopHandsFree)
         case .menu:
@@ -51,6 +55,7 @@ extension Island.Core {
     /// The chat goes, and with it whatever was being recorded or said.
     private mutating func tuckChatAway() {
         effects.append(.cancelVoice)
+        if chat.isSession { effects.append(.session(false)) }
         chat.close()
     }
 

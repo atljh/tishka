@@ -74,8 +74,10 @@ struct MenuBuilder {
     }
 
     private var chatRow: MenuItem {
-        let refused = state.refusedHotKeys.contains(.chat)
-        return MenuItem(tr("Type to Tishka", "Написать Тишке"), sublabel: refused ? taken(.chat) : nil, hotKey: refused ? nil : .chat, action: .openChat)
+        let key = [HotKey.chat, .chatToo].first { !state.refusedHotKeys.contains($0) }
+        let why = key == nil ? taken(.chatToo) : key == .chat ? nil
+            : tr("macOS switches the input source with \(HotKey.chat.label)", "\(HotKey.chat.label) в macOS переключает раскладку")
+        return MenuItem(tr("Type to Tishka", "Написать Тишке"), sublabel: why, hotKey: key, action: .openChat)
     }
 
     private var examplesMenu: MenuItem {

@@ -73,8 +73,8 @@ open dist/Tishka.app
 <sub>Runs on macOS 14 or later. To build him you need macOS 15.6 or later with Apple's Command Line Tools
 (<code>xcode-select --install</code>), which bring Swift 6.2. Xcode is not needed.</sub>
 
-1. **Press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd> and say or type what you want.** Plain commands he carries out by
-   himself, at once, with no model and no key:
+1. **Press <kbd>⌃</kbd><kbd>Space</kbd> and say or type what you want.** Plain commands he carries out by himself, at once,
+   with no model and no key:
    "open Notes and press Command N", "press Save", "switch to dark mode".
 2. **Allow him two things,** the first time he needs them: to use the Mac, and to see the screen. He opens the page and
    says what to press.
@@ -134,12 +134,16 @@ Everything else you say in your own words, and [a model](#who-does-the-thinking)
 
 | Press | And |
 |---|---|
-| <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd> | the chat opens; once more, and it is put away |
+| <kbd>⌃</kbd><kbd>Space</kbd> or <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd> | the chat opens and stays; once more, and it is put away |
+| <kbd>⌘</kbd><kbd>D</kbd> in the chat | you talk instead of typing, and back |
 | <kbd>⇧</kbd><kbd>⌘</kbd><kbd>Space</kbd> | you talk without touching anything; once more, and he stops listening |
 | hold <kbd>fn</kbd> | what you say is typed into any app |
 | <kbd>⌘</kbd><kbd>↩</kbd> or <kbd>⌘</kbd><kbd>Esc</kbd> | Allow or Cancel, while he asks |
 | <kbd>Esc</kbd> twice | he drops what he is doing |
 | <kbd>⌥</kbd><kbd>⇧</kbd><kbd>M</kbd> | the microphone is off, for every app that uses the same one |
+
+<sub>If macOS switches your input source with <kbd>⌃</kbd><kbd>Space</kbd>, it keeps that key, and the other one is yours. To give it to
+Tishka: System Settings → Keyboard → Keyboard Shortcuts → Input Sources.</sub>
 
 ## He watches your agents
 

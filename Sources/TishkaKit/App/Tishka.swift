@@ -7,7 +7,7 @@ import TishkaCore
 @MainActor final class Tishka: NSObject, NSApplicationDelegate {
     private let settings: SettingsStore
     let island: Island
-    private let window: IslandWindowController
+    let window: IslandWindowController
     private let looks: LookWindow
     private let ambient: Ambient
     private let scanner: AgentScanner
@@ -20,6 +20,8 @@ import TishkaCore
     let voice: Voice
     private let server: EventServer
     private let hotKeys: HotKeys
+    /// It was the chat that had him listen without hands.
+    private var listensForChat = false
     private let chimes = Chimes()
     private var status: StatusItem?
     private var privacy: PermissionWatch?
@@ -72,7 +74,13 @@ import TishkaCore
         connect()
         status = StatusItem(state: { [unowned self] in menu() }, perform: { [unowned self] in perform($0) })
         hotKeys.register(.handsFree) { [unowned self] in toggleHandsFree() }
-        hotKeys.register(.chat) { [unowned self] in toggleChat() }
+        hotKeys.register(.chatToo) { [unowned self] in toggleChat() }
+        takeChatKey()
+        // Where the user gives ⌃Space away, or takes it back.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            guard (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == "com.apple.systempreferences" else { return }
+            MainActor.assumeIsolated { self?.takeChatKey() }
+        }
         hotKeys.register(.micMute) { [unowned self] in toggleMic() }
         privacy = Permissions.watch { [unowned self] in permissionsChanged() }
         permissionsChanged()
@@ -175,6 +183,8 @@ import TishkaCore
         effects.stopReply = { [brain] in brain.cancel() }
         effects.talk = { [voice] in voice.talk() }
         effects.cancelVoice = { [voice] in voice.cancel() }
+        effects.session = { [unowned self] in chatStays($0) }
+        effects.switchVoice = { [unowned self] in switchVoice() }
         effects.stopHandsFree = { [voice] in if voice.handsFree { voice.toggleHandsFree() } }
         effects.toggleMusic = { [ambient] in Task { await ambient.music(ambient.track?.playing == true ? .pause : .play) } }
         effects.chime = { [chimes] in chimes.play($0) }
@@ -228,7 +238,7 @@ import TishkaCore
 
     private func permissionsChanged() {
         let talks = Permissions.status(.microphone) == .granted && Permissions.status(.speech) == .granted
-        window.hints = IslandHints(handsFree: talks, dictation: talks && Permissions.status(.accessibility) == .granted)
+        window.hints = IslandHints(handsFree: talks, dictation: talks && Permissions.status(.accessibility) == .granted, chat: chatKey)
         ambient.refreshMeetings()
     }
 
@@ -252,6 +262,7 @@ import TishkaCore
         state.focus = ambient.focusPhase
         state.brains = brains
         state.islandVisible = !settings.value.hidden
+        takeChatKey()
         state.refusedHotKeys = hotKeys.refused
         askBrains()   // for the next time it opens: a key may have been added since
         if claudeCode.version == nil { askClaudeCode() }
@@ -303,6 +314,34 @@ import TishkaCore
 
     /// The key that brings the chat puts it away again, unless the user has been typing elsewhere since.
     func toggleChat() { window.hasKeyboard ? island.handle(.closeChat) : perform(.openChat) }
+
+    /// The one to name where there is room for one.
+    private var chatKey: HotKey { hotKeys.refused.contains(.chat) ? .chatToo : .chat }
+
+    private func takeChatKey() {
+        let before = chatKey
+        hotKeys.registerIfFree(.chat) { [unowned self] in toggleChat() }
+        window.hints.chat = chatKey
+        if chatKey != before { Log.info("the key for the chat: \(chatKey == .chat ? "Control Space" : "Option Shift Space, macOS uses Control Space")") }
+    }
+
+    /// ⌘D in the chat. What it switches on ends with the chat; what ⇧⌘Space has switched on does not.
+    private func switchVoice() {
+        listensForChat = !voice.handsFree
+        voice.toggleHandsFree()
+    }
+
+    /// The chat has come to stay, and listens if it did when it was closed; or it goes, and he stops listening with it.
+    private func chatStays(_ on: Bool) {
+        if on {
+            guard settings.value.chatListens, !voice.handsFree, window.hints.handsFree else { return }   // it asks for no permission
+            return switchVoice()
+        }
+        let listens = listensForChat && voice.handsFree
+        if settings.value.chatListens != listens { settings.update { $0.chatListens = listens } }
+        if listens { voice.toggleHandsFree() }
+        listensForChat = false
+    }
 
     private func toggleMic() { island.post(mic.toggle().event) }
 

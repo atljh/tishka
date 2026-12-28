@@ -41,6 +41,10 @@ public struct IslandEffects {
     /// Stop listening to a voice question and stop speaking (the chat was tucked away, or the user began to type).
     public var cancelVoice: @MainActor () -> Void = {}
     public var stopHandsFree: @MainActor () -> Void = {}
+    /// The user has opened the chat to write in, and it stays (true), or has closed it (false).
+    public var session: @MainActor (Bool) -> Void = { _ in }
+    /// In the chat: listen without hands from now on, or stop.
+    public var switchVoice: @MainActor () -> Void = {}
     public var toggleMusic: @MainActor () -> Void = {}
     public var chime: @MainActor (Chime) -> Void = { _ in }
     /// Hold (true) or release (false) the global Allow / Cancel keys. Held only while a confirm is armed.
@@ -152,7 +156,7 @@ public final class Island {
     // MARK: Chat (the brain and the voice write; the island decides when the chat shows and folds)
 
     /// Open the chat. `typing`: with the text field (the shell makes the panel key).
-    public func openChat(typing: Bool) { change(stir: true) { _ in core.chat.open(typing: typing) } }
+    public func openChat(typing: Bool) { change(stir: true) { _ in core.openChat(typing: typing) } }
     /// What the user said or typed: echoed above the reply, and the previous reply is cleared. Not
     /// while one is still on its way: end that turn first (`chatReplyEnded`).
     public func chatHeard(_ text: String) { change(stir: true) { _ in core.chat.heard(Text.clamp(text, Text.question)) } }
@@ -284,6 +288,8 @@ public final class Island {
         case .talk: effects.talk()
         case .cancelVoice: effects.cancelVoice()
         case .stopHandsFree: effects.stopHandsFree()
+        case .session(let on): effects.session(on)
+        case .switchVoice: effects.switchVoice()
         case .toggleMusic: effects.toggleMusic()
         case .showMenu: effects.showMenu()
         }

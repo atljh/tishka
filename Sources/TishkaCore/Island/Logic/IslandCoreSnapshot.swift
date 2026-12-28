@@ -47,7 +47,7 @@ extension Island.Core {
         snapshot.speaking = speaking
         snapshot.mic = handsFree || dictatingSince != nil
         snapshot.mirror = mirrorUntil != nil
-        let cardOpen = asking != nil || snapshot.work != nil || chat.shown != nil
+        let cardOpen = asking != nil || snapshot.work != nil || chatShown
         snapshot.line = line(at: now, cardOpen: cardOpen, folded: waiting.first, waiting: waiting.count, soon: &soon)
         return (snapshot, soon.date)
     }

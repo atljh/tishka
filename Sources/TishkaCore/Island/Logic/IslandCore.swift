@@ -13,6 +13,7 @@ extension Island {
         case chime(Chime)
         case holdConfirmKeys(Bool)
         case stopHands, stopReply, talk, cancelVoice, stopHandsFree, toggleMusic, showMenu
+        case session(Bool), switchVoice
     }
 
     /// Everything the island knows, as one value, and every rule about what follows from an
@@ -113,6 +114,11 @@ extension Island {
 
         // MARK: From the features
 
+        mutating func openChat(typing: Bool) {
+            if typing, !chat.isSession { effects.append(.session(true)) }
+            chat.open(typing: typing)
+        }
+
         mutating func show(sessions on: Bool) {
             showSessions = on
             if !on { sessions.loseTrack() }
@@ -132,8 +138,9 @@ extension Island {
             pointing = on
             if on, let open = chat.shown, !chat.composing, !chat.summoned, !open.listening {
                 chatMadeWay = chatMadeWay || open.replying
-                chat.close()
+                chat.close(comesBack: true)
             } else if !on {
+                chat.comeBack(now: now)
                 if chatMadeWay, work != nil { chat.open(typing: false) } else if chatMadeWay, chat.waits { answerIsReady(now: now) }
                 chatMadeWay = false
             }
@@ -149,6 +156,9 @@ extension Island {
 
         /// The working view. While he points at something it comes with the pointer, or with the chat, and not by itself.
         func workShown(at now: Date) -> WorkStatus? { pointing && chat.shown == nil && !reveal.isOn(now) ? nil : work }
+
+        /// The chat has something to say or to hear. An empty field that only stays keeps nobody's line back.
+        var chatShown: Bool { chat.shown != nil && !chat.isResting }
 
         /// In a talk without hands he listens again and again by himself: the orange dot says so, and is enough while he points.
         mutating func chatListening(_ on: Bool, now: Date) {
@@ -222,7 +232,7 @@ extension Island {
             } while Sessions.waiting(shown, now: now).first?.id != first?.id
             soon.add(due)
             soon.add(chat.advance(held: held || speaking, now: now))
-            let cardOpen = unfolds(Sessions.waiting(shown, now: now).first, at: now) || workShown(at: now) != nil || chat.shown != nil
+            let cardOpen = unfolds(Sessions.waiting(shown, now: now).first, at: now) || workShown(at: now) != nil || chatShown
             soon.add(messages.advance(canShow: !cardOpen && dictatingSince == nil, now: now))
 
             let base = baseMood(waiting: first != nil, now: now)

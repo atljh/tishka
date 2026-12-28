@@ -105,6 +105,30 @@ import TishkaCore
         #expect(app.island.snapshot.chat == nil)
     }
 
+    /// ⌘D has him listen for as long as the chat is there, and he does again when it is opened again. ⇧⌘Space is nobody else's.
+    @Test func theChatRemembersThatHeListened() {
+        app.voice.flow.effects.problem = { _ in nil }
+        app.voice.flow.effects.openMic = { nil }
+        app.voice.flow.effects.closeMic = {}
+        app.window.hints.handsFree = true
+        app.toggleChat()
+        #expect(!app.voice.handsFree)
+        app.island.handle(.switchVoice)
+        #expect(app.voice.handsFree)
+        app.island.handle(.closeChat)
+        #expect(!app.voice.handsFree && settings.value.chatListens)
+        app.island.openChat(typing: true)
+        #expect(app.voice.handsFree)
+        app.island.handle(.switchVoice)
+        app.island.handle(.closeChat)
+        #expect(!app.voice.handsFree && !settings.value.chatListens)
+        app.voice.toggleHandsFree()
+        app.island.openChat(typing: true)
+        app.island.handle(.closeChat)
+        #expect(app.voice.handsFree && !settings.value.chatListens)
+        app.voice.toggleHandsFree()
+    }
+
     // MARK: The clock, the settings, the end
 
     @Test func whatIsDueComesByItself() async {

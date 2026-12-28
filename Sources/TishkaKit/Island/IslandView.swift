@@ -55,7 +55,7 @@ struct SectionsView: View {
             }
             if let chat = snapshot.chat {
                 if asking || working || dictating { SectionRule().padding(.bottom, 12) }
-                ChatView(chat: chat, working: snapshot.work != nil, ctx: ctx)
+                ChatView(chat: chat, working: snapshot.work != nil, handsFree: snapshot.handsFree, ctx: ctx)
                     .padding(.top, !(asking || working || dictating) && header ? 4 : 0).padding(.bottom, Dim.pad)
                     .geometryGroup()
                     .transition(.content())
