@@ -8,6 +8,8 @@ public enum VoiceProblem: Error, Sendable, Equatable {
     case microphone
     /// Allowed, but there is none to open: no input device, or one that will not start or stay.
     case noMicrophone
+    /// The microphone of a MacBook is cut off while its lid is shut. It opens all the same, and gives silence.
+    case lidShut
     case speechRecognition
     /// Needed to press ⌘V, and to see the other keys that make a hold a shortcut.
     case accessibility
@@ -41,6 +43,9 @@ public enum VoiceProblem: Error, Sendable, Equatable {
                       "Пока не слышу вас. Разрешите микрофон в моём меню: Разрешения › Микрофон.")
         case .noMicrophone:
             return tr("I can't get to a microphone right now.", "Сейчас не могу подключиться к микрофону.")
+        case .lidShut:   // a line beside the notch: what to do comes first
+            return tr("Open the lid: shut, it turns the Mac's microphone off. Or choose another.",
+                      "Откройте крышку: закрытая, она отключает микрофон Mac. Или выберите другой.")
         case .speechRecognition:
             return tr("I can't turn speech into text yet.", "Пока не могу превращать речь в текст.") + " " + Permission.speech.allowIt
         case .accessibility:

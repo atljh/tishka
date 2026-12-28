@@ -520,7 +520,8 @@ them, those in the background included, by their names.
   stands on the island and is not read out. The rest of a sentence that began before he listened (to
   somebody else while he was thinking, under a dictation, before a change of microphone) is let go by, up to the pause
   of a second that ends one. A microphone that does not open, or opens and gives no sound, is given up after five
-  seconds, and two phrases in a row that could not be read are mentioned. The click that needs the microphone or speech
+  seconds, and two phrases in a row that could not be read are mentioned. A MacBook with its lid shut cuts its own microphone
+  off, which opens as ever and gives silence: he says so at once, unless another one is chosen. The click that needs the microphone or speech
   recognition asks for them there and then, one after the other, and he listens once he has both; after a refusal it
   opens System Settings, the only place that can change it. If the chat was closed or the Mac locked meanwhile, nothing
   starts. The dictation key never asks: without Accessibility, fn held with the arrows looks just like it.
