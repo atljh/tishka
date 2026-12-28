@@ -117,13 +117,14 @@ extension HandsEngine {
         }
         if action.usesKeyboard, !(await desktop.freeKeyboard()) { throw keyboardKept }
         try inFront(run)
+        var seen: HandsTarget?
         switch action {
-        case .click(let at, _, _, _): try await hover(at, still: await plainControl(at))
+        case .click(let at, _, _, _): seen = try await rest(at)
         case .drag(let at, _, _): try await hover(at)
         default: break
         }
         // Behind the hover, the focus and the question, which are not its doing, and before what is judged is looked at.
-        if run.closes { run.sight = await sight() }
+        if run.closes { (run.sight, seen) = (await sight(), nil) }   // that takes a while
 
         switch action {
         case .pressElement(let id), .typeInto(let id, _, _):
@@ -136,7 +137,8 @@ extension HandsEngine {
                 scene.behind = window.app + (window.title.isEmpty ? "" : " · \(window.title.jsonQuoted)")
             }
         case .click(let at, _, _, _):
-            scene.target = await desktop.inspect(at: at) ?? HandsTarget()
+            if seen == nil { seen = await desktop.inspect(at: at) }
+            scene.target = seen ?? HandsTarget()
             // A nameless part of what was to be pressed (`clickSpot`) goes by the name of the whole.
             if scene.target.name == nil, let id = run.clicksFor { scene.target.name = await desktop.inspect(element: id)?.name }
         case .drag(let from, let to, _):
@@ -172,21 +174,27 @@ extension HandsEngine {
     }
 
     /// The pointer goes there before he looks: a row that shows its buttons only then has "Delete" under it by the time of the click.
-    /// - Parameter control: a control that shows nothing more under the pointer (`plainControl`). If it is still the same once the
-    ///   pointer has got to the app, there is nothing else to wait for.
-    private func hover(_ at: CGPoint, still control: HandsTarget? = nil) async throws {
-        guard desktop.hover(at: at) else { return }
-        guard let control else { return try await pause(pauses.hover) }
-        try await pause(pauses.click)
-        if await desktop.inspect(at: at) != control { try await pause(pauses.hover - pauses.click) }
+    private func hover(_ at: CGPoint) async throws {
+        if desktop.hover(at: at) { try await pause(pauses.hover) }
     }
 
-    /// What lies there, if it is a control of the app's own. nil: something else may come up there under the pointer. A row shows
-    /// its buttons only then, a tab its ×, an item its submenu, and a page anything: "Following" becomes "Unfollow".
-    private func plainControl(_ at: CGPoint) async -> HandsTarget? {
-        guard let there = await desktop.inspect(at: at), there.element != nil, RiskRules.plainControls.contains(there.role ?? ""),
-              !(await desktop.isInPage(at: at)) else { return nil }
-        return there
+    /// The same before a click. Over a control that shows nothing more under the pointer it is brief, if that is still the same
+    /// one once the pointer has got to the app.
+    /// - Returns: what lies there now, if he has just looked.
+    private func rest(_ at: CGPoint) async throws -> HandsTarget? {
+        let before = desktop.isPointer(at: at) ? nil : await desktop.inspect(at: at)
+        guard desktop.hover(at: at) else { return nil }
+        let moved = clock.now
+        func pause(until rested: TimeInterval) async throws { try await self.pause(min(rested, rested - clock.now.timeIntervalSince(moved))) }
+        // Something else may come up anywhere but there: a row shows its buttons only under the pointer, a tab its ×, an item
+        // its submenu, and a page anything: "Following" becomes "Unfollow".
+        if let before, before.element != nil, RiskRules.plainControls.contains(before.role ?? ""), !(await desktop.isInPage(at: at)) {
+            try await pause(until: pauses.click)
+            let now = await desktop.inspect(at: at)
+            if now == before { return now }
+        }
+        try await pause(until: pauses.hover)
+        return nil
     }
 
     /// Throws when the task is over, or when the user has gone to another app than the one this step was thought out for,

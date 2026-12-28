@@ -385,6 +385,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         whileHovering()
         return hovered.last != point
     }
+    func isPointer(at point: CGPoint) -> Bool { hovered.last == point }
     func isInPage(at point: CGPoint) async -> Bool { inPage }
     func point(at point: CGPoint) {
         pointed.append(point)
