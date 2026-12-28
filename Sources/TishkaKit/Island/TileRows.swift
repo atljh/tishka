@@ -121,7 +121,7 @@ struct TileRow: View {
     }
 }
 
-/// How to talk to him, as key caps: only what is switched on and allowed. What does not fit is
+/// How to speak to him, as key caps: only what is switched on and allowed. What does not fit is
 /// left out whole, the least needed first, rather than cut mid-word.
 struct HintRow: View {
     var handsFree: Bool
@@ -130,9 +130,8 @@ struct HintRow: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            row(chat: true, dictation: true)
-            row(chat: false, dictation: true)
-            row(chat: false, dictation: false)
+            row(dictation: true)
+            row(dictation: false)
         }
         .font(.island(11)).foregroundStyle(ink.tertiary)
         .lineLimit(1)
@@ -144,7 +143,7 @@ struct HintRow: View {
 
     /// The row for VoiceOver: the key caps are pictures, so the keys are named in words.
     static func spoken(handsFree: Bool, ctx: IslandContext) -> String {
-        var parts = [tr("Click the island to chat", "Нажмите на остров, чтобы открыть чат")]
+        var parts: [String] = []
         if ctx.hints.handsFree {
             parts.append(handsFree ? tr("Shift Command Space stops listening", "Shift Command Пробел выключает режим без рук")
                                    : tr("Shift Command Space turns hands-free on", "Shift Command Пробел включает режим без рук"))
@@ -156,9 +155,8 @@ struct HintRow: View {
         return parts.joined(separator: ". ")
     }
 
-    private func row(chat: Bool, dictation: Bool) -> some View {
+    private func row(dictation: Bool) -> some View {
         HStack(spacing: 14) {
-            if chat || !ctx.hints.handsFree { Text(verbatim: tr("Click to chat", "Чат по клику")) }
             if ctx.hints.handsFree {
                 HStack(spacing: 3) {
                     if handsFree {

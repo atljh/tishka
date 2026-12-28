@@ -287,6 +287,8 @@ this order, each present only when its data is:
 2. Work: what he is doing (15, semibold), "Stop" on the right, "Step 3 · task" in grey 11 below, a quiet progress line.
 3. Chat: what was heard (grey 12), the reply (white 14, grows to 6 lines then scrolls), then the input row: text
    field, microphone button (while he answers and his hands rest, a Stop in its place **[ours]**), a chevron to close.
+   **[ours]** While the tiles show and there is no chat, something that looks like that field and its microphone stands in
+   the same place, with the shortcut in it: a click makes it the real one.
 4. Tiles: one row each, 44 pt: mark (project dot or icon), title (13, semibold, one line) over the activity or
    subtitle (grey 11, one line), status at the right in its tint, × on hover. Emphasised rows get a tinted hairline.
    Above the first row, the summary in small grey capitals.

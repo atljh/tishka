@@ -246,7 +246,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
         // What is switched off or not allowed is not advertised.
         ctx.settings.dictation = false
         ctx.hints = IslandHints(handsFree: false, dictation: true)
-        #expect(HintRow.spoken(handsFree: false, ctx: ctx) == tr("Click the island to chat", "Нажмите на остров, чтобы открыть чат"))
+        #expect(HintRow.spoken(handsFree: false, ctx: ctx).isEmpty)
     }
 }
 
@@ -331,8 +331,8 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
             snapshot.revealed = true
             snapshot.tiles = [Tile(id: "a", kind: kind, mark: .dot(hue: 120), tint: .neutral, title: "Draft the changelog", subtitle: "blog", status: "Idle")]
             let image = try bitmap(snapshot, .capsule, scale: 1)
-            // The row alone: under the bar, above the hints.
-            let row = (32..<74).flatMap { y in (0..<image.pixelsWide).compactMap { image.colorAt(x: $0, y: y)?.brightnessComponent } }
+            // The row alone: under the bar and the field, above the hints.
+            let row = (81..<123).flatMap { y in (0..<image.pixelsWide).compactMap { image.colorAt(x: $0, y: y)?.brightnessComponent } }
             return row.reduce(0, +)
         }
         let idle = try light(.idle), done = try light(.done)
