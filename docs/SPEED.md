@@ -9,6 +9,26 @@ last press of a run of twelve, so it leaves out how long the first one takes. A 
 15 ms: a real model's thinking is in none of these numbers. The machines differ from run to run, so a difference of a tenth
 means nothing.
 
+## 28 December 2026: where the time of a click goes
+
+Run 52292013265, `xcode-27`, before the change below, with a line in the log at each stage (median of 24 clicks). The lines
+and the reading of them (`live/laps.py`) are on the branch `live-clicks` only.
+
+| stage | ms | |
+|---|---|---|
+| what lies there, before the pointer comes | 12 | |
+| whether it is part of a page | 13 | now asked while the pointer rests |
+| the pointer rests | 43 | 40 are meant |
+| whether it is still the same control | 16 | |
+| what lies there | 14 | the same question again: the answer before it is taken now |
+| the rules, and the check by the fast model | 12 | a script answers here; a real model takes its time |
+| the first two stages again, behind the check | 25 | for nothing, the pointer was there already: gone |
+| what lies there, once more behind the check | 14 | stays: what was judged must still be what is there |
+
+The three changes should save some 50 ms of 155. What is judged, and when, is as before. Whether they do is being measured.
+
+One question to Accessibility takes 12 to 16 ms there, so how often he looks counts as much as how long he waits.
+
 ## 28 December 2026: he no longer waits for a button to stop flashing
 
 Presses and clicks a minute, on `xcode-27` (macOS 27.0.1). Before: run 51959993058 of 26 December. After: run 52290222932.
@@ -52,13 +72,13 @@ that is what the pause is for.
 ## What turned out to be wrong
 
 - *"The app is busy while its button flashes, so 490 a minute is the most there can be."* It is free: only the answer is late.
-- *"60 ms less rest make a click 60 ms shorter."* On `xcode-27` it was some 5 to 10 ms, and on `macos-latest` one run of two was slower than before. Why is being measured.
+- *"60 ms less rest make a click 60 ms shorter."* On `xcode-27` it was some 5 to 10 ms, and on `macos-latest` one run of two was slower than before. The entry above says why.
 - *A test that presses a button of its own process.* The test process ends without a word and with exit code 0, with the old
   way of pressing as well. A press can only be tried on another app.
 
 ## Open
 
-- **Where the rest of a click goes**: some 155 ms from one to the next, of which 40 are the rest.
+- **The press itself** takes some 70 ms on GitHub's Macs, and 16 on an M5 Pro in the small programs. Being measured.
 - **The step of a model**: 400 ms from press to press with a model that needs 15. 250 of them are the fixed wait before the
   next look (`HandsPauses.settle`). To look sooner may show the model a screen that is not finished, and one wrong step
   costs more than many of these waits save.
