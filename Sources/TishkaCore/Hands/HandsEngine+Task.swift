@@ -29,7 +29,7 @@ extension HandsEngine {
         watch(run)
         status(tr("On it", "Приступаю"))
         if let outcome = try await glance(run) { return outcome }
-        run.recalled = false
+        (run.recalled, run.goesOn) = (false, nil)
         return try await loop(run)
     }
 

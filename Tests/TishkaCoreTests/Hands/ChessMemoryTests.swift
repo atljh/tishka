@@ -28,7 +28,7 @@ import Testing
     }
 
     /// A board drawn with plain shapes: light and dark squares, men with an outline, and what a site paints besides.
-    nonisolated static func draw(_ men: [Character?], whiteBelow: Bool = true, shift: Int = 0, lit: Set<Int> = [], dot: Int? = nil) -> [UInt8] {
+    nonisolated static func draw(_ men: [Character?], whiteBelow: Bool = true, shift: Int = 0, lit: Set<Int> = [], dot: Int? = nil, tick: Int? = nil) -> [UInt8] {
         let cell = ChessMemory.cell, side = ChessMemory.side
         var picture: [UInt8] = []
         for row in 0..<side { for column in 0..<side {
@@ -53,6 +53,10 @@ import Testing
                     color = man.isUppercase ? (edge ? [80, 80, 80] : [249, 249, 249]) : (edge ? [30, 30, 30] : [90, 87, 83])
                 }
             } else if square == dot, u * u + v * v < 14 { color = [100, 120, 80] }
+            if let tick {   // a site's "well done", over the upper right corner of the square
+                let at = whiteBelow ? tick : 63 - tick, right = x - (at % 8 + 1) * cell, down = y - at / 8 * cell
+                if right * right + down * down <= 20 { color = abs(right) < 2 && abs(down) < 2 ? [255, 255, 255] : [60, 170, 60] }
+            }
             picture += color
         } }
         return picture
@@ -90,6 +94,22 @@ import Testing
         #expect(again == nil, "asked again about the same position")
         let next = memory.read(Self.draw(Self.moved(men, "d2e1"), whiteBelow: whiteBelow), app: app, title: "Bot", at: now + 80)
         #expect(next?.isWhite == false, "and on from there")
+    }
+
+    /// Puzzles put a tick on the move, half over the squares beside it. It may cost him a look, but never makes another position.
+    @Test func aTickOnTheMoveIsNoMan() throws {
+        let first = try board(Self.middle), memory = try #require(ChessMemory(first, Self.draw(first.men), app: app, title: "", at: now))
+        var read = 0, all = 0
+        for (index, one) in memory.position.after().enumerated() where index % 5 == 0 {   // each takes a while
+            guard let tick = (0..<64).first(where: { one.men[$0] != nil && one.men[$0] != first.men[$0] }), let two = one.after().first else { continue }
+            #expect(memory.follow(Self.draw(two.men))?.position.men == two.men, "it has gone")
+            for men in [one.men, two.men] {
+                let found = memory.follow(Self.draw(men, lit: [tick], tick: tick))
+                #expect(found == nil || found?.position.men == men, "\(tick)")
+                (read, all) = (read + (found == nil ? 0 : 1), all + 1)
+            }
+        }
+        #expect(all > 10 && read == all, "\(read) of \(all)")
     }
 
     @Test func whatHeIsNotSureOfIsForTheModel() throws {
@@ -209,6 +229,27 @@ import Testing
         #expect(outcome.state == .done && outcome.notes.last == "Solved." && rig.desktop.inputs.count == 6 && rig.llm.requests.count == 2)
         #expect(rig.llm.text(2).contains("made 3 moves (Queen d1 → d2, Bishop e3 → h6, Queen d2 → h6)"))
         #expect(asked.pieces.count == 3 && asked.pieces[1].contains("setboard 2rq1rk1/pp2bppp/2n1bn2/3p4/3N4/2N1B3/PPPQBPPP/R4RK1 w - - 0 1"))
+    }
+
+    /// The user's own words say it, whatever the model makes of them.
+    @Test(arguments: [("ходи сам дальше и решай", false, 4), ("сходи за меня", true, 2)]) func theUsersWordsDecide(said: String, model: Bool, presses: Int) async throws {
+        let rig = Rig(clock: LeapingClock()), men = try board(Self.middle).men, one = Self.moved(men, "d1d2", "a8c8")
+        puzzle(rig, [men, one, Self.moved(one, "e3h6")], ["move d1d2", "move e3h6"])
+        rig.llm.then(.calls(goesOn(model)), .says("Solved."))
+        _ = await rig.engine.run(task: said)
+        #expect(rig.desktop.inputs.count == presses)
+    }
+
+    /// First one move, and then the rest: he knows the board by then, and no model reads it again.
+    @Test func heGoesOnFromABoardHeKnows() async throws {
+        let rig = Rig(clock: LeapingClock()), men = try board(Self.middle).men
+        let one = Self.moved(men, "d1d2", "a8c8"), two = Self.moved(one, "e3h6", "g7h6"), three = Self.moved(two, "d2h6")
+        puzzle(rig, [men, one, two, three], ["move d1d2", "move e3h6", "move d2h6"])
+        rig.llm.then(.calls(goesOn(false)))
+        #expect(await rig.engine.run(task: "сходи за меня").state == .done && rig.desktop.inputs.count == 2)
+        rig.llm.then(.says("Solved."))
+        let outcome = await rig.engine.run(task: "ходи сам дальше и решай")
+        #expect(outcome.notes.last == "Solved." && rig.desktop.inputs.count == 6 && rig.llm.requests.count == 2)
     }
 
     @Test func oneMoveIsOne() async throws {

@@ -433,6 +433,8 @@ import CoreGraphics
     var title: String?, played: ChessBoard?
     /// He knew that board, and no model has read it.
     var recalled = false
+    /// Whether the user's own words ask for more than one move at chess. nil: they leave it to the model.
+    var goesOn: Bool?
     /// The last word on the task, once the model has called it done.
     var result: String?
 

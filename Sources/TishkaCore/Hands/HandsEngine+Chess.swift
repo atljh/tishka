@@ -12,6 +12,7 @@ extension HandsEngine {
     func glance(_ run: HandsRun) async throws -> HandsOutcome? {
         guard let request = ChessRequest(run.asked) ?? ChessRequest(run.task), run.showing || request != .show,
               let tool = run.tools.first(where: { $0.name == "chess_move" }) else { return nil }
+        run.goesOn = request == .playOn ? true : ChessRequest(run.asked) == nil ? nil : false
         for step in 1...2 {   // twice if the user has clicked or scrolled meanwhile
             run.step = step
             try await yield(run)
@@ -124,7 +125,11 @@ extension HandsEngine {
         }
         guard run.showing else {
             let did = try await play(move, on: board, listed, call, run)
-            guard board.goesOn, !did.failed, let memory = chessMemory, memory.position.men == board.men else { return did }
+            guard run.goesOn ?? board.goesOn, !did.failed else { return did }
+            guard let memory = chessMemory, memory.position.men == board.men else {
+                Log.info("hands: chess: does not play on: he does not know the board")
+                return did
+            }
             return try await playOn(board, memory, after: move, call, run)
         }
 
@@ -150,13 +155,14 @@ extension HandsEngine {
     /// The puzzle or the game to its end. He sees the answers himself, and no model is asked between two moves. Each move goes
     /// through the gate as if it were the only one, and waits for the user's hands.
     private func playOn(_ first: ChessBoard, _ known: ChessMemory, after move: ChessBoard.Move, _ call: HandsCall, _ run: HandsRun) async throws -> Did {
-        var memory = known, move = move, made = [move.text], did = Did(line: "", wantShot: true, changed: true, endsStep: true)
+        var memory = known, move = move, made = [move.text], began = clock.now, did = Did(line: "", wantShot: true, changed: true, endsStep: true)
         defer { run.played = nil }   // what comes of the last one is for a model to see
         func end(_ why: String) -> Did {
             did.line = "chess_move: made \(made.count) moves (\(made.suffix(5).joined(separator: ", "))); \(why)"
-            Log.info("hands: chess: played \(made.count) moves")
+            log(why)
             return did
         }
+        func log(_ why: String) { Log.info("hands: chess: played \(made.count) moves in \(milliseconds(since: began)) ms; \(why)") }   // why: fixed words
         while made.count < HandsLimits.chessMoves {
             let position: ChessMoves
             switch try await answer(memory, first, run) {
@@ -193,6 +199,7 @@ extension HandsEngine {
                 let acted = run.acted.count, next = try await play(move, on: board, nil, call, run)
                 if !next.failed { break }
                 if run.acted.count == acted, run.added.count == run.known, astray(run, since: run.acts) != nil { continue }
+                log("a press did not go through")
                 return next
             }
             made.append(move.text)
