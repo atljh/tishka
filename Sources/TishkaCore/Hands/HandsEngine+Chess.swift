@@ -6,10 +6,59 @@ import CoreGraphics
 // A move at a chessboard: the model reads the position, an engine finds the move, and he shows it with an arrow or, asked to
 // play, makes it. Both go the way of everything else: the arrow is a ring with a beginning, and the move two presses.
 extension HandsEngine {
+    /// Asked for nothing but a move he needs one look: the picture, one short question to the model, the engine. No list of
+    /// what is on the screen, which takes a browser seconds, and no plan.
+    /// - Returns: nil where that was not enough, and for whether a move he has made is there: the steps of a task go on from here.
+    func glance(_ run: HandsRun) async throws -> HandsOutcome? {
+        guard let request = ChessRequest(run.asked) ?? ChessRequest(run.task), run.showing || request == .play,
+              let tool = run.tools.first(where: { $0.name == "chess_move" }) else { return nil }
+        for step in 1...2 {   // twice if the user has clicked or scrolled meanwhile
+            run.step = step
+            try await yield(run)
+            try await retarget(run)
+            try checkpoint(run)
+            run.acts = desktop.user.acts
+            measure(run)
+            doing(tr("Looking at the board", "Смотрю на доску"), run)
+            let start = clock.now
+            // The Mac's own board is seen at an angle, and names its squares at once.
+            run.list = HandsScreen()
+            if let app = run.app, app.bundleID == "com.apple.Chess" { run.list = await desktop.elements(of: app, .windows) }
+            let shot = try await capture(nil)
+            fit(shot, run)
+            run.known = run.added.count
+            var text = "The user's words: \(run.asked.jsonQuoted)\nThe app in front: \((run.app?.name ?? "none").jsonQuoted)\nThe screenshot: \(Int(run.screen.width)) x \(Int(run.screen.height)) px"
+            if !run.list.elements.isEmpty { text += "\nWhat the app lists:\n" + HandsStepText.table(run.list, scale: run.scale) }
+            var ask = LLMRequest(tier: .strong, system: HandsTools.board, messages: [.user([.text(text), .jpeg(shot.jpeg)])], tools: [tool], maxTokens: HandsLimits.replyTokens)
+            ask.effort = .low
+            let looked = clock.now
+            guard let reply = try await think(ask, run) else { return nil }   // the user said more: that may be another task
+            let thought = clock.now
+            if reply.stop == .refusal { return ended(run, .refused, tr("I declined that one.", "От этого я отказался.")) }
+            guard [.end, .toolUse].contains(reply.stop) else { return nil }
+            if reply.turn.toolCalls.isEmpty {   // there is no board, or something covers it
+                let said = reply.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if said.isEmpty { return nil }
+                note(said, run)
+                return finish(run, said: true)
+            }
+            let did = try await perform(reply.turn.toolCalls, run)
+            Log.info("hands: chess: looked \(milliseconds(since: start) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, engine and move \(milliseconds(since: thought)) ms")
+            if run.shown || run.result != nil {
+                if let result = run.result { note(result, run) }
+                return finish(run, said: true)
+            }
+            guard did.last?.failed == true, run.acted.isEmpty, run.added.count == run.known, astray(run, since: run.acts) != nil else { return nil }
+        }
+        return nil
+    }
+
     func chess(_ board: ChessBoard, _ call: HandsCall, _ run: HandsRun) async throws -> Did {
         guard board.opponent != .person else {
-            throw HandsError(tr("Against a person an engine's move is cheating. I help against the computer, with puzzles and once the game is over.",
+            let no = HandsError(tr("Against a person an engine's move is cheating. I help against the computer, with puzzles and once the game is over.",
                                 "Против человека ход движка — это обман. Я помогаю в игре с компьютером, с задачами и когда партия окончена."), refused: true)
+            run.result = no.message   // the last word: nobody is to look for another way
+            throw no
         }
         guard let chessEngine else { throw HandsError("there is no chess engine on this computer; do not work out a move yourself") }
         let acts = desktop.user.acts, answer: String

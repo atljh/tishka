@@ -38,6 +38,7 @@ public enum InstantCommand: Sendable, Equatable {
     /// A sentence that is nothing but such commands, one after the other: "open Notes and press cmd+n". nil: it is none, or
     /// only a part of it is one ("open Calendar and move standup to 3"), and that is for a model.
     public static func steps(_ text: String) -> [InstantCommand]? {
+        if ChessRequest(text, sure: true) != nil { return nil }   // «покажи лучший ход» opens nothing
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // Where one may end and the next begin. Never inside a quotation: "type «one and press two»".
         var cuts = joint.ranges(in: text).filter { cut in text[..<cut.lowerBound].count { "\"“”„«»".contains($0) }.isMultiple(of: 2) }

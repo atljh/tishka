@@ -144,8 +144,8 @@ public final class Brain: ChatPort {
             memory.remember(user: turn.user, words: words, said: reply.said.isEmpty ? unsaid : reply.said, lines: turn.lines)
         }
         do {
-            if let hands, !tools.isEmpty, abilities.provider != .local, await isForHands(words, me: files.me, hands) {
-                if let next = try await straight(to: hands, turn, llm, reply) { await answer(next, reply) }
+            if let hands, !tools.isEmpty, abilities.provider != .local, case let chess = ChessRequest(words, sure: true), chess != nil ? true : await isForHands(words, me: files.me, hands) {
+                if let next = try await straight(to: hands, shows: chess == .show, turn, llm, reply) { await answer(next, reply) }
                 return
             }
             try await converse(turn, llm, reply)
@@ -185,11 +185,12 @@ public final class Brain: ChatPort {
 
     /// What is for his hands beyond doubt goes to them as it was said, and what they say in the end is the answer. The chat's
     /// model would only pass on both, and the user would wait for it twice.
+    /// - Parameter shows: he is to show it, and not to do it.
     /// - Returns: what the user said beside a no that ended it. Nobody has answered that.
-    private func straight(to hands: any HandsPort, _ turn: Turn, _ llm: any LLMClient, _ reply: Reply) async throws -> String? {
+    private func straight(to hands: any HandsPort, shows: Bool, _ turn: Turn, _ llm: any LLMClient, _ reply: Reply) async throws -> String? {
         handsAtWork = true
-        let ran = await ChatTools.run(LLMToolCall(id: "", name: ChatTools.useComputer.name, arguments: ["task": .string(turn.words)]),
-                                      asked: turn.words, before: lately, with: hands, saying: reply.aloud)
+        let ran = await ChatTools.run(LLMToolCall(id: "", name: (shows ? ChatTools.showOnScreen : ChatTools.useComputer).name, arguments: ["task": .string(turn.words)]),
+                                      asked: turn.words, before: lately, with: hands)   // what he shows is his answer as well, and that is read out
         handsAtWork = false
         turn.lines.append(ran.line)
         turn.steps += ran.steps

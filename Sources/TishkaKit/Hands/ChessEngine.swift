@@ -6,7 +6,7 @@ import TishkaCore
 /// is `ChessBoard`'s business.
 enum ChessEngine {
     static let path = "/System/Applications/Chess.app/Contents/Resources/sjeng.ChessEngine"
-    /// It answers within three seconds.
+    /// It answers within a second.
     private static let patience: TimeInterval = 10
 
     static func answer(_ script: String) async throws -> String {

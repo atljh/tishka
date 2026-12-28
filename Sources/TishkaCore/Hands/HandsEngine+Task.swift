@@ -28,6 +28,7 @@ extension HandsEngine {
         try await prepare(run)
         watch(run)
         status(tr("On it", "Приступаю"))
+        if let outcome = try await glance(run) { return outcome }
         return try await loop(run)
     }
 
@@ -88,12 +89,19 @@ extension HandsEngine {
     }
 
     /// Another display than last time has another scale; the same one keeps that of its last picture.
-    private func measure(_ run: HandsRun) {
+    func measure(_ run: HandsRun) {
         let size = desktop.screenSize
         guard size != run.display else { return }
         run.display = size
         run.scale = max(Double(max(size.width, size.height)) / Double(HandsLimits.screenshotSide), 0.01)
         run.screen = CGSize(width: (Double(size.width) / run.scale).rounded(), height: (Double(size.height) / run.scale).rounded())
+    }
+
+    /// The model gives its places on this picture.
+    func fit(_ shot: HandsShot, _ run: HandsRun) {
+        guard shot.size.width > 0, shot.size.height > 0 else { return }
+        run.screen = shot.size
+        run.scale = Double(max(desktop.screenSize.width, desktop.screenSize.height)) / Double(max(shot.size.width, shot.size.height))
     }
 
     /// While the user's hands are at the mouse or the keyboard his own are still, and for a moment after. So they are while
@@ -134,7 +142,7 @@ extension HandsEngine {
     /// right after something he did himself, or has started since, and the user's hands were still. If they have gone
     /// elsewhere they are asked before he takes them back.
     // ponytail: a swipe to another full-screen app right after he pressed something is no click and passes for his own doing.
-    private func retarget(_ run: HandsRun) async throws {
+    func retarget(_ run: HandsRun) async throws {
         let front = desktop.frontApp()
         if run.showing { return run.app = front }   // he follows the user
         // Still the app he opened the new one from: that one is on its way, and `activate` waits for it.
@@ -182,7 +190,7 @@ extension HandsEngine {
         var circles = CircleDetector()
         var plans = 0   // steps in a row that wrote a plan and did nothing else
         var begun = false   // the first look at a task takes more thought than what follows
-        for step in 1...HandsLimits.steps {
+        for step in run.step + 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
             let start = clock.now
@@ -220,10 +228,7 @@ extension HandsEngine {
             var shot: HandsShot?
             if needShot {
                 let taken = try await capture(nil)
-                if taken.size.width > 0, taken.size.height > 0 {
-                    run.screen = taken.size
-                    run.scale = Double(max(desktop.screenSize.width, desktop.screenSize.height)) / Double(max(taken.size.width, taken.size.height))
-                }
+                fit(taken, run)
                 shot = taken
             }
             run.known = run.added.count
@@ -282,7 +287,7 @@ extension HandsEngine {
     }
 
     /// The model's reply. nil: the user has said something more meanwhile, so it is no answer to what they want now.
-    private func think(_ request: LLMRequest, _ run: HandsRun) async throws -> LLMReply? {
+    func think(_ request: LLMRequest, _ run: HandsRun) async throws -> LLMReply? {
         let reply = await lasting(run) { [llm = run.llm] in try await llm.complete(request) }
         try checkpoint(run)
         return run.added.count > run.known ? nil : try reply.get()
@@ -290,7 +295,7 @@ extension HandsEngine {
 
     /// The model stopped calling tools: what it said last is the result. Without a word from it he tells what he did, for the
     /// words before that are what he was about to do.
-    private func finish(_ run: HandsRun, said: Bool) -> HandsOutcome {
+    func finish(_ run: HandsRun, said: Bool) -> HandsOutcome {
         if said { return HandsOutcome(state: .done, actions: run.acted.suffix(10), notes: run.notes.suffix(6), app: run.app?.name) }
         guard !run.acted.isEmpty else {
             return ended(run, .stopped, tr("I didn't do anything on your Mac for that one.", "В этот раз я ничего не сделал на вашем Mac."))

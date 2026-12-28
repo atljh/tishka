@@ -693,13 +693,20 @@ them, those in the background included, by their names.
 
   At a chessboard the model only reads the position (`chess_move`, a FEN); the move comes from an engine, as no language
   model plays well and each is sure of its move. The engine is the one inside the Mac's own Chess (`sjeng.ChessEngine`,
-  spoken to in xboard's language), and it thinks for three seconds. What the model has read and what the engine answers are
+  spoken to in xboard's language), and it thinks for half a second. What the model has read and what the engine answers are
   both checked against the rules of the board (`ChessBoard`), and what does not fit is read again. Asked for the best move he
   draws an arrow, which is a ring with a beginning: it stays while the man is picked up, and goes once the button is let go
   in the ring. Asked to play he presses the two squares, each through the gate. Where an app names its 64 squares, as the
   Mac's Chess does, he goes by those, and elsewhere by the edges of the board on the picture. Against a person he does
   neither, here or online: an engine's move is cheating there. The model has to say who the opponent is, and on a site where
-  people play each other it is a person unless the page shows a bot, a puzzle, an analysis or a finished game.
+  people play each other it is a person unless the page shows a bot, a puzzle, an analysis or a finished game. That is his
+  last word on the task.
+
+  A sentence that asks for a move and for nothing else («покажи лучший ход», "make a move for me") goes to his hands without
+  the chat's model (`ChessRequest`), and there it takes one look and not the steps of a task: a picture, one request with a
+  few rules and the one tool, the engine, the arrow. The list of what is on the screen is left out, as it takes a browser
+  seconds; only the Mac's own Chess is asked for its squares. If the user has clicked or scrolled meanwhile he looks once
+  more. What does not work out like that goes on as a task, and so does a move he has made, to see whether it is there.
 
   The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user
   has opened it since they last said something: they are about to write. What he has said beside the last ring is

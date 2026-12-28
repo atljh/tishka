@@ -32,7 +32,7 @@ import Testing
     @Test(arguments: [start, "r3k2r/8/8/3pP3/8/8/8/R3K2R b Kq - 0 1", "4k3/P6p/8/8/8/8/1p5P/4K3 w - - 0 1", "8/4pK1p/1PPpR3/k3Q3/3R2p1/B1PqrPnN/1b1p1P1n/4r3 b - - 0 1"])
     func aPositionReachesTheEngineAsItWasRead(_ fen: String) throws {
         #expect(try board(fen).fen == fen)
-        #expect(try board(fen).script.contains("force\neasy\nlevel 0 1 0\ntime 6000\nsetboard \(fen)\ngo\n"))
+        #expect(try board(fen).script.contains("force\neasy\nlevel 0 1 0\ntime 2000\nsetboard \(fen)\ngo\n"))
     }
 
     @Test func whatCannotStandOnABoardIsReadAgain() throws {
@@ -71,11 +71,13 @@ import Testing
         #expect(outcome.state == .done && outcome.notes.last == "Knight g1 → f3" && asked.pieces.count == 1)
         #expect(rig.desktop.rings == [CGRect(x: 700, y: 700, width: 100, height: 100)] && rig.desktop.arrows == [CGRect(x: 800, y: 900, width: 100, height: 100)])
         #expect(rig.desktop.inputs.isEmpty && rig.desktop.stays && rig.llm.requests.count == 1, "one reply of the model, and nothing is pressed")
+        #expect(rig.desktop.reads.isEmpty && rig.desktop.shots.count == 1 && rig.llm.requests[0].tools.map(\.name) == ["chess_move"], "a picture and one tool: a browser takes seconds to list a page")
     }
 
     @Test func aBoardThatNamesItsSquaresIsGoneBy() async {
         plays("move e2e4")
-        rig.show(squares)
+        rig.desktop.front = HandsApp(name: "Chess", bundleID: "com.apple.Chess", pid: 11)
+        rig.show(squares, app: "Chess")
         rig.llm.then(.calls(call()))
         _ = await rig.engine.show(task: "best move?", asked: "best move?")
         #expect(rig.desktop.rings == [squares[28].frame] && rig.desktop.arrows == [squares[12].frame])
@@ -83,7 +85,8 @@ import Testing
 
     @Test func askedToHePlaysItWithTwoPresses() async {
         plays("move e2e4")
-        rig.show(squares)
+        rig.desktop.front = HandsApp(name: "Chess", bundleID: "com.apple.Chess", pid: 11)
+        rig.show(squares, app: "Chess")
         rig.llm.then(.calls(call()), .says("I moved the pawn to e4."))
         let outcome = await rig.engine.run(task: "make a move for me")
         #expect(outcome.state == .done && rig.desktop.inputs == [.pressElement(13), .pressElement(29)])
@@ -111,10 +114,69 @@ import Testing
     @Test(arguments: [true, false]) func againstAPersonHeHelpsWithNothing(shows: Bool) async {
         plays("move e2e4")
         rig.show(squares)
-        rig.llm.then(.calls(call(opponent: "person")), .says("Not against a person."))
-        _ = shows ? await rig.engine.show(task: "best move?", asked: "best move?") : await rig.engine.run(task: "make a move for me")
+        rig.llm.then(.calls(call(opponent: "person")))
+        let outcome = shows ? await rig.engine.show(task: "best move?", asked: "best move?") : await rig.engine.run(task: "make a move for me")
         #expect(asked.pieces.isEmpty && rig.desktop.rings.isEmpty && rig.desktop.inputs.isEmpty)
-        #expect(rig.statuses.contains { $0.contains("cheating") } && rig.llm.text(2).contains("cheating"))
+        #expect(outcome.notes.last?.contains("cheating") == true && rig.llm.requests.count == 1, "that is the last word")
+    }
+
+    /// The same in the middle of a longer task.
+    @Test func norInATask() async {
+        plays("move e2e4")
+        rig.show(squares)
+        rig.llm.then(.calls(call(opponent: "person")))
+        let outcome = await rig.engine.run(task: "open the game with Ann and win it")
+        #expect(asked.pieces.isEmpty && rig.desktop.inputs.isEmpty && outcome.notes.last?.contains("cheating") == true && rig.llm.requests.count == 1)
+    }
+
+    @Test func aBoardMisreadIsReadAgainInSteps() async {
+        plays("move e2e4")
+        rig.show(fiveLinks)
+        rig.llm.then(.calls(call("8/8 w -")), .calls(call()))
+        let outcome = await rig.engine.show(task: "best move?", asked: "best move?")
+        #expect(outcome.state == .done && rig.desktop.arrows.count == 1 && rig.llm.requests.count == 2)
+        #expect(rig.llm.requests[1].tools.count > 1 && rig.llm.text(2).contains("eight ranks"), "with all his tools, and what was wrong")
+    }
+
+    @Test func whoClicksMeanwhileGetsAFreshLook() async {
+        let rig = Rig(clock: LeapingClock())   // he waits until they have been still for a second
+        rig.engine.chessEngine = { [asked] script in
+            await asked.take(script)
+            return "move e2e4"
+        }
+        rig.show(fiveLinks)
+        rig.llm.then(.calls(call()), .calls(call()))
+        let desktop = rig.desktop
+        rig.llm.before { number in if number == 1 { await MainActor.run { desktop.user.acts += 1 } } }
+        let outcome = await rig.engine.show(task: "best move?", asked: "best move?")
+        #expect(outcome.state == .done && desktop.arrows.count == 1 && desktop.shots.count == 2)
+        #expect(rig.llm.requests.map(\.tools.count) == [1, 1] && asked.pieces.count == 1)
+    }
+
+    @Test func whereNoBoardIsHeSaysSo() async {
+        plays("move e2e4")
+        rig.show(fiveLinks)
+        rig.llm.then(.says("The terminal covers the board: move it away."))
+        let outcome = await rig.engine.run(task: "make a move for me")
+        #expect(outcome.notes.last == "The terminal covers the board: move it away." && rig.llm.requests.count == 1 && rig.desktop.inputs.isEmpty)
+    }
+
+    @Test func whoAsksForAMoveAndNothingElse() {
+        for said in ["Покажи лучший ход", "покажи мне лучший ход стрелкой", "Какой лучший ход?", "какой тут лучший ход", "лучший ход", "Тишка, подскажи ход", "чем мне лучше пойти?", "куда ходить",
+                     "покажи лучший ход за белых", "show me the best move", "Find the best move in this position.", "what's the best chess move here?"] {
+            #expect(ChessRequest(said, sure: true) == .show, "\(said)")
+            #expect(InstantCommand.steps(said) == nil && MacCommand.match(said) == nil, "\(said)")
+        }
+        for said in ["Сделай ход за меня", "сделай ход", "сделай лучший ход", "Походи за меня", "сходи за меня, пожалуйста", "ходи за белых", "make a move for me", "play the best move"] {
+            #expect(ChessRequest(said, sure: true) == .play, "\(said)")
+            #expect(InstantCommand.steps(said) == nil && MacCommand.match(said) == nil, "\(said)")
+        }
+        // A job, a flat, an evening out; and what is more than a move.
+        for said in ["what's the best move?", "make a move"] { #expect(ChessRequest(said, sure: true) == nil && ChessRequest(said) != nil, "\(said)") }
+        for said in ["куда пойти сегодня вечером", "куда сходить", "сходи за хлебом", "ход конём", "сделай ход конём", "какой лучший ход, если меня зовут в другую фирму", "what's the best move for my career",
+                     "open chess.com and make a move", "покажи лучший ресторан", "move the window", "best movie", "открой шахматы", ""] {
+            #expect(ChessRequest(said) == nil, "\(said)")
+        }
     }
 
     @Test func withoutAnEngineThereIsNoMove() async {
