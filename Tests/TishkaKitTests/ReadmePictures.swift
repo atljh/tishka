@@ -116,6 +116,34 @@ import Testing
         }
     }
 
+    /// The band at the top of the README: he at work, and his other looks going back into the dark on either side.
+    /// No words, so one picture serves every language; clear corners, so it sits on a light page and a dark one.
+    @Test(.enabled(if: env["TISHKA_BANNER"] != nil)) func banner() throws {
+        let renderer = ImageRenderer(content: Banner())
+        renderer.scale = 2
+        try keep(NSBitmapImageRep(cgImage: #require(renderer.cgImage)), "banner.png", in: Self.env["TISHKA_BANNER"]!)
+    }
+
+    private struct Banner: View {
+        var body: some View {
+            HStack(spacing: 34) {
+                light(.horizon, 50, 0.4); light(.wave, 68, 0.65); light(.aurora, 84, 0.9)
+                light(.whirl, 168, 1).padding(.horizontal, 14)
+                light(.pulse, 84, 0.9); light(.ember, 68, 0.65); light(.gaze, 50, 0.4)
+            }
+            .frame(width: 960, height: 270)
+            .background(RadialGradient(colors: [Color(red: 0.05, green: 0.10, blue: 0.24), .black], center: .center, startRadius: 0, endRadius: 400))
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+
+        private func light(_ form: MascotForm, _ height: Double, _ opacity: Double) -> some View {
+            LightView(picture: MovingPicture { _, height in Mascot.draw(MascotReel.frame(at: MascotReel.seconds + 6, look: MascotLook(form: form)), size: height) },
+                      key: 0, at: .now)
+                .frame(width: height * form.aspect, height: height)
+                .opacity(opacity)
+        }
+    }
+
     /// The looks side by side through one round of `MascotReel`, 20 frames a second. No words, so one picture serves every language.
     @Test(.enabled(if: env["TISHKA_LOOKS"] != nil)) func looks() throws {
         for index in 0..<Int(MascotReel.seconds * 20) {

@@ -19,6 +19,7 @@ draw() {
 finished() { local job; for job in $(jobs -p); do wait "$job"; done; }   # and stop if one of them failed
 draw TISHKA_STORY "$work/en" en & draw TISHKA_STORY "$work/ru" ru & finished
 draw TISHKA_LOOKS "$work/looks" en
+draw TISHKA_BANNER "$work/banner" en
 draw TISHKA_CARDS "$work/cards" en
 draw TISHKA_CARDS "$work/cards.ru" ru
 
@@ -32,6 +33,7 @@ for card in works asks talks watches; do
   img2webp -lossy -q 90 -m 6 "$work/cards/$card.png" -o "$assets/$card.webp"
   img2webp -lossy -q 90 -m 6 "$work/cards.ru/$card.png" -o "$assets/$card.ru.webp"
 done
+img2webp -lossy -q 92 -m 6 "$work/banner/banner.png" -o "$assets/banner.webp"
 
 .build/debug/tishka icon "$work/icon.iconset"
 cp "$work/icon.iconset/icon_256x256@2x.png" "$assets/tishka.png"
