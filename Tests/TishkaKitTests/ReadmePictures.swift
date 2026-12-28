@@ -106,8 +106,8 @@ import Testing
                     snapshot.chat?.reply = tr("Claude Code is working there. The last thing it did was editing limiter.ts, two minutes ago.",
                                               "Там работает Claude Code. Последнее, что он делал, — правил limiter.ts, две минуты назад.")
                 }
-                if name == "instant" {   // what is said to a plain command that went well: `HandsEngine.instantly`
-                    snapshot.mood = .done
+                if name == "instant" {   // a plain command that went well: the reply says it all (`HandsEngine.instantly`), and he rests again
+                    snapshot.mood = .idle
                     snapshot.chat?.heard = tr("open Notes, press Command N and type milk", "открой Заметки, нажми Command N и напечатай молоко")
                     snapshot.chat?.reply = tr("Done.", "Готово.")
                     snapshot.chat?.replying = false

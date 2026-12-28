@@ -1,5 +1,6 @@
 #!/bin/bash
-# Draws the README's pictures again, all of them from the app's own code: docs/assets/*.
+# Draws the README's pictures again, from the app's own code: docs/assets/*, but for the film (order.webp),
+# the card for links (social.png) and the diagram (gate*.svg), which is written by hand.
 # Needs img2webp (brew install webp).
 set -euo pipefail
 cd "$(dirname "$0")/.."
