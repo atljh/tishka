@@ -62,8 +62,10 @@ struct ChessPage: Equatable {
         let moved = marks.filter { board[$0] != nil }, texts = page.parts.compactMap(\.text)
         if marks.count == 2, moved.count == 1, let to = moved.first, let man = board[to], let from = marks.first(where: { $0 != to }) {
             (isWhite, isMarked) = (man.isLowercase, true)
-            let isBeside = [-1, 1].contains { to % 8 + $0 >= 0 && to % 8 + $0 < 8 && board[to + $0] == (man == "P" ? "p" : "P") }
-            passant = "Pp".contains(man) && abs(to - from) == 16 && isBeside ? ChessBoard.name(ofSquare: (from + to) / 2) : nil
+            let other: Character = man == "P" ? "p" : "P", file = to % 8
+            let isBeside = file > 0 && board[to - 1] == other || file < 7 && board[to + 1] == other
+            let isTwo = (man == "P" || man == "p") && abs(to - from) == 16
+            passant = isTwo && isBeside ? ChessBoard.name(ofSquare: (from + to) / 2) : nil
         } else {
             let white = texts.contains { Self.whiteMoves.matches($0) }, black = texts.contains { Self.blackMoves.matches($0) }
             (isWhite, isMarked, passant) = (white == black ? nil : white, marks.count > 1, nil)
