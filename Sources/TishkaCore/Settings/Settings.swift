@@ -43,7 +43,7 @@ public struct Settings: Codable, Equatable, Sendable {
     public var localStrong = ""
 
     // MARK: Voice
-    /// The chat was last closed listening (⌘D), and listens when it is opened again.
+    /// The last choice made with ⌘D in the chat: it listens when it is opened again.
     public var chatListens = false
     /// Read replies to spoken questions out loud.
     public var speak = false

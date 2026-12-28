@@ -12,7 +12,7 @@ import TishkaCore
     struct System {
         var register: @MainActor (_ key: HotKey, _ id: UInt32, _ exclusive: Bool) -> OpaquePointer?
         var unregister: @MainActor (OpaquePointer) -> Void
-        /// macOS does something of its own with the key. It gives it to whoever asks all the same.
+        /// macOS does something of its own with the key. It does not refuse it for that.
         var uses: @MainActor (HotKey) -> Bool = { _ in false }
     }
 

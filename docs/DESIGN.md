@@ -343,8 +343,8 @@ global monitor tells it that the user has clicked in another app, and it lets go
 five ways to lose every one of them on 27.0.1 and four on 26.7.3 and 15.8.3, and none lost since in 27 cases on each.
 
 The key for the chat is ⌃Space, as in Skydive, and ⌥⇧Space as well **[ours]**: with the keyboard in the field it closes the
-chat, otherwise it brings the keyboard there. With two input sources macOS switches between them with ⌃Space, and hands the
-key to whoever asks for it all the same. He would come up with every change of language, so he asks macOS first
+chat, otherwise it brings the keyboard there. With two input sources macOS switches between them with ⌃Space, and
+does not refuse the key to an app that asks for it. Not to come up with every change of language, he asks macOS first
 (`CopySymbolicHotKeys`) and takes the key only while it is free; the menu says why, and the field names the key that works.
 He looks again whenever System Settings loses the front, and when his menu opens.
 

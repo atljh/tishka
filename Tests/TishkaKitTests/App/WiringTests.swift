@@ -122,11 +122,25 @@ import TishkaCore
         app.island.handle(.switchVoice)
         app.island.handle(.closeChat)
         #expect(!app.voice.handsFree && !settings.value.chatListens)
-        app.voice.toggleHandsFree()
+        app.toggleHandsFree()
         app.island.openChat(typing: true)
         app.island.handle(.closeChat)
         #expect(app.voice.handsFree && !settings.value.chatListens)
-        app.voice.toggleHandsFree()
+        app.toggleHandsFree()
+        // Off and on again with the other key: it is no longer the chat's.
+        app.island.openChat(typing: true)
+        app.island.handle(.switchVoice)
+        app.toggleHandsFree()
+        app.toggleHandsFree()
+        app.island.handle(.closeChat)
+        #expect(app.voice.handsFree)
+        app.toggleHandsFree()
+        // The Mac was locked meanwhile: he has stopped, and the choice stands.
+        app.island.openChat(typing: true)
+        #expect(app.voice.handsFree)
+        app.voice.flow.leave()
+        app.island.handle(.closeChat)
+        #expect(!app.voice.handsFree && settings.value.chatListens)
     }
 
     // MARK: The clock, the settings, the end

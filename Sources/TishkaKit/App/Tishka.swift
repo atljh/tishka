@@ -327,27 +327,28 @@ import TishkaCore
 
     /// ⌘D in the chat. What it switches on ends with the chat; what ⇧⌘Space has switched on does not.
     private func switchVoice() {
-        listensForChat = !voice.handsFree
+        let on = !voice.handsFree
         voice.toggleHandsFree()
+        listensForChat = on
+        settings.update { $0.chatListens = on }
     }
 
-    /// The chat has come to stay, and listens if it did when it was closed; or it goes, and he stops listening with it.
+    /// The chat has come to stay, and listens if that was the last choice made in it; or it goes, and he stops listening with it.
     private func chatStays(_ on: Bool) {
         if on {
             guard settings.value.chatListens, !voice.handsFree, window.hints.handsFree else { return }   // it asks for no permission
             return switchVoice()
         }
-        let listens = listensForChat && voice.handsFree
-        if settings.value.chatListens != listens { settings.update { $0.chatListens = listens } }
-        if listens { voice.toggleHandsFree() }
+        if listensForChat, voice.handsFree { voice.toggleHandsFree() }
         listensForChat = false
     }
 
     private func toggleMic() { island.post(mic.toggle().event) }
 
-    private func toggleHandsFree() {
+    func toggleHandsFree() {
         if !voice.handsFree { settings.update { $0.hidden = false } }   // he does not listen out of sight
         voice.toggleHandsFree()
+        listensForChat = false
     }
 
     /// Writes Claude Code's settings away from the main thread, then says how it went.
