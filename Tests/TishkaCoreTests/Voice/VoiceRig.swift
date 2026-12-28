@@ -88,6 +88,8 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     var working = false
     var interjected: [String] = []
     var begun: [String] = []
+    /// What had been said each time he was to ask the model early.
+    var early: [String] = []
     var sent: [String] = []
     private var replies: [(onText: @MainActor (String) -> Void, onEnd: @MainActor () -> Void)] = []
     // The Mac.
@@ -142,6 +144,7 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
         fx.handsAtWork = { [self] in working }
         fx.chatBusy = { [self] in chatBusy }
         fx.ahead = { [self] in begun.append($0) }
+        fx.early = { [self] in early.append($0) }
         fx.interject = { [self] in
             if working { interjected.append($0) }
             return working

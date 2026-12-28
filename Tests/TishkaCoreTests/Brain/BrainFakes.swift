@@ -41,6 +41,10 @@ import Testing
         return apps.contains(app.lowercased())
     }
 
+    /// What he was to think about before it was all said.
+    private(set) var early: [String] = []
+    func early(_ text: String, before: String) async { early.append(text) }
+
     func hear(_ words: String) -> Bool {
         if isBusy { heard.append(words) }
         return isBusy

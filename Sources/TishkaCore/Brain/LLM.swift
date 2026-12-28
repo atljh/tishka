@@ -7,6 +7,10 @@ public enum LLMProviderID: String, Sendable, CaseIterable {
     case claude, gemini, local
     /// Apple's on-device model: no key, nothing leaves the Mac, text only, short context.
     case apple
+
+    /// It may be asked in the middle of a sentence, and the answer dropped if that goes on. A model on this Mac answers one
+    /// question after the other, so that a dropped one would hold up the next, and Gemini without payment takes few a minute.
+    var takesEarly: Bool { self == .claude }
 }
 
 /// Every provider names two models: a quick one for talk, a strong one for work.
@@ -214,11 +218,17 @@ public struct HandsReply: Sendable, Equatable {
     /// Show the user where something is, or the way to it: they press, his hands only point. Otherwise like `run`.
     /// - Parameter saying: gets the words beside each ring as it comes up, to read them aloud.
     func show(task: String, asked: String, saying: @escaping @MainActor (String) -> Void) async -> HandsOutcome
+    /// They have paused in the middle of saying this, or it is all of it: he may ask the model already, and does nothing yet.
+    func early(_ text: String, before: String) async
     /// Something the user says while a task runs: it counts from then on. false: none does, so it was not for his hands.
     func hear(_ words: String) -> Bool
     /// The screen right now, as a JPEG at most 1024 px on its long edge. Without the permission it is asked for, and the error says so.
     func screenshot() async throws -> Data
     func stop()
+}
+
+extension HandsPort {
+    public func early(_ text: String, before: String) async {}
 }
 
 /// The conversation with Tishka, as the voice and the island see it.

@@ -16,6 +16,8 @@ import TishkaCore
     public private(set) var speaking = false
     /// Gets a sentence that is still being said, as soon as it is known what it begins with.
     @ObservationIgnored public var ahead: @MainActor (String) -> Void = { _ in }
+    /// `Brain.early`.
+    @ObservationIgnored public var early: @MainActor (String) -> Void = { _ in }
 
     @ObservationIgnored private let island: Island
     @ObservationIgnored private let settings: SettingsStore
@@ -74,6 +76,7 @@ import TishkaCore
         effects.chatBusy = { chat.isBusy }
         effects.interject = { chat.interject($0) }
         effects.ahead = { [weak self] in self?.ahead($0) }
+        effects.early = { [weak self] in self?.early($0) }
         effects.send = { [speaker] text, onText, onEnd in
             if settings.value.speak { speaker.prepare() }   // the reply is at least a moment away
             chat.send(text, onText: onText, onEnd: onEnd)

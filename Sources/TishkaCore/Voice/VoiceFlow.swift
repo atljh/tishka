@@ -14,6 +14,8 @@ import Foundation
 @MainActor public final class VoiceFlow {
     /// Hands-free waits this long for his answer before it listens again regardless.
     static let replyWait: TimeInterval = 60
+    /// So long a pause may be the end of a question to him; and how many of them count in one.
+    static let earlyMs = 300.0, earlyTimes = 2
     /// The room still rings for a moment after he stops talking: hands-free starts listening
     /// only then, so he never takes his own last word for an answer.
     static let afterSpeech: TimeInterval = 0.3
@@ -62,6 +64,8 @@ import Foundation
         var words: [String] = []
         /// What it opens is on its way.
         var begun = 0
+        /// What was read, and in how many pauses his hands were told of it: each time may cost a request.
+        var text = "", pauses = 0
     }
 
     var mic = Mic.closed

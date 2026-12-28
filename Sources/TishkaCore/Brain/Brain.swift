@@ -125,26 +125,18 @@ public final class Brain: ChatPort {
                 return
             }
         }
-        // One provider, with its model and address, for the whole turn.
-        let llm = await (self.llm as? LLMRouter)?.current() ?? self.llm
-        let abilities = await llm.capabilities()
-        guard !Task.isCancelled else { return }
+        guard let (llm, abilities, turn) = await prepare(words) else { return }
         if let problem = abilities.problem {
             reply.tell(problem)
             return
         }
-        let tools = hands != nil && abilities.tools && abilities.images ? ChatTools.all : []
-        let files = await Persona.files(soul: soulFile, me: meFile)
-        let now = NowNote.text(at: clock(), mood: ambientMood(), sessions: surface.recent())
-        let turn = Turn(words: words, now: now, system: Persona.text(hands: !tools.isEmpty, soul: files.soul, me: files.me),
-                        tools: tools, streams: abilities.streams)
         /// Keeps a turn that did not come to its end. Once his hands have acted every such turn is
         /// kept (of a declined one only that): forgotten, he would deny it and do it twice.
         func keep(unsaid: String = "(something broke before I could answer)") {
             memory.remember(user: turn.user, words: words, said: reply.said.isEmpty ? unsaid : reply.said, lines: turn.lines)
         }
         do {
-            if let hands, !tools.isEmpty, abilities.provider != .local, await isForHands(words, me: files.me, hands) {
+            if let hands, !turn.tools.isEmpty, abilities.provider != .local, await isForHands(words, me: turn.me, hands) {
                 if let next = try await straight(to: hands, turn, llm, reply) { await answer(next, reply) }
                 return
             }
@@ -174,6 +166,72 @@ public final class Brain: ChatPort {
             if tooLong { memory.startAfresh() }
             if !tooLong || !turn.lines.isEmpty { keep() }
         }
+    }
+
+    // MARK: Before it is all said
+
+    /// What the chat's model was asked in a pause that may have been the end of the sentence.
+    private struct Early {
+        let words: [String], asked: Date, request: LLMRequest
+        let pieces: AsyncStream<String>, reply: Task<LLMReply, any Error>
+    }
+    private var early: Early?
+    /// Older than this an answer speaks of another moment.
+    private static let earlySeconds: TimeInterval = 5
+
+    /// They have paused after these words. Whatever model will get them if that was all is asked already. Nothing shows and
+    /// nothing is done until the sentence is over, and if it went on the answer is dropped.
+    public func early(_ text: String) {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isBusy, !words.isEmpty, words.count <= Brain.longestMessage, !InstantCommand.isCommand(words) || InstantCommand.isForHands(words) else { return }
+        let turn = turns
+        Task {
+            guard let (llm, abilities, next) = await prepare(words), abilities.problem == nil, abilities.provider.takesEarly else { return }
+            if let hands, !next.tools.isEmpty, await isForHands(words, me: next.me, hands) { return await hands.early(words, before: lately) }
+            guard turns == turn, !isBusy, !InstantCommand.isCommand(words) else { return }   // it is over already
+            let request = request(next, memory.history + [.user(next.user)], round: 1), (pieces, feed) = AsyncStream<String>.makeStream()
+            early?.reply.cancel()
+            early = Early(words: NoiseFilter.words(words), asked: clock(), request: request, pieces: pieces, reply: Task {
+                defer { feed.finish() }
+                return try await llm.complete(request) { feed.yield($0) }
+            })
+        }
+    }
+
+    /// That answer, if it is one to this message, and what it was asked after is still what was said before.
+    private func takeEarly(_ turn: Turn, _ request: LLMRequest) -> Early? {
+        defer { early = nil }
+        guard let early else { return nil }
+        var same = early.request
+        same.messages = request.messages
+        guard early.words == NoiseFilter.words(turn.words), same == request, early.request.messages.dropLast() == request.messages.dropLast(),
+              0..<Brain.earlySeconds ~= clock().timeIntervalSince(early.asked) else {
+            early.reply.cancel()
+            Log.info("chat: early question dropped")
+            return nil
+        }
+        Log.info("chat: early question used")
+        return early
+    }
+
+    /// One provider, with its model and address, for the whole turn, and what it is told.
+    private func prepare(_ words: String) async -> (any LLMClient, LLMCapabilities, Turn)? {
+        let llm = await (self.llm as? LLMRouter)?.current() ?? self.llm
+        let abilities = await llm.capabilities()
+        guard !Task.isCancelled else { return nil }
+        let tools = hands != nil && abilities.tools && abilities.images ? ChatTools.all : []
+        let files = await Persona.files(soul: soulFile, me: meFile)
+        let now = NowNote.text(at: clock(), mood: ambientMood(), sessions: surface.recent())
+        return (llm, abilities, Turn(words: words, now: now, system: Persona.text(hands: !tools.isEmpty, soul: files.soul, me: files.me), me: files.me,
+                                     tools: tools, streams: abilities.streams))
+    }
+
+    private func request(_ turn: Turn, _ messages: [LLMMessage], round: Int) -> LLMRequest {
+        var request = LLMRequest(tier: .fast, system: turn.system, messages: messages, tools: turn.report == nil ? turn.tools : [], maxTokens: 4000)
+        request.toolChoice = round < Brain.rounds ? .auto : .none
+        request.oneToolAtATime = true
+        request.cacheSystem = true
+        return request
     }
 
     /// Whatever is not beyond doubt is for the chat's model to tell.
@@ -231,14 +289,16 @@ public final class Brain: ChatPort {
         var unsaid = ""   // the newest words written beside a later tool call
         var looked = false
         for round in 1...Brain.rounds {
-            var request = LLMRequest(tier: .fast, system: turn.system, messages: messages, tools: turn.report == nil ? turn.tools : [], maxTokens: 4000)
-            request.toolChoice = round < Brain.rounds ? .auto : .none
-            request.oneToolAtATime = true
-            request.cacheSystem = true
-            func ask() async throws -> LLMReply { turn.streams ? try await streamed(request, llm, reply) : try await llm.complete(request) }
+            var request = request(turn, messages, round: round)
+            let early = round == 1 && turn.report == nil ? takeEarly(turn, request) : nil
+            // What it was asked is what its answer goes on from.
+            if let early { (messages, request.messages) = (early.request.messages, early.request.messages) }
+            func ask(_ early: Early? = nil) async throws -> LLMReply {
+                turn.streams ? try await streamed(request, llm, reply, early) : try await llm.complete(request)
+            }
             let answer: LLMReply
             do {
-                answer = try await ask()
+                answer = try await ask(early)
             } catch let error as LLMError where error.provider == .local && error.status == 400 && round == 1 && !memory.history.isEmpty {
                 // Most likely the conversation does not fit its context. Not every server says so in a form to go by
                 // (LM Studio has words for it, and changes them), so he asks again without it: an answer is the proof.
@@ -307,8 +367,9 @@ public final class Brain: ChatPort {
     }
 
     /// Asks with the text shown as it arrives, in order, on the main actor.
-    private func streamed(_ request: LLMRequest, _ llm: any LLMClient, _ reply: Reply) async throws -> LLMReply {
-        let (pieces, feed) = AsyncStream<String>.makeStream()
+    /// - Parameter early: the same question, asked before. What has come of its answer shows at once.
+    private func streamed(_ request: LLMRequest, _ llm: any LLMClient, _ reply: Reply, _ early: Early? = nil) async throws -> LLMReply {
+        let (mine, feed) = AsyncStream<String>.makeStream(), pieces = early?.pieces ?? mine
         let showing = Task {
             var first = true
             for await piece in pieces {
@@ -319,7 +380,9 @@ public final class Brain: ChatPort {
         }
         let outcome: Result<LLMReply, Error>
         do {
-            outcome = .success(try await llm.complete(request) { feed.yield($0) })
+            if let early {
+                outcome = .success(try await withTaskCancellationHandler { try await early.reply.value } onCancel: { early.reply.cancel() })
+            } else { outcome = .success(try await llm.complete(request) { feed.yield($0) }) }
         } catch {
             outcome = .failure(error)
         }
@@ -345,6 +408,8 @@ private final class Turn {
     /// The user's turn as the model reads it: the note, then the words.
     let user: String
     let system: String
+    /// What the user wrote about themselves.
+    let me: String
     let tools: [LLMTool]
     let streams: Bool
     /// What ran this turn, for the record.
@@ -354,8 +419,8 @@ private final class Turn {
     /// What they say of it, where the chat's model is asked only after them.
     var report: String?
 
-    init(words: String, now: String, system: String, tools: [LLMTool], streams: Bool) {
-        self.words = words; self.now = now; self.system = system; self.tools = tools; self.streams = streams
+    init(words: String, now: String, system: String, me: String, tools: [LLMTool], streams: Bool) {
+        self.words = words; self.now = now; self.system = system; self.me = me; self.tools = tools; self.streams = streams
         user = "<now>\n\(now)\n</now>\n\n\(words)"
     }
 }

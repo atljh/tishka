@@ -26,6 +26,8 @@ import CoreGraphics
     var stopped = false
     /// A sentence of commands that he could not finish by their names. The model that is asked next goes on from there.
     private var half: HandsRun?
+    /// What the model was asked while the user was still talking.
+    var early: HandsEarly?
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
@@ -158,6 +160,7 @@ import CoreGraphics
     /// - Parameter away: nobody is at the Mac any more (the screen locked or went dark), so it was not his choice.
     public func stop(away: Bool = false) {
         stopped = true
+        forgetEarly()
         if let run { halt(run, away ? .away : .user) } else { questions.cancel() }
     }
 
@@ -186,7 +189,9 @@ import CoreGraphics
         doing(tr("Getting ready", "Готовлюсь"), run)
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
         let job = Task {
+            _ = await self.early?.view?.value   // two looks at once would mix up the numbers of the elements
             var outcome = await self.outcome(of: run, body)
+            self.forgetEarly()   // it was no model's task after all
             (outcome.added, outcome.lost, outcome.unheard) = (run.added, run.lost, run.unheard)
             self.desktop.end()
             self.run = nil

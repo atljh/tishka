@@ -171,6 +171,16 @@ import Testing
         #expect(chat.screen.reply == "Hello." && !chat.screen.stopped)
     }
 
+    /// Before a sentence is over his hands hear only of what will go to them as it was said.
+    @Test func onlyWhatIsForHisHandsBeyondDoubtIsAskedEarly() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.says("Once upon a time.")])), hands = try #require(chat.hands)
+        try "My sister is Anna.".write(to: chat.brain.meFile, atomically: true, encoding: .utf8)
+        for words in ["tell me a story", "press the button that Anna likes", "press what?", "click the link in my letter", "press the blue button"] { chat.brain.early(words) }
+        await chat.until { !hands.early.isEmpty }
+        await chat.settle()
+        #expect(hands.early == ["press the blue button"] && hands.tasks.isEmpty)
+    }
+
     @Test func aStopAlsoEndsTheCallsThatWereStillToCome() async throws {
         let chat = try Chat(ScriptedLLM(.gemini, [.calls("", useComputer("send the draft"), useComputer("empty the trash", id: "call-2"))]))
         let hands = try #require(chat.hands)
