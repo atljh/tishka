@@ -128,7 +128,14 @@ extension HandsEngine {
 
         switch action {
         case .pressElement(let id), .typeInto(let id, _, _):
-            guard let now = await desktop.inspect(element: id) else { throw HandsError("#\(id) is not there any more; look again first") }
+            guard var now = await desktop.inspect(element: id) else { throw HandsError("#\(id) is not there any more; look again first") }
+            // Once in some five thousand presses an app that is busy leaves out the name it has just told him.
+            if now.name == nil, element(of: action, run)?.name != nil {
+                try await until(pauses.hover) {
+                    if let again = await self.desktop.inspect(element: id) { now = again }
+                    return now.name != nil
+                }
+            }
             scene.target = now
             // He may not see a window behind the front one at all, so a question names it. What has the keyboard is in none of
             // those: a name that is being changed in the Finder is a window of its own.

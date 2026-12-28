@@ -82,9 +82,11 @@ Run 52297116993, `xcode-27`, in turns: before, after, before, after. A minute:
 | a press a reply, the model answering at once | 137, 137 | 132, 157 | the same |
 
 **And one failure.** In the last turn a sentence of twelve stopped before "White", with the question "Click something without a
-name in Counter?": he had read the button without its name. That run is left out above. He asked and
-pressed nothing wrong, but it is a fault. Whether it came with the shorter wait is being tried: twelve hundred presses with
-each version (`endurance`). Until that is known the change is not ready.
+name in Counter?": he had read the button without its name. That run is left out above. He asked and pressed nothing wrong.
+It was tried on the same kind of Mac (run 52300633925): 1200 presses with the shorter wait and 1200 without, none missing,
+none without its name, in 202 s and 286 s; the small programs made 2701 more. So nothing says that the shorter wait brought it,
+and nothing rules it out. What can be done is done: a name that the list had and a press does not find is asked for again, for
+a tenth of a second at most, before the user is.
 
 On an M5 Pro with macOS 27.3 it does not happen: his own reader found, read and pressed 1819 buttons in 40 s, all arrived and
 none was without its name; the small programs pressed 15,900 more with limits from 5 ms to 1 s, 3,366 of them on a busy
@@ -164,7 +166,7 @@ that is what the pause is for.
 
 ## Open
 
-- **A button read without its name**, and after that the limit of a press: see "before and after on one Mac".
+- **A button read without its name**: seen once, never again, cause unknown.
 - **The step of a model**: 400 ms from press to press with a model that needs 15. 250 of them are the fixed wait before the
   next look (`HandsPauses.settle`). To look sooner may show the model a screen that is not finished, and one wrong step
   costs more than many of these waits save.
