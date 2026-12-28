@@ -13,6 +13,63 @@ last press of a run of twelve, so it leaves out how long the first one takes. A 
 compared on one and the same Mac, in turns: before, after, before, after (`before and after` in `live.yml` on `live-clicks`).
 The two tables of 28 December below are from before that rule, each column from another run.
 
+## 28 December 2026: why Skydive answers at once
+
+Read, not measured. **Said by OpenAI** ([Meet Skydive](https://openai.com/index/meet-skydive/)): the model is GPT-6.1 Terra. Its
+answer to something new on the screen comes 17 times sooner than *the same model* gives it in ChatGPT's older computer use,
+26 times on Fastest. So it is not a cleverer model; what differs is the way it is fed and served:
+
+1. **No request per step.** The screen goes to it as live video, also while it acts. The older way takes a screenshot, sends it,
+   waits, acts and takes another.
+2. **No end of the sentence to wait for.** The voice goes in as audio tokens, with no text in between, and it often starts on
+   the first step while the rest is still being said.
+3. **Serving made for it.** "We optimized our inference stack to stream real-time audio and images." On what, they do not say.
+4. **Safety inside the loop.** A quick probe looks at everything, and a slower model only at what the probe has flagged.
+
+| a click at a square that has just appeared | average | in 60 s |
+|---|---|---|
+| ChatGPT's older computer use, Fast | 4,656 ms | 12 |
+| Skydive, Default | 276 ms | 210 |
+| Skydive, Fastest | 178 ms | 322 |
+
+The table is OpenAI's launch video as [AI Wiki](https://aiwiki.ai/wiki/skydive/raw) copied it; the quotients are the 17 and the 26. Nobody
+else has measured it.
+
+**Seen by others.** [Ayautomate](https://www.ayautomate.com/blog/openai-skydive) looked into the app: ScreenCaptureKit, LiveKit's WebRTC, H.264 and
+Opus, commands coming back over a data channel, clicks made with Quartz, HID and Accessibility. These are words found in the
+program, not traffic. So its hands are the ones he has too. [MacStories](https://www.macstories.net/stories/openais-skydive-redefines-computer-use-again/) saw it press Compose
+before the sentence was over, at OpenAI's own demonstration.
+
+**Not said anywhere**: pictures a second, their size, what Fastest changes, the hardware, whether it reads the Accessibility list.
+
+**It is another number than his clicks a minute.** Skydive's 300 are *see, decide, click*. His 350 to 490 are clicks known
+beforehand, or a script's that answers in 15 ms. The README now says so. His hands are fast enough; seeing and deciding is where he is behind.
+
+**What a step of his takes with a real model**: one task on the owner's M5 Pro, seven steps, so no more than a hint.
+
+| | middle | from, to |
+|---|---|---|
+| before the request ("looked") | 3.1 s | 0.09, 10.2 |
+| the model | 2.8 s | 1.5, 4.0 |
+
+"Looked" was a surprise: on GitHub's Macs it is 7 to 30 ms after the first step. But it added up different things: waiting until
+the user's hands have been still for a second, waiting for an app that wakes or is busy, reading the list, and the picture.
+Which of them it was cannot be told any more. The log now has them apart: `waited`, `read`, `picture`.
+
+**What follows for him**, the likeliest gain first:
+
+- See where those three seconds go. It is all on the Mac and costs nothing. Needs a few real tasks with the new log.
+- Measure from the last word to the first action. Nothing does yet. In a row stand there: half a second to a second of quiet, the
+  chat's model, a look, the strong model. A plain command needs neither model.
+- Look while the user is still talking. Costs no tokens.
+- Ask the model in the pause already, and drop the answer if the sentence goes on. Costs tokens: the owner's decision.
+
+**What does not help now.** Doing each action as it arrives from the model: a real step had one action, rarely two, and a call counts only
+once the reply has ended well. Claude's [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode): it writes faster but does not start sooner, and it
+is not there for Sonnet, his default. GPT-Live 1.2 takes [live video](https://developers.openai.com/api/docs/guides/voice-webrtc?api=live), but only talks by itself: a second model
+[does the work](https://developers.openai.com/api/docs/guides/live-delegation), small text may be misread, and it is WebRTC, which nothing in Apple's frameworks for apps offers. Skydive's own model
+is not in the API as far as its changelog says.
+
 ## 28 December 2026: before and after on one Mac
 
 Run 52297116993, `xcode-27`, in turns: before, after, before, after. A minute:

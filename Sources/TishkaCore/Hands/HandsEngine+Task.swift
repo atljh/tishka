@@ -189,6 +189,7 @@ extension HandsEngine {
             try await yield(run)
             try await retarget(run)
             try checkpoint(run)
+            let free = clock.now
             run.acts = desktop.user.acts
             measure(run)
             let secretive = run.app.map(NeverRead.matches) == true
@@ -208,6 +209,7 @@ extension HandsEngine {
                 }
             }
             seen = run.app
+            let listed = clock.now
             if run.showing || run.list.elements.count < HandsLimits.fewElements { needShot = true }
             // What he has typed can be read nowhere, so a picture has to tell whether it got there.
             if let typed = run.typed, !typed.isEmpty, !run.list.elements.contains(where: { $0.value?.contains(typed) == true }) { needShot = true }
@@ -267,7 +269,7 @@ extension HandsEngine {
                 }
             }
 
-            Log.info("hands: step \(step): looked \(milliseconds(since: start) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
+            Log.info("hands: step \(step): waited \(milliseconds(since: start) - milliseconds(since: free)) ms, read \(milliseconds(since: free) - milliseconds(since: listed)) ms, picture \(milliseconds(since: listed) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
             if let result = run.result { return finish(run, said: keep(result, run)) }
             plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first
