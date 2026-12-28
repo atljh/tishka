@@ -19,6 +19,9 @@ import TishkaCore
     /// `Brain.early`.
     @ObservationIgnored public var early: @MainActor (String) -> Void = { _ in }
 
+    /// Take Esc from every app, or give it back. A press belongs to `cancelDictation()`.
+    @ObservationIgnored public var holdEscape: @MainActor (Bool) -> Void = { _ in }
+
     @ObservationIgnored private let island: Island
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored let flow: VoiceFlow
@@ -56,6 +59,8 @@ import TishkaCore
             island.setDictating(on)
             if on { self?.readPage() }
         }
+        effects.dictated = { island.dictated($0, stays: $1) }
+        effects.holdEscape = { [weak self] in self?.holdEscape($0) }
         effects.setLevel = { island.setLevel($0) }
         effects.chatListening = { island.chatListening($0) }
         effects.chatHeard = { island.chatHeard($0) }
@@ -126,7 +131,7 @@ import TishkaCore
         settings.observe { [weak self] old, new in
             guard let self else { return }
             if old.dictation != new.dictation || old.dictationKey != new.dictationKey {
-                self.flow.keyCancelled()
+                self.flow.keyChanged()
                 self.watchKey()
             }
             if old.speak, !new.speak { self.flow.silence() }
@@ -139,6 +144,9 @@ import TishkaCore
 
     /// Stop listening to a question and stop talking (the chat was tucked away, or the user types).
     public func cancel() { flow.cancel() }
+
+    /// Esc: what is being dictated, or is not typed yet, is dropped.
+    public func cancelDictation() { flow.cancelDictation() }
 
     /// Hands-free on or off: he listens, sends what he hears, waits for the answer, listens again.
     public func toggleHandsFree() { flow.toggleHandsFree() }

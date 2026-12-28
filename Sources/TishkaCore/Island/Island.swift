@@ -135,6 +135,8 @@ public final class Island {
     public func setSpeaking(_ on: Bool) { change { core.setSpeaking(on, now: $0) } }
     /// Hold-to-dictate began or ended: "Dictating 0:07" takes the status line.
     public func setDictating(_ on: Bool) { change { core.setDictating(on, now: $0) } }
+    /// What has been dictated so far, under the bar until the dictation ends. `stays`: it goes on without the key.
+    public func dictated(_ text: String, stays: Bool) { change { _ in core.dictated(text, stays: stays) } }
     /// The microphone's loudness, 0…1, while anything records.
     public func setLevel(_ level: Double) {
         let level = level.isFinite ? min(max(level, 0), 1) : 0

@@ -183,7 +183,7 @@ capsule in the menu bar.
 Everything here is optional. He asks for a permission only when you first use what needs it, or tells you where to
 allow it.
 
-- **Dictation.** Hold <kbd>fn</kbd> and speak: the text goes into any app, tidied up on the way if you like.
+- **Dictation.** Hold <kbd>fn</kbd> and speak, or press it twice and speak with your hands free until you press it again. You see the words as you say them, and the text goes into any app, tidied up on the way if you like. <kbd>esc</kbd> drops it.
 - **Your day.** The next meeting with its link, the song that is playing, a focus timer, and a word when the battery,
   the memory or the disk runs low, or it is time for bed. What you do not want can be switched off.
 - **Awake while they work.** The Mac does not fall asleep by itself in the middle of a session, as long as its lid is

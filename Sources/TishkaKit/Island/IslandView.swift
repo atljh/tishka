@@ -28,7 +28,7 @@ struct SectionsView: View {
     var body: some View {
         let asking = snapshot.question != nil
         let working = snapshot.work != nil && !asking
-        let chatting = snapshot.chat != nil
+        let dictating = snapshot.dictation != nil, chatting = snapshot.chat != nil
         let bar = header ? ctx.metrics.header(open: true) : 0, top = Self.topPad(header: header)
         // A section moves as one, so that a line that joins it on the way (`geometryGroup`) is in its place from the start.
         VStack(alignment: .leading, spacing: 0) {
@@ -46,15 +46,22 @@ struct SectionsView: View {
                     .padding(.top, header ? 4 : 0).padding(.bottom, Dim.pad)
                     .transition(.content())
             }
-            if let chat = snapshot.chat {
+            if let dictation = snapshot.dictation {
                 if asking || working { SectionRule().padding(.bottom, 12) }
-                ChatView(chat: chat, working: snapshot.work != nil, ctx: ctx)
+                DictationView(dictation: dictation, ctx: ctx)
                     .padding(.top, !(asking || working) && header ? 4 : 0).padding(.bottom, Dim.pad)
                     .geometryGroup()
                     .transition(.content())
             }
+            if let chat = snapshot.chat {
+                if asking || working || dictating { SectionRule().padding(.bottom, 12) }
+                ChatView(chat: chat, working: snapshot.work != nil, ctx: ctx)
+                    .padding(.top, !(asking || working || dictating) && header ? 4 : 0).padding(.bottom, Dim.pad)
+                    .geometryGroup()
+                    .transition(.content())
+            }
             if snapshot.revealed {
-                if asking || working || chatting { SectionRule().padding(.bottom, 6) }
+                if asking || working || dictating || chatting { SectionRule().padding(.bottom, 6) }
                 Group {
                     TilesView(summary: snapshot.summary, tiles: snapshot.tiles, ctx: ctx, hovered: hoveredTile)
                         .geometryGroup()

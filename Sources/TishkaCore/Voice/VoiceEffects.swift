@@ -21,6 +21,10 @@ public struct VoiceEffects {
     /// `Island.setHandsFree`, and so on down to `chatNotice`: the island's calls of the same names.
     public var setHandsFree: @MainActor (Bool) -> Void = { _ in }
     public var setDictating: @MainActor (Bool) -> Void = { _ in }
+    /// What has been dictated so far; it may still change. `stays`: the dictation goes on without the key.
+    public var dictated: @MainActor (_ text: String, _ stays: Bool) -> Void = { _, _ in }
+    /// Take Esc from every app, or give it back: while something is dictated, and until it is typed, it is for `cancelDictation`.
+    public var holdEscape: @MainActor (Bool) -> Void = { _ in }
     public var setLevel: @MainActor (Double) -> Void = { _ in }
     public var chatListening: @MainActor (Bool) -> Void = { _ in }
     public var chatHeard: @MainActor (String) -> Void = { _ in }

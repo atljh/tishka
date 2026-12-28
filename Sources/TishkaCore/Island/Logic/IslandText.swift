@@ -25,6 +25,15 @@ extension Island {
             return String(kept) + "…"
         }
 
+        /// The last of a text that grows at its end. Its beginning moves on by `step` Characters at a time and not with every
+        /// word, or its lines would break anew each time.
+        static func tail(_ text: String, step: Int = 300) -> String {
+            let body = text.trimmingCharacters(in: .whitespacesAndNewlines), count = body.count
+            guard count > 2 * step else { return body }
+            let rest = body.dropFirst((count - step) / step * step)
+            return "…" + (rest.firstIndex(where: \.isWhitespace).map { rest[$0...].dropFirst() } ?? rest)
+        }
+
         /// A project's colour, 0…360: the same in every session of that project
         /// (docs/DESIGN.md, "Tokens": `hash * 31 + unit` over the UTF-16 units, then the golden angle).
         public static func hue(_ key: String) -> Double {

@@ -72,6 +72,9 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     // What the island was told.
     var handsFree: [Bool] = []
     var dictating: [Bool] = []
+    /// What was dictated so far, as the island was told; with a + when it goes on without the key.
+    var words: [String] = []
+    var escape = false
     var listening: [Bool] = []
     var levels: [Double] = []
     var heard: [String] = []
@@ -128,6 +131,8 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
         var fx = VoiceEffects()
         fx.setHandsFree = { [self] in handsFree.append($0) }
         fx.setDictating = { [self] in dictating.append($0) }
+        fx.dictated = { [self] in words.append($0 + ($1 ? "+" : "")) }
+        fx.holdEscape = { [self] in escape = $0 }
         fx.setLevel = { [self] in levels.append($0) }
         fx.chatListening = { [self] in listening.append($0) }
         fx.chatHeard = { [self] in heard.append($0) }
@@ -230,6 +235,17 @@ final class VoiceTestLLM: LLMClient, @unchecked Sendable {
     func press(_ app: FrontApp? = nil) async {
         flow.keyDown(app: app, at: 100)
         advance(Dictation.holdThreshold)
+        await untilMicOpens()
+    }
+
+    /// The dictation key is tapped twice: it goes on without the key.
+    func pressTwice(_ app: FrontApp? = nil) async {
+        for time in [100, 100.2] {
+            flow.keyDown(app: app, at: time)
+            advance(0.1)
+            flow.keyUp(at: time + 0.1)
+            advance(0.1)
+        }
         await untilMicOpens()
     }
 
