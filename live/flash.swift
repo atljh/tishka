@@ -8,5 +8,5 @@ let t = T(), w = NSWindow(contentRect: .init(x: 0, y: 0, width: 330, height: 50)
 for i in 0..<2 { let b = NSButton(title: "N0", target: t, action: #selector(T.hit)); b.frame = .init(x: 10+i*105, y: 10, width: 100, height: 30); w.contentView!.addSubview(b) }
 let s = NSButton(title: "S0", target: t, action: #selector(T.slow)); s.frame = .init(x: 220, y: 10, width: 100, height: 30); w.contentView!.addSubview(s)
 w.orderFrontRegardless()
-DispatchQueue.main.asyncAfter(deadline: .now() + 40) { exit(0) }
+DispatchQueue.main.asyncAfter(deadline: .now() + 200) { exit(0) }
 app.run()

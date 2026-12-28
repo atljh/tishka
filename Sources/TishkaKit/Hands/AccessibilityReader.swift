@@ -247,13 +247,22 @@ final class AccessibilityReader: @unchecked Sendable {
     }
 
     private static func described(_ hit: AXUIElement) -> HandsTarget {
-        var silent = false
+        var silent = false, named: String?
+        defer {
+            if named == nil {
+                var raw: CFArray?
+                let running = NSRunningApplication(processIdentifier: pid(hit))
+                let answer = AXUIElementCopyMultipleAttributeValues(hit, attributes, [], &raw)
+                lap("NAMELESS app \(running?.localizedName ?? "nil") pid \(pid(hit)) silent \(silent) again \(answer.rawValue) \((raw as? [Any]).map { String(describing: $0.prefix(4)) } ?? "nothing")")
+            }
+        }
         var target = AccessibilityWalk.target(hit: hit, in: NSRunningApplication(processIdentifier: pid(hit)).map(HandsApp.init),
                                               parent: { element(copy($0, kAXParentAttribute)) }, read: { read($0, silent: &silent) })
         // By the list's own identifier: its name is translated, and a button in the row of another list may remove something.
         if target.appID == "com.apple.systempreferences", target.role == "AXButton", holders(hit, 5).contains(where: {
             copy($0, kAXIdentifierAttribute) as? String == "com.apple.settings.sidebar.collectionView"
         }) { target.role = AccessibilityWalk.page }
+        named = target.name ?? (target.role == "AXButton" ? nil : "")
         return target
     }
 

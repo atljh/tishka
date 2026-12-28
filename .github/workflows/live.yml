@@ -98,19 +98,19 @@ jobs:
       - name: Limits
         if: matrix.parts == 'before and after'
         run: |
-          for tool in flash limits; do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift & done; wait
-          /tmp/live/flash > /dev/null & flash=$!; sleep 3; /tmp/live/limits $flash | tee "$LIVE_OUT/limits.log"; kill $flash || true
+          for tool in flash miss; do swiftc -swift-version 5 -O -o /tmp/live/$tool live/$tool.swift & done; wait
+          /tmp/live/flash > /dev/null & flash=$!; sleep 3; for limit in 1 0.015 0.005; do /tmp/live/miss $flash $limit 40; done | tee "$LIVE_OUT/miss.log"; kill $flash || true
       - name: Before and after
         if: matrix.parts == 'before and after'
         timeout-minutes: 30
         run: |
           failed=0
-          for turn in before-1 after-1 before-2 after-2; do
+          for turn in after-1 before-1; do
             mkdir -p "$LIVE_OUT/$turn"
-            LIVE_OUT="$LIVE_OUT/$turn" LIVE_APP="/tmp/live/${turn%-*}.app" python3 live/run.py speed > "$LIVE_OUT/$turn/all.log" 2>&1 || failed=1
+            LIVE_OUT="$LIVE_OUT/$turn" LIVE_APP="/tmp/live/${turn%-*}.app" python3 live/run.py endurance > "$LIVE_OUT/$turn/all.log" 2>&1 || failed=1
             echo "== $turn"; grep -E "MEASURED|FAIL" "$LIVE_OUT/$turn/all.log" || true
           done
-          python3 live/laps.py "$LIVE_OUT/after-1/app.log"; python3 live/laps.py "$LIVE_OUT/after-2/app.log"
+          grep -h NAMELESS "$LIVE_OUT"/*/app.log || true
           exit $failed
       - name: Checks
         if: ${{ !startsWith(matrix.parts, 'ask') && matrix.parts != 'before and after' }}

@@ -767,7 +767,7 @@ def main():
 
 def scenarios():
     for part in (basics, whereabouts, his_menu, interference, busy_menu, corrections, terminal, newest, whose_keyboard, words_for_an_answer, at_its_place, under_his_card, pointed_at,
-                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, by_name, on_pages, in_a_row, said_first, side_by_side, a_reminder, selects, in_russian, after_start, quits, guarded):
+                 waits_its_turn, keyboard_back, by_hot_key_again, finder_keys, finder, often, covered_twice, yes_under_his_card, a_label, hangs, speed, endurance, by_name, on_pages, in_a_row, said_first, side_by_side, a_reminder, selects, in_russian, after_start, quits, guarded):
         if wanted and part.__name__ not in wanted: continue
         try:
             part()
@@ -2048,6 +2048,22 @@ def speed():
             if did: figure(f"{name}, from Return to the first", (did[0][0] - model.task.began) * 1000, "ms")
     if not OLD:
         for name in ("many presses", "many clicks"): check(f"{name}: faster than 300 a minute", a_minute(everything[name]) > 300, f"{a_minute(everything[name]):.0f}")
+
+
+def endurance():
+    """The same twelve over and over: whether he ever misses one, or asks what he should have read."""
+    counter()
+    ready("Counter")
+    lost = total = 0
+    for n in range(10):
+        def script(v):
+            yield [plan("Press them all, ten times"), *(press(v.need("button", name)) for _ in range(10) for name in COLOURS)]
+            return "All pressed."
+        scenario("endurance", script, "press them all ten times", app="Counter", asks=0)
+        did = [what for _, what in pressed(model.task.began)]
+        total += 120; lost += 120 - len(did)
+        check(f"endurance {n + 1}: 120, each in its order", did == COLOURS * 10, len(did))
+    figure("endurance, not pressed", lost, f"of {total}")
 
 
 def by_name():
