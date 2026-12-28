@@ -24,17 +24,20 @@ enum ChessRequest: Equatable {
         let words = NoiseFilter.words(MacCommand.asked(text)).map { $0.replacingOccurrences(of: "ё", with: "е") }, said = Set(words)
         guard 1...14 ~= words.count, said.isSubset(of: Self.vocabulary) else { return nil }
         let move = !said.isDisjoint(with: Self.move)
-        if !said.isDisjoint(with: Self.toTheEnd) || said.contains("play") && !said.isDisjoint(with: ["on", "until"]) { self = .playOn }
-        else if !said.isDisjoint(with: Self.once) || move && !said.isDisjoint(with: Self.makes) { self = .play }
+        // "What move should I play" asks and orders nothing: in English the verb looks the same.
+        let orders = said.isDisjoint(with: Self.wonders)
+        if !said.isDisjoint(with: Self.toTheEnd) || orders && (!said.isDisjoint(with: ["solve", "finish"]) || said.isSuperset(of: ["play", "until"])) { self = .playOn }
+        else if !said.isDisjoint(with: Self.once) || move && (!said.isDisjoint(with: ["сделай", "делай"]) || orders && !said.isDisjoint(with: ["make", "play"])) { self = .play }
         else if (move || !said.isDisjoint(with: Self.does)) && !said.isDisjoint(with: Self.asks) || !said.isDisjoint(with: Self.hint) { self = .show }
         else { return nil }
     }
     private static func list(_ words: String) -> Set<String> { Set(words.split(whereSeparator: \.isWhitespace).map(String.init)) }
     private static let move = list("ход ходы хода ходов move moves")
-    private static let toTheEnd = list("реши решай порешай дореши доиграй выиграй играй solve finish")
+    private static let toTheEnd = list("реши решай порешай дореши доиграй выиграй играй")
+    private static let wonders = list("what whats which show find tell give should i")
     private static let once = list("сходи походи пойди сыграй сходите походите")
-    private static let makes = list("сделай сделать делай make play")
-    private static let does = list("ходить сходить походить пойти идти делать решить решать do go solution")
+    private static let makes = list("сделай делай make play solve finish")
+    private static let does = list("ходить сходить походить пойти идти делать сделать сыграть решить решать do go solution")
     private static let asks = list("какой какие какое как куда чем что покажи показать подскажи подсказать скажи найди найти нарисуй дай помоги лучший лучшие лучше следующий правильный what which show find tell give best next right strongest whats")
     private static let hint = list("подскажи подсказку hint")
     private static let vocabulary = move.union(toTheEnd).union(once).union(makes).union(does).union(asks).union(hint).union(list("""
