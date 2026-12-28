@@ -18,13 +18,15 @@ public struct HandsRing: Sendable {
     public let frame: CGRect
     /// What of the last list it is round; nil: only a place.
     public let element: HandsElement?
+    /// Where an arrow to it begins: something there is to go into the ring.
+    public let from: CGRect?
     /// What the user had done when it came.
     private let before: HandsUser
     /// It is round a field that has had the keyboard since: to click into that and to write there is only the beginning.
     private var entered = false
 
-    init(round element: HandsElement?, at frame: CGRect, before: HandsUser) {
-        self.element = element; self.frame = frame; self.before = before
+    init(round element: HandsElement?, at frame: CGRect, from: CGRect? = nil, before: HandsUser) {
+        self.element = element; self.frame = frame; self.from = from; self.before = before
     }
 
     /// nil: it stays. The app is asked first: nothing may come between a look at the user and what is made of it.
@@ -37,6 +39,14 @@ public struct HandsRing: Sendable {
                 entered = await desktop.hasKeyboard(element: element.id)
                 field = entered
             }
+        }
+        if let from {
+            // Dragged there, or pressed first here and then there: over once the button is let go in the ring.
+            let user = desktop.user
+            if user.releases > before.releases, user.released.map({ takes($0, on: desktop.screenSize) }) == true { return .pressed }
+            guard user.acts > before.acts else { return there == frame ? nil : .gone }
+            let onlyClicked = user.acts - before.acts == user.clicks - before.clicks
+            return onlyClicked && user.clicked.map { from.contains($0) || takes($0, on: desktop.screenSize) } == true ? nil : .passed
         }
         let user = desktop.user, acts = user.acts - before.acts, letters = user.letters - before.letters
         let hit = user.clicks > before.clicks && user.clicked.map { takes($0, on: desktop.screenSize) } == true
@@ -68,8 +78,9 @@ public struct HandsRing: Sendable {
 // round one control, and the user does the rest.
 extension HandsEngine {
     /// One ring, up until the user has followed it. Whatever else happens to the screen takes it away as well, and he looks again.
+    /// - Parameter from: an arrow leads from there into the ring.
     /// - Returns: what the user did, for the model.
-    func show(_ spot: HandsSpot, _ text: String, last: Bool, _ run: HandsRun) async throws -> String {
+    func show(_ spot: HandsSpot, from: CGRect? = nil, _ text: String, last: Bool, _ run: HandsRun) async throws -> String {
         var element: HandsElement?, frame = CGRect.zero
         switch spot {
         case .area(let area): frame = area
@@ -78,7 +89,7 @@ extension HandsEngine {
             (element, frame) = (run.list.elements[id - 1], now)
         }
         if let astray = astray(run, since: run.acts) { throw HandsError("\(astray); look again first") }
-        var ring = HandsRing(round: element, at: frame, before: desktop.user), fate: HandsRing.Fate?
+        var ring = HandsRing(round: element, at: frame, from: from, before: desktop.user), fate: HandsRing.Fate?
         note(text, run)
         await desktop.circle(ring, text, stays: last)
         let line = tr("Showed: \(text)", "Показал: \(text)")

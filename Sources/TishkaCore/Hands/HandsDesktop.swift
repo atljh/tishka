@@ -60,6 +60,9 @@ public struct HandsShot: Sendable, Equatable {
     func uncircle(pressed: Bool)
     /// The main display or a part of it (pt), without Tishka's own windows, in a square of `side` pixels. Throws `HandsError`.
     func screenshot(region: CGRect?, side: Int) async throws -> HandsShot
+    /// `area` (pt) without Tishka's own windows, stretched to `side` x `side` pixels: red, green and blue, row by row from the top.
+    /// nil: there is no picture.
+    func pixels(of area: CGRect, side: Int) async -> [UInt8]?
     /// Gives element #n the keyboard, or throws `HandsError`.
     func focus(element id: Int, at place: TextPlace) async throws
     /// What goes through the pointer, the keyboard or an element; the gate has already said yes to it.

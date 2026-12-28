@@ -181,6 +181,38 @@ import Testing
         }
     }
 
+    /// Whichever way it points, the window holds all of it, the shaft first: it draws itself from where the move begins.
+    @Test func anArrowLeadsIntoItsRing() {
+        let from = CGRect(x: 400, y: 400, width: 50, height: 50), ring = Ring()
+        for (x, y) in [(0, 0), (800, 0), (0, 800), (800, 800), (400, 460), (460, 400)] {
+            let to = CGRect(x: x, y: y, width: 60, height: 60)
+            ring.lay(to, from: from)
+            let window = ring.panel.frame, path = RingGeometry.arrow(from: from, to: to, in: window)
+            #expect(window == to.union(from).insetBy(dx: -RingGeometry.margin, dy: -RingGeometry.margin))
+            #expect(CGRect(origin: .zero, size: window.size).insetBy(dx: 5, dy: 5).contains(path.boundingBoxOfPath), "\(x), \(y)")
+            var first: CGPoint?
+            path.applyWithBlock { if first == nil { first = $0.pointee.points[0] } }
+            #expect(first == CGPoint(x: from.midX - window.minX, y: from.midY - window.minY))
+        }
+    }
+
+    /// The program inside the Mac's own Chess. No other test runs it.
+    @Test(.enabled(if: FileManager.default.isExecutableFile(atPath: ChessEngine.path)), .timeLimit(.minutes(1)))
+    func theMacsOwnChessEngineFindsTheMove() async throws {
+        func answer(_ fen: String) async throws -> String {
+            try await ChessEngine.answer("xboard\nnew\nforce\neasy\nlevel 0 1 0\ntime 6000\nsetboard \(fen)\ngo\n")
+        }
+        #expect(try await answer("6k1/5ppp/8/8/8/8/8/R6K w - - 0 1") == "move a1a8")
+        #expect(try await answer("8/8/8/8/8/k7/2p5/K7 b - - 0 1") == "move c2c1q", "for the side whose move it is")
+        #expect(try await answer("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").hasPrefix("1/2-1/2"))
+        let long = Task { try await answer("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1") }
+        try await Task.sleep(for: .seconds(0.3))
+        long.cancel()
+        let started = Date()
+        await #expect(throws: CancellationError.self) { try await long.value }
+        #expect(Date().timeIntervalSince(started) < 2, "a stop does not wait for it")
+    }
+
     /// The panels are made but never put on screen here.
     @Test func hisPanelsTakeNeitherTheKeyboardNorThePointerNorAPlaceInScreenshots() {
         let cursor = DropCursor(), ring = Ring()

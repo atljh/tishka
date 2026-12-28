@@ -32,6 +32,12 @@ import CoreGraphics
     /// Not set: he says he cannot control music yet.
     public var musicControl: (@MainActor (String, MusicPlayer?) async -> String?)?
 
+    /// The board he was last asked about.
+    var chessMemory: ChessMemory?
+
+    /// A chess engine: takes what `ChessBoard.script` says and returns the line of its answer. Throws `HandsError`. nil: there is none.
+    public var chessEngine: (@Sendable (String) async throws -> String)?
+
     /// - Parameters:
     ///   - work: what he is doing right now, for the island's working view; nil when a task is over.
     ///   - post: everything else the island shows: status lines, questions, the permission checklist, how it ended.
@@ -423,6 +429,12 @@ import CoreGraphics
     var typed: String?
     /// The last thing there was to show is on the screen; and how many rings in a row the user has passed by.
     var shown = false, missed = 0
+    /// The title of the window with the chessboard he looks at; and the board, once an engine has found a move there.
+    var title: String?, played: ChessBoard?
+    /// He knew that board, and no model has read it.
+    var recalled = false
+    /// Whether the user's own words ask for more than one move at chess. nil: they leave it to the model.
+    var goesOn: Bool?
     /// The last word on the task, once the model has called it done.
     var result: String?
 

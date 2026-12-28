@@ -66,6 +66,9 @@ public enum HandsLimits {
     public static let noteCharacters = 160
     /// Of what the user says while he works.
     public static let addedCharacters = 1000
+    /// How long he waits for the answer to a move at chess before a model looks at the board, how often he looks himself, and
+    /// how many moves he makes at the most.
+    static let answerToMove: TimeInterval = 5, boardPoll: TimeInterval = 0.1, chessMoves = 100
     /// With fewer elements than this the list is not enough to work from: the step gets a screenshot.
     public static let fewElements = 5
     public static let typedCharacters = 4000
@@ -121,6 +124,9 @@ public struct HandsUser: Sendable, Equatable {
     /// How many of them were clicks, and where the last one was, in pt.
     public var clicks = 0
     public var clicked: CGPoint?
+    /// How often the left button was let go, and where last: what is dragged ends there. No act of its own.
+    public var releases = 0
+    public var released: CGPoint?
     /// Whether that was one with the right button, or with Control held.
     public var right = false
     /// How many of them only scrolled.
