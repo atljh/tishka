@@ -24,6 +24,8 @@ extension HandsEngine {
             // The Mac's own board is seen at an angle, and names its squares at once.
             run.list = HandsScreen()
             if let app = run.app, app.bundleID == "com.apple.Chess" { run.list = await desktop.elements(of: app, .windows) }
+            // A browser says nothing of what lies under a click until it has been asked who it is; the gate wants to know that.
+            else if let app = run.app, !run.showing { _ = await desktop.elements(of: app, .button("AXCloseButton")) }
             let shot = try await capture(nil)
             fit(shot, run)
             run.known = run.added.count

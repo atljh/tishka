@@ -496,7 +496,7 @@ them, those in the background included, by their names.
   the talk and the last three commands, for "write that down". The chat's model still gets what only sounds like an order
   ("open up about it", "type up a summary for me"), what is a question or about the coding agents, what names something
   that is written in `me.md` or calls it "my", for his hands do not know that file, and everything where the model is a
-  local one. Where it passes on all that was said, as it was said, what his hands say last is the answer: it is not asked
+  local one. A plain question for a move at the chessboard is the exception: that goes to his hands (below). Where it passes on all that was said, as it was said, what his hands say last is the answer: it is not asked
   to say that once more. What the user has said while they worked may have been meant for him and not for them: then it
   is asked after all, with their report and without tools. History: 20 turns, in memory only. The claims check runs for
   providers that do not stream. Of what a model declined only what his hands did is kept, or it would get the next

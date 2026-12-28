@@ -14,16 +14,17 @@ enum ChessRequest: Equatable {
 
     /// What may stand behind it.
     private static let tail = #"(?:,?\s+(?:here|now|please|in chess|with an? arrow|(?:on|in) (?:the|this|my) (?:chess ?)?(?:board|screen|position|game)|for (?:me|white|black)"#
-        + #"|тут|здесь|сейчас|теперь|пожалуйста|стрелк(?:ой|ами)|стрелочк(?:ой|ами)|в шахматах|(?:на|в) (?:этой )?(?:шахматной )?(?:доске|партии|позиции|игре)|на экране"#
+        + #"|тут|здесь|сейчас|теперь|пожалуйста|стрелк(?:ой|ами)|стрелочк(?:ой|ами)|в шахматах|(?:на|в) (?:этой )?(?:шахматной )?(?:доске|партии|позиции|игре)|на экране|(?:on|at|на|в) (?:сайте )?(?:chess\.com|lichess(?:\.org)?)"#
         + #"|(?:за|для|у) (?:меня|белых|ч[её]рных)))*\s*[.!?]*$"#
     private static let shows = HandsPattern(
-        #"^(?:(?:show|find)\s+(?:me\s+)?(?:the\s+|my\s+)?(?:best|strongest)\s+(?:chess\s+)?move|what(?:['’]s| is)\s+(?:the\s+|my\s+)?best\s+chess\s+move"#
-            + #"|(?:(?:покажи|подскажи|найди|скажи|дай|нарисуй)(?:те)?,?\s+(?:мне,?\s+)?)?(?:какой\s+(?:(?:тут|здесь|сейчас|у меня)\s+)?)?(?:самый\s+)?(?:наи)?лучший\s+ход"#
+        #"^(?:(?:show|find)\s+(?:me\s+)?(?:the\s+|my\s+)?(?:best|strongest)\s+(?:chess\s+)?moves?|what(?:['’]s| is)\s+(?:the\s+|my\s+)?best\s+chess\s+move"#
+            + #"|(?:(?:покажи|подскажи|найди|скажи|дай|нарисуй)(?:те)?,?\s+(?:мне,?\s+)?(?:стрел(?:к|очк)(?:ой|ами)\s+)?)?(?:как(?:ой|ие)\s+(?:(?:тут|здесь|сейчас|у меня)\s+)?)?(?:самы[йе]\s+)?(?:наи)?лучш(?:ий\s+ход|ие\s+ходы)"#
+            + #"|(?:(?:покажи|подскажи|скажи)(?:те)?,?\s+(?:мне,?\s+)?)?какой\s+ход\s+(?:(?:тут|здесь|сейчас|самый)\s+)*лучш(?:е|ий)"#
             + #"|(?:покажи|подскажи)(?:те)?\s+(?:мне\s+)?ход"#
             + #"|(?:(?:под)?скажи(?:те)?,?\s+)?(?:(?:чем|куда)\s+(?:(?:мне|лучше|тут|здесь|сейчас)\s+)*ходить|чем\s+(?:(?:мне|лучше|тут|здесь|сейчас)\s+)*(?:пойти|сходить|походить)))"# + tail)
     private static let plays = HandsPattern(
         #"^(?:(?:make|play)\s+(?:the|my)\s+(?:next\s+)?best\s+(?:chess\s+)?move|(?:make|play)\s+(?:a|the|my|one)\s+(?:next\s+)?(?:chess\s+)?move\s+for\s+me"#
             + #"|(?:сделай|сыграй)(?:те)?\s+(?:за меня\s+)?(?:(?:этот|один|следующий|самый|лучший|мой)\s+)*ход|(?:с|по)?ходи(?:те)?\s+за\s+(?:меня|белых|ч[её]рных))"# + tail)
-    private static let mayShow = HandsPattern(#"^(?:(?:tell|give)\s+me\s+|what(?:['’]s| is)\s+)?(?:the\s+|my\s+)?best\s+move"# + tail)
+    private static let mayShow = HandsPattern(#"^(?:(?:tell|give)\s+me\s+|what(?:['’]s| is)\s+)?(?:the\s+|my\s+)?best\s+moves?"# + tail)
     private static let mayPlay = HandsPattern(#"^(?:make|play)\s+(?:a|the|my|one)\s+(?:next\s+)?(?:chess\s+)?move"# + tail)
 }

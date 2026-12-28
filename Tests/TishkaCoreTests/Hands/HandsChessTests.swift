@@ -98,6 +98,7 @@ import Testing
         rig.show(fiveLinks)
         rig.llm.then(.calls(call("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq -", whiteBelow: false)), .says("Done."))
         _ = await rig.engine.run(task: "make a move for me")
+        #expect(rig.desktop.reads.first == "TextEdit: AXCloseButton", "a browser is woken for the gate, and not listed")
         #expect(rig.desktop.inputs == [CGPoint(x: 550, y: 850), CGPoint(x: 550, y: 650)].map { .click(at: $0, button: .left, count: 1, modifiers: []) })
     }
 
@@ -163,18 +164,18 @@ import Testing
 
     @Test func whoAsksForAMoveAndNothingElse() {
         for said in ["Покажи лучший ход", "покажи мне лучший ход стрелкой", "Какой лучший ход?", "какой тут лучший ход", "лучший ход", "Тишка, подскажи ход", "чем мне лучше пойти?", "куда ходить",
-                     "покажи лучший ход за белых", "show me the best move", "Find the best move in this position.", "what's the best chess move here?"] {
+                     "покажи лучший ход за белых", "Покажи лучшие ходы", "покажи стрелочками лучшие ходы", "покажи лучший ход на chess.com", "какой ход лучше?", "какой ход сейчас самый лучший", "show me the best moves on chess.com", "show me the best move", "Find the best move in this position.", "what's the best chess move here?"] {
             #expect(ChessRequest(said, sure: true) == .show, "\(said)")
             #expect(InstantCommand.steps(said) == nil && MacCommand.match(said) == nil, "\(said)")
         }
-        for said in ["Сделай ход за меня", "сделай ход", "сделай лучший ход", "Походи за меня", "сходи за меня, пожалуйста", "ходи за белых", "make a move for me", "play the best move"] {
+        for said in ["Сделай ход за меня", "сделай ход", "сделай лучший ход", "сделай ход за меня на chess.com", "Походи за меня", "сходи за меня, пожалуйста", "ходи за белых", "make a move for me", "play the best move"] {
             #expect(ChessRequest(said, sure: true) == .play, "\(said)")
             #expect(InstantCommand.steps(said) == nil && MacCommand.match(said) == nil, "\(said)")
         }
         // A job, a flat, an evening out; and what is more than a move.
         for said in ["what's the best move?", "make a move"] { #expect(ChessRequest(said, sure: true) == nil && ChessRequest(said) != nil, "\(said)") }
         for said in ["куда пойти сегодня вечером", "куда сходить", "сходи за хлебом", "ход конём", "сделай ход конём", "какой лучший ход, если меня зовут в другую фирму", "what's the best move for my career",
-                     "open chess.com and make a move", "покажи лучший ресторан", "move the window", "best movie", "открой шахматы", ""] {
+                     "open chess.com and make a move", "покажи лучший ресторан", "какой ход лучше для карьеры", "покажи лучшие фильмы", "move the window", "best movie", "открой шахматы", ""] {
             #expect(ChessRequest(said) == nil, "\(said)")
         }
     }
