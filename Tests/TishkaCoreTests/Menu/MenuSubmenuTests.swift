@@ -39,12 +39,12 @@ import Testing
         let fn = F.menu { $0.settings.dictationKey = "fn" }
         #expect(fn.row(.setting(.dictationKey("fn")))?.checked == true)
         #expect(fn.row(.setting(.dictationKey("rightOption")))?.checked == false)
-        #expect(fn.parent(of: .setting(.dictationKey("fn")))?.sublabel == "Hold fn anywhere")
+        #expect(fn.parent(of: .setting(.dictationKey("fn")))?.sublabel == "Hold fn anywhere, or press it twice")
 
         let option = F.menu { $0.settings.dictationKey = "rightOption" }
         #expect(option.row(.setting(.dictationKey("fn")))?.checked == false)
         #expect(option.row(.setting(.dictationKey("rightOption")))?.checked == true)
-        #expect(option.parent(of: .setting(.dictationKey("fn")))?.sublabel == "Hold right Option anywhere")
+        #expect(option.parent(of: .setting(.dictationKey("fn")))?.sublabel == "Hold right Option anywhere, or press it twice")
 
         let off = F.menu { $0.settings.dictation = false }
         #expect(off.parent(of: .setting(.set(.dictation, true)))?.sublabel == "Off")

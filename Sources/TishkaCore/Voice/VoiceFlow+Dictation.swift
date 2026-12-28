@@ -6,6 +6,9 @@ import Foundation
 // `Dictation.micDelay`, and "Dictating" shows once the hold passes `Dictation.holdThreshold`, so a
 // tap of the Globe key is just a tap. Letting go ends "Dictating" at once; turning the recording
 // into text, tidying it and typing it happen after, in the order the dictations were spoken.
+//
+// Two quick taps, and it goes on without the key (`Hold.latched`) until the next press of it. Esc drops a dictation,
+// also one that is over and not typed yet.
 extension VoiceFlow {
     struct Hold {
         enum Stage {
@@ -26,6 +29,10 @@ extension VoiceFlow {
         /// The key event's own time stamp: events can arrive late, the stamps do not.
         var pressedAt: TimeInterval
         var stage = Stage.pressed
+        /// Tapped twice: the key is up, and the dictation goes on until it is pressed again.
+        var latched = false
+        /// When the recogniser last read a new word of it.
+        var wordsAt = Date.distantPast
         /// Why this hold cannot become a dictation; said once it is clearly not a tap.
         var problem: VoiceProblem?
     }
@@ -53,7 +60,11 @@ extension VoiceFlow {
     /// The dictation key was released.
     public func keyUp(at time: TimeInterval) {
         guard let hold else { return }   // cancelled by another key
-        if time - hold.pressedAt > Dictation.holdThreshold {   // else a tap: nothing was shown, nothing is typed
+        let tap = !hold.latched && time - hold.pressedAt <= Dictation.holdThreshold
+        let second = tap && hold.stage != .over && lastTap.map { hold.pressedAt - $0 <= Dictation.doubleTap } == true
+        lastTap = tap && !second ? time : nil
+        if second { return latch() }
+        if !tap {   // else nothing was shown, and nothing is typed
             if let current = recording, current.owner == .dictation {
                 dictationEnded(current)
             } else if hold.stage == .pressed {   // the clock is late: whoever was listening has heard what was meant for the caret
@@ -66,10 +77,35 @@ extension VoiceFlow {
         reconcile()
     }
 
-    /// Another key went down while the dictation key was held: it was a shortcut, not a dictation.
+    /// The second of two quick taps: from here on the key is not needed.
+    private func latch() {
+        hold?.latched = true
+        hold?.wordsAt = effects.now()
+        arm()
+        show()
+        if hold != nil { effects.dictated("", true) }   // else it was refused
+        reconcile()
+    }
+
+    /// Another key went down while the dictation key was held: it was a shortcut, not a dictation, and not the end of one either.
     public func keyCancelled() {
+        lastTap = nil
+        if hold?.latched != true { keyChanged() }
+    }
+
+    /// Another key dictates from now on, or none: what is being dictated is dropped.
+    public func keyChanged() {
         guard hold != nil else { return }
         endHold()
+        reconcile()
+    }
+
+    /// Esc: drop what is being dictated; with nothing being said, what was dictated and is not typed yet.
+    public func cancelDictation() {
+        guard hold == nil else { return keyChanged() }
+        untyped.values.forEach { $0.cancel() }
+        untyped = [:]
+        typing = nil   // the next one does not wait for a model that is still tidying this one
         reconcile()
     }
 
@@ -112,10 +148,11 @@ extension VoiceFlow {
         effects.reveal()
     }
 
-    /// Nothing more comes of it, and the key is still down.
+    /// Nothing more comes of it. The key is still down, unless it was tapped: then there is no release to wait for.
     func holdIsOver() {
         if hold?.stage == .dictating { effects.setDictating(false) }
         hold?.stage = .over
+        if hold?.latched == true { endHold() }
         endQuestion()
     }
 
@@ -126,15 +163,20 @@ extension VoiceFlow {
         watchKeys()
     }
 
-    /// The key was let go after a real hold; or the recording has reached its cap, or lost its microphone.
+    /// The key was let go after a real hold, or pressed to end one without it; or the recording has reached its cap, or lost its microphone.
     func dictationEnded(_ current: Recording) {
         let app = hold?.app
         release(current)
         guard let session = current.session else { return }   // not one frame arrived
-        typing = inTurn(after: typing, session) { [self] in await type($0, spoke: current.take.spoke, app: app) }
+        untyped[current.id] = session
+        typing = inTurn(after: typing, session) { [self] in
+            await type($0, of: current, app: app)
+            untyped[current.id] = nil
+        }
     }
 
-    private func type(_ result: Result<String, VoiceProblem>, spoke: Bool, app: FrontApp?) async {
+    private func type(_ result: Result<String, VoiceProblem>, of current: Recording, app: FrontApp?) async {
+        guard untyped[current.id] != nil else { return }   // Esc
         let heard: String
         switch result {
         case .failure(let problem): return tell(problem)
@@ -142,18 +184,21 @@ extension VoiceFlow {
         }
         guard !NoiseFilter.isNoise(heard) else {
             // The key was held and nobody talked: nothing happens. Talked, but no words came out: say so.
-            if spoke { effects.chatNotice(tr("I didn't catch that.", "Не расслышал.")) }
+            if current.take.spoke { effects.chatNotice(tr("I didn't catch that.", "Не расслышал.")) }
             return
         }
         var text = heard
         if settings().dictationTidy {
             effects.status(tr("Writing…", "Пишу…"))
             text = await Dictation.tidy(heard, app: app, llm: llm, sleep: effects.sleep)
+            guard untyped[current.id] != nil else { return }
         }
         if AppStyles.style(for: app) == .terminal { text = text.oneLine }
         if let last = lastTyped, last.app == app?.bundleID, effects.now().timeIntervalSince(last.at) < Dictation.joinWindow {
             text = Dictation.joined(text, after: last.text)
         }
+        untyped[current.id] = nil   // too late for Esc: it is the app's again
+        reconcile()
         switch await effects.paste(text, app) {
         case nil:
             lastTyped = (text, app?.bundleID, effects.now())

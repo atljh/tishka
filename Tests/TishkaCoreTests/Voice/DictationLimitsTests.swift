@@ -76,21 +76,21 @@ import Testing
 
     // MARK: The microphone changes in the middle of it
 
-    @Test func aHeadsetArrivingNeitherCutsADictationShortNorMakesTheMinuteLonger() async {
+    @Test func aHeadsetArrivingNeitherCutsADictationShortNorMakesTheLimitLonger() async {
         let rig = VoiceRig.raw()
         rig.transcripts = [.success("one two three four"), .success("three four")]
         await rig.press(mail)
-        rig.speech(40)
+        rig.speech(400)
         await rig.loseMic()
         #expect(rig.micIsOpen)
-        rig.speech(19.9)
+        rig.speech(199.8)
         #expect(rig.dictating == [true])
         rig.speech(0.3)
         await rig.settle()
         #expect(rig.dictating == [true, false])
         #expect(rig.pasted == ["one two three four"])
         #expect(rig.sessions.count == 1)
-        #expect(rig.sessions.first?.frames == 938)
+        #expect(rig.sessions.first?.frames == 9375)
         #expect(!rig.micIsOpen)
     }
 
@@ -184,15 +184,15 @@ import Testing
         #expect(rig.sent == ["What time is it?"])
     }
 
-    enum WhyOver { case refused, minute, deaf }
+    enum WhyOver { case refused, limit, deaf }
 
-    @Test(arguments: [WhyOver.refused, .minute, .deaf], [false, true])
+    @Test(arguments: [WhyOver.refused, .limit, .deaf], [false, true])
     func whileTheKeyIsDownNobodyElseListens(why: WhyOver, cancelled: Bool) async {
         let rig = await VoiceRig.listening()
         rig.quiet(0.5)
         if why == .refused { rig.problems = [.secureInput] }
         await rig.press(mail)
-        if why == .minute { rig.speech(60.1) }
+        if why == .limit { rig.speech(600.1) }
         if why == .deaf {                       // no microphone will open: hands-free is off, and is switched on again
             rig.micProblem = .noMicrophone
             await rig.loseMic()
@@ -207,7 +207,7 @@ import Testing
         rig.flow.talk()
         rig.speech(1)
         #expect(!rig.listening.contains(true))
-        if cancelled { rig.flow.keyCancelled() } else { rig.flow.keyUp(at: 170) }
+        if cancelled { rig.flow.keyCancelled() } else { rig.flow.keyUp(at: 710) }
         rig.speech(0.5)                         // and so is this
         rig.quiet(0.9)
         rig.speech(0.5)

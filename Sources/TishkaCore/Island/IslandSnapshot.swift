@@ -29,6 +29,8 @@ public struct IslandSnapshot: Sendable, Equatable {
     /// What Tishka's hands are doing. Hidden by the view while a question is up.
     public var work: WorkStatus?
     public var chat: ChatSnapshot?
+    /// What is being dictated, as far as it has been read.
+    public var dictation: DictationSnapshot?
     /// The pointer is on the island, or a talk shortcut was just used: the list of tiles and the hint show.
     public var revealed = false
     /// Sessions and cards, already ranked and capped. Drawn only when `revealed`.
@@ -48,7 +50,7 @@ public struct IslandSnapshot: Sendable, Equatable {
     public var takesWords: Bool { chat?.replying != true || work != nil || question?.awaited != nil }
 
     /// The island is more than a bar.
-    public var isOpen: Bool { question != nil || work != nil || chat != nil || revealed }
+    public var isOpen: Bool { question != nil || work != nil || chat != nil || dictation != nil || revealed }
 }
 
 /// The line in the bar, right of the notch.
@@ -105,6 +107,14 @@ public struct WorkStatus: Sendable, Equatable {
     /// 0: not counting yet.
     public var step: Int
     public init(doing: String, task: String, step: Int) { self.doing = doing; self.task = task; self.step = step }
+}
+
+public struct DictationSnapshot: Sendable, Equatable {
+    /// The last of it; it may still change.
+    public var text: String
+    /// It goes on without the key, so the island says how to end it.
+    public var stays: Bool
+    public init(text: String, stays: Bool) { self.text = text; self.stays = stays }
 }
 
 public struct ChatSnapshot: Sendable, Equatable {
