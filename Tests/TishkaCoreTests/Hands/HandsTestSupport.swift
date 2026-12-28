@@ -300,8 +300,11 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     func inspect(element id: Int) async -> HandsTarget? {
         if let now = became[id] { return now }
         let element = listed.elements[id - 1]
-        return HandsTarget(role: element.role, subrole: element.subrole, name: element.name, value: element.value)
+        nameless -= 1
+        return HandsTarget(role: element.role, subrole: element.subrole, name: nameless < 0 ? element.name : nil, value: element.value)
     }
+    /// How many times more an element is read without its name.
+    var nameless = 0
     func freeKeyboard() async -> Bool {
         freed += 1
         return letsGo

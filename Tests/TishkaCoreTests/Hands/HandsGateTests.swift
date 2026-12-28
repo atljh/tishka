@@ -775,6 +775,17 @@ import Testing
         for role in ["AXStaticText", "AXRow", "AXRadioButton", "AXMenuItem", "AXLink"] { #expect(await rests(role) == 100, "\(role)") }
     }
 
+    /// A button that is read without its name is asked for it again, before the user is.
+    @Test(arguments: [2, 100]) func aNameThatIsMissingIsAskedForAgain(times: Int) async {
+        let rig = Rig(clock: LeapingClock(), pauses: HandsPauses())
+        rig.show([button(1, "White")] + fiveLinks.dropFirst())
+        rig.desktop.nameless = times
+        rig.llm.then(.calls(Tool.press(1)))
+        _ = await rig.engine.run(task: "do it")
+        let said = rig.questions.joined() + String(describing: rig.llm.quickChecks)
+        #expect(said.contains("does not say what it does") == (times == 100), "\(said.suffix(300))")
+    }
+
     /// A text that nobody can read back: he gives it the whole quarter of a second before a Return sends it.
     @Test func aTextThatDoesNotShowIsGivenTime() async {
         let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
