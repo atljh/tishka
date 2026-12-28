@@ -26,14 +26,15 @@ draw TISHKA_CARDS "$work/cards.ru" ru
 # Whole frames often (-kmax): where only the changes are kept, light that moves on leaves a trace behind.
 film() { (cd "$1" && img2webp -loop 0 -lossy -q 80 -m 4 -kmin 3 -kmax 8 $(cat frames.txt) -o "$assets/$2"); }
 film "$work/en" hero.webp & film "$work/ru" hero.ru.webp &
-(cd "$work/looks" && img2webp -loop 0 -lossy -q 50 -m 4 -kmin 0 -kmax 1 -d 50 ./*.png -o "$assets/looks.webp") &
+(cd "$work/looks" && img2webp -loop 0 -lossy -q 50 -m 4 -kmin 0 -kmax 1 -d 67 ./*.png -o "$assets/looks.webp") &
+(cd "$work/banner" && img2webp -loop 0 -lossy -q 60 -m 4 -kmin 0 -kmax 1 -d 50 ./*.png -o "$assets/banner.webp") &
 finished
 
-for card in works asks talks watches; do
+for card in works asks shows instant talks watches; do
   img2webp -lossy -q 90 -m 6 "$work/cards/$card.png" -o "$assets/$card.webp"
   img2webp -lossy -q 90 -m 6 "$work/cards.ru/$card.png" -o "$assets/$card.ru.webp"
 done
-img2webp -lossy -q 92 -m 6 "$work/banner/banner.png" -o "$assets/banner.webp"
+img2webp -lossy -q 92 -m 6 "$work/banner/00000.png" -o "$assets/banner-still.webp"   # for whoever wants nothing to move
 
 .build/debug/tishka icon "$work/icon.iconset"
 cp "$work/icon.iconset/icon_256x256@2x.png" "$assets/tishka.png"

@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/assets/banner.webp" width="100%" alt="Tishka as a ball of blue light, his other six looks on either side">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/banner-still.webp">
+    <img src="docs/assets/banner.webp" width="100%" alt="Tishka as a ball of blue light, his other six looks on either side">
+  </picture>
 </p>
 
 <h1 align="center">Tishka</h1>
@@ -43,15 +46,17 @@ own words, typed or spoken, and he works in your apps with the mouse and the key
     <td width="50%" valign="top"><img src="docs/assets/asks.webp" alt="The notch asks “Send ‘On my way, see you at 6!’ to Jev in Messages?”, with Cancel and Allow"><br><b>He asks before what matters</b><br>Sending, paying, deleting, installing, running. Your voice can stop him, but it can never let him go on: anyone's would do.</td>
   </tr>
   <tr>
+    <td width="50%" valign="top"><img src="docs/assets/shows.webp" alt="In the settings of the displays a blue ring goes round “Larger Text”; beside it stands: Press “Larger Text”"><br><b>He shows you where</b><br>Ask "where is…" or "how do I…": he puts a ring round the control and says what to do. Once you have, the next one. Here he presses nothing himself.</td>
+    <td width="50%" valign="top"><img src="docs/assets/instant.webp" alt="Told “open Notes, press Command N and type milk”, the notch says “Done.”, and the new note says “milk”"><br><b>Plain things he does at once</b><br>Open, press, type, search: one thing or several in one sentence, <a href="#what-you-can-say">with no model and no key</a>.</td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><img src="docs/assets/talks.webp" alt="The notch answers a question about what a coding session is doing"><br><b>He answers</b><br>Ask him anything, about your Mac and your sessions too, by voice or in the chat.</td>
     <td width="50%" valign="top"><img src="docs/assets/watches.webp" alt="The notch says that the session “api” needs your OK to run swift test"><br><b>He watches your agents</b><br>The rest of the time he is a small light that tells you when <a href="#he-watches-your-agents">one of them needs you</a>.</td>
   </tr>
 </table>
 
-- **Or he shows you where.** Ask "where is…" or "how do I…", and he draws a ring round the control, with two words beside
-  it. Once you have pressed it, the next one. Here he presses nothing himself.
-- **Your hands come first.** While they are at the mouse or the keyboard, his wait. <kbd>Esc</kbd> twice, or "stop", and
-  it is over.
+**Your hands come first.** While they are at the mouse or the keyboard, his wait. <kbd>Esc</kbd> twice, or "stop", and
+it is over.
 
 ## Try it
 
@@ -332,34 +337,16 @@ elsewhere.</sub>
 
 ## How it works
 
-```mermaid
-flowchart LR
-  words(["your words"]) --> model["a model,<br>one step at a time"] --> rules{"rules"}
-  rules -- free --> hands["mouse and<br>keyboard"]
-  rules -- ask --> you(["you"]) -- Allow --> hands
-  rules -- never --> no(["refused"])
-  hands -- "what the windows say now, and a picture" --> model
-```
+<p align="center">
+  <img src="docs/assets/gate.svg" width="100%" alt="Your words go to the model, which thinks of one step. The rules look at what it would land on at this very moment: looking and scrolling go ahead, sending, paying, deleting and installing ask you first, password fields and password managers never, whatever you answer. Then he looks at what has changed, and on to the next step.">
+</p>
 
 Before each action the rules look at what it would land on at that very moment, and decide by that: not by what the model
-says it is doing. [docs/DESIGN.md](docs/DESIGN.md) says what is free, what he asks about, what he refuses whatever the
-answer, and what no rule can see. Every rule lives in a portable core that knows nothing of the Mac, is tested without a
-screen, and also builds on Linux and Windows; the Mac part draws, listens and presses. The looks are code as well: vector light
-computed from the time and the mood, with no images and no engine.
-
-<details>
-<summary><b>And how the island knows</b></summary>
-<br>
-
-```mermaid
-flowchart LR
-  claude["Claude Code's list and hooks"] --> events["events"]
-  others["other agents' processes"] --> events
-  day["calendar, music, battery"] --> events
-  events --> logic{"rules"} --> island(["the island"])
-```
-
-</details>
+says it is doing. What is on none of their lists goes to a quick check by a small model, or to you.
+[docs/DESIGN.md](docs/DESIGN.md) says what is free, what he asks about, what he refuses whatever the answer, and what no
+rule can see. Every rule lives in a portable core that knows nothing of the Mac, is tested without a screen, and also
+builds on Linux and Windows; the Mac part draws, listens and presses. The looks are code as well: vector light computed
+from the time and the mood, with no images and no engine.
 
 ## Contributing
 

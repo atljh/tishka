@@ -92,11 +92,12 @@ import Testing
         }
     }
 
-    /// What he looks like at four things he does: stills of one size, for the table at the top of the README.
+    /// What he looks like at six things he does: stills of one size, for the table at the top of the README.
     @Test(.enabled(if: env["TISHKA_CARDS"] != nil)) func cards() async throws {
         try await speaking {
             let size = CGSize(width: 520, height: 216), metrics = IslandRenderer.metrics(.notch)
-            for (name, state) in [("works", "work-chat"), ("asks", "confirm"), ("talks", "chat-replying"), ("watches", "question")] {
+            for (name, state) in [("works", "work-chat"), ("asks", "confirm"), ("talks", "chat-replying"), ("watches", "question"),
+                                  ("shows", "rest"), ("instant", "chat-replying")] {
                 var options = IslandRenderer.Options()
                 options.now = IslandFixtures.now
                 var snapshot = try #require(IslandFixtures.named(state)).snapshot
@@ -105,9 +106,18 @@ import Testing
                     snapshot.chat?.reply = tr("Claude Code is working there. The last thing it did was editing limiter.ts, two minutes ago.",
                                               "Там работает Claude Code. Последнее, что он делал, — правил limiter.ts, две минуты назад.")
                 }
+                if name == "instant" {   // what is said to a plain command that went well: `HandsEngine.instantly`
+                    snapshot.mood = .done
+                    snapshot.chat?.heard = tr("open Notes, press Command N and type milk", "открой Заметки, нажми Command N и напечатай молоко")
+                    snapshot.chat?.reply = tr("Done.", "Готово.")
+                    snapshot.chat?.replying = false
+                }
                 let island = try #require(IslandRenderer.image(snapshot, .notch, scale: 2, backdrop: false, options: options))
+                let shown = name == "shows" ? try Shown(size: size) : nil
                 let renderer = ImageRenderer(content: ZStack(alignment: .top) {
                     ScreenBackdrop(metrics: metrics).frame(width: 1100, height: size.height)   // the menus stay outside the picture
+                    shown
+                    if name == "instant" { Note() }
                     Image(decorative: island, scale: 2)
                 }.frame(width: size.width, height: size.height, alignment: .top).clipped())
                 renderer.scale = 2
@@ -116,39 +126,140 @@ import Testing
         }
     }
 
-    /// The band at the top of the README: he at work, and his other looks going back into the dark on either side.
-    /// No words, so one picture serves every language; clear corners, so it sits on a light page and a dark one.
+    /// The band at the top of the README: he at work, and his other looks going back into the dark on either side, 20 frames
+    /// a second. No words, so one picture serves every language; clear corners, so it sits on a light page and a dark one.
     @Test(.enabled(if: env["TISHKA_BANNER"] != nil)) func banner() throws {
-        let renderer = ImageRenderer(content: Banner())
-        renderer.scale = 2
-        try keep(NSBitmapImageRep(cgImage: #require(renderer.cgImage)), "banner.png", in: Self.env["TISHKA_BANNER"]!)
+        let length = 6.0, fade = 1.0
+        for index in 0..<Int(length * 20) {
+            // The end goes over into what came before the start, so that the round has no seam.
+            let time = Double(index) / 20, over = max(0, (time - (length - fade)) / fade)
+            let renderer = ImageRenderer(content: ZStack {
+                Banner(time: time)
+                if over > 0 { Banner(time: time - length).compositingGroup().opacity(over * over * (3 - 2 * over)) }
+            }.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous)))
+            renderer.scale = 1.5
+            try keep(NSBitmapImageRep(cgImage: #require(renderer.cgImage)), String(format: "%05d.png", index), in: Self.env["TISHKA_BANNER"]!)
+        }
     }
 
     private struct Banner: View {
+        var time: Double
+
         var body: some View {
             HStack(spacing: 34) {
-                light(.horizon, 50, 0.4); light(.wave, 68, 0.65); light(.aurora, 84, 0.9)
+                light(.horizon, 54, 0.75); light(.wave, 70, 0.85); light(.aurora, 84, 0.95)
                 light(.whirl, 150, 1).padding(.horizontal, 14)
-                light(.pulse, 84, 0.9); light(.ember, 68, 0.65); light(.gaze, 50, 0.4)
+                light(.pulse, 84, 0.95); light(.ember, 70, 0.85); light(.gaze, 54, 0.75)
             }
             .frame(width: 960, height: 210)
             .background(RadialGradient(colors: [Color(red: 0.05, green: 0.10, blue: 0.24), .black], center: .center, startRadius: 0, endRadius: 400))
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
 
         private func light(_ form: MascotForm, _ height: Double, _ opacity: Double) -> some View {
-            LightView(picture: MovingPicture { _, height in Mascot.draw(MascotReel.frame(at: MascotReel.seconds + 6, look: MascotLook(form: form)), size: height) },
-                      key: 0, at: .now)
+            var trail = MascotTrail(mood: .working, at: 0)   // something happens every now and then, or he would come to rest
+            for stir in stride(from: 50, through: 60 + time, by: 1.3) { trail.note(mood: .working, since: -3600, stirred: stir) }
+            let frame = trail.frame(at: 60 + time, lively: true, look: MascotLook(form: form))
+            return LightView(picture: MovingPicture { _, height in Mascot.draw(frame, size: height) }, key: time, at: .now)
                 .frame(width: height * form.aspect, height: height)
                 .opacity(opacity)
         }
     }
 
-    /// The looks side by side through one round of `MascotReel`, 20 frames a second. No words, so one picture serves every language.
+    /// A window of no app in particular: what he does is done in one.
+    private struct Pane<Content: View>: View {
+        var title: String
+        @ViewBuilder var content: Content
+
+        var body: some View {
+            VStack(spacing: 0) {
+                HStack(spacing: 7) {
+                    ForEach([0xFF5F57, 0xFEBC2E, 0x28C840] as [UInt32], id: \.self) { Circle().fill(RGBA(hex: $0).color).frame(width: 11, height: 11) }
+                    Text(verbatim: title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.black.opacity(0.8)).padding(.leading, 8)
+                    Spacer()
+                }
+                .padding(.horizontal, 13)
+                .frame(height: 36)
+                content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white).shadow(color: .black.opacity(0.28), radius: 14, y: 6))
+        }
+    }
+
+    /// The note a plain command has just made and written in.
+    private struct Note: View {
+        var body: some View {
+            Pane(title: tr("Notes", "Заметки")) {
+                HStack(spacing: 1) {
+                    Text(verbatim: tr("milk", "молоко")).font(.system(size: 20, weight: .bold)).foregroundStyle(.black.opacity(0.85))
+                    Rectangle().fill(RGBA(hex: 0xE0A100).color).frame(width: 2, height: 22)
+                }
+                .padding(.leading, 24).padding(.top, 88)
+            }
+            .frame(width: 480, height: 240)
+            .offset(y: 46)
+        }
+    }
+
+    /// "Where do I make the text on the screen larger?" The ring, the drop and the bubble are where the app would put them,
+    /// in its own colours and lines, round a setting as macOS names it.
+    private struct Shown: View {
+        var size: CGSize
+        var drop: NSBitmapImageRep
+
+        init(size: CGSize) throws {
+            self.size = size
+            let view = try #require(DropCursor().drop.contentView)
+            drop = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 60, pixelsHigh: 60, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                                 isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            drop.size = DropGeometry.size
+            view.cacheDisplay(in: view.bounds, to: drop)
+        }
+
+        var body: some View {
+            let display = CGRect(origin: .zero, size: size), step = 88.0, option = CGSize(width: 74, height: 50)
+            let first = CGRect(x: 41, y: 90, width: option.width + 10, height: option.height + (L10n.language == .ru ? 34 : 20))
+            let ring = RingGeometry.ring(around: first, on: display), tip = RingGeometry.tip(at: ring, on: display)
+            let words = tr("Press “Larger Text”", "Нажмите «Более крупный текст»")
+            let bubble = DropGeometry.bubbleSize(text: (words as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium)]))
+            let at = CGRect(origin: DropGeometry.origin(tipAt: tip, screenHeight: size.height), size: DropGeometry.size)
+            let beside = RingGeometry.bubble(bubble, ring: RingGeometry.flip(ring, screenHeight: size.height), drop: at, visible: display)
+            let around = ring.insetBy(dx: -RingGeometry.margin, dy: -RingGeometry.margin)
+            // The path is AppKit's, from the bottom up.
+            let line = Path(RingGeometry.path(in: around.size)).applying(CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: around.minX, ty: around.maxY))
+            ZStack(alignment: .topLeading) {
+                Pane(title: tr("Displays", "Мониторы")) { Color.clear }.frame(width: 480, height: 240).offset(x: 20, y: 46)
+                ForEach(0..<5) { index in
+                    let letters = 25.0 - 4 * Double(index)
+                    VStack(spacing: 5) {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(LinearGradient(colors: [RGBA(hex: 0x86AEF5).color, RGBA(hex: 0xB9A2EC).color], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .overlay(Text(verbatim: "Aa").font(.system(size: letters, weight: .semibold)).foregroundStyle(.white))
+                            .frame(width: option.width, height: option.height)
+                        Text(verbatim: index == 0 ? tr("Larger Text", "Более крупный текст") : index == 4 ? tr("More Space", "Больше места") : "")
+                            .font(.system(size: 11)).foregroundStyle(.black.opacity(0.6)).multilineTextAlignment(.center)
+                            .frame(width: option.width + 10, alignment: .top)
+                    }
+                    .frame(width: step)
+                    .offset(x: first.midX - step / 2 + Double(index) * step, y: first.minY)
+                }
+                line.stroke(.white, lineWidth: RingGeometry.width + 2).shadow(color: .black.opacity(0.4), radius: 4, y: 1)
+                line.stroke(Color(nsColor: DropGeometry.blue), lineWidth: RingGeometry.width)
+                Text(verbatim: words).font(.system(size: 13, weight: .medium)).foregroundStyle(.white)
+                    .frame(width: bubble.width, height: bubble.height)
+                    .background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 13))
+                    .offset(x: beside.x, y: size.height - beside.y - bubble.height)
+                Image(nsImage: { let image = NSImage(size: DropGeometry.size); image.addRepresentation(drop); return image }())
+                    .offset(x: at.minX, y: size.height - at.maxY)
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
+    }
+
+    /// The looks side by side through one round of `MascotReel`, 15 frames a second. No words, so one picture serves every language.
     @Test(.enabled(if: env["TISHKA_LOOKS"] != nil)) func looks() throws {
-        for index in 0..<Int(MascotReel.seconds * 20) {
+        for index in 0..<Int(MascotReel.seconds * 15) {
             // The second round: the first one has no past to change from, and the picture must join end to start.
-            let renderer = ImageRenderer(content: Looks(time: MascotReel.seconds + Double(index) / 20))
+            let renderer = ImageRenderer(content: Looks(time: MascotReel.seconds + Double(index) / 15))
             renderer.scale = 1.5
             try keep(NSBitmapImageRep(cgImage: #require(renderer.cgImage)), String(format: "%05d.png", index), in: Self.env["TISHKA_LOOKS"]!)
         }
