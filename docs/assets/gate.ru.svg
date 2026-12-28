@@ -47,9 +47,9 @@
     <path d="M434 150C480 130 490 69 532 69"/>
     <path d="M438 163H532"/>
     <path d="M434 182C480 202 490 253 532 253"/>
-    <path d="M734 304V318Q734 336 716 336H148Q130 336 130 318V272"/>
+    <path d="M734 304V318Q734 336 716 336H650" marker-end="none"/>
+    <path d="M210 336H148Q130 336 130 318V272"/>
     <path d="M548 304H920" marker-end="none" stroke-linecap="round"/>
   </g>
-  <rect x="210" y="322" width="440" height="28" fill="#03060F"/>
   <text x="430" y="341" text-anchor="middle" font-size="16" fill="#fff" fill-opacity="0.65">он смотрит, что изменилось, и делает следующий шаг</text>
 </svg>
