@@ -33,6 +33,8 @@ public enum HandsLimits {
     /// He keeps still until the user's own hands have been for this long.
     public static let userPause: TimeInterval = 1
     public static let frontPoll: TimeInterval = 0.5
+    /// An answer to what he asked before the end of a sentence is about the screen as it was then: nobody waits for it longer.
+    public static let earlySeconds: TimeInterval = 5
     /// How often he looks whether what he has just done shows.
     public static let glance: TimeInterval = 0.015
     /// How long what is next to press may take to come up, how often he looks for it, and how long only the windows are

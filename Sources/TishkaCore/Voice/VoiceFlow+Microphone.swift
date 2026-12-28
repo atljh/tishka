@@ -138,6 +138,13 @@ extension VoiceFlow {
         }
         // Nobody had anything to say to his hands: what is said from now on is for them only if they still ask.
         if current.asked, !current.take.spoke, current.take.endpointer.quiet >= Endpointer.silenceMs { current.asked = effects.confirmPending() }
+        // A third of the pause that ends a question is over: likely enough it is the end. Hands-free hears the television as well.
+        let pause = current.take.endpointer
+        if current.owner == .question, !current.asked, !step.ended, pause.loud, pause.quiet >= Self.earlyMs, !current.text.isEmpty,
+           current.pauses < Self.earlyTimes, !effects.chatBusy(), becoming == 0 {
+            effects.early(current.text)
+            (current.text, current.pauses) = ("", current.pauses + 1)
+        }
         recording = current
         tell(level: step.level)
         let wordless = current.owner == .dictation && hold?.latched == true
@@ -170,6 +177,7 @@ extension VoiceFlow {
         let words = NoiseFilter.words(text)
         guard let current = recording, current.id == id, words != current.words, !NoiseFilter.isNoise(text) else { return }
         recording?.words = words
+        recording?.text = text
         recording?.take.endpointer.whole = InstantCommand.isWhole(text)
         // "Open Notes and write …": they are there by the time the rest is said. Not before the sentence that came first, and not
         // for a voice so soft that nothing of it may be sent.
