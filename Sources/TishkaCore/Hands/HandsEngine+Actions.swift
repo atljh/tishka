@@ -20,6 +20,7 @@ extension HandsEngine {
         var latest: (action: HandsAction, before: HandsSight?)?   // the last thing he did, and how it looked before that
         func note(_ did: Did, _ risk: String?) {
             run.history.did(step: run.step, did.line, risk: risk)   // at once: the quick check reads the step so far
+            Log.info("hands: step \(run.step): \(risk ?? "asked the user")")   // a fixed line of ours, with nothing from the screen or the model
             done.append(did)
         }
         for (index, raw) in calls.enumerated() {
