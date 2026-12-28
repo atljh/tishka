@@ -12,6 +12,10 @@ enum ChessRequest: Equatable {
         else if Self.mayPlay.matches(text) { self = .play } else if Self.mayShow.matches(text) { self = .show } else { return nil }
     }
 
+    /// Whether it says whose move is meant. Only who reads it knows what to make of that.
+    static func namesSide(_ text: String) -> Bool { sides.matches(text) }
+    private static let sides = HandsPattern(#"\b(?:white|black|бел(?:ы[ехм]|ыми)|ч[её]рн(?:ы[ехм]|ыми))\b"#)
+
     /// What may stand behind it.
     private static let tail = #"(?:,?\s+(?:here|now|please|in chess|with an? arrow|(?:on|in) (?:the|this|my) (?:chess ?)?(?:board|screen|position|game)|for (?:me|white|black)"#
         + #"|тут|здесь|сейчас|теперь|пожалуйста|стрелк(?:ой|ами)|стрелочк(?:ой|ами)|в шахматах|(?:на|в) (?:этой )?(?:шахматной )?(?:доске|партии|позиции|игре)|на экране|(?:on|at|на|в) (?:сайте )?(?:chess\.com|lichess(?:\.org)?)"#

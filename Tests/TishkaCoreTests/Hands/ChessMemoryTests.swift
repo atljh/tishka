@@ -147,6 +147,20 @@ import Testing
         #expect(rig.llm.requests.count == 2)
     }
 
+    @Test func whoNamesASideIsRead() async throws {
+        let rig = Rig(clock: LeapingClock()), men = try board(Self.middle).men
+        rig.show(fiveLinks)
+        var now = men
+        rig.desktop.board = { Self.draw(now) }
+        rig.engine.chessEngine = { _ in "move d1d2" }
+        rig.llm.then(.calls(call()), .says("Black has none."))
+        _ = await rig.engine.show(task: "best move?", asked: "best move?")
+        now = Self.moved(men, "d1d2", "a8c8")
+        _ = await rig.engine.show(task: "покажи лучший ход за чёрных", asked: "покажи лучший ход за чёрных")
+        #expect(rig.llm.requests.count == 2 && rig.desktop.arrows.count == 1)
+        #expect(["за белых", "for Black", "ход черных"].allSatisfy(ChessRequest.namesSide) && !ChessRequest.namesSide("покажи лучший ход"))
+    }
+
     @Test func aMoveHeHasMadeAndSeesIsTheEnd() async throws {
         let rig = Rig(clock: LeapingClock()), men = try board(Self.middle).men, desktop = rig.desktop
         rig.show(fiveLinks)

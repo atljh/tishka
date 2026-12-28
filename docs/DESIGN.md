@@ -713,7 +713,7 @@ them, those in the background included, by their names.
   men on that board look like (`ChessMemory`, in memory only), and next time he reads it himself. He believes that only
   where the whole position comes of the last one by one move or two: with that it is known whose move it is, and that it
   is the same game with the same opponent. Another window, a board near the beginning of a game, ten minutes, the same
-  position once more or one man he cannot tell, and the model reads it again. After a move of his own he sees in the same
+  position once more, a side that the user names or one man he cannot tell, and the model reads it again. After a move of his own he sees in the same
   way that it was made. What does not work out like that goes on as a task, and so does a move he has made and cannot see.
 
   The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user

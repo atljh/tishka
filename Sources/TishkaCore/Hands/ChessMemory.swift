@@ -25,6 +25,8 @@ struct ChessMemory {
     private(set) var position: ChessMoves
     private(set) var seen: Date
     private var known: [Man] = []
+    /// Why the last look was not enough, in fixed words for the log.
+    private(set) var miss = ""
 
     /// - Parameter picture: of the board as `board` has it. nil: they do not fit together, so one of them is wrong or late.
     init?(_ board: ChessBoard, _ picture: [UInt8], app: HandsApp, title: String, at time: Date) {
@@ -43,9 +45,14 @@ struct ChessMemory {
 
     /// The board as `picture` shows it. nil: somebody has to read it.
     mutating func read(_ picture: [UInt8], app: HandsApp?, title: String?, at time: Date) -> ChessBoard? {
-        guard app?.isSame(as: self.app) == true, app?.pid == self.app.pid, title == self.title, (0...Self.patience).contains(time.timeIntervalSince(seen)),
-              let now = follow(picture), now.plies > 0,   // asked twice about one position: somebody should look again
-              !Self.isEarly(now.position.men) else { return nil }
+        let now = follow(picture)
+        if app?.isSame(as: self.app) != true || app?.pid != self.app.pid || title != self.title { miss = "another window" }
+        else if !(0...Self.patience).contains(time.timeIntervalSince(seen)) { miss = "too long ago" }
+        else if now == nil { miss = "not recognised" }
+        else if now?.plies == 0 { miss = "the same position" }   // asked twice about it: somebody should look again
+        else if now.map({ Self.isEarly($0.position.men) }) == true { miss = "a beginning" }
+        else { miss = "" }
+        guard miss.isEmpty, let now else { return nil }
         (position, seen) = (now.position, time)
         return board.with(now.position)
     }

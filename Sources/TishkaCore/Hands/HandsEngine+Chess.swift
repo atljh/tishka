@@ -68,8 +68,17 @@ extension HandsEngine {
 
     /// The board as he knows it from the last time. nil: a model has to read it.
     private func recall(_ run: HandsRun) async -> ChessBoard? {
-        guard let area = chessMemory?.board.area, let picture = await desktop.pixels(of: area, side: ChessMemory.side) else { return nil }
-        return chessMemory?.read(picture, app: run.app, title: run.title, at: clock.now)
+        guard let area = chessMemory?.board.area else { return nil }
+        var why = "a side was named", board: ChessBoard?
+        if !ChessRequest.namesSide(run.asked), !ChessRequest.namesSide(run.task) {
+            why = "no picture"
+            if let picture = await desktop.pixels(of: area, side: ChessMemory.side) {
+                board = chessMemory?.read(picture, app: run.app, title: run.title, at: clock.now)
+                why = chessMemory?.miss ?? ""
+            }
+        }
+        if board == nil { Log.info("hands: chess: the board he knows did not do: \(why)") }
+        return board
     }
 
     /// Whether the move is shown, or made and there to be seen, or refused. nil: somebody has to look.
@@ -109,6 +118,7 @@ extension HandsEngine {
         let move = try board.move(from: answer), listed = ChessBoard.listed(in: run.list.elements)
         if listed == nil, let picture, let app = run.app, let title = run.title, !run.recalled {
             chessMemory = ChessMemory(board, picture, app: app, title: title, at: clock.now)
+            Log.info("hands: chess: board \(chessMemory == nil ? "not " : "")learned")
         }
         guard run.showing else { return try await play(move, on: board, listed, call, run) }
 
