@@ -272,7 +272,7 @@ final class AccessibilityReader: @unchecked Sendable {
 
     /// The accessibility "press" on element #n. The pointer stays where it is.
     func press(_ id: Int) async throws {
-        try await act(id, "that element can't be pressed", Self.press)
+        try await act(id, "that element can't be pressed") { Self.press($0) }
     }
 
     /// A button of AppKit answers only once it has stopped flashing, a tenth of a second after it did what it is for, and the app

@@ -1,0 +1,64 @@
+# How fast he is, and why
+
+A notebook: what was measured, how, what was changed for it, and what turned out to be wrong. A number stands here only
+with the place it comes from. The newest entry comes first; what is still open is at the end.
+
+**How it is measured.** `live/run.py speed`, on the branches called `live-…`, runs the built app on GitHub's Macs against a
+small AppKit app with twelve buttons, which writes down when each was pressed. A figure is the time between the first and the
+last press of a run of twelve, so it leaves out how long the first one takes. A script plays the model and answers in some
+15 ms: a real model's thinking is in none of these numbers. The machines differ from run to run, so a difference of a tenth
+means nothing.
+
+## 28 December 2026: he no longer waits for a button to stop flashing
+
+Presses and clicks a minute, on `xcode-27` (macOS 27.0.1). Before: run 51959993058 of 26 December. After: run 52290222932.
+
+| | before | after |
+|---|---|---|
+| twelve commands in one sentence | 439, 462, 476 | 623, 730, 850 |
+| a model's twelve presses in one reply | 410, 421 | 525, 616 |
+| a model's twelve clicks at a place in one reply | 364, 382 | 388, 389 |
+| a press a reply, the model answering at once | 136 | 150 |
+
+On `macos-latest`, the same two runs:
+
+| | before | after |
+|---|---|---|
+| twelve commands in one sentence | 483, 485, 489 | 758, 828, 869 |
+| a model's twelve presses in one reply | 467, 468 | 682, 779 |
+| a model's twelve clicks at a place in one reply | 446, 449 | 414, 553 |
+| a press a reply, the model answering at once | 138 | 151 |
+
+Every press arrived once and in its order, on both.
+
+**The press.** `AXUIElementPerformAction` on an `NSButton` of another app returns after 101 ms, although the button's action
+has run at the start of that. Measured on an M5 Pro with macOS 27.3, two small programs, the time limit of the call varied:
+
+| limit of the call | it returns after (median) | the next question is answered after | presses that arrived |
+|---|---|---|---|
+| 1 s | 101 ms | 0.5 ms | 12 of 12 |
+| 50 ms | 52 ms | 0.1 ms | 60 of 60 |
+| 15 ms | 16 ms | 0.1 ms | 60 of 60 |
+| 5 ms | 6 ms | 0.3 ms | 60 of 60 |
+
+The next question always saw what the press had done, and where the action itself took 300 ms, it was answered only after
+that. So the answer to the next question says as much as the answer to the press, and comes 85 ms sooner. He uses 15 ms.
+The price: a refusal that takes an app longer than that passes for a press.
+
+**The click.** The pointer rested for 100 ms before every click, so that he judges what comes up under it. Over a control of
+the app's own he now rests for 40 ms and looks whether it is still the same one. Rows, tabs, menus and pages keep the 100 ms:
+that is what the pause is for.
+
+## What turned out to be wrong
+
+- *"The app is busy while its button flashes, so 490 a minute is the most there can be."* It is free: only the answer is late.
+- *"60 ms less rest make a click 60 ms shorter."* On `xcode-27` it was some 5 to 10 ms, and on `macos-latest` one run of two was slower than before. Why is being measured.
+- *A test that presses a button of its own process.* The test process ends without a word and with exit code 0, with the old
+  way of pressing as well. A press can only be tried on another app.
+
+## Open
+
+- **Where the rest of a click goes**: some 155 ms from one to the next, of which 40 are the rest.
+- **The step of a model**: 400 ms from press to press with a model that needs 15. 250 of them are the fixed wait before the
+  next look (`HandsPauses.settle`). To look sooner may show the model a screen that is not finished, and one wrong step
+  costs more than many of these waits save.
