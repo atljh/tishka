@@ -233,8 +233,8 @@ import Testing
         _ = feed(&take, 5, rms: 0.002)
         _ = feed(&take, 10, rms: 0.2, from: 5)
         #expect(take.spoke)
-        let long = feed(&take, 2000, rms: 0.002, from: 15)   // far more than a second of pause
-        #expect(long.endedAt == 937)                          // frame 938: 60 s
+        let long = feed(&take, 10_000, rms: 0.002, from: 15)  // far more than a second of pause
+        #expect(long.endedAt == 9374)                         // frame 9375: ten minutes
     }
 
     @Test func aHeldTakeWithNothingSaidDoesNotGiveUpEither() {

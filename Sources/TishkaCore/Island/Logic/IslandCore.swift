@@ -41,6 +41,7 @@ extension Island {
         /// He reads a reply aloud.
         var speaking = false
         var dictatingSince: Date?
+        var dictated: DictationSnapshot?
         var mirrorUntil: Date?
         var stirredAt = Date.distantPast
         /// What to do in the world, in order. `Island` empties it.
@@ -165,7 +166,14 @@ extension Island {
         mutating func setDictating(_ on: Bool, now: Date) {
             guard on != (dictatingSince != nil) else { return }
             dictatingSince = on ? now : nil
+            dictated = nil
             stirredAt = now
+        }
+
+        mutating func dictated(_ text: String, stays: Bool) {
+            guard dictatingSince != nil else { return }
+            let text = Text.tail(text)
+            dictated = text.isEmpty && !stays ? nil : DictationSnapshot(text: text, stays: stays)
         }
 
         /// The mirror shows for `seconds`. A second request while it shows changes nothing: the camera always goes off.

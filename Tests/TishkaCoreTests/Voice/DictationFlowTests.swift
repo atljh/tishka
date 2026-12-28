@@ -22,7 +22,9 @@ import Testing
         rig.quiet(0.3)
         rig.speech(1)
         #expect(rig.levels.last == 1)
-        #expect(rig.partial == nil)             // "Open Notes and …" is for Mail: nobody looks at it for something to open
+        rig.partial?("Open Notes and write no")
+        #expect(rig.words == ["Open Notes and write no"])
+        #expect(rig.begun.isEmpty && rig.heard.isEmpty)   // it is for Mail: nobody looks at it for something to open
         rig.flow.keyUp(at: 101.6)
         #expect(rig.dictating == [true, false]) // "Dictating" ends with the key, not with the typing
         await rig.settle()
@@ -128,21 +130,21 @@ import Testing
         #expect(!rig.watching)
     }
 
-    @Test func afterAMinuteItEndsByItselfAndTheLateReleaseDoesNothing() async {
+    @Test func afterTenMinutesItEndsByItselfAndTheLateReleaseDoesNothing() async {
         let rig = VoiceRig.raw()
         rig.transcripts = [.success("a very long thought")]
         await rig.press(mail)
-        rig.speech(59.9)
+        rig.speech(599.9)
         #expect(rig.dictating == [true])
-        rig.speech(0.2)                         // frame 938: sixty seconds
+        rig.speech(0.2)                         // frame 9375: ten minutes
         #expect(rig.dictating == [true, false])
-        #expect(rig.sessions.first?.frames == 938)
+        #expect(rig.sessions.first?.frames == 9375)
         await rig.settle()
         #expect(rig.pasted == ["a very long thought"])
         #expect(!rig.micIsOpen)
 
         rig.speech(5)                           // still holding, still talking: nobody listens
-        rig.flow.keyUp(at: 166)
+        rig.flow.keyUp(at: 706)
         await rig.settle()
         #expect(rig.pasted.count == 1)
         #expect(rig.dictating.count == 2)
