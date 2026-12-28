@@ -443,6 +443,8 @@ import CoreGraphics
     var shown = false, missed = 0
     /// The title of the window with the chessboard he looks at; and the board, once an engine has found a move there.
     var title: String?, played: ChessBoard?
+    /// He brings the tab with the board forward: the one press there is while he shows.
+    var fetches = false
     /// He knew that board, and no model has read it.
     var recalled = false
     /// Whether the user's own words ask for more than one move at chess. nil: they leave it to the model.

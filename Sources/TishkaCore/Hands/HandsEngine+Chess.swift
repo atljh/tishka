@@ -6,6 +6,56 @@ import CoreGraphics
 // A move at a chessboard: the model reads the position, an engine finds the move, and he shows it with an arrow or, asked to
 // play, makes it. Both go the way of everything else: the arrow is a ring with a beginning, and the move two presses.
 extension HandsEngine {
+    /// Brings the chessboard forward that they have open in a browser, behind another window or another tab: asked for a move
+    /// they mean that one. Only at the beginning; later they may have gone elsewhere on purpose. Where there is none, or it
+    /// does not come, what is in front is looked at.
+    // ponytail: by the names of the tabs. A board in front that nothing names, a picture in a chat, loses to such a tab; one in
+    // the second window of a browser is chosen there, but the window stays where it is; a window in the Dock or on another
+    // Space is not found; and a tab that slept may still be loading when he looks.
+    func fetchBoard(_ run: HandsRun) async throws {
+        guard ChessRequest.isAbout(run.asked) || ChessRequest.isAbout(run.task), run.app.map({ ChessRequest.rank(ofTab: $0.name) == nil }) ?? true else { return }
+        let front = run.app
+        var best: (app: HandsApp, tab: BoardTab)?
+        for app in [front].compactMap({ $0 }) + desktop.runningApps().filter({ front?.isSame(as: $0) != true }) where await desktop.isBrowser(app) {
+            if let tab = await boardTab(of: app), best.map({ tab.order < $0.tab.order }) ?? true { best = (app, tab) }
+        }
+        try checkpoint(run)
+        guard let (app, first) = best, !(first.chosen && front?.isSame(as: app) == true) else { return }   // they are looking at it
+        doing(tr("Bringing the board forward", "Вывожу доску вперёд"), run)
+        try await yield(run)
+        guard await desktop.activate(app) else { return Log.info("hands: chess: the browser with the board did not come forward") }
+        run.app = app
+        // Looked for again, as the numbers of the last list are gone. A page changes its title whenever it likes.
+        run.list = await desktop.elements(of: app, .tabs)
+        guard let tab = await boardTab(of: app), !tab.chosen else { return Log.info("hands: chess: brought the browser with the board forward") }
+        let acted = run.acted
+        run.fetches = true
+        defer { (run.fetches, run.acted) = (false, acted) }   // the arrow or the move is what he did
+        let did = try await perform(HandsCall(tool: "press_element", action: .pressElement(tab.id), say: "", label: "the tab with the board"), run)
+        guard !did.failed else { return Log.info("hands: chess: the tab with the board could not be pressed") }
+        var isThere = false
+        try await until(HandsLimits.coming) {
+            isThere = await self.boardTab(of: app).map { $0.chosen && $0.rank <= tab.rank } ?? false
+            return isThere
+        }
+        try await pause(pauses.settle)   // until it is drawn
+        Log.info("hands: chess: the tab with the board was pressed and \(isThere ? "came" : "did not come") forward")
+    }
+
+    private struct BoardTab {
+        var id: Int, rank: Int, chosen: Bool
+        var order: Int { 2 * rank + (chosen ? 0 : 1) }
+    }
+
+    /// The tab of a browser that most surely has a chessboard. By its whole name: the site stands at the end, where a list cuts it off.
+    private func boardTab(of app: HandsApp) async -> BoardTab? {
+        var tabs: [BoardTab] = []
+        for tab in await desktop.elements(of: app, .tabs).elements where tab.subrole == "AXTabButton" {
+            if let rank = await desktop.inspect(element: tab.id)?.name.flatMap(ChessRequest.rank) { tabs.append(BoardTab(id: tab.id, rank: rank, chosen: tab.value == "1")) }
+        }
+        return tabs.min { $0.order < $1.order }
+    }
+
     /// Asked for nothing but a move he needs one look: the picture, one short question to the model, the engine. No list of
     /// what is on the screen, as a board says nothing of itself there, and no plan.
     /// - Returns: nil where that was not enough, and for whether a move he has made is there: the steps of a task go on from here.

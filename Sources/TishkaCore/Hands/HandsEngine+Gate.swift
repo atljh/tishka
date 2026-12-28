@@ -42,7 +42,7 @@ extension HandsEngine {
     /// true: go ahead. false: the user said no. Throws `HandsError` when it must not run, ever or before a fresh look.
     func gate(_ action: HandsAction, _ run: HandsRun) async throws -> Bool {
         // The model was offered nothing else. Should that ever change, nothing else gets through here either.
-        guard !run.showing || action.isLook else { throw HandsError("here you only show; the user presses") }
+        guard !run.showing || action.isLook || run.fetches else { throw HandsError("here you only show; the user presses") }
         // He points first, so that a question is about what the drop shows. Nothing waits for the drop: it follows his hand.
         let spot = self.spot(of: action, run)
         if let spot { desktop.point(at: spot) }

@@ -183,6 +183,8 @@ public enum HandsLook: Sendable, Equatable {
     case called(SpokenName)
     /// Only that button of the window in front, by its subrole: every window has it, and none says its name.
     case button(String)
+    /// What its windows have around their pages: a browser's tabs are there, and nothing has to be read or woken for them.
+    case tabs
 }
 
 public struct HandsWindow: Sendable, Equatable {

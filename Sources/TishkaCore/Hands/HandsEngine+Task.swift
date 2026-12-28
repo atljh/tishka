@@ -28,6 +28,7 @@ extension HandsEngine {
         try await prepare(run)
         watch(run)
         status(tr("On it", "Приступаю"))
+        try await fetchBoard(run)
         if let outcome = try await glance(run) { return outcome }
         (run.recalled, run.goesOn) = (false, nil)
         return try await loop(run)
