@@ -140,7 +140,23 @@ public enum InstantCommand: Sendable, Equatable {
     /// the file about the user says anything (`me`), what is theirs, their family, and whose name stands in it.
     static func isForChat(_ text: String, me: String) -> Bool {
         let text = MacCommand.asked(text)
-        if text.contains("?") || chats.matches(text) { return true }
+        return text.contains("?") || chats.matches(text) || isTheirs(text, me: me)
+    }
+
+    /// Whether it asks where something on the screen is, and calls that by a word for a control: he shows it. "Where is France?"
+    /// is for the chat, and so is where an agent has stopped, or the button on a router.
+    static func isForShowing(_ text: String, me: String) -> Bool {
+        let text = MacCommand.asked(text)
+        return asksWhere.matches(text) && !isTheirs(text, me: me)
+    }
+    private static let asksWhere = HandsPattern(
+        #"^(?:show me where\s+(?:the\s+)?(?:\S+\s+){0,3}?\#(controls.en)(?:\s+(?:is|are))?|where(?:['’]s|\s+is|\s+are|\s+can i find)\s+(?:the\s+)?(?:\S+\s+){0,3}?\#(controls.en)"#
+            + #"|(?:(?:покажи|подскажи|скажи)(?:те)?,?\s+(?:мне,?\s+)?)?где\s+(?:(?:тут|здесь|находится|находятся|у него|у неё)\s+)*\#(controls.ru)(?:\s+(?!(?:на|в|у|от|из|для|с)\s)\S+){0,3})"#
+            + #"(?:\s+(?:here|on (?:the|this|my) (?:screen|page)|in (?:the|this) (?:app|window|menu)|тут|здесь|на экране|на (?:этой )?странице|в (?:этом |этой )?(?:окне|меню|программе|приложении)))?\s*[.!?]*$"#)
+    private static let controls = (en: "(?:button|menu|tab|settings?|switch|checkbox|icon|toolbar|sidebar)s?",
+                                   ru: "(?:кнопк[аи]|меню|вкладк[аи]|настройк[аи]|переключател[ьи]|галочк[аи]|иконк[аи]|знач(?:ок|ки)|панель)")
+
+    private static func isTheirs(_ text: String, me: String) -> Bool {
         if me.allSatisfy(\.isWhitespace) { return false }
         // Whatever begins with a capital letter there may be a name. The app that is to be opened is none.
         func names(_ text: String) -> [String] { text.split { !$0.isLetter }.map(String.init) }

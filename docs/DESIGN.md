@@ -496,7 +496,9 @@ them, those in the background included, by their names.
   the talk and the last three commands, for "write that down". The chat's model still gets what only sounds like an order
   ("open up about it", "type up a summary for me"), what is a question or about the coding agents, what names something
   that is written in `me.md` or calls it "my", for his hands do not know that file, and everything where the model is a
-  local one. A plain question for a move at the chessboard is the exception: that goes to his hands (below). Where it passes on all that was said, as it was said, what his hands say last is the answer: it is not asked
+  local one. A plain question for a move at the chessboard is the exception, and so is one for where a
+  control is that it calls by its kind («где кнопка экспорта», "show me where the sound settings are"): those go to his
+  hands (below). Where it passes on all that was said, as it was said, what his hands say last is the answer: it is not asked
   to say that once more. What the user has said while they worked may have been meant for him and not for them: then it
   is asked after all, with their report and without tools. History: 20 turns, in memory only. The claims check runs for
   providers that do not stream. Of what a model declined only what his hands did is kept, or it would get the next
@@ -680,7 +682,8 @@ them, those in the background included, by their names.
   Asked where something is, or how it is done, he shows it instead (`show_on_screen`): the same loop with other rules
   and other tools, none of which presses, types or opens anything. The element list has the menu bar and the open menu
   as well, and leaves out what is scrolled out of sight; of a window on another display it says that there is one. He
-  puts a ring round one control, says in a few words what to do there, and waits; what the user does is his next step,
+  puts a ring round one control, says in a few words what to do there, and waits. The first ring comes with the first
+  reply, and the plan, if it takes one, beside it: every reply of the model is seconds that the user waits; what the user does is his next step,
   and he is told a right click from a left one and a scroll from either.
   Asked by voice, he says the words aloud too. A click inside the ring means they followed him, and so does one between
   the ring and the edge of the display, where macOS takes it for the menu or the Dock's icon beside it; anything else
@@ -704,8 +707,8 @@ them, those in the background included, by their names.
 
   A sentence that asks for a move and for nothing else («покажи лучший ход», "make a move for me") goes to his hands without
   the chat's model (`ChessRequest`), and there it takes one look and not the steps of a task: a picture, one request with a
-  few rules and the one tool, the engine, the arrow. The list of what is on the screen is left out, as it takes a browser
-  seconds; only the Mac's own Chess is asked for its squares. If the user has clicked or scrolled meanwhile he looks once
+  few rules and the one tool, the engine, the arrow. The list of what is on the screen is left out, as a page
+  does not tell what stands on a board; only the Mac's own Chess is asked for its squares. If the user has clicked or scrolled meanwhile he looks once
   more. What does not work out like that goes on as a task, and so does a move he has made, to see whether it is there.
 
   The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user

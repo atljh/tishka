@@ -7,7 +7,7 @@ import CoreGraphics
 // play, makes it. Both go the way of everything else: the arrow is a ring with a beginning, and the move two presses.
 extension HandsEngine {
     /// Asked for nothing but a move he needs one look: the picture, one short question to the model, the engine. No list of
-    /// what is on the screen, which takes a browser seconds, and no plan.
+    /// what is on the screen, as a board says nothing of itself there, and no plan.
     /// - Returns: nil where that was not enough, and for whether a move he has made is there: the steps of a task go on from here.
     func glance(_ run: HandsRun) async throws -> HandsOutcome? {
         guard let request = ChessRequest(run.asked) ?? ChessRequest(run.task), run.showing || request == .play,
@@ -20,7 +20,7 @@ extension HandsEngine {
             run.acts = desktop.user.acts
             measure(run)
             doing(tr("Looking at the board", "Смотрю на доску"), run)
-            let start = clock.now
+            let arrived = clock.now
             // The Mac's own board is seen at an angle, and names its squares at once.
             run.list = HandsScreen()
             if let app = run.app, app.bundleID == "com.apple.Chess" { run.list = await desktop.elements(of: app, .windows) }
@@ -45,7 +45,7 @@ extension HandsEngine {
                 return finish(run, said: true)
             }
             let did = try await perform(reply.turn.toolCalls, run)
-            Log.info("hands: chess: looked \(milliseconds(since: start) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, engine and move \(milliseconds(since: thought)) ms")
+            Log.info("hands: chess: looked \(milliseconds(since: arrived) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, engine and move \(milliseconds(since: thought)) ms")
             if run.shown || run.result != nil {
                 if let result = run.result { note(result, run) }
                 return finish(run, said: true)

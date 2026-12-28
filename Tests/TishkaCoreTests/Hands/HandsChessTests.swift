@@ -71,7 +71,7 @@ import Testing
         #expect(outcome.state == .done && outcome.notes.last == "Knight g1 → f3" && asked.pieces.count == 1)
         #expect(rig.desktop.rings == [CGRect(x: 700, y: 700, width: 100, height: 100)] && rig.desktop.arrows == [CGRect(x: 800, y: 900, width: 100, height: 100)])
         #expect(rig.desktop.inputs.isEmpty && rig.desktop.stays && rig.llm.requests.count == 1, "one reply of the model, and nothing is pressed")
-        #expect(rig.desktop.reads.isEmpty && rig.desktop.shots.count == 1 && rig.llm.requests[0].tools.map(\.name) == ["chess_move"], "a picture and one tool: a browser takes seconds to list a page")
+        #expect(rig.desktop.reads.isEmpty && rig.desktop.shots.count == 1 && rig.llm.requests[0].tools.map(\.name) == ["chess_move"], "a picture and one tool: no page tells what stands on a board")
     }
 
     @Test func aBoardThatNamesItsSquaresIsGoneBy() async {

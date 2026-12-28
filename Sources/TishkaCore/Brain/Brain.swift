@@ -66,7 +66,7 @@ public final class Brain: ChatPort {
             guard turns == turn else { return }   // too late: another reply stands there now
             surface.append(piece)
             onText?(piece)
-        }, aloud: { onText?($0.isEmpty ? $0 : $0 + "\n") })
+        }, silently: { [self] in if turns == turn { surface.append($0) } }, aloud: { onText?($0.isEmpty ? $0 : $0 + "\n") })
         task = Task {
             await stopped?.value
             // Stopped while it waited, it does nothing about what was asked: not even a command of his hands.
@@ -144,8 +144,9 @@ public final class Brain: ChatPort {
             memory.remember(user: turn.user, words: words, said: reply.said.isEmpty ? unsaid : reply.said, lines: turn.lines)
         }
         do {
-            if let hands, !tools.isEmpty, abilities.provider != .local, case let chess = ChessRequest(words, sure: true), chess != nil ? true : await isForHands(words, me: files.me, hands) {
-                if let next = try await straight(to: hands, shows: chess == .show, turn, llm, reply) { await answer(next, reply) }
+            if let hands, !tools.isEmpty, abilities.provider != .local, case let chess = ChessRequest(words, sure: true),
+               case let shows = chess == .show || chess == nil && InstantCommand.isForShowing(words, me: files.me), shows || chess == .play ? true : await isForHands(words, me: files.me, hands) {
+                if let next = try await straight(to: hands, shows: shows, turn, llm, reply) { await answer(next, reply) }
                 return
             }
             try await converse(turn, llm, reply)
@@ -189,8 +190,9 @@ public final class Brain: ChatPort {
     /// - Returns: what the user said beside a no that ended it. Nobody has answered that.
     private func straight(to hands: any HandsPort, shows: Bool, _ turn: Turn, _ llm: any LLMClient, _ reply: Reply) async throws -> String? {
         handsAtWork = true
+        var heard: String?   // the words beside the last ring
         let ran = await ChatTools.run(LLMToolCall(id: "", name: (shows ? ChatTools.showOnScreen : ChatTools.useComputer).name, arguments: ["task": .string(turn.words)]),
-                                      asked: turn.words, before: lately, with: hands)   // what he shows is his answer as well, and that is read out
+                                      asked: turn.words, before: lately, with: hands, saying: { heard = $0; reply.aloud($0) })
         handsAtWork = false
         turn.lines.append(ran.line)
         turn.steps += ran.steps
@@ -200,7 +202,9 @@ public final class Brain: ChatPort {
         declined = false
         let next = ran.outcome.flatMap { $0.unheard ? $0.added.last : nil }
         if let error = ran.error { reply.tell(error) } else if next == nil {
-            if let outcome = ran.outcome, outcome.added.isEmpty, let last = outcome.notes.last { try await answer(with: last, turn, llm, reply) } else {
+            if let outcome = ran.outcome, outcome.added.isEmpty, let last = outcome.notes.last {
+                if last == heard { reply.write(last) } else { try await answer(with: last, turn, llm, reply) }
+            } else {
                 if case .text(let report)? = ran.result.parts.first { turn.report = report }   // what was said meanwhile may have been meant for him, and not for his hands
                 try await converse(turn, llm, reply)
             }
@@ -370,10 +374,20 @@ private final class Reply {
     var stopped = false
     private var shown = ""
     private let show: @MainActor (String) -> Void
+    private let silently: @MainActor (String) -> Void
     /// Only for the ear: it stands elsewhere on the screen already.
     let aloud: @MainActor (String) -> Void
 
-    init(_ show: @escaping @MainActor (String) -> Void, aloud: @escaping @MainActor (String) -> Void) { self.show = show; self.aloud = aloud }
+    init(_ show: @escaping @MainActor (String) -> Void, silently: @escaping @MainActor (String) -> Void, aloud: @escaping @MainActor (String) -> Void) {
+        self.show = show; self.silently = silently; self.aloud = aloud
+    }
+
+    /// His words, which have been heard already.
+    func write(_ sentence: String) {
+        said += sentence
+        shown += sentence
+        silently(sentence)
+    }
 
     /// His words. `after`: put this before them unless they start the reply or follow white space.
     func say(_ piece: String, after separator: String = "") {

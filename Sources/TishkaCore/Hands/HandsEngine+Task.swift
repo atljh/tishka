@@ -59,7 +59,8 @@ extension HandsEngine {
                              setup: state))
         }
         show()
-        let deadline = clock.now.addingTimeInterval(HandsLimits.setupSeconds)
+        let asked = clock.now, deadline = asked.addingTimeInterval(HandsLimits.setupSeconds)
+        defer { Log.info("hands: waited \(milliseconds(since: asked)) ms for permissions") }
         while !ready() {
             try checkpoint(run)
             guard clock.now < deadline else {
@@ -197,6 +198,7 @@ extension HandsEngine {
             try await yield(run)
             try await retarget(run)
             try checkpoint(run)
+            let arrived = clock.now   // until here he may have waited for the user's hands
             run.acts = desktop.user.acts
             measure(run)
             let secretive = run.app.map(NeverRead.matches) == true
@@ -272,7 +274,7 @@ extension HandsEngine {
                 }
             }
 
-            Log.info("hands: step \(step): looked \(milliseconds(since: start) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
+            Log.info("hands: step \(step): waited \(milliseconds(since: start) - milliseconds(since: arrived)) ms, looked \(milliseconds(since: arrived) - milliseconds(since: looked)) ms, model \(milliseconds(since: looked) - milliseconds(since: thought)) ms, \(did.count) actions \(milliseconds(since: thought)) ms")
             if let result = run.result { return finish(run, said: keep(result, run)) }
             plans = did.allSatisfy { $0.line == "wrote the plan" } ? plans + 1 : 0
             zoom = did.compactMap(\.zoom).first

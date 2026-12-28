@@ -27,9 +27,27 @@ import Testing
         chat.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Knight g1 → f3"]), HandsOutcome(state: .done, notes: ["Pawn e2 → e4"])]
         chat.hands?.rings = ["Knight g1 → f3"]
         await chat.say("Какой лучший ход?")
-        #expect(chat.hands?.shown == ["Какой лучший ход?"] && chat.screen.reply == "Knight g1 → f3" && chat.spoken.pieces == ["Knight g1 → f3"], "read out once")
+        #expect(chat.hands?.shown == ["Какой лучший ход?"] && chat.screen.reply == "Knight g1 → f3" && chat.spoken.pieces == ["Knight g1 → f3\n"], "read out once")
         await chat.say("сделай ход за меня")
         #expect(chat.hands?.shown.count == 1 && chat.hands?.tasks.last == "сделай ход за меня" && chat.llm.requests.isEmpty)
+    }
+
+    @Test func whereAControlIsHeShowsAtOnce() async throws {
+        let chat = try Chat(ScriptedLLM(.claude))
+        chat.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Open File", "Here it is"])]
+        chat.hands?.rings = ["Open File", "Here it is"]
+        await chat.say("Покажи, где кнопка экспорта")
+        #expect(chat.hands?.shown == ["Покажи, где кнопка экспорта"] && chat.llm.requests.isEmpty)
+        #expect(chat.screen.reply == "Here it is" && chat.spoken.pieces == ["Open File\n", "Here it is\n"], "each of them is heard once")
+        #expect(chat.brain.memory.history.last == .assistant("Here it is"))
+        for said in ["где кнопка сохранить?", "покажи мне, где тут настройки звука", "Где находится вкладка расширений", "где меню", "where is the export button?", "show me where the sound settings are", "where's the dark mode switch here?"] {
+            #expect(InstantCommand.isForShowing(said, me: ""), "\(said)")
+        }
+        for said in ["где находится Франция", "где мой файл", "покажи, где агент остановился", "где кнопка сброса на роутере", "where is the reset button on my router", "where are you", "где настройки яркости в машине",
+                     "where is the settings file of nginx", "кнопка", ""] {
+            #expect(!InstantCommand.isForShowing(said, me: ""), "\(said)")
+        }
+        #expect(!InstantCommand.isForShowing("где моя вкладка", me: "He is Bob.") && !InstantCommand.isForShowing("где вкладка Марины", me: "Марина is his wife."), "only the chat knows whose that is")
     }
 
     @Test(arguments: [
