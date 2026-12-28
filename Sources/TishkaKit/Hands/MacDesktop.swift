@@ -328,6 +328,8 @@ import UniformTypeIdentifiers
         return moves
     }
 
+    func isInPage(at point: CGPoint) async -> Bool { await reader.isInPage(at: point, owner: owner(at: point)) }
+
     func focus(element id: Int, at place: TextPlace) async throws { try await reader.focus(id, at: place) }
 
     func perform(_ action: HandsAction, in app: HandsApp?) async throws {

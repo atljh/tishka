@@ -631,8 +631,13 @@ them, those in the background included, by their names.
   correct the last word when the cursor leaves it, "hello" to "Hello", and with that nothing is selected any more. So it
   gets ⌘A once more, and where he puts the cursor himself, he does that again.) Such things tell nobody that they are
   over, so he looks every 15 ms, a quarter of a second at the most, and only between two actions of his own. Between two
-  presses, or two pieces of text, there is nothing to wait for. Where nothing can be seen (a scroll, a drag, a web page)
-  the wait is a fixed one, and before the next look at the screen it is there as well. The drop that shows where he is
+  presses, or two pieces of text, there is nothing to wait for. A button answers a press only once it has stopped
+  flashing, a tenth of a second after it did what it is for; he asks the app something else instead, and it gets to that
+  when it is through with the press. Before a click the pointer rests for a tenth of a second, since a row shows its
+  buttons only under it, and what he judges has to be what he hits. Over a button, a switch or a pop-up of the app's own
+  40 ms will do, if it is still the same one then; in a page, over a tab and in a menu they never do. Where nothing can
+  be seen (a scroll, a drag, a web page) the wait is a fixed one, and before the next look at the screen it is there as
+  well. The drop that shows where he is
   runs after his hand, which does not wait for it.
 
   The island may lie over what he is to press. Then it leaves the screen, for the look before and for the press, and comes

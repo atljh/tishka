@@ -192,6 +192,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     /// Where the pointer itself went before he looked, and what that sets off.
     var hovered: [CGPoint] = []
     var whileHovering: () -> Void = {}
+    var inPage = false
     /// Runs while the drop is on its way there.
     var whilePointing: () -> Void = {}
     var shots: [CGRect?] = []
@@ -384,6 +385,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         whileHovering()
         return hovered.last != point
     }
+    func isInPage(at point: CGPoint) async -> Bool { inPage }
     func point(at point: CGPoint) {
         pointed.append(point)
         whilePointing()

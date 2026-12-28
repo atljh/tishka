@@ -118,7 +118,8 @@ extension HandsEngine {
         if action.usesKeyboard, !(await desktop.freeKeyboard()) { throw keyboardKept }
         try inFront(run)
         switch action {
-        case .click(let at, _, _, _), .drag(let at, _, _): try await hover(at)
+        case .click(let at, _, _, _): try await hover(at, still: await plainControl(at))
+        case .drag(let at, _, _): try await hover(at)
         default: break
         }
         // Behind the hover, the focus and the question, which are not its doing, and before what is judged is looked at.
@@ -171,8 +172,21 @@ extension HandsEngine {
     }
 
     /// The pointer goes there before he looks: a row that shows its buttons only then has "Delete" under it by the time of the click.
-    private func hover(_ at: CGPoint) async throws {
-        if desktop.hover(at: at) { try await pause(pauses.hover) }
+    /// - Parameter control: a control that shows nothing more under the pointer (`plainControl`). If it is still the same once the
+    ///   pointer has got to the app, there is nothing else to wait for.
+    private func hover(_ at: CGPoint, still control: HandsTarget? = nil) async throws {
+        guard desktop.hover(at: at) else { return }
+        guard let control else { return try await pause(pauses.hover) }
+        try await pause(pauses.click)
+        if await desktop.inspect(at: at) != control { try await pause(pauses.hover - pauses.click) }
+    }
+
+    /// What lies there, if it is a control of the app's own. nil: something else may come up there under the pointer. A row shows
+    /// its buttons only then, a tab its ×, an item its submenu, and a page anything: "Following" becomes "Unfollow".
+    private func plainControl(_ at: CGPoint) async -> HandsTarget? {
+        guard let there = await desktop.inspect(at: at), there.element != nil, RiskRules.plainControls.contains(there.role ?? ""),
+              !(await desktop.isInPage(at: at)) else { return nil }
+        return there
     }
 
     /// Throws when the task is over, or when the user has gone to another app than the one this step was thought out for,

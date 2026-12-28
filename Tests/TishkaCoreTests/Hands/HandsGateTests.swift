@@ -45,7 +45,8 @@ import Testing
         rig.answers = [true]
         let outcome = await task([Tool.click(100, 50, count: 2, modifiers: "shift"), Tool.click(1, 1)])
         // Model pixels become screen points (2 pt per px here), for the hit test and for the click alike.
-        #expect(rig.desktop.inspected.compactMap { $0 } == [CGPoint(x: 200, y: 100), CGPoint(x: 200, y: 100), CGPoint(x: 2, y: 2), CGPoint(x: 2, y: 2)], "looked at again after each wait")
+        let looks = [CGPoint(x: 200, y: 100), CGPoint(x: 2, y: 2)].flatMap { Array(repeating: $0, count: 4) }
+        #expect(rig.desktop.inspected.compactMap { $0 } == looks, "before the pointer goes there and after, and both again after each wait")
         #expect(rig.questions == ["Click “Place order” ×2 in Safari, holding shift?"], "the check found nothing wrong with the other")
         #expect(rig.desktop.inputs == [.click(at: CGPoint(x: 200, y: 100), button: .left, count: 2, modifiers: .shift),
                                        .click(at: CGPoint(x: 2, y: 2), button: .left, count: 1, modifiers: [])])
@@ -747,6 +748,29 @@ import Testing
         #expect(await passed(Tool.click(5, 5), Tool.click(5, 5)) == end + 140)
         #expect(await passed(Tool.click(5, 5), Tool.press(1)) == end + 140)
         #expect(await passed(Tool.press(1), Tool.press(1), clicked: true) == end + 140, "a press that had to be a click is one")
+    }
+
+    /// How long the pointer rests before a click, in milliseconds: briefly over a control of the app's own that stays what it is,
+    /// and in full where something may come up under it.
+    @Test func thePointerRestsOnlyWhereSomethingMayComeUpUnderIt() async {
+        func rests(_ role: String, element: Int? = 1, page: Bool = false, then other: String? = nil) async -> Int {
+            let clock = LeapingClock(), rig = Rig(clock: clock, pauses: HandsPauses())
+            rig.show(fiveLinks)
+            rig.desktop.inPage = page
+            rig.desktop.hit = { [rig] _ in
+                HandsTarget(role: role, name: rig.desktop.hovered.isEmpty ? "Next" : other ?? "Next", app: "TextEdit", element: element)
+            }
+            rig.answers = [true]
+            rig.llm.then(.calls(Tool.click(5, 5)))
+            _ = await rig.engine.run(task: "do it")
+            #expect(rig.desktop.inputs.count == 1)
+            return clock.passed - 250   // before the next look, whatever he did
+        }
+        for role in ["AXButton", "AXCheckBox"] { #expect(await rests(role) == 40, "\(role)") }
+        #expect(await rests("AXButton", then: "Back") == 100, "it became another one")
+        #expect(await rests("AXButton", page: true) == 100)
+        #expect(await rests("AXButton", element: nil) == 100, "nobody can tell which one it is")
+        for role in ["AXStaticText", "AXRow", "AXRadioButton", "AXMenuItem", "AXLink"] { #expect(await rests(role) == 100, "\(role)") }
     }
 
     /// A text that nobody can read back: he gives it the whole quarter of a second before a Return sends it.
