@@ -6,8 +6,12 @@ with the place it comes from. The newest entry comes first; what is still open i
 **How it is measured.** `live/run.py speed`, on the branches called `live-…`, runs the built app on GitHub's Macs against a
 small AppKit app with twelve buttons, which writes down when each was pressed. A figure is the time between the first and the
 last press of a run of twelve, so it leaves out how long the first one takes. A script plays the model and answers in some
-15 ms: a real model's thinking is in none of these numbers. The machines differ from run to run, so a difference of a tenth
-means nothing.
+15 ms: a real model's thinking is in none of these numbers.
+
+**One run says little about another.** GitHub's Macs differ by a third from run to run: what nobody had touched in between made
+623 to 850 a minute in one and 525 to 573 in the next (52290222932 and 52293904956, both `xcode-27`). So two versions are
+compared on one and the same Mac, in turns: before, after, before, after (`before and after` in `live.yml` on `live-clicks`).
+The two tables of 28 December below are from before that rule, each column from another run.
 
 ## 28 December 2026: where the time of a click goes
 
@@ -25,7 +29,8 @@ and the reading of them (`live/laps.py`) are on the branch `live-clicks` only.
 | the first two stages again, behind the check | 25 | for nothing, the pointer was there already: gone |
 | what lies there, once more behind the check | 14 | stays: what was judged must still be what is there |
 
-The three changes should save some 50 ms of 155. What is judged, and when, is as before. Whether they do is being measured.
+The three changes should save some 50 ms of 155. What is judged, and when, is as before. The next run (52293904956) made 361
+and 475 clicks a minute, 374 and 309 before that, but its Mac was a slow one: this proves nothing yet.
 
 One question to Accessibility takes 12 to 16 ms there, so how often he looks counts as much as how long he waits.
 
@@ -78,7 +83,9 @@ that is what the pause is for.
 
 ## Open
 
-- **The press itself** takes some 70 ms on GitHub's Macs, and 16 on an M5 Pro in the small programs. Being measured.
+- **The limit of a press**: 15 ms are asked for, and on `xcode-27` the call comes back after 58 (median of 74, the slowest 78);
+  on an M5 Pro after 16. The question behind it is answered in 0.4 ms. So up to 40 ms of a press may be the machine's, or
+  that system's, way of keeping time. `live/limits.swift` tries 1 s, 50, 15, 5 and 1 ms there.
 - **The step of a model**: 400 ms from press to press with a model that needs 15. 250 of them are the fixed wait before the
   next look (`HandsPauses.settle`). To look sooner may show the model a screen that is not finished, and one wrong step
   costs more than many of these waits save.
