@@ -86,12 +86,44 @@ import Testing
         #expect(await asks("lock the screen") == 0)
     }
 
+    /// The numbers of the elements are those of the last look: a dropped one must not end after the one that is used.
+    @Test(arguments: ["another pause", "too old", "stopped"]) func aDroppedLookIsOverBeforeTheNextBegins(dropped: String) async {
+        rig.llm.then(.says("No."))
+        rig.desktop.holdsLook = true
+        let first = Task { await rig.engine.early("close all the tabs", before: "") }
+        await rig.eventually("he looks") { rig.desktop.looking == 1 }
+        var second: Task<Void, Never>?
+        switch dropped {
+        case "another pause": second = Task { await rig.engine.early(words, before: "") }
+        case "too old": rig.engine.forgetEarly("too old")
+        default: rig.engine.stop()
+        }
+        for _ in 0..<50 { await Task.yield() }
+        let task = Task { await rig.engine.run(task: dropped == "another pause" ? words : "close the first tab about dogs") }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(rig.desktop.looking == 1 && rig.desktop.together == 1)
+        rig.desktop.letGo()
+        _ = await (first.value, second?.value, task.value)
+        #expect(rig.desktop.together == 1 && rig.llm.requests.count == 1, "the dropped one asked nothing")
+    }
+
+    @Test func aPasswordManagerThatComesUpMeanwhileIsNotLookedAt() async {
+        rig.desktop.holdsLook = true
+        let early = Task { await rig.engine.early(words, before: "") }
+        await rig.eventually("he looks") { rig.desktop.looking == 1 }
+        rig.desktop.front = HandsApp(name: "1Password", bundleID: "com.1password.1password", pid: 12)
+        rig.desktop.letGo()
+        await early.value
+        #expect(rig.llm.requests.isEmpty && rig.desktop.shots.isEmpty)
+    }
+
     @Test func whatNobodyComesForIsForgotten() async {
         rig.llm.then(.hang)
         await rig.engine.early(words, before: "")
         await rig.eventually("he waits") { !rig.clock.waits.isEmpty }
         rig.clock.advance(by: HandsLimits.earlySeconds)
-        await rig.eventually("it is dropped, and what he woke sleeps again") { isDropped(rig) && rig.desktop.ended == 1 }
+        await rig.eventually("it is dropped") { isDropped(rig) }
+        #expect(rig.desktop.ended == 0, "a ring from before stays")
         await rig.engine.early(words, before: "")
         rig.engine.stop()
         #expect(isDropped(rig))

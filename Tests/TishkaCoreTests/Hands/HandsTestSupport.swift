@@ -239,7 +239,23 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         front = app
         return true
     }
+    /// The next look takes until `letGo()`; how many are being taken, and the most there were at once.
+    var holdsLook = false
+    private(set) var looking = 0, together = 0
+    private var held: CheckedContinuation<Void, Never>?
+    func letGo() {
+        held?.resume()
+        held = nil
+    }
+
     func elements(of app: HandsApp, _ look: HandsLook) async -> HandsScreen {
+        looking += 1
+        together = max(together, looking)
+        defer { looking -= 1 }
+        if holdsLook {
+            holdsLook = false
+            await withCheckedContinuation { held = $0 }
+        }
         if look == .again {
             compared.append(app.name)
             whileReading()

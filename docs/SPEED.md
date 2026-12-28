@@ -23,7 +23,11 @@ and when the sentence is over the answer is on its way. If it goes on, or the sc
 the picture is not taken a second time. So **about 0.8 s, once a task**: of the 2.8 s that the model took in the middle, some 2 s are
 left to wait for. Every later step is as slow as before. Less is saved if the recogniser shows the last word late, nothing if
 its final text has other words than the last one before it, or if something on the screen changes by itself. How often that is, only
-use will tell: the log says `early question used` or `dropped`.
+use will tell: the log says `early question asked`, then `used` or `dropped` and why.
+
+**A fault found in review, before anybody had it.** The numbers of the elements are those of the last look, and an early look that was
+dropped could end after the task's own: he would have pressed another button than the model meant. Now every look waits for the
+one before it, dropped or not (`aDroppedLookIsOverBeforeTheNextBegins`).
 
 **What it costs.** Each dropped question is paid for, two at most in a sentence.
 

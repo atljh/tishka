@@ -112,6 +112,8 @@ public final class Brain: ChatPort {
     // MARK: A turn
 
     private func answer(_ words: String, _ reply: Reply) async {
+        if let early, early.words != NoiseFilter.words(words) { dropEarly() }
+        defer { dropEarly() }
         if let hands {
             handsAtWork = true
             let answer = await hands.instant(words)
@@ -187,10 +189,13 @@ public final class Brain: ChatPort {
         let turn = turns
         Task {
             guard let (llm, abilities, next) = await prepare(words), abilities.problem == nil, abilities.provider.takesEarly else { return }
-            if let hands, !next.tools.isEmpty, await isForHands(words, me: next.me, hands) { return await hands.early(words, before: lately) }
-            guard turns == turn, !isBusy, !InstantCommand.isCommand(words) else { return }   // it is over already
+            let own = if let hands, !next.tools.isEmpty { await isForHands(words, me: next.me, hands) } else { false }
+            guard turns == turn, !isBusy else { return }   // it is over already
+            if own { return await hands?.early(words, before: lately) ?? () }
+            guard !InstantCommand.isCommand(words) else { return }
             let request = request(next, memory.history + [.user(next.user)], round: 1), (pieces, feed) = AsyncStream<String>.makeStream()
-            early?.reply.cancel()
+            dropEarly()
+            Log.info("chat: early question asked")
             early = Early(words: NoiseFilter.words(words), asked: clock(), request: request, pieces: pieces, reply: Task {
                 defer { feed.finish() }
                 return try await llm.complete(request) { feed.yield($0) }
@@ -200,18 +205,24 @@ public final class Brain: ChatPort {
 
     /// That answer, if it is one to this message, and what it was asked after is still what was said before.
     private func takeEarly(_ turn: Turn, _ request: LLMRequest) -> Early? {
-        defer { early = nil }
         guard let early else { return nil }
         var same = early.request
         same.messages = request.messages
         guard early.words == NoiseFilter.words(turn.words), same == request, early.request.messages.dropLast() == request.messages.dropLast(),
               0..<Brain.earlySeconds ~= clock().timeIntervalSince(early.asked) else {
-            early.reply.cancel()
-            Log.info("chat: early question dropped")
+            dropEarly()
             return nil
         }
+        self.early = nil
         Log.info("chat: early question used")
         return early
+    }
+
+    private func dropEarly() {
+        guard let early else { return }
+        self.early = nil
+        early.reply.cancel()
+        Log.info("chat: early question dropped")
     }
 
     /// One provider, with its model and address, for the whole turn, and what it is told.

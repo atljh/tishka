@@ -17,6 +17,8 @@ import CoreGraphics
     let words: [String], said: String, before: String
     var view: Task<View?, Never>?
     var expires: Task<Void, Never>?
+    /// The question went out, so it costs something. And an app was woken to be looked at.
+    var asked = false, woke = false
 
     init(_ said: String, before: String) { self.said = said; self.before = before; words = NoiseFilter.words(said) }
 
@@ -37,29 +39,33 @@ extension HandsEngine {
     public func early(_ text: String, before: String) async {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard run == nil, obstacle == nil, !said.isEmpty, early?.words != NoiseFilter.words(said), MacCommand.match(said) == nil else { return }
-        forgetEarly()
-        let early = HandsEarly(said, before: before)
+        forgetEarly("the sentence went on")
+        let early = HandsEarly(said, before: before), last = looking
         self.early = early
-        early.view = Task { await self.view(early) }
+        let view = Task {
+            await last?.value
+            return Task.isCancelled ? nil : await self.view(early)
+        }
+        early.view = view
+        looking = Task { _ = await view.value }
         early.expires = Task { [clock] in
             try? await clock.sleep(until: clock.now.addingTimeInterval(HandsLimits.earlySeconds))
             guard !Task.isCancelled, self.early === early else { return }
-            self.forgetEarly()
+            self.forgetEarly("too old")
         }
-        _ = await early.view?.value
+        _ = await view.value
     }
 
     /// Nobody has use for it any more.
-    func forgetEarly() {
+    func forgetEarly(_ why: String) {
         guard let early else { return }
         self.early = nil
         early.cancel()
-        Log.info("hands: early question dropped")
-        guard run == nil else { return }
+        if early.asked { Log.info("hands: early question dropped, \(why)") }
         // What he woke to look at it goes back to sleep, but not under a task that has begun since.
         Task {
             _ = await early.view?.value
-            if self.run == nil, self.early == nil { self.desktop.end() }
+            if early.woke, self.run == nil, self.early == nil { self.desktop.end() }
         }
     }
 
@@ -74,12 +80,16 @@ extension HandsEngine {
         run.before = early.before
         run.app = app
         measure(run)
+        guard !Task.isCancelled else { return nil }
         run.list = await desktop.elements(of: app, .windows)
+        early.woke = run.list.woken
         // Where the list says little it is the picture that counts, and nobody can tell whether that is still the same.
-        guard !Task.isCancelled, !run.list.silent, !run.list.woken, run.list.elements.count >= HandsLimits.fewElements,
+        guard !Task.isCancelled, !run.list.silent, !run.list.woken, run.list.elements.count >= HandsLimits.fewElements, desktop.frontApp() == app,
               let shot = try? await desktop.screenshot(region: nil, side: HandsLimits.screenshotSide), !Task.isCancelled else { return nil }
         fit(run, to: shot)
         let text = stepText(run, picture: true), request = stepRequest(run, text, shot)
+        early.asked = true
+        Log.info("hands: early question asked")
         return HandsEarly.View(app: app, scale: run.scale, screen: run.screen, display: run.display, text: text, shot: shot,
                                reply: Task { [llm = run.llm] in try await llm.complete(request) })
     }
@@ -90,7 +100,7 @@ extension HandsEngine {
         guard let early else { return nil }
         guard !run.showing, early.words == NoiseFilter.words(run.task), early.words == NoiseFilter.words(run.asked), early.before == run.before,
               let view = await early.view?.value, let app = run.app, app == view.app, run.display == view.display else {
-            forgetEarly()
+            forgetEarly("another app or other words")
             return nil
         }
         let own = (run.scale, run.screen)
@@ -98,7 +108,7 @@ extension HandsEngine {
         // The commas may have come only with the last word. The minute may have passed, too: then it is asked again.
         guard stepText(run, picture: true, said: early.said) == view.text else {
             (run.scale, run.screen) = own
-            forgetEarly()
+            forgetEarly("the screen has changed")
             return nil
         }
         early.expires?.cancel()

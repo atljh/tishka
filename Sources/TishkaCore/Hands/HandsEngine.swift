@@ -28,6 +28,8 @@ import CoreGraphics
     private var half: HandsRun?
     /// What the model was asked while the user was still talking.
     var early: HandsEarly?
+    /// The last look taken for that, and all before it. One that was dropped may still be going on.
+    var looking: Task<Void, Never>?
 
     /// Music transport for "pause the music": takes "play", "pause", "next" or "previous" and
     /// returns the name of the track that is on afterwards, nil when nothing is playing.
@@ -160,7 +162,7 @@ import CoreGraphics
     /// - Parameter away: nobody is at the Mac any more (the screen locked or went dark), so it was not his choice.
     public func stop(away: Bool = false) {
         stopped = true
-        forgetEarly()
+        forgetEarly("stopped")
         if let run { halt(run, away ? .away : .user) } else { questions.cancel() }
     }
 
@@ -191,11 +193,10 @@ import CoreGraphics
         // Its own task, so that Stop can cancel whatever it is waiting for. Once it is over, so is everything about it.
         let job = Task {
             // Two looks at once would mix up the numbers of the elements. One at another sentence is cut short.
-            let early = self.early
-            if let early, early.words != NoiseFilter.words(task) { self.forgetEarly() }
-            _ = await early?.view?.value
+            if let early = self.early, early.words != NoiseFilter.words(task) { self.forgetEarly("the sentence went on") }
+            await self.looking?.value
             var outcome = await self.outcome(of: run, body)
-            self.forgetEarly()   // it was no model's task after all
+            self.forgetEarly("it took no model")
             (outcome.added, outcome.lost, outcome.unheard) = (run.added, run.lost, run.unheard)
             self.desktop.end()
             self.run = nil
