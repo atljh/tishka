@@ -29,6 +29,7 @@ import Testing
             (.language("ru"), "language", "ru"),
             (.display("builtin"), "display", "builtin"),
             (.dictationKey("rightOption"), "dictationKey", "rightOption"),
+            (.voiceLanguage("ru-RU"), "voiceLanguage", "ru-RU"),
         ]
         for (change, key, value) in changes {
             var settings = Settings()

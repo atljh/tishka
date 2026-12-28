@@ -19,6 +19,7 @@ struct MenuBuilder {
         rows += [listeningRow,
                  chatRow,
                  dictationMenu,
+                 speechMenu,
                  examplesMenu,
                  .separator]
 
