@@ -149,8 +149,8 @@ struct HintRow: View {
                                    : tr("Shift Command Space turns hands-free on", "Shift Command Пробел включает режим без рук"))
         }
         if ctx.hints.dictation, ctx.settings.dictation {
-            parts.append(ctx.settings.dictationKey == "rightOption" ? tr("Hold the right Option key to dictate", "Удерживайте правый Option для диктовки")
-                                                           : tr("Hold fn to dictate", "Удерживайте fn для диктовки"))
+            parts.append(ctx.settings.dictationKey == "rightOption" ? tr("Hold the right Option key to dictate, or press it twice", "Удерживайте правый Option для диктовки или нажмите его дважды")
+                                                           : tr("Hold fn to dictate, or press it twice", "Удерживайте fn для диктовки или нажмите её дважды"))
         }
         return parts.joined(separator: ". ")
     }

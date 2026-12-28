@@ -197,7 +197,8 @@ while after each event and holds a still pose in between, so a session that work
 
 One line beside the notch. Highest first:
 
-1. `dictating`: "Dictating 0:07" (ticks once a second, the only periodic update the island has).
+1. `dictating`: "Dictating 0:07" (ticks once a second, the only periodic update the island has). **[ours]** What has been
+   read of it so far hangs under the bar (`dictation`) until it ends.
 2. `message`: 4 s each. **[ours]** Messages queue (at most 3, the oldest dropped) instead of overwriting each
    other, are not lost while he sleeps or while a session waits, and never show under an open card. How a task of his
    hands ended is no news any more once the next has begun.
@@ -289,10 +290,12 @@ this order, each present only when its data is:
    field, microphone button (while he answers and his hands rest, a Stop in its place **[ours]**), a chevron to close.
    **[ours]** While the tiles show and there is no chat, something that looks like that field and its microphone stands in
    the same place, with the shortcut in it: a click makes it the real one.
-4. Tiles: one row each, 44 pt: mark (project dot or icon), title (13, semibold, one line) over the activity or
+4. Dictation **[ours]**, above the chat: the last three lines of what has been read, in grey (14), because the words may
+   still change; when it goes on without the key, the keys that end it below, and "Speak…" until there is a word.
+5. Tiles: one row each, 44 pt: mark (project dot or icon), title (13, semibold, one line) over the activity or
    subtitle (grey 11, one line), status at the right in its tint, × on hover. Emphasised rows get a tinted hairline.
    Above the first row, the summary in small grey capitals.
-5. Hint: one grey line of key caps, only for features that are switched on and allowed.
+6. Hint: one grey line of key caps, only for features that are switched on and allowed.
 
 **Tokens.** Background `#000`. Text white at 100 / 60 / 35 %. Accent `#0a84ff`, working `#64d2ff`, listening
 `#ff9f0a`, done `#30d158`, attention `#ffd60a`, failed `#ff453a`, focus `#bf5af2`, music `#ff375f`, meeting
@@ -521,11 +524,18 @@ them, those in the background included, by their names.
   recognition asks for them there and then, one after the other, and he listens once he has both; after a refusal it
   opens System Settings, the only place that can change it. If the chat was closed or the Mac locked meanwhile, nothing
   starts. The dictation key never asks: without Accessibility, fn held with the arrows looks just like it.
-- **Dictation.** Hold fn (or right ⌥). The front app is read at key-down by bundle id. Paste restores the
+- **Dictation.** Hold fn (or right ⌥); or tap it twice, and it goes on without the key until the next press of it. One tap
+  would not do: with fn it switches the input source, and he cannot keep that from happening. Where the user has set the
+  Mac's own dictation to two presses of the same key, both start; right ⌥ is the way out. The words show under the bar
+  as they are read, and nothing else is done with them: they are for the caret, no command and no answer to his hands. Ten
+  minutes at most; without the key it also ends after a minute without a new word (a fan is loud, but says none), and when
+  the screen goes dark, and what was said is typed. Esc drops it, also while it is being read or tidied. The key is held as
+  a hot key for exactly that long and not merely watched: in a terminal the same press would stop Claude Code.
+  The front app is read at key-down by bundle id. Paste restores the
   clipboard only if it is still ours, the marker of a copied password included, marks its own item transient, and refuses
   while secure input is on. Text for an app the user has left by then waits on the clipboard; in a terminal it is one
   line, because a line break there runs what stands before it. While the key is down nobody else listens, also after a
-  refusal and after the minute's cap: what was meant for the caret never reaches the chat.
+  refusal and after the cap: what was meant for the caret never reaches the chat.
 - **Commands.** "Open Notes", "press Save", "type hello", "press cmd+n", "scroll down", "close the window", and up to
   twelve of them in one sentence, need no model, no key and no picture of the screen: only Accessibility, and
   milliseconds. All of the sentence has to be such commands; one that only begins like that ("open Calendar and move

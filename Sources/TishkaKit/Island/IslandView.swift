@@ -28,6 +28,7 @@ struct SectionsView: View {
     var body: some View {
         let asking = snapshot.question != nil
         let working = snapshot.work != nil && !asking
+        let dictating = snapshot.dictation != nil
         let bar = header ? ctx.metrics.header(open: true) : 0, top = Self.topPad(header: header)
         // A section moves as one, so that a line that joins it on the way (`geometryGroup`) is in its place from the start.
         VStack(alignment: .leading, spacing: 0) {
@@ -45,21 +46,28 @@ struct SectionsView: View {
                     .padding(.top, header ? 4 : 0).padding(.bottom, Dim.pad)
                     .transition(.content())
             }
-            if let chat = snapshot.chat {
+            if let dictation = snapshot.dictation {
                 if asking || working { SectionRule().padding(.bottom, 12) }
-                ChatView(chat: chat, working: snapshot.work != nil, ctx: ctx)
+                DictationView(dictation: dictation, ctx: ctx)
                     .padding(.top, !(asking || working) && header ? 4 : 0).padding(.bottom, Dim.pad)
+                    .geometryGroup()
+                    .transition(.content())
+            }
+            if let chat = snapshot.chat {
+                if asking || working || dictating { SectionRule().padding(.bottom, 12) }
+                ChatView(chat: chat, working: snapshot.work != nil, ctx: ctx)
+                    .padding(.top, !(asking || working || dictating) && header ? 4 : 0).padding(.bottom, Dim.pad)
                     .geometryGroup()
                     .transition(.content())
             } else if snapshot.revealed {
                 // Where the chat's own field comes: a click turns the one into the other, and nothing moves under the pointer.
-                if asking || working { SectionRule().padding(.bottom, 12) }
+                if asking || working || dictating { SectionRule().padding(.bottom, 12) }
                 HStack(spacing: 8) {
                     ChatInvite(working: snapshot.work != nil, ctx: ctx)
                     TalkButton(listening: false, ctx: ctx)
                 }
                 .padding(.horizontal, Dim.pad)
-                .padding(.top, !(asking || working) && header ? 4 : 0).padding(.bottom, Dim.pad)
+                .padding(.top, !(asking || working || dictating) && header ? 4 : 0).padding(.bottom, Dim.pad)
                 .contentShape(Rectangle())
                 .onTapGesture { ctx.send(.tapBar) }   // beside the field is as good as in it
                 .geometryGroup()

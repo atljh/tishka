@@ -22,7 +22,7 @@ public struct Endpointer: Sendable {
     static let wordsMs = 2000.0      // the same where only the recogniser hears the voice: its words come late, and in bursts
     static let unbrokenMs = 2000.0   // a voice dips every few hundred milliseconds: what goes on this long without a dip is the room
     static let nothingMs = 6000.0    // never started talking: give up
-    static let maxMs = 60_000.0      // nothing records longer than this
+    static let maxMs = 60_000.0      // nothing that ends by itself records longer than this
 
     /// What counts as speech. Both numbers were tuned on processed audio in the reference; a raw
     /// microphone is quieter, so they stay adjustable without a rebuild.
@@ -70,7 +70,9 @@ public struct Endpointer: Sendable {
     public private(set) var quiet: Double
     /// How long the room has been measured for; infinite when its level was handed in.
     private var measured: Double
-    private var talked = 0.0, total = 0.0, worded = false
+    private var talked = 0.0, worded = false
+    /// How long the recording is so far, in milliseconds.
+    private(set) var total = 0.0
     /// What has been said so far is a whole command, as far as the recogniser has read it.
     var whole = false
     /// The sound that has gone on without a dip until now: for how long, and its quietest moment.

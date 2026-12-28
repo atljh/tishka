@@ -31,6 +31,7 @@ extension Island.Core {
         snapshot.waitingCount = waiting.count
         snapshot.work = workShown(at: now)
         snapshot.chat = chat.shown
+        snapshot.dictation = dictated
 
         // Whose card is open has no row below it: the same words would stand there twice.
         let above = asking?.id ?? (snapshot.work == nil ? nil : SessionID.hands), others = shown.filter { $0.id != above }

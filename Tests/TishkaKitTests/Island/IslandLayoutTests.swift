@@ -394,7 +394,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
         #expect(Set(english.map(\.snapshot.mood)).isSuperset(of: [.idle, .listening, .working, .needsYou, .done, .sleep]))
         #expect(Set(english.flatMap { $0.snapshot.tiles.isEmpty ? [] : [$0.snapshot.tiles.count] }).isSuperset(of: [1, 4, 8]))
         for name in ["rest", "rest-working", "message", "asleep", "question-folded", "question", "confirm", "setup", "work",
-                     "chat-listening", "chat-replying", "chat-typing", "hands-free", "dictating", "mirror"] {
+                     "chat-listening", "chat-replying", "chat-typing", "hands-free", "dictating", "dictating-words", "dictating-tapped", "mirror"] {
             #expect(IslandFixtures.named(name, .en) != nil && IslandFixtures.named(name, .ru) != nil, "\(name)")
         }
         // Russian fixtures are in Russian.

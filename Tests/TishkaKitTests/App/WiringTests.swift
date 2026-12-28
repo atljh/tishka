@@ -72,6 +72,24 @@ import TishkaCore
         #expect(alive == (key == .cancel) && keys.keys.isEmpty)
     }
 
+    /// Esc alone, or with the Option key that is held down to dictate: the app in front gets neither.
+    @Test(arguments: HotKey.dropDictation) func escIsTakenForAsLongAsADictationCanBeDropped(_ key: HotKey) {
+        app.voice.flow.effects.problem = { _ in nil }
+        app.voice.flow.effects.openMic = { nil }
+        app.voice.flow.effects.closeMic = {}
+        app.voice.flow.effects.watchKeys = { _ in }
+        settings.update { $0.dictation = true }
+        for time in [100, 100.2] {
+            app.voice.flow.keyDown(app: nil, at: time)
+            app.voice.flow.keyUp(at: time + 0.1)
+        }
+        #expect(keys.keys == Set(HotKey.dropDictation))
+        #expect(app.island.snapshot.dictation?.stays == true)
+        if let id = keys.id(of: key) { HotKeys.fire(id) }
+        #expect(keys.keys.isEmpty)
+        #expect(app.island.snapshot.dictation == nil)
+    }
+
     @Test func stopStopsHisHands() async throws {
         let alive = try await whenAsked { app.island.handle(.stopWork) }
         #expect(alive)

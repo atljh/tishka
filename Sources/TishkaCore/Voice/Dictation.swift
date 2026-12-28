@@ -1,6 +1,6 @@
 import Foundation
 
-/// Hold a key, talk, let go: the rules of what gets typed. The flow around them (the key, the
+/// Hold a key, talk, let go; or press it twice, talk, press it once more: the rules of what gets typed. The flow around them (the key, the
 /// microphone, the paste) is `VoiceFlow`'s.
 public enum Dictation {
     /// Let go sooner than this and it was a tap of the key, not a dictation.
@@ -10,8 +10,17 @@ public enum Dictation {
     /// indicator or pulls headphones into call mode; it costs the first 150 ms of a dictation,
     /// before anyone has drawn breath.
     public static let micDelay: TimeInterval = 0.15
+    /// Two taps of the key no further apart than this start a dictation that goes on without it. One tap is taken: with the
+    /// Globe key it switches the input source.
+    public static let doubleTap: TimeInterval = 0.35
+    /// No dictation records longer than this.
+    public static let longest: TimeInterval = 600
+    /// One that goes on without the key ends after this long without a new word: whoever began it may have walked away.
+    public static let wordless: TimeInterval = 60
     /// The model gets this long to tidy; after that the words are typed as heard.
     public static let tidyLimit: TimeInterval = 10
+    /// Longer for a text of many minutes: the model writes all of it out again.
+    static func tidyLimit(for heard: String) -> TimeInterval { max(tidyLimit, Double(heard.count) / 200) }
     /// Two dictations into the same app within this long, with no key pressed in between, belong together.
     public static let joinWindow: TimeInterval = 60
 
@@ -31,9 +40,9 @@ public enum Dictation {
         // An app's name comes from outside: keep it to a few plain characters before it joins the instructions.
         let name = String((app?.name ?? "").filter { $0.isLetter || $0.isNumber || " .-".contains($0) }.prefix(40))
         let system = rules + "\nIt goes into \(name.isEmpty ? "an app" : name), written as \(AppStyles.style(for: app).clause)."
-        var request = LLMRequest(tier: .fast, system: system, messages: [.user("<dictation>\n\(heard)\n</dictation>")], maxTokens: 2000)
+        var request = LLMRequest(tier: .fast, system: system, messages: [.user("<dictation>\n\(heard)\n</dictation>")], maxTokens: max(2000, heard.count))
         request.effort = .low
-        request.timeout = tidyLimit
+        request.timeout = tidyLimit(for: heard)
         return request
     }
 
@@ -54,11 +63,11 @@ public enum Dictation {
     /// What was heard, tidied for the app it goes into. Never throws and never takes longer than
     /// `limit`: on any failure you get exactly what was heard, so dictation works without a model.
     public static func tidy(
-        _ heard: String, app: FrontApp?, llm: any LLMClient, limit: TimeInterval = tidyLimit,
+        _ heard: String, app: FrontApp?, llm: any LLMClient, limit: TimeInterval? = nil,
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
     ) async -> String {
         let request = Self.request(heard: heard, app: app)
-        let reply = await withLimit(limit, sleep: sleep) { try? await llm.complete(request) }
+        let reply = await withLimit(limit ?? tidyLimit(for: heard), sleep: sleep) { try? await llm.complete(request) }
         guard let reply, let reply, let text = accepted(reply, heard: heard) else {
             Log.info("dictation: not tidied, typing it as heard")
             return heard
