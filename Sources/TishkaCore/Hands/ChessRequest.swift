@@ -18,6 +18,32 @@ enum ChessRequest: Equatable {
     static func namesSide(_ text: String) -> Bool { sides.matches(text) }
     private static let sides = HandsPattern(#"\b(?:white|black|бел(?:ы[ехм]|ыми)|ч[её]рн(?:ы[ехм]|ыми))\b"#)
 
+    /// At a chessboard a few words are enough, if every one of them belongs there: one that does not ("why", "undo", a
+    /// bishop, a square, bread) may turn the sentence round, and then the chat has to read it.
+    init?(atBoard text: String) {
+        let words = NoiseFilter.words(MacCommand.asked(text)).map { $0.replacingOccurrences(of: "ё", with: "е") }, said = Set(words)
+        guard 1...14 ~= words.count, said.isSubset(of: Self.vocabulary) else { return nil }
+        let move = !said.isDisjoint(with: Self.move)
+        if !said.isDisjoint(with: Self.toTheEnd) || said.contains("play") && !said.isDisjoint(with: ["on", "until"]) { self = .playOn }
+        else if !said.isDisjoint(with: Self.once) || move && !said.isDisjoint(with: Self.makes) { self = .play }
+        else if (move || !said.isDisjoint(with: Self.does)) && !said.isDisjoint(with: Self.asks) || !said.isDisjoint(with: Self.hint) { self = .show }
+        else { return nil }
+    }
+    private static func list(_ words: String) -> Set<String> { Set(words.split(whereSeparator: \.isWhitespace).map(String.init)) }
+    private static let move = list("ход ходы хода ходов move moves")
+    private static let toTheEnd = list("реши решай порешай дореши доиграй выиграй играй solve finish")
+    private static let once = list("сходи походи пойди сыграй сходите походите")
+    private static let makes = list("сделай сделать делай make play")
+    private static let does = list("ходить сходить походить пойти идти делать решить решать do go solution")
+    private static let asks = list("какой какие какое как куда чем что покажи показать подскажи подсказать скажи найди найти нарисуй дай помоги лучший лучшие лучше следующий правильный what which show find tell give best next right strongest whats")
+    private static let hint = list("подскажи подсказку hint")
+    private static let vocabulary = move.union(toTheEnd).union(once).union(makes).union(does).union(asks).union(hint).union(list("""
+        ну а и или тишка давай пожалуйста мне меня за я тут здесь сейчас теперь дальше еще раз один одну этот эту это эта здесь сам сама самый самые до конца на в с у моя мой мою
+        доске доска экране шахматах шахматы шахматный шахматную партию партии игру игре задачу задачи задача пазл стрелкой стрелочкой стрелками стрелочками его ее следующую сильный нужно надо можно мы нам
+        хочу можешь ты будет есть
+        a an the my me for this here now please good chess puzzle game board screen it is on with arrow until end to i should you can could yourself of in one
+        """))
+
     /// Whether it is about a move at chess in any words: the chat puts a request into its own.
     static func isAbout(_ text: String) -> Bool { ChessRequest(text, sure: true) != nil || game.matches(text) && moves.matches(text) }
     private static let game = HandsPattern(#"\b(?:chess|lichess|шахмат\w*)\b"#)

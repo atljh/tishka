@@ -17,11 +17,15 @@ public struct ChessBoard: Sendable, Equatable {
     let area: CGRect
     let whiteBelow: Bool
     let opponent: Opponent
+    /// The square behind a pawn that has just gone two, if one of the others could take it there.
+    var passant = "-"
+    static let empty = "8/8/8/8/8/8/8/8"
     /// Not one move, but the puzzle or the game to its end.
     var goesOn = false
 
     /// Nothing the model has read is trusted: the engine takes any position, and answers it with nonsense.
-    init(fen: String, area: CGRect, whiteBelow: Bool, opponent: Opponent) throws {
+    /// - Parameter known: the men, where nobody had to write them down.
+    init(fen: String, men known: [Character?]? = nil, castling rights: String? = nil, area: CGRect, whiteBelow: Bool, opponent: Opponent) throws {
         let fields = fen.split(separator: " "), ranks = fields.first?.split(separator: "/", omittingEmptySubsequences: false) ?? []
         guard fields.count >= 2, ranks.count == 8, ["w", "b"].contains(fields[1]) else { throw HandsError("fen must have eight ranks and then w or b for whose move it is") }
         var men: [Character?] = []
@@ -35,11 +39,12 @@ public struct ChessBoard: Sendable, Equatable {
             guard row.count == 8 else { throw HandsError("rank \(8 - index) of the fen has \(row.count) squares and not 8: read the board again") }
             men += row
         }
+        if let known { men = known }
         guard men.count(where: { $0 == "K" }) == 1, men.count(where: { $0 == "k" }) == 1 else { throw HandsError("each side has one king: read the board again") }
         guard !(men.prefix(8) + men.suffix(8)).contains(where: { $0 == "P" || $0 == "p" }) else { throw HandsError("no pawn stands on rank 1 or 8: read the board again") }
         // Only what can still be true: whether the king has moved and come back nobody sees.
         let homes: [(Character, Int, Character, Int, Character)] = [("K", 60, "K", 63, "R"), ("Q", 60, "K", 56, "R"), ("k", 4, "k", 7, "r"), ("q", 4, "k", 0, "r")]
-        let asked = fields.count > 2 ? fields[2] : "-"
+        let asked = rights ?? (fields.count > 2 ? String(fields[2]) : "-")
         let castling = String(homes.filter { asked.contains($0.0) && men[$0.1] == $0.2 && men[$0.3] == $0.4 }.map(\.0))
         self.men = men; self.castling = castling.isEmpty ? "-" : castling; isWhite = fields[1] == "w"
         self.area = area; self.whiteBelow = whiteBelow; self.opponent = opponent
@@ -48,7 +53,7 @@ public struct ChessBoard: Sendable, Equatable {
     /// The same board with the men as they stand now.
     func with(_ position: ChessMoves) -> ChessBoard {
         var board = self
-        (board.men, board.isWhite, board.castling) = (position.men, position.isWhite, position.castling.isEmpty ? "-" : position.castling)
+        (board.men, board.isWhite, board.castling, board.passant) = (position.men, position.isWhite, position.castling.isEmpty ? "-" : position.castling, "-")
         return board
     }
 
@@ -62,8 +67,8 @@ public struct ChessBoard: Sendable, Equatable {
             }
             return text + (empty > 0 ? "\(empty)" : "")
         }
-        // ponytail: no en passant, as a picture does not tell what moved last; ask the model for it if that capture is missed.
-        return "\(ranks.joined(separator: "/")) \(isWhite ? "w" : "b") \(castling) - 0 1"
+        // ponytail: en passant only where a page tells what moved last, as a picture does not; ask the model for it if that capture is missed.
+        return "\(ranks.joined(separator: "/")) \(isWhite ? "w" : "b") \(castling) \(passant) 0 1"
     }
 
     // MARK: - The engine
@@ -115,6 +120,8 @@ public struct ChessBoard: Sendable, Equatable {
         guard signs.count == 2, ("a"..."h").contains(signs[0]), ("1"..."8").contains(signs[1]) else { return nil }
         return Int(56 - signs[1].value) * 8 + Int(signs[0].value - 97)
     }
+
+    static func name(ofSquare index: Int) -> String { "\("abcdefgh".map(String.init)[index % 8])\(8 - index / 8)" }
 
     /// The square in a name such as "white pawn, e2", as the Mac's own Chess calls it.
     static func square(in name: String?) -> String? {

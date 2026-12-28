@@ -734,16 +734,29 @@ them, those in the background included, by their names.
   last word on the task.
 
   A sentence that asks for a move and for nothing else («покажи лучший ход», "make a move for me") goes to his hands without
-  the chat's model (`ChessRequest`), and there it takes one look and not the steps of a task: a picture, one request with a
-  few rules and the one tool, the engine, the arrow. The list of what is on the screen is left out, as a page
-  does not tell what stands on a board; only the Mac's own Chess is asked for its squares. If the user has clicked or scrolled meanwhile he looks once
-  more. He remembers what the
+  the chat's model (`ChessRequest`). While a tab of chess.com or lichess is in front a few words do («какой следующий ход»,
+  «реши», "next move?"), if every one of them belongs to such a request: a "why", an "undo", a bishop or a square may turn it
+  round, and then the chat reads it. In front of a puzzle that is done «реши следующую» presses the button for the next.
+
+  Both sites make every man an element whose classes say what it is and where, and a browser gives those out (`AXDOMClassList`).
+  So he reads the position from the page (`HandsPage`, `ChessPage`), in some 20 ms, exactly and with no model: also whose move
+  it is, by the two squares of the last one, how the board is turned, what became of a move, and that a puzzle is done. The
+  place of a man counts only on lichess, where nothing else tells it: Chrome goes on saying that one who has glided lies where
+  he began. In a puzzle the last move has to be marked, as the page says whose move is next before the first has been made.
+  Without a model nobody judges who sits on the other side, so this is only for addresses where no person can: the puzzles, but
+  for battles, races and the rush, and the game against the computer. Before an arrow or a press he looks whether another window
+  lies over the two squares.
+
+  Everywhere else it takes one look and not the steps of a task: a picture, one request with a
+  few rules and the one tool, the engine, the arrow. The list of what is on the screen is left out; only the Mac's own Chess is
+  asked for its squares. If the user has clicked or scrolled meanwhile he looks once more. The log says why it was not the page
+  or not the short way. He remembers what the
   men on that board look like (`ChessMemory`, in memory only), and next time he reads it himself. He believes that only
   where the whole position comes of the last one by one move or two: with that it is known whose move it is, and that it
   is the same game with the same opponent. Another window, a board near the beginning of a game, ten minutes, the same
   position once more, a side that the user names or one man he cannot tell, and the model reads it again. After a move of his own he sees in the same
   way that it was made. Asked for more than one («ходи сам дальше», "solve this puzzle"; the model says so with `go_on`) he
-  waits for the answer on the board, up to five seconds, and makes the next move, with no model in between. Each of them
+  waits for the answer on the board, up to five seconds (half of that for a puzzle on a page he can read), and makes the next move, with no model in between. Each of them
   goes through the gate and waits for the user's hands like the first. He stops at the end of the game, when a move is
   not taken, which he never makes twice, and at the user's word; where no answer comes that he can read, a model looks
   whether it is finished. He does not begin the next puzzle by himself. What does not work out like that goes on as a task, and so does a move he has made and cannot see.
