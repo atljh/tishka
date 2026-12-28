@@ -13,6 +13,26 @@ last press of a run of twelve, so it leaves out how long the first one takes. A 
 compared on one and the same Mac, in turns: before, after, before, after (`before and after` in `live.yml` on `live-clicks`).
 The two tables of 28 December below are from before that rule, each column from another run.
 
+## 28 December 2026: before and after on one Mac
+
+Run 52297116993, `xcode-27`, in turns: before, after, before, after. A minute:
+
+| | before | after | in the middle |
+|---|---|---|---|
+| twelve commands in one sentence | 443 to 456 (six) | 679 to 885 (six) | 449 → 747 |
+| a model's twelve presses in one reply | 413 to 456 (four) | 598 to 739 (four) | 421 → 693 |
+| a model's twelve clicks at a place in one reply | 322 to 411 (four) | 483 to 609 (four) | 379 → 563 |
+| a press a reply, the model answering at once | 137, 137 | 132, 157 | the same |
+
+**And one failure.** In the last turn a sentence of twelve stopped before "White", with the question "Click something without a
+name in Counter?": he had read the button without its name. The 885 above are the three presses before that. He asked and
+pressed nothing wrong, but it is a fault. Whether it came with the shorter wait is being tried: twelve hundred presses with
+each version (`endurance`). Until that is known the change is not ready.
+
+**The limit of a press**, the small programs on that Mac: 1 s → 110 ms, 50 → 102, 15 → 38, 5 → 27, 1 → 5 (medians). It comes
+back late there, and in the app later still (53). No press was lost with any of them, and none was read too early. A limit of
+5 ms or 1 would be faster yet; it waits for the fault above.
+
 ## 28 December 2026: where the time of a click goes
 
 Run 52292013265, `xcode-27`, before the change below, with a line in the log at each stage (median of 24 clicks). The lines
@@ -83,9 +103,7 @@ that is what the pause is for.
 
 ## Open
 
-- **The limit of a press**: 15 ms are asked for, and on `xcode-27` the call comes back after 58 (median of 74, the slowest 78);
-  on an M5 Pro after 16. The question behind it is answered in 0.4 ms. So up to 40 ms of a press may be the machine's, or
-  that system's, way of keeping time. `live/limits.swift` tries 1 s, 50, 15, 5 and 1 ms there.
+- **A button read without its name**, and after that the limit of a press: see the first entry.
 - **The step of a model**: 400 ms from press to press with a model that needs 15. 250 of them are the fixed wait before the
   next look (`HandsPauses.settle`). To look sooner may show the model a screen that is not finished, and one wrong step
   costs more than many of these waits save.
