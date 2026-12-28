@@ -52,8 +52,6 @@ own words, typed or spoken, and he works in your apps with the mouse and the key
   it. Once you have pressed it, the next one. Here he presses nothing himself.
 - **Your hands come first.** While they are at the mouse or the keyboard, his wait. <kbd>Esc</kbd> twice, or "stop", and
   it is over.
-- **You choose [who does his thinking](#who-does-the-thinking):** Claude, Gemini, or, for talking and showing the way, a
-  model on your own Mac.
 
 ## Try it
 
@@ -68,16 +66,13 @@ open dist/Tishka.app
 
 1. **Press <kbd>⌥</kbd><kbd>⇧</kbd><kbd>Space</kbd> and say or type what you want.** Plain commands he carries out by
    himself, at once, with no model and no key:
-   - "open Notes and press Command N"
-   - "press Save"
-   - "switch to dark mode"
+   "open Notes and press Command N", "press Save", "switch to dark mode".
 2. **Allow him two things,** the first time he needs them: to use the Mac, and to see the screen. He opens the page and
    says what to press.
 3. **Give him something to think with,** for everything that takes some thought. Menu bar icon → **Brain** →
    **Add an API key…**, for [Claude](https://platform.claude.com/settings/keys) or
    [Gemini](https://aistudio.google.com/apikey). [Which one?](#who-does-the-thinking)
-   - "work out 17 % of 2,340 in the Calculator"
-   - "where do I make the text on the screen larger?"
+   Then: "work out 17 % of 2,340 in the Calculator", or "where do I make the text on the screen larger?"
 
 > [!IMPORTANT]
 > Since macOS 27.3 the first of the two is called *System & App Protection Override*, and the system warns of it in red:
@@ -307,6 +302,14 @@ you about more, for he does not trust such a model to tell what is harmless.
 
 ## And Skydive?
 
+Skydive is closed and thinks with OpenAI's model; Tishka is open and works with the one you choose.
+What Skydive has and he does not: hands on Windows, drawings and notes on the screen, a choice of speeds, and a company that
+tests it.
+
+<details>
+<summary><b>Side by side</b></summary>
+<br>
+
 | <sub>26 December 2026</sub> | Tishka | [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) |
 |---|---|---|
 | **Who can have him** | anyone with macOS 14 or later | ChatGPT Pro, but not in the EEA, the UK and Switzerland, and Premium seats of ChatGPT Business; macOS 26 or later, or Windows |
@@ -321,9 +324,10 @@ and waits for an answer, while Skydive's [watches it as live video](https://open
 before you have finished your sentence. By then Tishka has only opened the app you named. How the two compare there nobody
 has measured.
 
-What else Skydive has and he does not: hands on Windows, drawings and notes on the screen, a choice of speeds, and a company that
-tests it. <sub>Tishka has nothing to do with OpenAI. The right column is from its help pages, except where it links
+<sub>Tishka has nothing to do with OpenAI. The right column is from its help pages, except where it links
 elsewhere.</sub>
+
+</details>
 
 ## How it works
 

@@ -128,10 +128,10 @@ import Testing
         var body: some View {
             HStack(spacing: 34) {
                 light(.horizon, 50, 0.4); light(.wave, 68, 0.65); light(.aurora, 84, 0.9)
-                light(.whirl, 168, 1).padding(.horizontal, 14)
+                light(.whirl, 150, 1).padding(.horizontal, 14)
                 light(.pulse, 84, 0.9); light(.ember, 68, 0.65); light(.gaze, 50, 0.4)
             }
-            .frame(width: 960, height: 270)
+            .frame(width: 960, height: 210)
             .background(RadialGradient(colors: [Color(red: 0.05, green: 0.10, blue: 0.24), .black], center: .center, startRadius: 0, endRadius: 400))
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
