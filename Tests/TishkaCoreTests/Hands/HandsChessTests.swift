@@ -98,6 +98,32 @@ import Testing
         #expect(outcome.state == .done && rig.desktop.arrows.count == 1 && rig.desktop.shots.count == 1 && outcome.actions.count == 1, "and then he looks: the arrow is what he did")
     }
 
+    /// A page about chess is in front, as this very change is on GitHub.
+    @Test func aPageAboutChessIsNoBoard() async {
+        plays("move g1f3")
+        tabs(["Asked for a move at chess he brings the board forward", "Puzzles - Chess.com"], chosen: 0)
+        rig.desktop.front = chrome
+        rig.llm.then(.calls(call()))
+        _ = await rig.engine.show(task: "best move in chess", asked: "best move in chess")
+        #expect(rig.desktop.inputs == [.pressElement(2)] && rig.desktop.arrows.count == 1)
+    }
+
+    /// Chrome says in the name that a tab was asleep, and the page has a new title for every puzzle.
+    @Test func aTabThatChangesItsNameIsFoundAllTheSame() async {
+        plays("move g1f3")
+        tabs(["Mail", "Puzzles - Chess.com - Inactive tab"], chosen: 0)
+        rig.desktop.front = settings
+        var reads = 0
+        rig.desktop.whileReading = { [rig, chrome] in
+            reads += 1
+            rig.desktop.lists[chrome.name]?.elements[1].name = "Puzzle \(reads) - Chess.com"
+        }
+        rig.llm.then(.calls(call()))
+        let began = rig.clock.now
+        _ = await rig.engine.show(task: "best move in chess", asked: "best move in chess")
+        #expect(rig.desktop.inputs == [.pressElement(2)] && rig.desktop.arrows.count == 1 && rig.clock.now.timeIntervalSince(began) < HandsLimits.coming)
+    }
+
     @Test func aBoardBehindAWindowNeedsNoPress() async {
         plays("move g1f3")
         tabs(["Mail", "Puzzles - Chess.com"], chosen: 1)

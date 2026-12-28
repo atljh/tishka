@@ -9,48 +9,51 @@ extension HandsEngine {
     /// Brings the chessboard forward that they have open in a browser, behind another window or another tab: asked for a move
     /// they mean that one. Only at the beginning; later they may have gone elsewhere on purpose. Where there is none, or it
     /// does not come, what is in front is looked at.
-    // ponytail: by the names of the tabs. A board in front that nothing names, a picture in a chat, loses to such a tab; and a tab
-    // in the second window of a browser is chosen there, but the window stays where it is.
+    // ponytail: by the names of the tabs. A board in front that nothing names, a picture in a chat, loses to such a tab; one in
+    // the second window of a browser is chosen there, but the window stays where it is; a window in the Dock or on another
+    // Space is not found; and a tab that slept may still be loading when he looks.
     func fetchBoard(_ run: HandsRun) async throws {
         guard ChessRequest.isAbout(run.asked) || ChessRequest.isAbout(run.task), run.app.map({ ChessRequest.rank(ofTab: $0.name) == nil }) ?? true else { return }
-        var best: (app: HandsApp, title: String, chosen: Bool, rank: Int)?
         let front = run.app
+        var best: (app: HandsApp, tab: BoardTab)?
         for app in [front].compactMap({ $0 }) + desktop.runningApps().filter({ front?.isSame(as: $0) != true }) where await desktop.isBrowser(app) {
-            for tab in await tabs(of: app) {
-                guard let rank = ChessRequest.rank(ofTab: tab.title) else { continue }
-                if tab.chosen, front?.isSame(as: app) == true { return }   // they are looking at it
-                let order = 2 * rank + (tab.chosen ? 0 : 1)
-                if best.map({ order < $0.rank }) ?? true { best = (app, tab.title, tab.chosen, order) }
-            }
+            if let tab = await boardTab(of: app), best.map({ tab.order < $0.tab.order }) ?? true { best = (app, tab) }
         }
         try checkpoint(run)
-        guard let best else { return }
+        guard let (app, first) = best, !(first.chosen && front?.isSame(as: app) == true) else { return }   // they are looking at it
         doing(tr("Bringing the board forward", "Вывожу доску вперёд"), run)
         try await yield(run)
-        guard await desktop.activate(best.app) else { return Log.info("hands: chess: the browser with the board did not come forward") }
-        run.app = best.app
-        guard !best.chosen else { return Log.info("hands: chess: brought the browser with the board forward") }
-        // By a fresh list: the numbers of the last one are those of whatever browser was read after it.
-        guard let tab = await tabs(of: best.app).first(where: { $0.title == best.title }) else { return }
-        run.list = await desktop.elements(of: best.app, .tabs)
+        guard await desktop.activate(app) else { return Log.info("hands: chess: the browser with the board did not come forward") }
+        run.app = app
+        // Looked for again, as the numbers of the last list are gone. A page changes its title whenever it likes.
+        run.list = await desktop.elements(of: app, .tabs)
+        guard let tab = await boardTab(of: app), !tab.chosen else { return Log.info("hands: chess: brought the browser with the board forward") }
         let acted = run.acted
         run.fetches = true
         defer { (run.fetches, run.acted) = (false, acted) }   // the arrow or the move is what he did
         let did = try await perform(HandsCall(tool: "press_element", action: .pressElement(tab.id), say: "", label: "the tab with the board"), run)
-        if !did.failed {
-            try await until(HandsLimits.coming) { await self.tabs(of: best.app).contains { $0.title == best.title && $0.chosen } }
-            try await pause(pauses.settle)   // until it is drawn
+        guard !did.failed else { return Log.info("hands: chess: the tab with the board could not be pressed") }
+        var isThere = false
+        try await until(HandsLimits.coming) {
+            isThere = await self.boardTab(of: app).map { $0.chosen && $0.rank <= tab.rank } ?? false
+            return isThere
         }
-        Log.info("hands: chess: the tab with the board \(did.failed ? "could not be pressed" : "pressed")")
+        try await pause(pauses.settle)   // until it is drawn
+        Log.info("hands: chess: the tab with the board was pressed and \(isThere ? "came" : "did not come") forward")
     }
 
-    /// The tabs of a browser, by their whole names: the site stands at the end, where a list cuts it off.
-    private func tabs(of app: HandsApp) async -> [(id: Int, title: String, chosen: Bool)] {
-        var tabs: [(id: Int, title: String, chosen: Bool)] = []
+    private struct BoardTab {
+        var id: Int, rank: Int, chosen: Bool
+        var order: Int { 2 * rank + (chosen ? 0 : 1) }
+    }
+
+    /// The tab of a browser that most surely has a chessboard. By its whole name: the site stands at the end, where a list cuts it off.
+    private func boardTab(of app: HandsApp) async -> BoardTab? {
+        var tabs: [BoardTab] = []
         for tab in await desktop.elements(of: app, .tabs).elements where tab.subrole == "AXTabButton" {
-            if let title = await desktop.inspect(element: tab.id)?.name { tabs.append((tab.id, title, tab.value == "1")) }
+            if let rank = await desktop.inspect(element: tab.id)?.name.flatMap(ChessRequest.rank) { tabs.append(BoardTab(id: tab.id, rank: rank, chosen: tab.value == "1")) }
         }
-        return tabs
+        return tabs.min { $0.order < $1.order }
     }
 
     /// Asked for nothing but a move he needs one look: the picture, one short question to the model, the engine. No list of
