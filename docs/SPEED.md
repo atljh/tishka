@@ -96,6 +96,13 @@ Mac. Nor does the system ever fail to say whose process it is (680,000 questions
 back late there, and in the app later still (53). No press was lost with any of them, and none was read too early. A limit of
 5 ms or 1 would be faster yet, by 10 ms a press on an M5 Pro. He keeps 15: a refusal has to get back in that time.
 
+## 28 December 2026: the final code
+
+Run 52309912758, `xcode-27`. Pressing by name, on pages in Safari and Chrome and in apps that hang: all as it should be. A minute:
+a sentence of twelve 818, 841 and 431; a model's presses in one reply 721 and 644; its clicks at a place 614 and 485; a press a
+reply 161. The 431 has two gaps of 0.3 s in it (before "Gold" and "Brown") and was slower all along; the Mac reported a processor at its limit
+moments later, which may be why and is not shown to be. The README says 430 to 840, that one included.
+
 ## 28 December 2026: where the time of a click goes
 
 Run 52292013265, `xcode-27`, before the change below, with a line in the log at each stage (median of 24 clicks). The lines
