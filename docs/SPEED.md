@@ -13,6 +13,31 @@ last press of a run of twelve, so it leaves out how long the first one takes. A 
 compared on one and the same Mac, in turns: before, after, before, after (`before and after` in `live.yml` on `live-clicks`).
 The two tables of 28 December below are from before that rule, each column from another run.
 
+## 29 December 2026: does he need to think that much?
+
+`RealModelTests` with and without `TISHKA_TEST_LESS_THOUGHT=1`, on the user's Mac, for $0.95 in all. Times are medians.
+
+| | as it is | less thought |
+|---|---|---|
+| the chat, Haiku 5.5: first word, with thinking off | 0.97 s | 0.85 s |
+| the chat: whole reply | 1.31 s | 1.21 s |
+| the chat: right tool, 22 sentences five times | 106 of 110 | 97 of 110 |
+| the hands, Sonnet 5.6: first step, effort low in place of medium | 2.76 s | 2.07 s |
+| the hands: tasks done as they should be | 24 of 24 | 23 of 24 |
+| the hands: first steps with a plan | 10 of 24 | 1 of 24 |
+
+**The chat goes on thinking.** A tenth of a second is no price for three times the mistakes: "add a short thank-you note at the end of this
+text" was answered five times of five with "I can't see the text".
+
+**The first step of the hands stays at medium for now.** 0.7 s is worth having, but the plan nearly goes, and the four tasks of the test are
+short: two sums and two pages to fill in. Whether a long one still ends well without a plan is **not known**. The one that failed asked a question
+that nobody needed, and got a no. The two tasks that show the way are left out: they fail in both, and why was not looked into.
+
+The two variants of the chat ran in turns and not side by side, those of the hands (but for the first round) at the same time.
+
+**What it showed besides.** His hands spoke of themselves as "she" in 7 of 12 Russian answers, and once answered in Bulgarian. Now that their
+last word is the answer, their rules say who he is. After that: seven of seven in Russian and none as "she".
+
 ## 29 December 2026: fewer requests to the model
 
 From the user's own log, 24 to 29 December (macOS 27.3, Claude; many builds, much of it chess, so read it as a rough picture):
@@ -93,7 +118,7 @@ one before it, dropped or not (`aDroppedLookIsOverBeforeTheNextBegins`).
 
 **Not changed, because nothing here can tell whether it would do harm:** the wording that has him write a plan first, the effort of the
 first step, and the model. Claude's Haiku 5.5 costs a twentieth of Sonnet 5.6 and may well be quicker; whether it hits what it means
-to click is for `RealModelTests` to say, which now takes Claude's models too. It costs money and has not been run.
+to click is for `RealModelTests` to say, which now takes Claude's models too. It costs money and has not been run for that.
 
 ## 28 December 2026: why Skydive answers at once
 

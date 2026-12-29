@@ -11,6 +11,9 @@ import Testing
 //
 //     TISHKA_TEST_MODEL=claude-haiku-5-5 TISHKA_TEST_KEYS=<file> swift test --filter RealModel
 //
+// TISHKA_TEST_LESS_THOUGHT=1 asks Claude for less thinking than the app does, to compare the two; TISHKA_DEBUG=1 prints the times and
+// the tokens of each request.
+//
 // The screens and their lists are those of a real Mac, recorded; what a press does there is played here. What the model did is
 // printed. A small one will fail some of these: they are for choosing a model and a wording, not for CI.
 
@@ -22,7 +25,8 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
     init() throws {
         if let model, model.hasPrefix("claude-") {
             let keys = try #require(ProcessInfo.processInfo.environment["TISHKA_TEST_KEYS"], "a file with the key")
-            llm = ClaudeClient(keys: KeyStore(file: URL(fileURLWithPath: keys)), fast: model, strong: model)
+            let less = ProcessInfo.processInfo.environment["TISHKA_TEST_LESS_THOUGHT"] != nil
+            llm = ClaudeClient(keys: KeyStore(file: URL(fileURLWithPath: keys)), fast: model, strong: model, transport: less ? LessThought() : URLSessionWire.shared)
             return
         }
         let url = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL_URL"] ?? Settings().localURL
@@ -242,6 +246,17 @@ private struct Patient: WireTransport {
     func send(_ request: WireRequest) async throws -> WireResponse {
         var request = request
         if request.body != nil { request.timeout = 3600 }
+        return try await URLSessionWire.shared.send(request)
+    }
+}
+
+/// Haiku does not think at all, and the first step of the hands takes as little thought as the others.
+private struct LessThought: WireTransport {
+    func send(_ request: WireRequest) async throws -> WireResponse {
+        var request = request, body = try JSONValue.parse(String(decoding: request.body ?? Data(), as: UTF8.self))
+        if body["model"]?.string?.contains("haiku") == true { body["thinking"] = ["type": "disabled"] }
+        if body["output_config"]?["effort"]?.string == "medium" { body["output_config"] = ["effort": "low"] }
+        request.body = Data(body.serialized().utf8)
         return try await URLSessionWire.shared.send(request)
     }
 }

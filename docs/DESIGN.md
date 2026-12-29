@@ -524,7 +524,8 @@ them, those in the background included, by their names.
   local one. A plain question for a move at the chessboard is the exception, and so is one for where a
   control is that it calls by its kind («где кнопка экспорта», "show me where the sound settings are"): those go to his
   hands (below). When his hands are done with the one thing it asked of them, what they say last is the answer, however it had
-  put the task: it is not asked to say that once more, for they had the user's own words beside it and answer all of those. It
+  put the task: it is not asked to say that once more, for they had the user's own words beside it and answer all of those, in
+  their language and in the first person. It
   is asked where the words are a question, or speak of the coding agents or of what stands in `me.md`, unless it passed them on
   as they were said; and where it did not go well. What the user has said while they worked may have been meant for him and not for them: then it
   is asked after all, with their report and without tools. History: 20 turns, in memory only. The claims check runs for
