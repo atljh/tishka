@@ -73,7 +73,7 @@ private struct Scans {
         #expect(news == [web, over].map { IslandEvent(session: $0, sessionEnded: true) }, "he did not see how, so there is nothing to announce")
         news.forEach(rig.post)
         rig.handle(.hover(true))
-        #expect(Set(rig.snapshot.tiles.map(\.id)) == [apiSession, over, "s"])
+        #expect(Set(rig.island.sessions.tiles.map(\.id)) == [apiSession, over, "s"])
         #expect(scans.scan([(101, "Codex", api, 40)]) == [working(apiSession, newTurn: true)])
     }
 

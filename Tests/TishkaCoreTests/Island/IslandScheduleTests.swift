@@ -120,7 +120,7 @@ struct IslandScheduleTests {
     }
 
     private func check(_ snapshot: IslandSnapshot, _ location: SourceLocation = #_sourceLocation) {
-        #expect(snapshot.tiles.count <= 8, sourceLocation: location)
+        #expect(snapshot.tiles.count { $0.kind != .others } <= 8, sourceLocation: location)
         #expect(snapshot.revealed || snapshot.tiles.isEmpty, sourceLocation: location)
         #expect(Set(snapshot.tiles.map(\.id)).count == snapshot.tiles.count, sourceLocation: location)
         #expect(snapshot.tiles.allSatisfy { !$0.title.isEmpty && !$0.status.isEmpty && $0.title.count <= 60 }, sourceLocation: location)
@@ -190,7 +190,7 @@ struct IslandScheduleTests {
         case 21..<31:
             let (flag, id) = (dice.chance(2), dice.pick(ids))
             let actions: [IslandAction] = [
-                .hover(true), .hover(false), .hover(flag), .tapBar, .openTile(id), .dismissTile(id),
+                .hover(true), .hover(false), .hover(flag), .tapBar, .openTile(id), .dismissTile(id), .openTile(SessionID.others),
                 .openQuestion, .answer(true), .answer(false), .stopWork, .sendChat("What's next?"), .typing(true), .typing(false),
                 .stopReply, .talk, .closeChat, .stopHandsFree, .menu,
             ]

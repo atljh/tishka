@@ -218,12 +218,18 @@ beside him but the microphone's dot while it is open: how many sessions there ar
   arrived, even if it is still there]**. `reveal(for:)` shows for that long without the pointer. While revealed
   the snapshot is refreshed when a minute counter would change, not every second.
 - Tiles: live sessions and cards, ranked as the reference (waiting 0; meeting starting within 2 min 0.5; failure
-  badge 1; PR badge 2; working 3; later meeting 4; done, idle, failed 5; music 5.5; focus 6), at most 8. Within a rank
+  badge 1; PR badge 2; working 3; later meeting 4; done, idle, failed 5; music 5.5; focus 6), at most 8 (the row of the others, unfolded, comes on top). Within a rank
   the latest to begin its turn, or to come to rest, is first **[ours: the reference goes by the last event, so rows
   trade places with every tool]**. Whose card is open above, a question or what his hands are doing, has no row and is not
   counted: the same words would stand there twice **[ours]**. `openTile`: a session is marked seen and focused (a PR tile
   opens the PR); a meeting opens its link; music toggles play; "Held back" shows what was held, then goes. `dismissTile`
   removes a session (it returns with its next event) or hides a card until it changes.
+- **[ours]** Only a session that has something for the user keeps a row of its own whatever happens: it waits, its tests or
+  build failed, its pull request is ready, or it stopped and nobody has looked (2.5). Two or more of the others, at work or
+  at rest, his own last task among them, share one row at the place of those at work (`SessionID.others`): "1 working ·
+  4 finished · 1 at rest". A click unfolds them right below it, another folds them, and so does the end of the reveal. One
+  alone is not folded: that would save nothing. Cards are no sessions and stay. The summary leaves out whoever this row
+  counts, and minutes that are folded away ask for no refresh. The menu does not fold them.
 - `tapBar` **[ours]** opens the chat with its text field (the reference starts recording at once); again, the chevron, or
   Esc, closes it. Until then it stays, as in Skydive **[ours]**: when there is nothing more to read, only the empty field is
   left, and that is no open card, so lines, nudges and what the sessions say show as if it were not there. While he points
@@ -302,6 +308,7 @@ this order, each present only when its data is:
 5. Tiles: one row each, 44 pt: mark (project dot or icon), title (13, semibold, one line) over the activity or
    subtitle (grey 11, one line), status at the right in its tint, × on hover. Emphasised rows get a tinted hairline.
    Above the first row, the summary in small grey capitals.
+   The row of the folded sessions has a chevron for a mark (right: folded, down: unfolded) and "Show" or "Hide" for a status.
 6. Hint: one grey line of key caps, only for features that are switched on and allowed.
 
 **Tokens.** Background `#000`. Text white at 100 / 60 / 35 %. Accent `#0a84ff`, working `#64d2ff`, listening

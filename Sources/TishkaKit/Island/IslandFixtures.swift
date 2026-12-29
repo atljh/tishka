@@ -69,6 +69,11 @@ public enum IslandFixtures {
         let paused = Tile(id: "music", kind: .music, mark: .icon(.pause), tint: .neutral, title: "Midnight City",
                           status: t("Paused", "Пауза"), activity: "M83")
 
+        func others(_ title: String, unfolded: Bool = false) -> Tile {
+            Tile(id: SessionID.others, kind: .others, mark: .icon(unfolded ? .unfolded : .folded), tint: .neutral, title: title,
+                 status: unfolded ? t("Hide", "Скрыть") : t("Show", "Показать"), dismissible: false)
+        }
+
         let confirmText = t("Send “On my way, see you at 6!” to Jev in Messages?", "Отправить «Уже еду, буду к шести!» Жене в Сообщениях?")
         let reply = t("Your next meeting is the design review at 3. Want me to start a focus block until then?",
                       "Следующая встреча: обзор дизайна в 15:00. Включить фокус до неё?")
@@ -214,18 +219,41 @@ public enum IslandFixtures {
                 $0.revealed = true; $0.tiles = [working]; $0.summary = t("1 working", "1 работает")
             },
             make("tiles-4", mood: .needsYou, hover: "tishka") {
-                $0.revealed = true; $0.tiles = [waiting, tests, working, done]
+                $0.revealed = true; $0.tiles = [waiting, tests, working, meeting]
                 $0.summary = t("2 working · 1 needs you", "2 работают · 1 ждёт вас")
                 $0.line = StatusLine(kind: .lasting, icon: .exclamation, tint: .attention, text: t("Needs you · api", "Ждёт вас · api"))
                 $0.waitingCount = 1
             },
             make("tiles-8", mood: .needsYou) {
-                $0.revealed = true; $0.tiles = [approval, waiting, tests, build, pr, working, codex, stopped]
-                $0.summary = t("3 working · 2 need you", "3 работают · 2 ждут вас")
+                $0.revealed = true; $0.tiles = [approval, waiting, tests, build, pr, stopped, others(t("2 working", "2 работают")), meeting]
+                $0.summary = t("2 need you · 1 finished", "2 ждут вас · 1 завершена")
                 $0.waitingCount = 2
             },
+            make("tiles-folded", mood: .needsYou) {
+                $0.revealed = true; $0.tiles = [waiting, others(t("2 working · 1 finished", "2 работают · 1 завершена"))]
+                $0.summary = t("1 needs you", "1 ждёт вас")
+                $0.waitingCount = 1
+            },
+            make("tiles-unfolded", mood: .needsYou, hover: SessionID.others) {
+                $0.revealed = true
+                $0.tiles = [waiting, others(t("2 working · 1 finished", "2 работают · 1 завершена"), unfolded: true), working, codex, done]
+                $0.summary = t("1 needs you", "1 ждёт вас")
+                $0.waitingCount = 1
+            },
+            make("tiles-most", mood: .needsYou) {
+                var second = waiting, more = [working, codex, idle, done, working, done]
+                second.id = "second"
+                for index in more.indices { more[index].id = "more\(index)" }
+                $0.revealed = true
+                $0.tiles = [waiting, second, others(t("3 working · 2 finished · 1 at rest", "3 работают · 2 завершены · 1 в покое"), unfolded: true)] + more
+                $0.summary = t("2 need you", "2 ждут вас")
+                $0.waitingCount = 2
+            },
+            make("tiles-only-others", mood: .working) {
+                $0.revealed = true; $0.tiles = [others(t("2 working", "2 работают"))]
+            },
             make("tiles-cards", hover: "music") {
-                $0.revealed = true; $0.tiles = [meeting, task, done, music, focus]; $0.handsFree = true; $0.mic = true
+                $0.revealed = true; $0.tiles = [meeting, task, music, focus]; $0.handsFree = true; $0.mic = true
                 $0.summary = t("All quiet", "Всё тихо")
                 $0.line = StatusLine(kind: .lasting, icon: .clock, tint: .meeting, text: t("Design review", "Обзор дизайна"), meta: t("in 5m", "через 5 мин"))
             },

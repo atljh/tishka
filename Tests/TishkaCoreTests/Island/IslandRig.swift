@@ -69,6 +69,8 @@ final class IslandRig {
 
     func post(_ event: IslandEvent) { island.post(event); note() }
     func handle(_ action: IslandAction) { island.handle(action); note() }
+    /// The pointer comes, and the sessions that want nothing are unfolded.
+    func unfold() { handle(.hover(true)); handle(.openTile(SessionID.others)) }
     /// Anything else done to the island.
     func act(_ body: (Island) -> Void) { body(island); note() }
 

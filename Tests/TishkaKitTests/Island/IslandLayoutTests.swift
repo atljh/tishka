@@ -390,7 +390,7 @@ private final class Clock { var now = Date(timeIntervalSinceReferenceDate: 820_0
         #expect(english.map(\.name) == russian.map(\.name))
         #expect(Set(english.map(\.name)).count == english.count)
         let kinds = Set(english.flatMap { $0.snapshot.tiles.map(\.kind) })
-        #expect(kinds.count == 14, "a tile kind has no fixture: \(kinds.count) of 14")
+        #expect(kinds.count == 15, "a tile kind has no fixture: \(kinds.count) of 15")
         #expect(Set(english.map(\.snapshot.mood)).isSuperset(of: [.idle, .listening, .working, .needsYou, .done, .sleep]))
         #expect(Set(english.flatMap { $0.snapshot.tiles.isEmpty ? [] : [$0.snapshot.tiles.count] }).isSuperset(of: [1, 4, 8]))
         for name in ["rest", "rest-working", "message", "asleep", "question-folded", "question", "confirm", "setup", "work",

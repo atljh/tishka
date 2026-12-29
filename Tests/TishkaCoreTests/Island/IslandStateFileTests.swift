@@ -53,8 +53,7 @@ struct IslandStateFileTests {
             #expect(!text.contains("waiting"), "a session that waits is saved as done")
 
             let second = IslandRig(stateFile: file, after: 60)
-            second.handle(.hover(true))
-            #expect(second.snapshot.tiles == [
+            #expect(second.island.sessions.tiles == [
                 Tile(id: "web", kind: .pr, mark: .icon(.pullRequest), tint: .done, title: "web", status: "PR #42 ready"),
                 Tile(id: "api", kind: .working, mark: .dot(hue: 335), tint: .working, title: "Fix login", subtitle: "api", status: "Working · 1m"),
                 Tile(id: "ask", kind: .done, mark: .dot(hue: Island.Text.hue("ask")), tint: .done, title: "ask", status: "Done"),
@@ -280,13 +279,13 @@ struct IslandStateFileTests {
 
             let rig = IslandRig(stateFile: file, after: 60)
             rig.handle(.hover(true))
-            #expect(rig.snapshot.tiles.map(\.id).sorted() == ["big", "future", "ok"], "no session twice, and no hands from a file")
+            #expect(rig.island.sessions.tiles.map(\.id).sorted() == ["big", "future", "ok"], "no session twice, and no hands from a file")
             let big = rig.snapshot.tiles.first { $0.id == "big" }
             #expect(big?.kind == .pr, "a waiting session comes back as done, with its badge")
             #expect(big?.title.count == 60)
             #expect(big?.subtitle?.count == 60)
             #expect(big?.status.count == 80)
-            #expect(rig.snapshot.summary == "2 finished", "the one from the future has been seen")
+            #expect(rig.island.sessions.summary == "2 finished", "the one from the future has been seen")
 
             rig.to(700)
             #expect(Set(rig.snapshot.tiles.map(\.id)) == ["ok", "big"], "a record dated in the future counts from now, not for ever")
