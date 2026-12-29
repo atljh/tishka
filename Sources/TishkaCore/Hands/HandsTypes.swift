@@ -68,7 +68,7 @@ public enum HandsLimits {
     public static let addedCharacters = 1000
     /// How long he waits for the answer to a move at chess before a model looks at the board, how often he looks himself, and
     /// how many moves he makes at the most.
-    static let answerToMove: TimeInterval = 5, boardPoll: TimeInterval = 0.1, chessMoves = 100
+    static let answerToMove: TimeInterval = 5, answerToPuzzle: TimeInterval = 2.5, boardComes: TimeInterval = 1.5, nextPuzzleComes: TimeInterval = 3, boardPoll: TimeInterval = 0.1, chessMoves = 100
     /// With fewer elements than this the list is not enough to work from: the step gets a screenshot.
     public static let fewElements = 5
     public static let typedCharacters = 4000
@@ -165,6 +165,23 @@ public struct HandsElement: Sendable, Equatable {
     var label: String? { name ?? (role == "AXStaticText" || isField ? value : nil) }
     /// What somebody who sees it can call it. A pop-up button without a name shows what is chosen.
     var caption: String? { name ?? (role == "AXStaticText" || role == "AXPopUpButton" ? value : nil) }
+}
+
+/// The page in the front window of a browser, as the browser tells it.
+public struct HandsPage: Sendable, Equatable {
+    public struct Part: Sendable, Equatable {
+        /// What the page itself calls it, for its own use.
+        public var classes: [String], text: String?
+        /// In pt.
+        public var frame: CGRect
+        public init(classes: [String] = [], text: String? = nil, frame: CGRect) { self.classes = classes; self.text = text; self.frame = frame }
+    }
+    /// The host and the path, and nothing behind them.
+    public var address: String
+    /// What of the page can be on the display, in pt: a part lies where it lies, scrolled out of sight or not.
+    public var sight: CGRect
+    public var parts: [Part]
+    public init(address: String, sight: CGRect, parts: [Part]) { self.address = address; self.sight = sight; self.parts = parts }
 }
 
 /// Which elements of an app he wants to know.

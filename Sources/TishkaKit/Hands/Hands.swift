@@ -21,7 +21,7 @@ import TishkaCore
         engine = HandsEngine(llm: llm, desktop: MacDesktop(input: input, willAct: willAct, stepAside: stepAside, isWriting: isWriting, onPointing: { island.setPointing($0) }),
                              mac: MacCommands(input: input),
                              work: { island.setWork($0) }, post: { island.post($0) })
-        engine.chessEngine = ChessEngine.answer
+        engine.chessEngine = { try await ChessEngine.answer($0) }
         // A locked or dark screen, sleep, another user: nobody is there to see what he does, or to answer him.
         presence.start { [weak engine] why, away in engine?.absence(why, away) }
     }
@@ -46,6 +46,7 @@ import TishkaCore
     }
 
     public func opens(_ text: String) async -> Bool { await engine.opens(text) }
+    public func chess(_ text: String) async -> Bool? { await engine.chess(text) }
 
     public func run(task: String, asked: String, before: String = "") async -> HandsOutcome {
         await engine.run(task: task, asked: asked, before: before)

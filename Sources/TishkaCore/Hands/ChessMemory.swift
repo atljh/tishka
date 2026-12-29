@@ -43,6 +43,12 @@ struct ChessMemory {
         }
     }
 
+    /// The same, where the page tells the position: nothing has to be known by its looks.
+    init(_ board: ChessBoard, app: HandsApp, title: String, at time: Date) {
+        (self.app, self.title, self.board, seen) = (app, title, board, time)
+        position = ChessMoves(men: board.men, isWhite: board.isWhite, castling: board.castling)
+    }
+
     /// The board as `picture` shows it. nil: somebody has to read it.
     mutating func read(_ picture: [UInt8], app: HandsApp?, title: String?, at time: Date) -> ChessBoard? {
         let now = follow(picture)
@@ -60,6 +66,16 @@ struct ChessMemory {
     /// The same game, further on.
     mutating func advance(to position: ChessMoves, at time: Date) { (self.position, seen) = (position, time) }
 
+    /// What the board looks like now.
+    enum Look: Equatable { case picture([UInt8]), men([Character?]) }
+
+    func follow(_ look: Look) -> (position: ChessMoves, plies: Int)? {
+        switch look {
+        case .picture(let picture): follow(picture)
+        case .men(let men): position.reaching(men)
+        }
+    }
+
     /// Where the game has got to, if it is still the same.
     func follow(_ picture: [UInt8]) -> (position: ChessMoves, plies: Int)? {
         guard let cells = Self.cells(picture) else { return nil }
@@ -71,9 +87,10 @@ struct ChessMemory {
         return position.reaching(men)
     }
 
+    static let start: [Character?] = Array("rnbqkbnrpppppppp") + Array(repeating: nil, count: 32) + Array("PPPPPPPPRNBQKBNR")
     /// Any new game looks like this, also one against a person.
     static func isEarly(_ men: [Character?]) -> Bool {
-        zip(men, Array("rnbqkbnrpppppppp") + Array(repeating: nil, count: 32) + Array("PPPPPPPPRNBQKBNR")).count(where: { $0 != nil && $0 == $1 }) >= 26
+        zip(men, start).count(where: { $0 != nil && $0 == $1 }) >= 26
     }
 
     // MARK: - Pictures

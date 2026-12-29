@@ -144,8 +144,8 @@ public final class Brain: ChatPort {
             memory.remember(user: turn.user, words: words, said: reply.said.isEmpty ? unsaid : reply.said, lines: turn.lines)
         }
         do {
-            if let hands, !tools.isEmpty, abilities.provider != .local, case let chess = ChessRequest(words, sure: true),
-               case let shows = chess == .show || chess == nil && InstantCommand.isForShowing(words, me: files.me), shows || chess != nil ? true : await isForHands(words, me: files.me, hands) {
+            if let hands, !tools.isEmpty, abilities.provider != .local, case let sure = ChessRequest(words, sure: true).map({ $0 == .show }), case let chess = sure == nil ? await hands.chess(words) : sure,
+               case let shows = chess == true || chess == nil && InstantCommand.isForShowing(words, me: files.me), shows || chess != nil ? true : await isForHands(words, me: files.me, hands) {
                 if let next = try await straight(to: hands, shows: shows, turn, llm, reply) { await answer(next, reply) }
                 return
             }

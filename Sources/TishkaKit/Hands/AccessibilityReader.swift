@@ -96,6 +96,36 @@ final class AccessibilityReader: @unchecked Sendable {
         }
     }
 
+    /// The page in the front window of a browser. nil: it is none, or shows none, or does not answer.
+    func page(of app: HandsApp, display: CGRect) async -> HandsPage? {
+        await onQueue {
+            guard Self.browser(app.pid) != nil else { return nil }
+            let element = Self.app(app.pid)
+            _ = Self.copy(element, kAXRoleAttribute)   // see `wake`
+            guard let window = Self.element(Self.copy(element, kAXFocusedWindowAttribute) ?? Self.copy(element, kAXMainWindowAttribute)) else { return nil }
+            var silent = false, page: HandsPage?, stack = [window], read = 0
+            let place = Self.values(window, Self.windowAttributes, silent: &silent), sight = Self.frame(place[1], place[2]).flatMap { AccessibilityWalk.visible($0, on: display) }
+            guard let sight else { return nil }
+            while let node = stack.popLast(), !silent, read < 4000 {
+                read += 1
+                let values = Self.values(node, Self.pageAttributes, silent: &silent), children = values[7] as? [AXUIElement] ?? []
+                if values[0] as? String == "AXWebArea" {
+                    guard page == nil else { continue }   // a frame inside of it: an advertisement, mostly
+                    guard let url = values[8] as? URL, let host = url.host() else { return nil }
+                    (page, stack) = (HandsPage(address: (host + url.path()).lowercased(), sight: sight, parts: []), [])
+                } else if page != nil, let frame = Self.frame(values[5], values[6]) {
+                    let text = values[1...3].lazy.compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+                    let classes = values[4] as? [String] ?? []
+                    if text != nil || !classes.isEmpty || !children.isEmpty { page?.parts.append(HandsPage.Part(classes: classes, text: text.map { String($0.prefix(80)) }, frame: frame)) }
+                }
+                stack += children.reversed()
+            }
+            return silent || !stack.isEmpty ? nil : page   // of half a page nobody knows what is missing
+        }
+    }
+    private static let pageAttributes = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute, "AXDOMClassList", kAXPositionAttribute,
+                                         kAXSizeAttribute, kAXChildrenAttribute, kAXURLAttribute] as CFArray
+
     /// What is made of pages says nothing of them until it is asked, each in its own way.
     /// - Parameter fully: for a model, which has to know what is ticked as well.
     private func wake(_ pid: pid_t, _ element: AXUIElement, chrome: Bool, fully: Bool) {

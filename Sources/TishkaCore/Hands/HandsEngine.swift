@@ -80,6 +80,21 @@ import CoreGraphics
         return await resolve(first, byName: true) != nil
     }
 
+    /// Whether it asks for a move at the chessboard that is in front of them, in whatever words: to be shown (true) or made.
+    /// There "next move?" and "solve it" can mean nothing else.
+    public func chess(_ text: String) async -> Bool? {
+        guard run == nil else { return nil }   // the numbers of a task's list are not to change under it
+        guard let request = ChessRequest(text) ?? ChessRequest(atBoard: text) else {
+            if ChessRequest.isAbout(text) { Log.info("hands: chess: the chat gets it: more than a move is asked for") }
+            return nil
+        }
+        guard let front = desktop.frontApp(), await isAtBoard(front) else {
+            Log.info("hands: chess: the chat gets it: no tab with a board is in front")
+            return nil
+        }
+        return request == .show
+    }
+
     /// Do something on the Mac, step by step, with a model that sees the screen. Never throws:
     /// whatever happens comes back as the outcome, and the island has been told already.
     /// - Parameters:
@@ -432,9 +447,11 @@ import CoreGraphics
     /// The title of the window with the chessboard he looks at; and the board, once an engine has found a move there.
     var title: String?, played: ChessBoard?
     /// He brings the tab with the board forward: the one press there is while he shows.
-    var fetches = false
+    var fetches = false, fetched = false
     /// He knew that board, and no model has read it.
     var recalled = false
+    /// The page itself has told the position, and tells what becomes of a move.
+    var paged: ChessPage?
     /// Whether the user's own words ask for more than one move at chess. nil: they leave it to the model.
     var goesOn: Bool?
     /// The last word on the task, once the model has called it done.

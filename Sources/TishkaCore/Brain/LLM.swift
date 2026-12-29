@@ -205,6 +205,8 @@ public struct HandsReply: Sendable, Equatable {
     func instant(_ text: String) async -> HandsReply?
     /// Whether it begins with something that he can open here ("open Notes and write a list"), so that it is for his hands.
     func opens(_ text: String) async -> Bool
+    /// Whether it asks for a move at the chessboard in front of them: to be shown (true) or made. nil: neither.
+    func chess(_ text: String) async -> Bool?
     /// Do something on the Mac. Reports progress to the island itself, asks before anything
     /// consequential, never throws.
     /// - Parameters:
@@ -219,6 +221,10 @@ public struct HandsReply: Sendable, Equatable {
     /// The screen right now, as a JPEG at most 1024 px on its long edge. Without the permission it is asked for, and the error says so.
     func screenshot() async throws -> Data
     func stop()
+}
+
+public extension HandsPort {
+    func chess(_ text: String) async -> Bool? { nil }
 }
 
 /// The conversation with Tishka, as the voice and the island see it.

@@ -77,6 +77,7 @@ import Testing
     private let chrome = HandsApp(name: "Google Chrome", bundleID: "com.google.Chrome", pid: 12), settings = HandsApp(name: "System Settings", bundleID: "com.apple.systempreferences", pid: 13)
     private func tabs(_ titles: [String], chosen: Int, others: [HandsElement] = []) {
         rig.desktop.running = [settings, chrome]
+        rig.desktop.web = { HandsPage(address: "www.chess.com/analysis", sight: CGRect(x: 0, y: 0, width: 2000, height: 1152), parts: []) }   // whoever that is against
         let all = titles.enumerated().map { HandsElement(id: $0.offset + 1, role: "AXRadioButton", subrole: "AXTabButton", name: $0.element, value: $0.offset == chosen ? "1" : "0",
                                                          frame: CGRect(x: 200 * $0.offset, y: 40, width: 190, height: 30)) } + others
         rig.show(all, app: chrome.name)

@@ -126,6 +126,7 @@ import UniformTypeIdentifiers
         return await Self.settles(NSWindow.didResignKeyNotification, from: .default, within: 0.5) { NSApplication.shared.keyWindow == nil }
     }
 
+    func page(of app: HandsApp) async -> HandsPage? { await reader.page(of: app, display: CGDisplayBounds(CGMainDisplayID())) }
     func isBrowser(_ app: HandsApp) async -> Bool { await offMain { AccessibilityReader.browser(app.pid) != nil } }
     func runningApps() -> [HandsApp] {
         NSWorkspace.shared.runningApplications

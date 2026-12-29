@@ -28,6 +28,8 @@ public struct HandsShot: Sendable, Equatable {
     func activate(_ app: HandsApp) async -> Bool
     /// Its windows and what is in them. Element ids are valid until the next call.
     func elements(of app: HandsApp, _ look: HandsLook) async -> HandsScreen
+    /// The page in its front window, if it is a browser. The numbers of the last list stay good.
+    func page(of app: HandsApp) async -> HandsPage?
     /// Where element #n of the last list is now, in pt; nil when it is gone.
     func frame(of element: Int) async -> CGRect?
     /// Where a click (pt) does what a press of element #n would, if it knows no press. nil: it knows one. Throws `HandsError`
