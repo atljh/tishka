@@ -31,7 +31,7 @@ enum ChessRequest: Equatable {
         let orders = said.isDisjoint(with: Self.wonders)
         // «Сыграй партию» is the whole of it, and «сыграй ход в партии» one move.
         let whole = !move && !said.isDisjoint(with: ["сыграй", "сыграйте", "play"]) && !said.isDisjoint(with: ["партию", "игру", "game"])
-        if !said.isDisjoint(with: Self.toTheEnd) || orders && whole || orders && (!said.isDisjoint(with: ["solve", "finish"]) || said.isSuperset(of: ["play", "until"])) { self = .playOn }
+        if !said.isDisjoint(with: Self.toTheEnd) || orders && (whole || !said.isDisjoint(with: ["solve", "finish"]) || said.isSuperset(of: ["play", "until"])) { self = .playOn }
         else if !said.isDisjoint(with: Self.once) || move && (!said.isDisjoint(with: ["сделай", "делай"]) || orders && !said.isDisjoint(with: ["make", "play"])) { self = .play }
         else if (move || !said.isDisjoint(with: Self.does)) && !said.isDisjoint(with: Self.asks) || !said.isDisjoint(with: Self.hint) { self = .show }
         else { return nil }

@@ -202,12 +202,12 @@ import Testing
         #expect(outcome.notes.last?.contains("cheating") == true && rig.llm.requests.count == 1, "that is the last word")
     }
 
-    /// The same in the middle of a longer task.
-    @Test func norInATask() async {
+    /// The same in the middle of a longer task, and asked for the whole game.
+    @Test(arguments: ["open the game with Ann and win it", "сыграй за меня партию для теста"]) func norInATask(said: String) async {
         plays("move e2e4")
         rig.show(squares)
         rig.llm.then(.calls(call(opponent: "person")))
-        let outcome = await rig.engine.run(task: "open the game with Ann and win it")
+        let outcome = await rig.engine.run(task: said, asked: said)
         #expect(asked.pieces.isEmpty && rig.desktop.inputs.isEmpty && outcome.notes.last?.contains("cheating") == true && rig.llm.requests.count == 1)
     }
 
