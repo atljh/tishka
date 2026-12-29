@@ -247,6 +247,22 @@ import Testing
         #expect(rig.llm.requests.count == 1, "only once nothing answers any more")
     }
 
+    /// What he cannot read may be the answer, and then nobody is thinking: a model looks soon.
+    @Test func forABoardHeCannotReadHeDoesNotWait() async {
+        let bots = "www.chess.com/play/computer", clock = LeapingClock(), rig = rig([], moves: ["move a1a2"], tab: "Play Chess Online Against the Computer - Chess.com", clock: clock)
+        var moved: Date?
+        rig.desktop.web = { [desktop = rig.desktop] in
+            if desktop.inputs.count < 2 { return Self.chessCom("r5k1/5ppp/8/8/8/8/5PPP/R5K1", last: ["b8", "a8"], at: bots) }
+            if moved == nil { moved = clock.now }
+            // His own move, and a second later a board that no move leads to.
+            return clock.now.timeIntervalSince(moved!) < 1 ? Self.chessCom("r5k1/5ppp/8/8/8/8/R4PPP/6K1", last: ["a1", "a2"], at: bots) : Self.chessCom("6k1/8/8/8/8/8/R4PPP/6K1", at: bots)
+        }
+        rig.llm.then(.says("Another game."))
+        _ = await rig.engine.run(task: "доиграй до конца", asked: "доиграй до конца")
+        #expect(rig.llm.requests.count == 1 && clock.now.timeIntervalSince(moved!) < 10)
+        #expect(rig.llm.text(1).contains("could not be read"))
+    }
+
     /// Taken in passing: a man goes from a square that nobody has moved to.
     @Test func aPawnTakenInPassingIsFollowed() async {
         for said in ["сделай ход", "реши"] {
