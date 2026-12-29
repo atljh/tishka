@@ -75,7 +75,8 @@ public struct ChessBoard: Sendable, Equatable {
 
     /// What an engine that speaks xboard's language is told. Without `force` it plays the side it had before; `easy`: it does
     /// not go on thinking afterwards. With twenty seconds left for the whole game it takes half a second for a move.
-    var script: String { "xboard\nnew\nforce\neasy\nlevel 0 1 0\ntime 2000\nsetboard \(fen)\ngo\n" }
+    var script: String { script(seconds: 20) }
+    func script(seconds: Int) -> String { "xboard\nnew\nforce\neasy\nlevel 0 1 0\ntime \(seconds * 100)\nsetboard \(fen)\ngo\n" }
 
     /// Whether a line that the engine prints is its answer: a move, or how the game has ended.
     public static func isAnswer(_ line: String) -> Bool { line.hasPrefix("move ") || ["1-0", "0-1", "1/2-1/2"].contains { line.hasPrefix($0) } }

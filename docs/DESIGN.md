@@ -784,7 +784,7 @@ them, those in the background included, by their names.
   position once more, a side that the user names or one man he cannot tell, and the model reads it again. After a move of his own he sees in the same
   way that it was made. Asked for more than one («ходи сам дальше», "solve this puzzle"; the model says so with `go_on`) he
   waits for the answer on the board, up to five seconds (half of that for a puzzle on a page he can read, and twenty for a
-  computer once his own move is there), and makes the next move, with no model in between. Each of them
+  computer while nothing but his own move is there), and makes the next move, with no model in between. Each of them
   goes through the gate and waits for the user's hands like the first. He stops at the end of the game, when a move is
   not taken, which he never makes twice, and at the user's word, and a task's five minutes begin anew with each answer; where no answer comes that he can read, a model looks
   whether it is finished. He does not begin the next puzzle by himself. What does not work out like that goes on as a task, and so does a move he has made and cannot see.

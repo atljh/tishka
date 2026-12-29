@@ -285,7 +285,8 @@ extension HandsEngine {
         case back
         /// The page says that the puzzle is done.
         case solved
-        case silence
+        /// - Parameter why: fixed words, for the log.
+        case silence(why: String)
     }
 
     /// The puzzle or the game to its end. He sees the answers himself, and no model is asked between two moves. Each move goes
@@ -316,7 +317,7 @@ extension HandsEngine {
             case .solved:
                 run.result = tr("Solved: \(move.text).", "Задача решена: \(move.text).")
                 return end("the puzzle is solved")
-            case .silence: return end("nothing has answered the last one that could be read: look whether it is finished")
+            case .silence(let why): return end("\(why): look whether it is finished")
             }
             memory.advance(to: position, at: clock.now)
             chessMemory = memory
@@ -331,7 +332,7 @@ extension HandsEngine {
                 run.acts = desktop.user.acts
                 guard run.app?.isSame(as: memory.app) == true, let picture = await look(first.area, run), memory.follow(picture)?.plies == 0,
                       let chessEngine else { return end("then the board was another one: look again") }
-                let looked = clock.now, found = await lasting(run, hands: true) { [script = board.script] in try await chessEngine(script) }
+                let looked = clock.now, found = await lasting(run, hands: true) { [script = board.script(seconds: board.opponent == .computer ? 10 : 20)] in try await chessEngine(script) }   // in a game there is a next move
                 thought += milliseconds(since: looked)
                 guard case .success(let line) = found else {
                     try checkpoint(run)
@@ -360,7 +361,12 @@ extension HandsEngine {
     private func answer(_ memory: ChessMemory, _ board: ChessBoard, _ run: HandsRun) async throws -> Answer {
         // A puzzle answers at once, and a computer that thinks takes its time.
         let patience = run.paged?.opponent == .nobody ? HandsLimits.answerToPuzzle : HandsLimits.answerToMove
-        var end = clock.now.addingTimeInterval(patience), isThere = false, last: ChessMemory.Look?
+        var end = clock.now.addingTimeInterval(patience), isThere = false, isRead = true, last: ChessMemory.Look?
+        // Only while nothing but his own move is there somebody may be thinking. What he cannot read may be the answer; or it passes.
+        func unread() {
+            if isThere, isRead { end = min(end, clock.now.addingTimeInterval(patience)) }
+            isRead = false
+        }
         while clock.now < end, run.added.count == run.known {
             try checkpoint(run)
             // A man on his way, or a tick that the page puts on a square, is on no board that he knows: that passes.
@@ -370,16 +376,20 @@ extension HandsEngine {
                 last = picture
                 switch memory.follow(picture) {
                 case (let now, 2)?: return .move(now)
-                case (let now, 1)? where !isThere:
-                    (isThere, end) = (true, clock.now.addingTimeInterval(board.opponent == .computer ? HandsLimits.answerOfComputer : patience))
+                case (let now, 1)?:
+                    (isThere, isRead, end) = (true, true, clock.now.addingTimeInterval(board.opponent == .computer ? HandsLimits.answerOfComputer : patience))
                     if let ending = now.ending { return .none(draw: ending == .draw) }
                 case (_, 0)? where isThere: return .back
-                default: break
+                case nil: unread()
+                default: isRead = true
                 }
+            } else if picture == nil {
+                last = nil
+                unread()
             }
             try await pause(HandsLimits.boardPoll)
         }
-        return .silence
+        return .silence(why: !isRead ? "then there was a board that could not be read" : isThere ? "no answer has come to the last one" : "the last one did not show")
     }
 
     /// Two presses, each through the gate like any other: on the man, and on where it goes. A third says what a pawn becomes.
