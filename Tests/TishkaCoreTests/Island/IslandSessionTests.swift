@@ -63,13 +63,13 @@ struct IslandSessionTests {
     /// What the pointer is on its way to must not step aside for the next tool of another session.
     @Test func thoseAtWorkKeepTheirPlaces() {
         let rig = IslandRig()
-        rig.handle(.hover(true))
+        rig.unfold()
         for id in ["api", "web", "docs"] { rig.post(.session(id, .working, newTurn: true)); rig.pass(1) }
-        #expect(rig.snapshot.tiles.map(\.id) == ["docs", "web", "api"], "the newest turn first")
+        #expect(rig.snapshot.tiles.map(\.id) == ["others", "docs", "web", "api"], "the newest turn first")
         rig.post(.session("api", .working, "running npm test"))
-        #expect(rig.snapshot.tiles.map(\.id) == ["docs", "web", "api"])
+        #expect(rig.snapshot.tiles.map(\.id) == ["others", "docs", "web", "api"])
         rig.post(.session("api", .working, newTurn: true))
-        #expect(rig.snapshot.tiles.map(\.id) == ["api", "docs", "web"])
+        #expect(rig.snapshot.tiles.map(\.id) == ["others", "api", "docs", "web"])
     }
 
     /// A build that takes more than half an hour, or a Mac that slept: silence is nothing the session said.
@@ -238,8 +238,7 @@ struct IslandSessionTests {
         rig.post(.session("api", .idle))
         rig.post(.session("web", .idle))
         #expect(rig.snapshot.summary == "1 finished", "done and not yet seen is still news")
-        rig.handle(.hover(true))
-        #expect(rig.snapshot.tiles.map(\.status) == ["Idle", "Done · not seen"])
+        #expect(rig.island.sessions.tiles.map(\.status) == ["Idle", "Done · not seen"])
     }
 
     @Test func switchedOffCodingSessionsAreNowhereAndTheirEventsAreIgnored() {
@@ -265,8 +264,9 @@ struct IslandSessionTests {
         #expect(rig.snapshot.line?.text == "Drink some water", "the Mac's own nudges still show")
 
         rig.act { $0.showSessions = true }
-        #expect(rig.snapshot.tiles.map(\.id) == ["hands", "web", "api"])
-        #expect(rig.snapshot.tiles.map(\.status) == ["Working", "Done · not seen", "Idle"],
+        #expect(rig.snapshot.tiles.map(\.title) == ["1 working · 1 finished · 1 at rest"])
+        #expect(rig.island.sessions.tiles.map(\.id) == ["hands", "web", "api"])
+        #expect(rig.island.sessions.tiles.map(\.status) == ["Working", "Done · not seen", "Idle"],
                 "what is finished stays so; of the one at work nobody knows, least of all that it is still at it")
         #expect(!rig.island.anySessionWorking)
         #expect(rig.snapshot.question == nil)

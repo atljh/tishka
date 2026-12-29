@@ -43,9 +43,9 @@ import Testing
         let rig = IslandRig()
         rig.post(.session("api", .working))
         rig.post(.session("web", .working))
-        rig.handle(.hover(true))
+        rig.unfold()
         rig.pass(1)
-        let plain = picture(rig), id = try #require(rig.snapshot.tiles.first?.id)
+        let plain = picture(rig), id = "web"
         let row = try #require(plain.spots.first { $0.target == .tile(id) }?.box)
         #expect(plain.target(at: middle(row)) == .tile(id))
         #expect(!plain.spots.contains { $0.target == .dismiss(id) }, "nothing to press by mistake")
@@ -53,12 +53,16 @@ import Testing
         let pointed = picture(rig, .tile(id)), cross = try #require(pointed.spots.first { $0.target == .dismiss(id) }?.box)
         #expect(pointed.target(at: middle(cross)) == .dismiss(id), "the cross lies on the row")
         #expect(picture(rig, .dismiss(id)) == pointed, "and stays while the pointer is on it")
+
+        let others = try #require(plain.spots.first { $0.target == .tile(SessionID.others) }?.box)
+        rig.handle(try #require(plain.target(at: middle(others))).action)
+        #expect(rig.snapshot.tiles.map(\.id) == [SessionID.others], "a click on their row folds them again")
     }
 
     @Test func everythingStaysOnTheIsland() {
         let rig = IslandRig()
         for number in 0..<30 { rig.post(.session("project-with-a-long-name-\(number)", .working, String(repeating: "word ", count: 60))) }
-        rig.handle(.hover(true))
+        rig.unfold()
         rig.pass(1)
         let low = picture(rig, tallest: 300)
         #expect(low.size.height <= 300)

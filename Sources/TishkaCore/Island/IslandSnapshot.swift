@@ -36,6 +36,7 @@ public struct IslandSnapshot: Sendable, Equatable {
     /// Sessions and cards, already ranked and capped. Drawn only when `revealed`.
     public var tiles: [Tile] = []
     /// One line for the panel's header when nothing else claims it: "2 working · 1 needs you", "All quiet".
+    /// Whoever is counted in the row of the others (`Tile.Kind.others`) is not counted here as well.
     public var summary = ""
     /// Hands-free listening is on (the hint row says how to stop it).
     public var handsFree = false
@@ -147,6 +148,7 @@ public struct Tile: Sendable, Equatable, Identifiable {
         case done
         case stopped       // the turn ended in an error
         case idle          // at rest, with nothing to report
+        case others        // the sessions that want nothing, in one row: a click unfolds them, or folds them again
         case meeting
         case focus         // the timer runs
         case heldBack      // focus is over: what was kept quiet
@@ -183,7 +185,7 @@ public struct Tile: Sendable, Equatable, Identifiable {
 }
 
 public enum TileIcon: String, Sendable, CaseIterable {
-    case shield, question, cursor, pullRequest, failed, hammer, calendar, moon, play, pause
+    case shield, question, cursor, pullRequest, failed, hammer, calendar, moon, play, pause, folded, unfolded
 }
 
 /// What the user did to the island. The shell sends these; `Island` decides what they mean.

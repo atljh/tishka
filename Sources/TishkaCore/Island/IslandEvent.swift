@@ -11,6 +11,8 @@ public enum SessionID {
     public static let hands = "hands"
     /// Nudges from the Mac itself (battery, water, a meeting). Never gets a tile.
     public static let ambient = "ambient"
+    /// No session: the row that stands for those that want nothing (`Tile.Kind.others`).
+    public static let others = "others"
     /// A coding agent found by the process scan rather than through hooks. `key` tells two of them
     /// apart and must not be a path (ids are kept on disk): a short hash of the working directory.
     public static func agent(_ name: String, key: String) -> String { "agent:\(name):\(key)" }

@@ -6,16 +6,38 @@ extension Island {
         static let cap = 8
 
         /// The rows, most pressing first, and the moment one of their minute counters next changes.
-        /// `sessions`: as `Sessions.shown` has them, the newest last.
-        static func rows(sessions: [Session], cards: [Card], now: Date) -> (tiles: [Tile], next: Date?) {
+        /// - Parameters:
+        ///   - sessions: as `Sessions.shown` has them, the newest last.
+        ///   - unfolded: the sessions that want nothing share one row, `others`, and have their own below it only if this is
+        ///     true. nil: there is no such row, everyone has their own.
+        static func rows(sessions: [Session], cards: [Card], now: Date, unfolded: Bool? = nil) -> (tiles: [Tile], others: [Session], next: Date?) {
             var soon = Soonest(now: now)
             var ranked: [(rank: Double, tile: Tile)] = []
-            for session in sessions.reversed() where session.hasTile {   // newest first within a rank
-                ranked.append(row(session, now: now, soon: &soon))
+            let listed = sessions.reversed().filter(\.hasTile)   // newest first within a rank
+            var others = unfolded == nil ? [] : listed.filter { !$0.wantsUser(at: now) }
+            if others.count < 2 { others = [] }   // one row in place of one row saves nothing
+            if !others.isEmpty { ranked.append((3, Self.row(others: others, unfolded: unfolded == true, now: now))) }
+            for session in listed {
+                let folds = others.contains { $0.id == session.id }
+                if folds, unfolded != true { continue }   // not even made: its minutes would call for a refresh nobody sees
+                let (rank, tile) = row(session, now: now, soon: &soon)
+                ranked.append((folds ? 3 + rank / 10 : rank, tile))   // right below their row, before any card
             }
             for card in cards { ranked.append(row(card, now: now, soon: &soon)) }
             let sorted = ranked.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
-            return (sorted.prefix(cap).map(\.element.tile), soon.date)
+            // Unfolded, their row takes nobody's place: a click on it must not leave out the last of them.
+            let tiles = sorted.prefix(others.isEmpty || unfolded != true ? cap : cap + 1).map(\.element.tile)
+            // Crowded out by those that want something: then the summary has to count them.
+            return (tiles, tiles.contains { $0.kind == .others } ? others : [], soon.date)
+        }
+
+        /// "1 working · 4 finished · 1 at rest": everyone in it is counted, once.
+        private static func row(others: [Session], unfolded: Bool, now: Date) -> Tile {
+            let resting = others.count { !$0.working(at: now) && !($0.unseen && ($0.state == .done || $0.state == .failed)) }
+            let parts = [summary(others, waiting: 0, now: now, quiet: false), resting > 0 ? tr("\(resting) at rest", "\(resting) в покое") : ""]
+            return Tile(id: SessionID.others, kind: .others, mark: .icon(unfolded ? .unfolded : .folded), tint: .neutral,
+                        title: parts.filter { !$0.isEmpty }.joined(separator: " · "),
+                        status: unfolded ? tr("Hide", "Скрыть") : tr("Show", "Показать"), dismissible: false)
         }
 
         /// "2 working · 1 needs you", "All quiet".
@@ -96,6 +118,7 @@ extension Island {
             case .failed:
                 tile.kind = .stopped; tile.tint = .failed; tile.emphasized = session.unseen
                 tile.status = unlessSeen(tr("Stopped", "Остановлено"))
+                if session.unseen { return (2.5, tile) }
             case .working, .waiting:
                 let (minutes, next) = Clockwork.steps(from: session.turnSince.addingTimeInterval(30), every: 60, now: now)
                 soon.add(next)

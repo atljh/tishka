@@ -61,7 +61,9 @@ extension Island.Core {
 
     /// A click on a row: the session comes forward and counts as seen, the meeting is joined, the song toggles.
     private mutating func openTile(_ id: String, now: Date) {
-        if let session = shown.first(where: { $0.id == id && $0.hasTile }) {
+        if id == SessionID.others {
+            reveal.toggleOthers(now: now)
+        } else if let session = shown.first(where: { $0.id == id && $0.hasTile }) {
             if session.isHands {
                 switch session.asked?.kind {
                 case .setup(let state)?:

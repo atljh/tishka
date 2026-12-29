@@ -36,12 +36,16 @@ extension Island.Core {
         // Whose card is open has no row below it: the same words would stand there twice.
         let above = asking?.id ?? (snapshot.work == nil ? nil : SessionID.hands), others = shown.filter { $0.id != above }
         snapshot.revealed = reveal.isOn(now)
+        var folded: [Island.Session] = []
         if snapshot.revealed {   // rows are drawn only then, and only then are their minutes kept fresh
-            let rows = Island.Tiles.rows(sessions: others, cards: cards.shown, now: now)
-            snapshot.tiles = rows.tiles
+            let rows = Island.Tiles.rows(sessions: others, cards: cards.shown, now: now, unfolded: reveal.unfolded)
+            (snapshot.tiles, folded) = (rows.tiles, rows.others)
             soon.add(rows.next)
         }
-        snapshot.summary = Island.Tiles.summary(others, waiting: waiting.count { $0.id != above }, now: now, quiet: above == nil)
+        // Nor is whoever the row of the others counts counted above it.
+        let counted = others.filter { session in !folded.contains { $0.id == session.id } }
+        let quiet = above == nil && Island.Tiles.summary(folded, waiting: 0, now: now, quiet: false).isEmpty
+        snapshot.summary = Island.Tiles.summary(counted, waiting: waiting.count { $0.id != above }, now: now, quiet: quiet)
 
         snapshot.handsFree = handsFree
         snapshot.speaking = speaking

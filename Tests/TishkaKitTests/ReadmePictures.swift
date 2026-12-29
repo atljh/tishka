@@ -59,6 +59,7 @@ import Testing
                       post(.notes, .working, tr("reading CHANGELOG.md", "читает CHANGELOG.md")) }),
                 (1.8, { post(.notes, .done) }),
                 (4.8, { island.handle(.hover(true)) }),
+                (5.6, { island.handle(.openTile(SessionID.others)) }),
                 (7.8, { island.handle(.hover(false)) }),
                 (9.2, { post(.basket, .needsYou, tr("Needs your OK: deploying to staging", "Нужно ваше OK: выкладка на стейджинг")) }),
                 (12.8, { post(.basket, .working, tr("deploying to staging", "выкладывает на стейджинг")) }),

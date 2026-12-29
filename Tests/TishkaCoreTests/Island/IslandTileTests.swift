@@ -26,12 +26,14 @@ struct IslandTileTests {
         #expect(rig.snapshot.tiles.isEmpty, "rows are made only while they show")
 
         rig.handle(.openTile("ask"))   // its card is out of the way
-        rig.handle(.hover(true))
+        rig.unfold()
         #expect(rig.snapshot.revealed)
-        #expect(rig.snapshot.tiles.map(\.id) == ["ask", "m1", "red", "pr", "new", "old", "m2", "hands"])
-        #expect(rig.snapshot.tiles.map(\.kind) == [.waiting, .meeting, .testsFailed, .pr, .working, .working, .meeting, .task])
-        #expect(rig.snapshot.tiles.map(\.status) == ["Needs you", "In 1 min", "Tests failed", "PR #42 ready", "Working", "Working",
-                                                      "In 30 min", "Message sent"])
+        #expect(rig.snapshot.tiles.map(\.id) == ["ask", "m1", "red", "pr", "others", "new", "old", "hands", "fin"])
+        #expect(rig.snapshot.tiles.map(\.kind) == [.waiting, .meeting, .testsFailed, .pr, .others, .working, .working, .task, .done])
+        #expect(rig.snapshot.tiles.map(\.status) == ["Needs you", "In 1 min", "Tests failed", "PR #42 ready", "Hide", "Working", "Working",
+                                                      "Message sent", "Done · not seen"])
+        rig.handle(.openTile("others"))
+        #expect(rig.snapshot.tiles.map(\.id) == ["ask", "m1", "red", "pr", "others", "m2", "music", "focus"])
     }
 
     @Test func everyKindOfTileSaysWhatItIs() {
@@ -46,7 +48,7 @@ struct IslandTileTests {
             $0.setCard(Card(id: "focus", kind: .focus, title: "Focus", at: IslandRig.start.addingTimeInterval(720), held: ["Water break"]))
         }
         rig.handle(.openTile("ask"))
-        rig.handle(.hover(true))
+        rig.unfold()
 
         #expect(tile("api", in: rig) == Tile(id: "api", kind: .done, mark: .dot(hue: 335), tint: .done, title: "api", status: "Done · not seen"))
         #expect(tile("web", in: rig) == Tile(id: "web", kind: .stopped, mark: .dot(hue: Island.Text.hue("web")), tint: .failed, title: "web",
@@ -82,17 +84,17 @@ struct IslandTileTests {
     /// The same words would stand there twice, one under the other.
     @Test func whoseCardIsOpenHasNoRowBelowIt() {
         let rig = IslandRig()
-        rig.handle(.hover(true))
+        rig.unfold()
         rig.post(.session("api", .needsYou, "needs your OK: git push"))
         #expect(rig.snapshot.question?.session == "api" && rig.snapshot.tiles.isEmpty && rig.snapshot.summary.isEmpty, "all is not quiet, and it says so above")
         rig.post(.session("web", .working))
         rig.act { $0.setWork(WorkStatus(doing: "Opening Mail", task: "write to Ana", step: 1)) }
         rig.post(.hands(.working, "Opening Mail"))
-        #expect(rig.snapshot.tiles.map(\.id) == ["hands", "web"] && rig.snapshot.summary == "2 working", "the card is api's: what his hands do is nowhere else")
+        #expect(rig.snapshot.tiles.map(\.id) == ["others", "hands", "web"] && rig.snapshot.tiles.first?.title == "2 working", "the card is api's: what his hands do is nowhere else")
         rig.handle(.openTile("api"))
         #expect(rig.snapshot.work != nil && rig.snapshot.tiles.map(\.id) == ["api", "web"] && rig.snapshot.summary == "1 working · 1 needs you")
         rig.act { $0.setWork(nil) }
-        #expect(rig.snapshot.tiles.map(\.id) == ["api", "hands", "web"])
+        #expect(rig.snapshot.tiles.map(\.id) == ["api", "others", "hands", "web"])
     }
 
     @Test func minutesStayFreshWhileTheTilesShowAndCostNothingOtherwise() {
@@ -144,7 +146,7 @@ struct IslandTileTests {
 
     @Test func badgesComeAndGo() {
         let rig = IslandRig()
-        rig.handle(.hover(true))
+        rig.unfold()
         rig.post(.session("api", .working, "running swift test"))
         rig.post(.session("api", .failed, "tests failed", badge: .set(Badge(kind: .tests, text: "Tests failed"))))
         #expect(rig.snapshot.tiles.map(\.kind) == [.testsFailed])
@@ -280,6 +282,101 @@ struct IslandTileTests {
         #expect(rig.snapshot.summary == "2 working · 1 needs you" && rig.island.sessions.summary == rig.snapshot.summary)
         rig.post(.session("a", .done))
         #expect(rig.snapshot.summary == "1 working · 1 needs you · 1 finished")
+    }
+
+    /// Two that wait, one at work, four that finished, and his own last task: three rows instead of eight.
+    @Test func onlyWhoWantsTheUserHasARowOfTheirOwn() {
+        let rig = IslandRig()
+        rig.post(.session("work", .working))
+        for id in ["d1", "d2", "d3", "d4"] { rig.post(.session(id, .done)) }
+        rig.post(.hands(.done, "Pawn e2 to e4", app: "Google Chrome", turnEnded: true))
+        rig.post(.session("ask1", .needsYou, "needs your OK"))
+        rig.post(.session("ask2", .needsYou, "needs your OK"))
+        rig.handle(.openTile("ask1"))
+        rig.handle(.openTile("ask2"))
+        #expect(rig.snapshot.summary == "1 working · 2 need you · 4 finished", "at rest it counts everyone")
+        rig.handle(.hover(true))
+        #expect(rig.snapshot.tiles.map(\.id) == ["ask2", "ask1", "others"])
+        #expect(rig.snapshot.tiles.last == Tile(id: "others", kind: .others, mark: .icon(.folded), tint: .neutral,
+                                               title: "1 working · 4 finished · 1 at rest", status: "Show", dismissible: false))
+        #expect(rig.snapshot.summary == "2 need you", "the rest is said in their row")
+        #expect(rig.island.sessions.tiles.count == 8 && !rig.island.sessions.tiles.contains { $0.kind == .others }, "the menu has them all")
+        rig.handle(.openTile("others"))
+        #expect(rig.snapshot.tiles.map(\.id) == ["ask2", "ask1", "others", "work", "hands", "d4", "d3", "d2", "d1"], "all it counts")
+        rig.handle(.openTile("others"))
+
+        rig.post(.session("d1", badge: .set(Badge(kind: .pr, text: "PR #42 ready"))))
+        rig.post(.session("d2", .failed, turnEnded: true))
+        #expect(rig.snapshot.tiles.map(\.id) == ["ask2", "ask1", "d1", "d2", "others"], "a pull request, and one that stopped, come out")
+        rig.handle(.openTile("d2"))
+        #expect(rig.snapshot.tiles.map(\.id) == ["ask2", "ask1", "d1", "others"], "seen, it wants nothing any more")
+        #expect(rig.snapshot.tiles.last?.title == "1 working · 2 finished · 2 at rest")
+    }
+
+    @Test func theOthersUnfoldUntilTheTilesFold() {
+        let rig = IslandRig()
+        rig.act { $0.setCard(Card(id: "music", kind: .music, title: "Midnight City", playing: true)) }
+        rig.post(.session("done", .done))
+        rig.post(.session("work", .working))
+        rig.take()
+        rig.handle(.openTile("others"))
+        rig.handle(.hover(true))
+        #expect(rig.snapshot.tiles.map(\.id) == ["others", "music"], "there was no row to click before")
+        #expect(rig.snapshot.summary.isEmpty, "all is not quiet, and their row says so")
+        rig.handle(.openTile("others"))
+        #expect(rig.snapshot.tiles.map(\.id) == ["others", "work", "done", "music"] && rig.snapshot.tiles.first?.status == "Hide")
+        #expect(rig.take() == [], "nothing is brought forward, and nobody counts as seen")
+        rig.handle(.openTile("others"))
+        #expect(rig.snapshot.tiles.map(\.id) == ["others", "music"])
+
+        rig.handle(.openTile("others"))
+        rig.handle(.hover(false))
+        rig.pass(0.2)
+        rig.handle(.hover(true))
+        #expect(rig.snapshot.tiles.count == 4, "the pointer only brushed the edge")
+        rig.handle(.hover(false))
+        rig.late(5)
+        rig.handle(.hover(true))
+        #expect(rig.snapshot.tiles.count == 2, "it was away, even if nobody has ticked since")
+        rig.handle(.openTile("others"))
+        rig.handle(.hover(false))
+        rig.pass(5)
+        rig.act { $0.reveal(for: 5) }
+        #expect(rig.snapshot.tiles.count == 2)
+    }
+
+    @Test func oneAloneIsNotFoldedAndAllAtRestIsQuiet() {
+        let rig = IslandRig()
+        rig.handle(.hover(true))
+        rig.post(.session("a", .done))
+        #expect(rig.snapshot.tiles.map(\.id) == ["a"] && rig.snapshot.summary == "1 finished")
+        rig.post(.session("b", .done))
+        #expect(rig.snapshot.tiles.map(\.title) == ["2 finished"] && rig.snapshot.summary.isEmpty)
+        rig.handle(.openTile("a"))
+        rig.handle(.openTile("b"))
+        #expect(rig.snapshot.tiles.map(\.title) == ["2 at rest"] && rig.snapshot.summary == "All quiet")
+    }
+
+    @Test func whoIsCrowdedOutIsStillCounted() {
+        let rig = IslandRig()
+        for index in 1...8 { rig.post(.session("red\(index)", .working, badge: .set(Badge(kind: .tests, text: "Tests failed")))) }
+        rig.post(.session("a", .done))
+        rig.post(.session("b", .done))
+        rig.handle(.hover(true))
+        #expect(rig.snapshot.tiles.count == 8 && !rig.snapshot.tiles.contains { $0.kind == .others })
+        #expect(rig.snapshot.summary == "8 working · 2 finished")
+    }
+
+    @Test func minutesNobodySeesCostNothing() {
+        let rig = IslandRig()
+        rig.post(.session("a", .working))
+        rig.post(.session("b", .working))
+        rig.handle(.hover(true))
+        rig.to(280)
+        #expect(rig.ticks == 0)
+        rig.handle(.openTile("others"))
+        rig.to(400)
+        #expect(rig.ticks == 2)
     }
 
     @Test func theSummaryCountsInRussianToo() {
