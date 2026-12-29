@@ -82,8 +82,8 @@ import Testing
     /// Without a model nobody asks who sits there, so only an address where nobody can.
     @Test func whomTheyPlayIsKnownByTheAddressOrNotAtAll() {
         for address in ["www.chess.com/puzzles/rated", "chess.com/puzzles", "www.chess.com/ru/puzzles/problem/123", "lichess.org/training", "lichess.org/training/WF84N"] { #expect(ChessPage.opponent(at: address) == .nobody, "\(address)") }
-        #expect(ChessPage.opponent(at: "www.chess.com/play/computer") == .computer)
-        for address in ["www.chess.com/puzzles/battle", "www.chess.com/puzzles/rush", "www.chess.com/play/online", "www.chess.com/game/live/123", "www.chess.com/analysis", "lichess.org/racer", "lichess.org/abcdefgh", "lichess.org/",
+        for address in ["www.chess.com/play/computer", "www.chess.com/game/computer/3439401296", "chess.com/ru/game/computer/1"] { #expect(ChessPage.opponent(at: address) == .computer, "\(address)") }
+        for address in ["www.chess.com/puzzles/battle", "www.chess.com/puzzles/rush", "www.chess.com/play/online", "www.chess.com/game/live/123", "www.chess.com/game/191162628502", "www.chess.com/game/computers/1", "www.chess.com/analysis", "lichess.org/racer", "lichess.org/abcdefgh", "lichess.org/",
                         "evil.com/puzzles", "chess.com.evil.com/puzzles", "evil.com/chess.com/puzzles", "www.chess.com/puzzlesomething", ""] { #expect(ChessPage.opponent(at: address) == nil, "\(address)") }
     }
 
@@ -193,13 +193,13 @@ import Testing
     }
 
     /// The computer's page before the first move: nothing is marked but the pawn they have picked up, and nothing says whose move
-    /// it is. White begins.
+    /// it is. White begins. With the first move the game gets an address of its own.
     @Test func aGameWithTheComputerIsPlayedFromItsBeginning() async {
-        let said = "сыграй за меня партию для теста", bots = "www.chess.com/play/computer", start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
+        let said = "сыграй за меня партию для теста", bots = "www.chess.com/play/computer", game = "www.chess.com/game/computer/3439401296", start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
         let pages = [Self.chessCom(start, last: ["e2"], at: bots),
-                     Self.chessCom("rnbqkbnr/ppppp1pp/5p2/8/4P3/8/PPPP1PPP/RNBQKBNR", last: ["f7", "f6"], at: bots),
-                     Self.chessCom("rnbqkbnr/ppppp2p/5p2/6p1/3PP3/8/PPP2PPP/RNBQKBNR", last: ["g7", "g5"], at: bots),
-                     Self.chessCom("rnbqkbnr/ppppp2p/5p2/6pQ/3PP3/8/PPP2PPP/RNB1KBNR", last: ["d1", "h5"], at: bots)]
+                     Self.chessCom("rnbqkbnr/ppppp1pp/5p2/8/4P3/8/PPPP1PPP/RNBQKBNR", last: ["f7", "f6"], at: game),
+                     Self.chessCom("rnbqkbnr/ppppp2p/5p2/6p1/3PP3/8/PPP2PPP/RNBQKBNR", last: ["g7", "g5"], at: game),
+                     Self.chessCom("rnbqkbnr/ppppp2p/5p2/6pQ/3PP3/8/PPP2PPP/RNB1KBNR", last: ["d1", "h5"], at: game)]
         let rig = rig(pages, moves: [], tab: "Play Chess Online Against the Computer - Chess.com")
         rig.engine.chessEngine = { $0.contains("/8/8/8/8/") ? "move e2e4" : $0.contains("3PP3") ? "move d1h5" : "move d2d4" }
         let outcome = await rig.engine.run(task: said, asked: said)
