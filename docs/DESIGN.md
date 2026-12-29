@@ -755,18 +755,21 @@ them, those in the background included, by their names.
   Mac's Chess does, he goes by those, and elsewhere by the edges of the board on the picture. Against a person he does
   neither, here or online: an engine's move is cheating there. The model has to say who the opponent is, and on a site where
   people play each other it is a person unless the page shows a bot, a puzzle, an analysis or a finished game. That is his
-  last word on the task.
+  last word on the task. Only his hands judge this, as only they see who sits there: the chat's model is told to hand the
+  request on and not to decline it itself.
 
   A sentence that asks for a move and for nothing else («покажи лучший ход», "make a move for me") goes to his hands without
   the chat's model (`ChessRequest`). While a tab of chess.com or lichess is in front a few words do («какой следующий ход»,
   «реши», "next move?"), if every one of them belongs to such a request: a "why", an "undo", a bishop or a square may turn it
-  round, and then the chat reads it. In front of a puzzle that is done «реши следующую» presses the button for the next.
+  round, and then the chat reads it. «Сыграй партию» is the whole game, and «сыграй» one move. In front of
+  a puzzle that is done «реши следующую» presses the button for the next.
 
   Both sites make every man an element whose classes say what it is and where, and a browser gives those out (`AXDOMClassList`).
   So he reads the position from the page (`HandsPage`, `ChessPage`), in some 20 ms, exactly and with no model: also whose move
   it is, by the two squares of the last one, how the board is turned, what became of a move, and that a puzzle is done. The
   place of a man counts only on lichess, where nothing else tells it: Chrome goes on saying that one who has glided lies where
-  he began. In a puzzle the last move has to be marked, as the page says whose move is next before the first has been made.
+  he began. Before the first move of a game it is White's. In a puzzle the last move has to be marked, as the page says whose
+  move is next before the first has been made.
   Without a model nobody judges who sits on the other side, so this is only for addresses where no person can: the puzzles, but
   for battles, races and the rush, and the game against the computer. Before an arrow or a press he looks whether another window
   lies over the two squares.
@@ -780,9 +783,10 @@ them, those in the background included, by their names.
   is the same game with the same opponent. Another window, a board near the beginning of a game, ten minutes, the same
   position once more, a side that the user names or one man he cannot tell, and the model reads it again. After a move of his own he sees in the same
   way that it was made. Asked for more than one («ходи сам дальше», "solve this puzzle"; the model says so with `go_on`) he
-  waits for the answer on the board, up to five seconds (half of that for a puzzle on a page he can read), and makes the next move, with no model in between. Each of them
+  waits for the answer on the board, up to five seconds (half of that for a puzzle on a page he can read, and twenty for a
+  computer while nothing but his own move is there), and makes the next move, with no model in between. Each of them
   goes through the gate and waits for the user's hands like the first. He stops at the end of the game, when a move is
-  not taken, which he never makes twice, and at the user's word; where no answer comes that he can read, a model looks
+  not taken, which he never makes twice, and at the user's word, and a task's five minutes begin anew with each answer; where no answer comes that he can read, a model looks
   whether it is finished. He does not begin the next puzzle by himself. What does not work out like that goes on as a task, and so does a move he has made and cannot see.
 
   The island keeps out of the way of a ring, since what he shows may be right under it. The chat folds, unless the user

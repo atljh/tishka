@@ -274,12 +274,29 @@ import Testing
     }
 
     @Test func mateIsTheEnd() async throws {
-        let rig = Rig(clock: LeapingClock()), men = try board(Self.middle).men
-        puzzle(rig, [men, Self.moved(men, "d1d2")], ["move d1d2"])
-        rig.engine.chessEngine = { $0.contains(" b ") ? "1-0 {White Mates}" : "move d1d2" }
-        rig.llm.then(.calls(goesOn(true)))
+        // The black king behind his own men, and the way of White's rook to him.
+        let rig = Rig(clock: LeapingClock()), men = try board("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - -").men
+        puzzle(rig, [men, Self.moved(men, "d1d8")], ["move d1d8"])
+        var (name, arguments) = goesOn(true)
+        arguments["fen"] = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - -"
+        rig.llm.then(.calls((name, arguments)))
         let outcome = await rig.engine.run(task: "ходи сам дальше и решай")
-        #expect(outcome.state == .done && outcome.notes.last == "Checkmate: Queen d1 → d2." && rig.llm.requests.count == 1)
+        #expect(outcome.state == .done && outcome.notes.last == "Checkmate: Rook d1 → d8." && rig.llm.requests.count == 1)
+    }
+
+    /// He sees himself that it is over, and starts no engine for it.
+    @Test func howAGameEnds() throws {
+        func ending(_ fen: String) throws -> ChessMoves.Ending? {
+            let board = try board(fen)
+            return ChessMoves(men: board.men, isWhite: board.isWhite, castling: board.castling).ending
+        }
+        for mate in ["3R2k1/5ppp/8/8/8/8/5PPP/6K1 b - -", "rnbqkbnr/ppppp2p/5p2/6pQ/3PP3/8/PPP2PPP/RNB1KBNR b KQkq -", "rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq -", "6rk/5Npp/8/8/8/8/8/6K1 b - -"] { #expect(try ending(mate) == .mate, "\(mate)") }
+        for draw in ["7k/5Q2/6K1/8/8/8/8/8 b - -", "k7/P7/K7/8/8/8/8/8 b - -"] { #expect(try ending(draw) == .draw, "\(draw)") }
+        // The way out is a flight, a man between, or the taking of whoever gives check.
+        for more in [Self.middle, "3R2k1/5pp1/8/8/8/8/5PPP/6K1 b - -", "3R2k1/r4ppp/1b6/8/8/8/5PPP/6K1 b - -", "R5k1/1b3ppp/8/8/8/8/5PPP/6K1 b - -", "4k3/8/8/8/8/8/8/R3K2R w KQ -"] {
+            #expect(try ending(more) == nil, "\(more)")
+        }
+        #expect(try ending("3R2k1/3n1ppp/8/8/8/8/5PPP/6K1 b - -") == nil && ending("R2r2k1/5ppp/8/8/8/8/5PPP/3R2K1 b - -") == nil)
     }
 
     /// Whoever clicks in between is waited for, and he goes on without a model.

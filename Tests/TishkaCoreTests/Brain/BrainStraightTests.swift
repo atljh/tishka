@@ -24,12 +24,14 @@ import Testing
     /// To show and to do are two things, and neither takes the chat's model.
     @Test func aChessMoveGoesToTheHandsAtOnce() async throws {
         let chat = try Chat(ScriptedLLM(.claude))
-        chat.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Knight g1 → f3"]), HandsOutcome(state: .done, notes: ["Pawn e2 → e4"])]
+        chat.hands?.outcomes = [HandsOutcome(state: .done, notes: ["Knight g1 → f3"]), HandsOutcome(state: .done, notes: ["Pawn e2 → e4"]), HandsOutcome(state: .done, notes: ["Checkmate"])]
         chat.hands?.rings = ["Knight g1 → f3"]
         await chat.say("Какой лучший ход?")
         #expect(chat.hands?.shown == ["Какой лучший ход?"] && chat.screen.reply == "Knight g1 → f3" && chat.spoken.pieces == ["Knight g1 → f3\n"], "read out once")
         await chat.say("сделай ход за меня")
         #expect(chat.hands?.shown.count == 1 && chat.hands?.tasks.last == "сделай ход за меня" && chat.llm.requests.isEmpty)
+        await chat.say("сыграй за меня партию для теста")
+        #expect(chat.hands?.tasks.last == "сыграй за меня партию для теста" && chat.llm.requests.isEmpty)
     }
 
     @Test func whereAControlIsHeShowsAtOnce() async throws {

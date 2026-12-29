@@ -71,8 +71,8 @@ public enum HandsLimits {
     /// Of what the user says while he works.
     public static let addedCharacters = 1000
     /// How long he waits for the answer to a move at chess before a model looks at the board, how often he looks himself, and
-    /// how many moves he makes at the most.
-    static let answerToMove: TimeInterval = 5, answerToPuzzle: TimeInterval = 2.5, boardComes: TimeInterval = 1.5, nextPuzzleComes: TimeInterval = 3, boardPoll: TimeInterval = 0.1, chessMoves = 100
+    /// how many moves he makes at the most. A computer may think for longer, once his own move is there to be seen.
+    static let answerToMove: TimeInterval = 5, answerOfComputer: TimeInterval = 20, moveShows: TimeInterval = 0.5, answerToPuzzle: TimeInterval = 2.5, boardComes: TimeInterval = 1.5, nextPuzzleComes: TimeInterval = 3, boardPoll: TimeInterval = 0.1, chessMoves = 100
     /// With fewer elements than this the list is not enough to work from: the step gets a screenshot.
     public static let fewElements = 5
     public static let typedCharacters = 4000

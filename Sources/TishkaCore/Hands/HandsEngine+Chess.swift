@@ -285,23 +285,28 @@ extension HandsEngine {
         case back
         /// The page says that the puzzle is done.
         case solved
-        case silence
+        /// - Parameter why: fixed words, for the log.
+        case silence(why: String)
     }
 
     /// The puzzle or the game to its end. He sees the answers himself, and no model is asked between two moves. Each move goes
     /// through the gate as if it were the only one, and waits for the user's hands.
     private func playOn(_ first: ChessBoard, _ known: ChessMemory, after move: ChessBoard.Move, _ call: HandsCall, _ run: HandsRun) async throws -> Did {
         var memory = known, move = move, made = [move.text], began = clock.now, did = Did(line: "", wantShot: true, changed: true, endsStep: true)
-        defer { run.played = nil }   // what comes of the last one is for a model to see
+        var ending = "he was stopped", waited = 0, thought = 0, pressed = 0   // fixed words, and milliseconds
+        defer {
+            run.played = nil   // what comes of the last one is for a model to see
+            Log.info("hands: chess: played \(made.count) moves in \(milliseconds(since: began)) ms (the answers \(waited), the engine \(thought), the presses \(pressed)); \(ending)")
+        }
         func end(_ why: String) -> Did {
             did.line = "chess_move: made \(made.count) moves (\(made.suffix(5).joined(separator: ", "))); \(why)"
-            log(why)
+            ending = why
             return did
         }
-        func log(_ why: String) { Log.info("hands: chess: played \(made.count) moves in \(milliseconds(since: began)) ms; \(why)") }   // why: fixed words
         while made.count < HandsLimits.chessMoves {
-            let position: ChessMoves
-            switch try await answer(memory, first, run) {
+            let position: ChessMoves, asked = clock.now, answer = try await answer(memory, first, run)
+            waited += milliseconds(since: asked)
+            switch answer {
             case .move(let now): position = now
             case .none(let draw):
                 run.result = draw ? tr("The game is over: a draw.", "Партия окончена: ничья.") : tr("Checkmate: \(move.text).", "Мат: \(move.text).")
@@ -312,10 +317,11 @@ extension HandsEngine {
             case .solved:
                 run.result = tr("Solved: \(move.text).", "Задача решена: \(move.text).")
                 return end("the puzzle is solved")
-            case .silence: return end("nothing has answered the last one that could be read: look whether it is finished")
+            case .silence(let why): return end("\(why): look whether it is finished")
             }
             memory.advance(to: position, at: clock.now)
             chessMemory = memory
+            run.deadline = clock.now.addingTimeInterval(HandsLimits.taskSeconds)   // a game that goes on is not stuck, and `chessMoves` is its end
             var board = first.with(position)
             if let page = run.paged, page.men == position.men { board.passant = page.passant ?? "-" }
             while true {   // once more if the user has come in between
@@ -326,7 +332,9 @@ extension HandsEngine {
                 run.acts = desktop.user.acts
                 guard run.app?.isSame(as: memory.app) == true, let picture = await look(first.area, run), memory.follow(picture)?.plies == 0,
                       let chessEngine else { return end("then the board was another one: look again") }
-                guard case .success(let line) = await lasting(run, hands: true, { [script = board.script] in try await chessEngine(script) }) else {
+                let looked = clock.now, found = await lasting(run, hands: true) { [script = board.script(seconds: board.opponent == .computer ? 10 : 20)] in try await chessEngine(script) }   // in a game there is a next move
+                thought += milliseconds(since: looked)
+                guard case .success(let line) = found else {
                     try checkpoint(run)
                     if run.added.count == run.known, desktop.user.acts != run.acts { continue }
                     return end("then there was no move from the engine")
@@ -337,10 +345,11 @@ extension HandsEngine {
                 }
                 move = try board.move(from: line)
                 if await cover(of: move, on: board, run) != nil { return end("then a window lay over the board") }
-                let acted = run.acted.count, next = try await play(move, on: board, nil, call, run)
+                let acted = run.acted.count, decided = clock.now, next = try await play(move, on: board, nil, call, run)
+                pressed += milliseconds(since: decided)
                 if !next.failed { break }
                 if run.acted.count == acted, run.added.count == run.known, astray(run, since: run.acts) != nil { continue }
-                log("a press did not go through")
+                ending = "a press did not go through"
                 return next
             }
             made.append(move.text)
@@ -352,7 +361,12 @@ extension HandsEngine {
     private func answer(_ memory: ChessMemory, _ board: ChessBoard, _ run: HandsRun) async throws -> Answer {
         // A puzzle answers at once, and a computer that thinks takes its time.
         let patience = run.paged?.opponent == .nobody ? HandsLimits.answerToPuzzle : HandsLimits.answerToMove
-        var end = clock.now.addingTimeInterval(patience), isThere = false, last: ChessMemory.Look?
+        var end = clock.now.addingTimeInterval(patience), isThere = false, isRead = true, last: ChessMemory.Look?
+        // Only while nothing but his own move is there somebody may be thinking. What he cannot read may be the answer; or it passes.
+        func unread() {
+            if isThere, isRead { end = min(end, clock.now.addingTimeInterval(patience)) }
+            isRead = false
+        }
         while clock.now < end, run.added.count == run.known {
             try checkpoint(run)
             // A man on his way, or a tick that the page puts on a square, is on no board that he knows: that passes.
@@ -362,19 +376,23 @@ extension HandsEngine {
                 last = picture
                 switch memory.follow(picture) {
                 case (let now, 2)?: return .move(now)
-                case (let now, 1)? where !isThere:
-                    (isThere, end) = (true, clock.now.addingTimeInterval(patience))
-                    if let line = try? await chessEngine?(board.with(now).script), ChessBoard.isAnswer(line), !line.hasPrefix("move ") { return .none(draw: line.hasPrefix("1/2")) }
+                case (let now, 1)?:
+                    (isThere, isRead, end) = (true, true, clock.now.addingTimeInterval(board.opponent == .computer ? HandsLimits.answerOfComputer : patience))
+                    if let ending = now.ending { return .none(draw: ending == .draw) }
                 case (_, 0)? where isThere: return .back
-                default: break
+                case nil: unread()
+                default: isRead = true
                 }
+            } else if picture == nil {
+                last = nil
+                unread()
             }
             try await pause(HandsLimits.boardPoll)
         }
-        return .silence
+        return .silence(why: !isRead ? "then there was a board that could not be read" : isThere ? "no answer has come to the last one" : "the last one did not show")
     }
 
-    /// Two presses, each through the gate like any other: on the man, and on where it goes.
+    /// Two presses, each through the gate like any other: on the man, and on where it goes. A third says what a pawn becomes.
     private func play(_ move: ChessBoard.Move, on board: ChessBoard, _ listed: [String: HandsElement]?, _ call: HandsCall, _ run: HandsRun) async throws -> Did {
         note(move.text, run)
         var last: Did?
@@ -387,6 +405,19 @@ extension HandsEngine {
             did.changed = did.changed || last != nil   // the man may be picked up already
             if did.failed { return did }
             last = did
+        }
+        // A page may ask what the pawn becomes, or make a queen of it by itself. Where he does not know the board a model has to look.
+        if listed == nil, let choice = board.choice(for: move), let memory = chessMemory, memory.position.men == board.men {
+            var isThere = false
+            try await until(HandsLimits.moveShows) {
+                if let picture = await self.look(board.area, run) { isThere = (memory.follow(picture)?.plies ?? 0) > 0 }
+                return isThere
+            }
+            if !isThere {
+                try checkpoint(run)
+                let did = try await perform(HandsCall(tool: call.tool, action: .click(at: choice.middle, button: .left, count: 1, modifiers: []), say: "", label: "chess_move, \(move.text)"), run)
+                if did.failed { return did }
+            }
         }
         run.played = board
         return Did(line: "chess_move: pressed \(move.from) and then \(move.to); look whether the man has moved", wantShot: true, changed: true, action: last?.action, endsStep: true)

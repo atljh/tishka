@@ -202,12 +202,12 @@ import Testing
         #expect(outcome.notes.last?.contains("cheating") == true && rig.llm.requests.count == 1, "that is the last word")
     }
 
-    /// The same in the middle of a longer task.
-    @Test func norInATask() async {
+    /// The same in the middle of a longer task, and asked for the whole game.
+    @Test(arguments: ["open the game with Ann and win it", "сыграй за меня партию для теста"]) func norInATask(said: String) async {
         plays("move e2e4")
         rig.show(squares)
         rig.llm.then(.calls(call(opponent: "person")))
-        let outcome = await rig.engine.run(task: "open the game with Ann and win it")
+        let outcome = await rig.engine.run(task: said, asked: said)
         #expect(asked.pieces.isEmpty && rig.desktop.inputs.isEmpty && outcome.notes.last?.contains("cheating") == true && rig.llm.requests.count == 1)
     }
 
@@ -257,7 +257,7 @@ import Testing
             #expect(ChessRequest(said, sure: true) == .playOn, "\(said)")
             #expect(InstantCommand.steps(said) == nil && MacCommand.match(said) == nil, "\(said)")
         }
-        for said in ["Реши задачу в шахматах", "Играй в шахматы за меня", "Сыграй за меня", "играй в шахматы", "solve this puzzle on lichess"] { #expect(ChessRequest(said, sure: true) == .playOn, "\(said)") }
+        for said in ["Реши задачу в шахматах", "Играй в шахматы за меня", "Сыграй за меня", "сыграй за меня партию для теста", "сыграй партию за меня", "play a game for me", "играй в шахматы", "solve this puzzle on lichess"] { #expect(ChessRequest(said, sure: true) == .playOn, "\(said)") }
         for said in ["Помоги мне выиграть в шахматы", "Давай следующий ход", "расскажи про шахматы", "сыграй в карты"] { #expect(ChessRequest(said, sure: true) == nil, "\(said)") }
         for said in ["реши задачу", "решай сам", "играй дальше", "solve the puzzle"] { #expect(ChessRequest(said, sure: true) == nil && ChessRequest(said) == .playOn, "\(said)") }
         // A job, a flat, an evening out; and what is more than a move.

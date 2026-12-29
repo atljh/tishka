@@ -4,7 +4,7 @@ import Foundation
 enum ChatTools {
     static let useComputer = LLMTool(
         name: "use_computer",
-        description: "Do something on the user's Mac with your hands: open an app, click, type, read what a window says, play a chess move for them. "
+        description: "Do something on the user's Mac with your hands: open an app, click, type, read what a window says, play a chess move or a whole chess game for them. "
             + "Call it only when the user asks for something to be done. Your hands ask the user themselves before "
             + "anything that sends, deletes or pays. The result says how it ended (state), what was really done "
             + "(actions), what was found (notes) and what the user told your hands meanwhile. Call it once for a request; never call it again to check or to redo.",

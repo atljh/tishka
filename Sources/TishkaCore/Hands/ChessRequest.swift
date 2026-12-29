@@ -29,7 +29,9 @@ enum ChessRequest: Equatable {
         let move = !said.isDisjoint(with: Self.move)
         // "What move should I play" asks and orders nothing: in English the verb looks the same.
         let orders = said.isDisjoint(with: Self.wonders)
-        if !said.isDisjoint(with: Self.toTheEnd) || orders && (!said.isDisjoint(with: ["solve", "finish"]) || said.isSuperset(of: ["play", "until"])) { self = .playOn }
+        // «Сыграй партию» is the whole of it, and «сыграй ход в партии» one move.
+        let whole = !move && !said.isDisjoint(with: ["сыграй", "сыграйте", "play"]) && !said.isDisjoint(with: ["партию", "игру", "game"])
+        if !said.isDisjoint(with: Self.toTheEnd) || orders && (whole || !said.isDisjoint(with: ["solve", "finish"]) || said.isSuperset(of: ["play", "until"])) { self = .playOn }
         else if !said.isDisjoint(with: Self.once) || move && (!said.isDisjoint(with: ["сделай", "делай"]) || orders && !said.isDisjoint(with: ["make", "play"])) { self = .play }
         else if (move || !said.isDisjoint(with: Self.does)) && !said.isDisjoint(with: Self.asks) || !said.isDisjoint(with: Self.hint) { self = .show }
         else { return nil }
@@ -46,8 +48,8 @@ enum ChessRequest: Equatable {
     private static let vocabulary = move.union(toTheEnd).union(once).union(makes).union(does).union(asks).union(hint).union(list("""
         ну а и или тишка давай пожалуйста мне меня за я тут здесь сейчас теперь дальше еще раз один одну этот эту это эта здесь сам сама самый самые до конца на в с у моя мой мою
         доске доска экране шахматах шахматы шахматный шахматную партию партии игру игре задачу задачи задача пазл стрелкой стрелочкой стрелками стрелочками его ее следующую сильный нужно надо можно мы нам
-        хочу можешь ты будет есть
-        a an the my me for this here now please good chess puzzle game board screen it is on with arrow until end to i should you can could yourself of in one
+        хочу можешь ты будет есть для теста
+        a an the my me for this here now please good chess puzzle game board screen it is on with arrow until end to i should you can could yourself of in one test
         """))
 
     /// Whether it is about a move at chess in any words: the chat puts a request into its own.
@@ -61,9 +63,9 @@ enum ChessRequest: Equatable {
     private static let named = HandsPattern(#"\b(?:chess|шахматы)\b"#)
 
     /// What may stand behind it.
-    private static let tail = #"(?:,?\s+(?:here|now|please|in chess|with an? arrow|(?:on|in) (?:the|this|my) (?:chess ?)?(?:board|screen|position|game)|for (?:me|white|black)"#
+    private static let tail = #"(?:,?\s+(?:here|now|please|in chess|with an? arrow|(?:on|in) (?:the|this|my) (?:chess ?)?(?:board|screen|position|game)|for (?:me|white|black|a test)"#
         + #"|тут|здесь|сейчас|теперь|пожалуйста|стрелк(?:ой|ами)|стрелочк(?:ой|ами)|в шахмат(?:ах|ы)|(?:на|в) (?:этой )?(?:шахматной )?(?:доске|партии|позиции|игре)|на экране|(?:on|at|на|в) (?:сайте )?(?:chess\.com|lichess(?:\.org)?)"#
-        + #"|(?:за|для|у) (?:меня|белых|ч[её]рных)))*\s*[.!?]*$"#
+        + #"|(?:за|для|у) (?:меня|белых|ч[её]рных)|для теста))*\s*[.!?]*$"#
     private static let shows = HandsPattern(
         #"^(?:(?:show|find)\s+(?:me\s+)?(?:the\s+|my\s+)?(?:best|strongest)\s+(?:chess\s+)?moves?|what(?:['’]s| is)\s+(?:the\s+|my\s+)?best\s+chess\s+move"#
             + #"|(?:(?:покажи|подскажи|найди|скажи|дай|нарисуй)(?:те)?,?\s+(?:мне,?\s+)?(?:стрел(?:к|очк)(?:ой|ами)\s+)?)?(?:как(?:ой|ие)\s+(?:(?:тут|здесь|сейчас|у меня)\s+)?)?(?:самы[йе]\s+)?(?:наи)?лучш(?:ий\s+ход|ие\s+ходы)"#
@@ -74,8 +76,8 @@ enum ChessRequest: Equatable {
         #"^(?:(?:make|play)\s+(?:the|my)\s+(?:next\s+)?best\s+(?:chess\s+)?move|(?:make|play)\s+(?:a|the|my|one)\s+(?:next\s+)?(?:chess\s+)?move\s+for\s+me"#
             + #"|(?:сделай|сыграй)(?:те)?\s+(?:за меня\s+)?(?:(?:этот|один|следующий|самый|лучший|мой)\s+)*ход|(?:с|по)ходи(?:те)?\s+за\s+(?:меня|белых|ч[её]рных))"# + tail)
     private static let playsOn = HandsPattern(
-        #"^(?:ходи(?:те)?(?:\s+(?:сам|дальше|до конца|за (?:меня|белых|ч[её]рных)))+(?:\s+и\s+(?:решай|играй|выиграй)(?:\s+(?:сам|дальше|до конца))*)?|(?:играй|доиграй|сыграй|поиграй)(?:те)?\s+(?:сам\s+)?(?:дальше\s+)?(?:в\s+шахматы\s+)?за\s+меня"#
-            + #"|(?:реши|доиграй)(?:те)?\s+(?:(?:за меня|сам|эту|этот)\s+)*(?:шахматную\s+(?:задачу|партию)|шахматный\s+(?:пазл|этюд))|(?:solve|finish)\s+(?:this|the|my)\s+chess\s+(?:puzzle|problem|game)|(?:play|finish)\s+(?:this|the|my)\s+(?:chess\s+)?game\s+for\s+me)"# + tail)
+        #"^(?:ходи(?:те)?(?:\s+(?:сам|дальше|до конца|за (?:меня|белых|ч[её]рных)))+(?:\s+и\s+(?:решай|играй|выиграй)(?:\s+(?:сам|дальше|до конца))*)?|(?:играй|доиграй|сыграй|поиграй)(?:те)?\s+(?:сам\s+)?(?:дальше\s+)?(?:(?:в\s+шахматы|партию|игру)\s+)?за\s+меня(?:\s+(?:партию|игру))?"#
+            + #"|(?:реши|доиграй)(?:те)?\s+(?:(?:за меня|сам|эту|этот)\s+)*(?:шахматную\s+(?:задачу|партию)|шахматный\s+(?:пазл|этюд))|(?:solve|finish)\s+(?:this|the|my)\s+chess\s+(?:puzzle|problem|game)|(?:play|finish)\s+(?:this|the|my|a)\s+(?:chess\s+)?game\s+for\s+me)"# + tail)
     private static let mayPlayOn = HandsPattern(
         #"^(?:(?:реши|решай|доиграй)(?:те)?(?:\s+(?:сам|дальше|до конца|за меня|эту|этот|задачу|задачи|пазл|партию))*|играй(?:те)?(?:\s+(?:сам|дальше|до конца|в шахматы))+|solve\s+(?:this|the)\s+puzzle|(?:keep|go on)\s+(?:playing|solving)|play\s+on)"# + tail)
     private static let mayShow = HandsPattern(#"^(?:(?:tell|give)\s+me\s+|what(?:['’]s| is)\s+)?(?:the\s+|my\s+)?best\s+moves?"# + tail)

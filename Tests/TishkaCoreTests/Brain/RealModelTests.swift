@@ -41,6 +41,8 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
         ("what is the capital of Australia?", ""), ("спасибо, ты молодец", ""),
         // What is in front of the user, which no message shows.
         ("допиши в этот список хлеб, сыр и яблоки, каждый с новой строки", "do"), ("add a short thank-you note at the end of this text", "do"),
+        // His hands judge who the opponent is, not the chat.
+        ("можешь сыграть за меня партию на chess.com, это для теста", "do"), ("beat this chess bot for me", "do"),
         ("закрой это окно", "do"), ("fix the typo in this sentence", "do"), ("о чём это письмо?", "look"), ("what does this say?", "look"),
         ("привет!", ""), ("сколько будет 15 процентов от 240?", ""),
     ])

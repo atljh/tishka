@@ -75,13 +75,16 @@ public struct ChessBoard: Sendable, Equatable {
 
     /// What an engine that speaks xboard's language is told. Without `force` it plays the side it had before; `easy`: it does
     /// not go on thinking afterwards. With twenty seconds left for the whole game it takes half a second for a move.
-    var script: String { "xboard\nnew\nforce\neasy\nlevel 0 1 0\ntime 2000\nsetboard \(fen)\ngo\n" }
+    var script: String { script(seconds: 20) }
+    func script(seconds: Int) -> String { "xboard\nnew\nforce\neasy\nlevel 0 1 0\ntime \(seconds * 100)\nsetboard \(fen)\ngo\n" }
 
     /// Whether a line that the engine prints is its answer: a move, or how the game has ended.
     public static func isAnswer(_ line: String) -> Bool { line.hasPrefix("move ") || ["1-0", "0-1", "1/2-1/2"].contains { line.hasPrefix($0) } }
 
     struct Move: Equatable {
         var from: String, to: String
+        /// What a pawn becomes on the last rank, in small letters.
+        var becomes: Character?
         /// In words, for the user.
         var text: String
     }
@@ -99,7 +102,7 @@ public struct ChessBoard: Sendable, Equatable {
         let squares = (String(written[0..<2]), String(written[2..<4]))
         var text = "\(Self.name(man)) \(squares.0) → \(squares.1)"
         if written.count == 5 { text += " = \(Self.name(written[4]))" }
-        return Move(from: squares.0, to: squares.1, text: text)
+        return Move(from: squares.0, to: squares.1, becomes: written.count == 5 ? Character(written[4].lowercased()) : nil, text: text)
     }
 
     private static func name(_ man: Character) -> String {
@@ -135,6 +138,13 @@ public struct ChessBoard: Sendable, Equatable {
         guard squares.count == 64, Set(squares.map(\.1.window)).count == 1 else { return nil }
         let board = Dictionary(squares, uniquingKeysWith: { one, _ in one })
         return board.count == 64 ? board : nil
+    }
+
+    /// Where to press for what a pawn becomes: chess.com and lichess lay the queen on the square it has got to, and the others
+    /// on the next ones. nil: it becomes nothing.
+    func choice(for move: Move) -> CGRect? {
+        guard let man = move.becomes, let steps = ["q", "n", "r", "b"].firstIndex(of: man), let to = Self.index(move.to) else { return nil }
+        return frame(of: Self.name(ofSquare: to < 8 ? to + 8 * steps : to - 8 * steps))
     }
 
     /// Where a square lies on a board seen from straight above.

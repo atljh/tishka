@@ -68,7 +68,9 @@ struct ChessPage: Equatable {
             passant = isTwo && isBeside ? ChessBoard.name(ofSquare: (from + to) / 2) : nil
         } else {
             let white = texts.contains { Self.whiteMoves.matches($0) }, black = texts.contains { Self.blackMoves.matches($0) }
-            (isWhite, isMarked, passant) = (white == black ? nil : white, marks.count > 1, nil)
+            // Before the first move no page says whose it is, and it is always White's.
+            let first: Bool? = board == ChessMemory.start ? true : nil
+            (isWhite, isMarked, passant) = (white == black ? first : white, marks.count > 1, nil)
         }
         (self.men, self.area, whiteBelow, opponent) = (board, area, !turned, Self.opponent(at: page.address))
         isOver = texts.contains { Self.over.matches($0) }
@@ -92,7 +94,7 @@ struct ChessPage: Equatable {
         return puzzles.matches(address) ? .nobody : bots.matches(address) ? .computer : nil
     }
     private static let puzzles = HandsPattern(#"^(?:(?:www\.)?chess\.com(?:/[a-z]{2})?/puzzles|lichess\.org/training)(?:/|$)"#)
-    private static let bots = HandsPattern(#"^(?:www\.)?chess\.com(?:/[a-z]{2})?/play/computer(?:/|$)"#)
+    private static let bots = HandsPattern(#"^(?:www\.)?chess\.com(?:/[a-z]{2})?/(?:play|game)/computer(?:/|$)"#)
     private static let people = HandsPattern(#"battle|rush|race"#)
 
     private static let marks: Set<String> = ["highlight", "last-move"]
