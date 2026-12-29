@@ -277,9 +277,8 @@ extension HandsEngine {
             if desktop.user.acts == run.acts, circles.add(did.map(\.line).joined(separator: "|") + "\n" + saw) {
                 return ended(run, .stopped, tr("I was going in circles, so I stopped.", "Я ходил по кругу, поэтому остановился."))
             }
-            // What he did last may still be on its way, unless he has waited for it already.
-            if let moved = did.lastIndex(where: { $0.changed || $0.failed }),
-               !did[moved...].contains(where: { if case .wait = $0.action { !$0.failed } else { false } }) { try await pause(pauses.settle) }
+            // What came of it may still be on its way, a menu under the pointer too: not after a wait, nor where he has only looked.
+            if !(did.last { !$0.isStill || $0.isWait }?.isWait ?? true) { try await pause(pauses.settle) }
         }
         return ended(run, .stopped, tr("I stopped after \(HandsLimits.steps) steps.", "Я остановился после \(HandsLimits.steps) шагов."))
     }
@@ -367,4 +366,12 @@ struct Did {
     var endsStep = false
     /// They said no to the gate's; and what else went wrong.
     var declined = false, error: HandsError?
+    /// It has moved nothing on the screen, and brings nothing up there.
+    var isStill: Bool {
+        switch action {
+        case .plan, .screenshot, .zoom, .wait: !failed
+        default: false
+        }
+    }
+    var isWait: Bool { if case .wait = action { !failed } else { false } }
 }

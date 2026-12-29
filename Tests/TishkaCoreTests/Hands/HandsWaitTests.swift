@@ -93,8 +93,11 @@ import Testing
         #expect(clock.passed - start >= 20_000)
     }
 
-    /// Before the next look he gives what he did a moment to show: not where he did nothing, nor where he has waited for it already.
+    private nonisolated static let hover: (String, JSONValue) = ("move", ["x": 5, "y": 5, "say": ""])
+    /// Before the next look he gives what he did a moment to show, a menu under the pointer too: not where he has only looked, nor
+    /// where he has waited for it already.
     @Test(arguments: [([Tool.press(5)], true), ([Tool.press(5), Tool.screenshot], true), ([Tool.wait(1), Tool.press(5)], true),
+                      ([Self.hover], true), ([Tool.wait(1), Self.hover], true), ([Self.hover, Tool.wait(1)], false),
                       ([Tool.press(5), Tool.wait(1)], false), ([Tool.screenshot], false), ([Tool.wait(1)], false)] as [([(String, JSONValue)], Bool)])
     func onlyWhatMayStillBeMovingIsWaitedForAtTheEndOfAStep(calls: [(String, JSONValue)], pauses: Bool) async {
         func took(_ settle: TimeInterval) async -> Int {

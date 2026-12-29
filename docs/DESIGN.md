@@ -690,7 +690,7 @@ them, those in the background included, by their names.
   buttons only under it, and what he judges has to be what he hits. Over a button, a switch or a pop-up of the app's own
   40 ms will do, if it is still the same one then; in a page, over a tab and in a menu they never do. Where nothing can
   be seen (a scroll, a drag, a web page) the wait is a fixed one, and before the next look at the screen it is there as
-  well, unless he did nothing in that step or has waited since. The drop that shows where he is
+  well, unless he has only looked or planned in that step, or has waited since. The drop that shows where he is
   runs after his hand, which does not wait for it.
   A model that asks him to wait can only guess for how long. Up to five seconds that is the most: he goes on once the
   screen has changed since the last thing he did and then kept still for 0.8 s. After a Return, a link or an `open` only
@@ -908,7 +908,7 @@ the Calculator and a form to fill in (`qwen3-vl` with 4 and 8 billion parameters
   the moment (the time, the sessions, the Mac's state) and what they wrote in `me.md` and `soul.md`; dictated text to tidy
   up, with the name of the app it goes into; and what a look at the screen takes. For his hands that is what
   Accessibility reads in the windows of the app they work in, those behind included (never a password field), with a
-  picture where that is not enough. A picture leaves out the windows of password managers. With Claude this may go out in a
+  picture where that is not enough, and after a wait. A picture leaves out the windows of password managers. With Claude this may go out in a
   pause in the middle of a spoken sentence, before it is known to be over, and for one that then goes on differently.
 - The island shows a folder name, a redacted first line of the prompt and short tool lines, and while his hands work the
   names of what they press, redacted too. No file contents, no command output, no transcripts.
