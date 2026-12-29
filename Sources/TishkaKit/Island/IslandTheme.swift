@@ -116,6 +116,8 @@ extension TileIcon {
         case .moon: return "moon.fill"
         case .play: return "play.fill"
         case .pause: return "pause.fill"
+        case .folded: return "chevron.right"
+        case .unfolded: return "chevron.down"
         }
     }
 }

@@ -275,7 +275,7 @@ extension IslandPicture {
 /// The small signs, drawn by hand: no font has them on every system.
 /// ponytail: only those a coding session can bring up. The rest are a dot until the feature they belong to is there.
 enum Glyph {
-    case dot, check, cross, exclamation, moon, search, bubble, pullRequest, failed, hammer
+    case dot, check, cross, exclamation, moon, search, bubble, pullRequest, failed, hammer, folded, unfolded
 
     init(_ icon: LineIcon) {
         self = switch icon {
@@ -295,6 +295,8 @@ enum Glyph {
         case .failed: .failed
         case .hammer: .hammer
         case .moon: .moon
+        case .folded: .folded
+        case .unfolded: .unfolded
         case .shield, .cursor, .calendar, .play, .pause: .dot
         }
     }
@@ -325,6 +327,8 @@ enum Glyph {
             return [(circle(4.2, 3.8, 1.7), 1.5), (circle(4.2, 12.2, 1.7), 1.5), (circle(11.8, 12.2, 1.7), 1.5), (lines((4.2, 5.6), (4.2, 10.4)), 1.5),
                     (VectorPath { $0.move(to: CGPoint(x: 11.8, y: 10.4)); $0.addLine(to: CGPoint(x: 11.8, y: 6.4)); $0.addQuadCurve(to: CGPoint(x: 9.4, y: 3.8), control: CGPoint(x: 11.8, y: 3.8)); $0.addLine(to: CGPoint(x: 7.8, y: 3.8)) }, 1.5)]
         case .failed: return [(circle(8, 8, 5.9), 1.7), (lines((5.9, 5.9), (10.1, 10.1)), 1.7), (lines((10.1, 5.9), (5.9, 10.1)), 1.7)]
+        case .folded: return [(lines((6.2, 4), (10.2, 8), (6.2, 12)), 1.9)]
+        case .unfolded: return [(lines((4, 6.2), (8, 10.2), (12, 6.2)), 1.9)]
         case .hammer: return [(lines((3.2, 13), (8.6, 7.4)), 2.2), (lines((6.4, 3.4), (12.4, 9.2)), 3.4)]
         }
     }

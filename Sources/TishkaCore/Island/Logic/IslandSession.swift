@@ -42,12 +42,17 @@ extension Island {
         /// the cards are taken (see `Card.id`); and ids are kept on disk, so an endless one is refused.
         static func mayBeCalled(_ id: String) -> Bool {
             (1...256).contains(id.utf8.count) && id != SessionID.ambient
-                && id != "music" && id != "focus" && !id.hasPrefix("meeting:")
+                && id != SessionID.others && id != "music" && id != "focus" && !id.hasPrefix("meeting:")
         }
 
         var isHands: Bool { id == SessionID.hands }
         /// A session without a project folder has no tile (but may still ask a question).
         var hasTile: Bool { (isHands || project != nil) && !hidden }
+        /// It has something for the user, so it has a row of its own whatever the others do: it asks, it has a badge, or it
+        /// stopped and nobody has looked.
+        func wantsUser(at now: Date) -> Bool {
+            asked != nil || !isHands && (badge != nil || unseen && state(at: now) == .failed)
+        }
         var resting: Bool { state == .done || state == .failed || state == .idle }
         /// Since when it is what it is. It gives the row its place: by the last word of each, those at work would trade
         /// places with every tool, under the pointer too.

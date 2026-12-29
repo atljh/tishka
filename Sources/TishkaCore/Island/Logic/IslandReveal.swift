@@ -7,6 +7,8 @@ extension Island {
         static let foldsAfter: TimeInterval = 0.4
 
         private(set) var pointerOn = false
+        /// The sessions that want nothing have their rows too, until the tiles fold (`toggleOthers`).
+        private(set) var unfolded = false
         /// Shown without the pointer until then.
         private(set) var until: Date?
         /// The longest that can be from now.
@@ -14,12 +16,20 @@ extension Island {
 
         mutating func hover(_ on: Bool, now: Date) {
             guard on != pointerOn else { return }
+            if on, !isOn(now) { unfolded = false }
             pointerOn = on
-            if !on { show(for: Self.foldsAfter, now: now) }
+            if !on { stay(for: Self.foldsAfter, now: now) }
         }
 
         mutating func show(for seconds: TimeInterval, now: Date) {
             guard seconds.isFinite, seconds > 0 else { return }
+            if !isOn(now) { unfolded = false }
+            stay(for: seconds, now: now)
+        }
+
+        mutating func toggleOthers(now: Date) { if isOn(now) { unfolded.toggle() } }
+
+        private mutating func stay(for seconds: TimeInterval, now: Date) {
             let end = now.addingTimeInterval(seconds)
             length = until == nil ? seconds : max(length, seconds)
             until = max(until ?? end, end)
@@ -31,6 +41,7 @@ extension Island {
         mutating func advance(now: Date) -> Date? {
             until = until?.within(length, of: now)
             if let end = until, now >= end { until = nil }
+            if !isOn(now) { unfolded = false }
             return pointerOn ? nil : until
         }
     }

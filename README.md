@@ -160,7 +160,8 @@ since the first minute. He watches them for you.
 - **When one finishes, he says which.** One line for four seconds, then quiet again.
 - **When one needs you, he grows into a card** you will not miss. One click brings its app forward; a session in the
   background opens in a tab of its own.
-- **Point at him to see what each is doing**, for how long, whether its tests failed or its pull request is ready.
+- **Point at him to see who wants something of you:** a question, failed tests, a pull request that is ready. The rest
+  share one line; a click on it shows what each is doing, and for how long.
 
 Sessions are there at once, from Claude Code 2.1.169 on. To let him see what each is doing as it happens, choose
 **Connect Claude Code** in his menu. That adds one entry per event to `~/.claude/settings.json`, leaves every other byte
