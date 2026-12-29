@@ -92,4 +92,23 @@ import Testing
         _ = await rig.engine.run(task: "look at item 5")
         #expect(clock.passed - start >= 20_000)
     }
+
+    /// Before the next look he gives what he did a moment to show: not where he did nothing, nor where he has waited for it already.
+    @Test(arguments: [([Tool.press(5)], true), ([Tool.press(5), Tool.screenshot], true), ([Tool.wait(1), Tool.press(5)], true),
+                      ([Tool.press(5), Tool.wait(1)], false), ([Tool.screenshot], false), ([Tool.wait(1)], false)] as [([(String, JSONValue)], Bool)])
+    func onlyWhatMayStillBeMovingIsWaitedForAtTheEndOfAStep(calls: [(String, JSONValue)], pauses: Bool) async {
+        func took(_ settle: TimeInterval) async -> Int {
+            var some = HandsPauses.none
+            some.settle = settle
+            let clock = LeapingClock(), rig = Rig(clock: clock, pauses: some)
+            rig.show(fiveLinks)
+            rig.llm.then(.reply(.calls(calls)), .says("Done."))
+            let start = clock.passed
+            _ = await rig.engine.run(task: "look at item 5")
+            #expect(rig.llm.requests.count == 2)
+            return clock.passed - start
+        }
+        let with = await took(0.25), without = await took(0)
+        #expect(with - without == (pauses ? 250 : 0), "\(with) and \(without)")
+    }
 }

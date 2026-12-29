@@ -13,6 +13,33 @@ last press of a run of twelve, so it leaves out how long the first one takes. A 
 compared on one and the same Mac, in turns: before, after, before, after (`before and after` in `live.yml` on `live-clicks`).
 The two tables of 28 December below are from before that rule, each column from another run.
 
+## 29 December 2026: fewer requests to the model
+
+From the user's own log, 24 to 29 December (macOS 27.3, Claude; many builds, much of it chess, so read it as a rough picture):
+
+| | median | n |
+|---|---|---|
+| the model, one step of his hands | 3.3 s | 42 |
+| reading the screen | 41 ms | 17 |
+| the picture | 33 ms | 17 |
+| the chat, first round | 2.2 s | 15 |
+| the chat, second round | 1.5 s | 11 |
+
+**Another language would not help.** What the app itself does is some 75 ms of a step of 3 s, and most of that is macOS answering.
+A new connection to the API costs about 30 ms, so opening one ahead is not worth it either. What is left is to ask less often.
+
+**The second round of the chat.** All eight tasks that went through the chat and ended well were told once more by its model, for
+1.2 to 2.6 s each, 1.5 in the middle. The rule against that wanted the task word for word as the user had said it, and it never applied. Why is not
+in the log; most likely the model puts the task into its own words. Now what his hands say last is the answer in that case as well.
+
+**A picture after a wait.** All six steps that did nothing but ask for a picture came right after a wait. The three whose time is in the
+log took the model 1.0, 1.3 and 2.4 s. Now the picture comes along. The price is its tokens where the list would have done.
+
+**The pause at the end of a step** (0.25 s) is left out where he did nothing, or has waited since.
+
+**None of this is measured afterwards**, and the quality of the answers was not checked with a real model. The log now has a line for
+each request to Claude: when it began to answer, when its first word came after the thinking, when it ended, and the tokens.
+
 ## 28 December 2026: a wait ends when the screen has settled
 
 From the user's own log, two tasks by voice in Russian (macOS 27.3, Claude), in seconds:

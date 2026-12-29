@@ -523,8 +523,10 @@ them, those in the background included, by their names.
   that is written in `me.md` or calls it "my", for his hands do not know that file, and everything where the model is a
   local one. A plain question for a move at the chessboard is the exception, and so is one for where a
   control is that it calls by its kind («где кнопка экспорта», "show me where the sound settings are"): those go to his
-  hands (below). Where it passes on all that was said, as it was said, what his hands say last is the answer: it is not asked
-  to say that once more. What the user has said while they worked may have been meant for him and not for them: then it
+  hands (below). When his hands are done with the one thing it asked of them, what they say last is the answer, however it had
+  put the task: it is not asked to say that once more, for they had the user's own words beside it and answer all of those. It
+  is asked where the words are a question, or speak of the coding agents or of what stands in `me.md`, unless it passed them on
+  as they were said; and where it did not go well. What the user has said while they worked may have been meant for him and not for them: then it
   is asked after all, with their report and without tools. History: 20 turns, in memory only. The claims check runs for
   providers that do not stream. Of what a model declined only what his hands did is kept, or it would get the next
   messages declined too. What is typed stays in the field until he takes it, also across Esc, hiding and a change of
@@ -688,7 +690,7 @@ them, those in the background included, by their names.
   buttons only under it, and what he judges has to be what he hits. Over a button, a switch or a pop-up of the app's own
   40 ms will do, if it is still the same one then; in a page, over a tab and in a menu they never do. Where nothing can
   be seen (a scroll, a drag, a web page) the wait is a fixed one, and before the next look at the screen it is there as
-  well. The drop that shows where he is
+  well, unless he did nothing in that step or has waited since. The drop that shows where he is
   runs after his hand, which does not wait for it.
   A model that asks him to wait can only guess for how long. Up to five seconds that is the most: he goes on once the
   screen has changed since the last thing he did and then kept still for 0.8 s. After a Return, a link or an `open` only
@@ -704,7 +706,7 @@ them, those in the background included, by their names.
   the record is all that he and the chat know afterwards, and without it he would own up to what he had leave to do.
   He also sees where his own keys arrive. The system can hand them to Tishka himself although none of his windows has the
   keyboard: that step has failed and says so, and his own windows take no notice of them. And what he has typed but can
-  read nowhere brings a picture with the next step.
+  read nowhere brings a picture with the next step. So does a wait: whoever waits wants to see what came of it.
 
   The model works from a list of what the app's windows hold: names, and of what stands in a field its lines, sixty
   characters of an entry and two hundred at either end of a text. A file among the icons of the Finder is a picture to
