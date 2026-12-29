@@ -326,11 +326,11 @@ tests it. Tishka has nothing to do with OpenAI.
 <summary><b>Side by side</b></summary>
 <br>
 
-| <sub>26 December 2026</sub> | Tishka | [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) |
+| <sub>28 December 2026</sub> | Tishka | [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) |
 |---|---|---|
 | **Who can have him** | anyone with macOS 14 or later | ChatGPT Pro, but not in the EEA, the UK and Switzerland, and Premium seats of ChatGPT Business; macOS 26 or later, or Windows |
 | **What he costs** | what your model charges | 50 credits a minute at the default speed |
-| **Clicks a minute** | 350 to 490, measured on GitHub's Macs | 300 at its fastest, [says OpenAI](https://techcrunch.com/2026/12/14/openais-skydive-offers-high-speed-voice-controlled-computer-use/) |
+| **Clicks a minute** | 430 to 840 where he knows beforehand what to click, measured on GitHub's Macs; far fewer where the model has to look before each | 300 at its fastest, looking before each, [says OpenAI](https://techcrunch.com/2026/12/14/openais-skydive-offers-high-speed-voice-controlled-computer-use/) |
 | **Who thinks** | the model you choose; nobody, for a plain command | OpenAI's |
 | **Where your screen goes** | to that model; with one on your Mac nowhere | to OpenAI, which says it keeps no video or audio |
 | **Source** | open, MIT | closed |

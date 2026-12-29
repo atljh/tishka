@@ -88,7 +88,7 @@ public struct HandsPauses: Sendable, Equatable {
     public var settle: TimeInterval = 0.25
     /// Between moving the pointer somewhere and looking what is there now.
     public var hover: TimeInterval = 0.1
-    /// Until a click has got to the app it is meant for. Of a press the app itself says that it is over.
+    /// Until the pointer, or a click, has got to the app it is meant for. Of a press the app itself says that it is over.
     public var click: TimeInterval = 0.04
     /// After `open`: at the most for an app or a file, and always for a page, which comes when its server answers.
     public var afterOpen: TimeInterval = 0.8

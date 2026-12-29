@@ -192,6 +192,7 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     /// Where the pointer itself went before he looked, and what that sets off.
     var hovered: [CGPoint] = []
     var whileHovering: () -> Void = {}
+    var inPage = false
     /// Runs while the drop is on its way there.
     var whilePointing: () -> Void = {}
     var shots: [CGRect?] = []
@@ -300,8 +301,11 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
     func inspect(element id: Int) async -> HandsTarget? {
         if let now = became[id] { return now }
         let element = listed.elements[id - 1]
-        return HandsTarget(role: element.role, subrole: element.subrole, name: element.name, value: element.value)
+        nameless -= 1
+        return HandsTarget(role: element.role, subrole: element.subrole, name: nameless < 0 ? element.name : nil, value: element.value)
     }
+    /// How many times more an element is read without its name.
+    var nameless = 0
     func freeKeyboard() async -> Bool {
         freed += 1
         return letsGo
@@ -391,6 +395,8 @@ final class LeapingClock: HandsClock, @unchecked Sendable {
         whileHovering()
         return hovered.last != point
     }
+    func isPointer(at point: CGPoint) -> Bool { hovered.last == point }
+    func isInPage(at point: CGPoint) async -> Bool { inPage }
     func point(at point: CGPoint) {
         pointed.append(point)
         whilePointing()

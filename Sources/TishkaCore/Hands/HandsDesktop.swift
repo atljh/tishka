@@ -52,6 +52,10 @@ public struct HandsShot: Sendable, Equatable {
     func point(at point: CGPoint)
     /// Moves the pointer itself there, in pt, for whatever shows only under it. false: it was there already.
     func hover(at point: CGPoint) -> Bool
+    /// Whether the pointer is there already, in pt.
+    func isPointer(at point: CGPoint) -> Bool
+    /// Whether what lies there, in pt, is part of a web page, or may be.
+    func isInPage(at point: CGPoint) async -> Bool
     /// Puts the ring up with a line beside it, and returns once it is there.
     /// - Parameter stays: he is done with it, and the user may not be: after `end` it is still there, until its own fate, another
     ///   app or five minutes take it away.
