@@ -192,6 +192,25 @@ import Testing
         #expect(rig.desktop.inputs.count == 2)
     }
 
+    /// The computer's page before the first move: nothing is marked but the pawn they have picked up, and nothing says whose move
+    /// it is. White begins.
+    @Test func aGameWithTheComputerIsPlayedFromItsBeginning() async {
+        let said = "сыграй за меня партию для теста", bots = "www.chess.com/play/computer", start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
+        let pages = [Self.chessCom(start, last: ["e2"], at: bots),
+                     Self.chessCom("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR", last: ["e7", "e5"], at: bots),
+                     Self.chessCom("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R", last: ["g1", "f3"], at: bots)]
+        let rig = rig(pages, moves: [], tab: "Play Chess Online Against the Computer - Chess.com")
+        rig.engine.chessEngine = { $0.contains("/8/8/8/8/") ? "move e2e4" : $0.contains("5N2") ? "1-0 {White mates}" : "move g1f3" }
+        let outcome = await rig.engine.run(task: said, asked: said)
+        #expect(outcome.state == .done && rig.desktop.inputs.count == 4 && rig.llm.requests.isEmpty && rig.desktop.shots.isEmpty && rig.questions.isEmpty)
+        #expect(ChessPage(Self.chessCom(start, whiteBelow: false, at: bots)).map { $0.board == nil } == true, "Black waits")
+        // Where a person may sit nothing is played from the page: a model looks who it is.
+        let live = self.rig([Self.chessCom(start, at: "www.chess.com/play/online")], moves: ["move e2e4"])
+        live.llm.then(.says("That is a game against a person."))
+        _ = await live.engine.run(task: said, asked: said)
+        #expect(live.desktop.inputs.isEmpty && live.llm.requests.count == 1)
+    }
+
     /// Taken in passing: a man goes from a square that nobody has moved to.
     @Test func aPawnTakenInPassingIsFollowed() async {
         for said in ["сделай ход", "реши"] {
@@ -207,8 +226,8 @@ import Testing
     @Test func atTheBoardAFewWordsAreEnough() {
         for said in ["какой следующий ход", "можешь подсказать, какой ход сделать", "Тишка, какой ход?", "что мне тут делать", "подскажи", "куда идти", "покажи стрелкой лучший ход, пожалуйста", "как решить", "дай подсказку", "какой ход сделать", "подскажи, какой ход сделать", "что лучше сыграть", "which move to make", "what move should I play", "what move should I play on this board", "tell me what move to make", "next move?", "what should I do", "найди лучший ход",
                      "Найти лучший ход в шахматах на экране и показать его стрелкой"] { #expect(ChessRequest(atBoard: said) == .show, "\(said)") }
-        for said in ["сходи", "сделай следующий ход", "походи за меня", "найди лучший ход и сходи", "можешь сделать ход", "make the next move"] { #expect(ChessRequest(atBoard: said) == .play, "\(said)") }
-        for said in ["реши", "реши эту задачу", "реши следующую", "реши ещё одну", "давай решай дальше", "доиграй до конца", "solve it"] { #expect(ChessRequest(atBoard: said) == .playOn, "\(said)") }
+        for said in ["сходи", "сделай следующий ход", "походи за меня", "найди лучший ход и сходи", "можешь сделать ход", "make the next move", "сыграй ход", "сделай ход в партии", "сделай ход для теста"] { #expect(ChessRequest(atBoard: said) == .play, "\(said)") }
+        for said in ["реши", "реши эту задачу", "реши следующую", "реши ещё одну", "давай решай дальше", "доиграй до конца", "solve it", "сыграй партию", "сыграй за меня партию для теста", "play a game"] { #expect(ChessRequest(atBoard: said) == .playOn, "\(said)") }
         // One word that does not belong there, and the chat reads the sentence.
         for said in ["should I play on", "почему этот ход лучший", "отмени ход", "верни ход назад", "не ходи", "сходи конём", "сходи e4", "какой ход сделал соперник", "сходи за хлебом", "реши задачу по физике", "играй музыку", "сдавайся", "закрой шахматы",
                      "why is that the best move", "undo the move", "don't make a move", "move the window", "привет", "сколько времени", "спасибо", "следующий", "открой следующую вкладку", ""] { #expect(ChessRequest(atBoard: said) == nil, "\(said)") }

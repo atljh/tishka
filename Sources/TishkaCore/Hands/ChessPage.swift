@@ -68,7 +68,8 @@ struct ChessPage: Equatable {
             passant = isTwo && isBeside ? ChessBoard.name(ofSquare: (from + to) / 2) : nil
         } else {
             let white = texts.contains { Self.whiteMoves.matches($0) }, black = texts.contains { Self.blackMoves.matches($0) }
-            (isWhite, isMarked, passant) = (white == black ? nil : white, marks.count > 1, nil)
+            // Before the first move no page says whose it is, and it is always White's.
+            (isWhite, isMarked, passant) = (white == black ? board == ChessMemory.start ? true : nil : white, marks.count > 1, nil)
         }
         (self.men, self.area, whiteBelow, opponent) = (board, area, !turned, Self.opponent(at: page.address))
         isOver = texts.contains { Self.over.matches($0) }
