@@ -94,7 +94,7 @@ struct ChessPage: Equatable {
         return puzzles.matches(address) ? .nobody : bots.matches(address) ? .computer : nil
     }
     private static let puzzles = HandsPattern(#"^(?:(?:www\.)?chess\.com(?:/[a-z]{2})?/puzzles|lichess\.org/training)(?:/|$)"#)
-    private static let bots = HandsPattern(#"^(?:www\.)?chess\.com(?:/[a-z]{2})?/play/computer(?:/|$)"#)
+    private static let bots = HandsPattern(#"^(?:www\.)?chess\.com(?:/[a-z]{2})?/(?:play|game)/computer(?:/|$)"#)
     private static let people = HandsPattern(#"battle|rush|race"#)
 
     private static let marks: Set<String> = ["highlight", "last-move"]
