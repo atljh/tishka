@@ -197,18 +197,54 @@ import Testing
     @Test func aGameWithTheComputerIsPlayedFromItsBeginning() async {
         let said = "сыграй за меня партию для теста", bots = "www.chess.com/play/computer", start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
         let pages = [Self.chessCom(start, last: ["e2"], at: bots),
-                     Self.chessCom("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR", last: ["e7", "e5"], at: bots),
-                     Self.chessCom("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R", last: ["g1", "f3"], at: bots)]
+                     Self.chessCom("rnbqkbnr/ppppp1pp/5p2/8/4P3/8/PPPP1PPP/RNBQKBNR", last: ["f7", "f6"], at: bots),
+                     Self.chessCom("rnbqkbnr/ppppp2p/5p2/6p1/3PP3/8/PPP2PPP/RNBQKBNR", last: ["g7", "g5"], at: bots),
+                     Self.chessCom("rnbqkbnr/ppppp2p/5p2/6pQ/3PP3/8/PPP2PPP/RNB1KBNR", last: ["d1", "h5"], at: bots)]
         let rig = rig(pages, moves: [], tab: "Play Chess Online Against the Computer - Chess.com")
-        rig.engine.chessEngine = { $0.contains("/8/8/8/8/") ? "move e2e4" : $0.contains("5N2") ? "1-0 {White mates}" : "move g1f3" }
+        rig.engine.chessEngine = { $0.contains("/8/8/8/8/") ? "move e2e4" : $0.contains("3PP3") ? "move d1h5" : "move d2d4" }
         let outcome = await rig.engine.run(task: said, asked: said)
-        #expect(outcome.state == .done && rig.desktop.inputs.count == 4 && rig.llm.requests.isEmpty && rig.desktop.shots.isEmpty && rig.questions.isEmpty)
+        #expect(outcome.state == .done && outcome.notes.last == "Checkmate: Queen d1 → h5." && rig.desktop.inputs.count == 6)
+        #expect(rig.llm.requests.isEmpty && rig.desktop.shots.isEmpty && rig.questions.isEmpty)
         #expect(ChessPage(Self.chessCom(start, whiteBelow: false, at: bots)).map { $0.board == nil } == true, "Black waits")
         // Where a person may sit nothing is played from the page: a model looks who it is.
         let live = self.rig([Self.chessCom(start, at: "www.chess.com/play/online")], moves: ["move e2e4"])
         live.llm.then(.says("That is a game against a person."))
         _ = await live.engine.run(task: said, asked: said)
         #expect(live.desktop.inputs.isEmpty && live.llm.requests.count == 1)
+    }
+
+    /// Where a pawn has got to the last rank both sites ask what it becomes: the queen lies on that square, and the knight,
+    /// the rook and the bishop on the next ones.
+    @Test(arguments: [("q", 8, false), ("n", 7, false), ("b", 5, false), ("q", 8, true)]) func aPawnBecomesWhatTheEngineSays(man: String, rank: Int, byItself: Bool) async throws {
+        let bots = "www.chess.com/play/computer", rig = rig([], moves: ["move a7a8\(man)"], tab: "Play Chess Online Against the Computer - Chess.com")
+        rig.desktop.web = { [desktop = rig.desktop] in
+            desktop.inputs.count < (byItself ? 2 : 3) ? Self.chessCom("8/P5k1/8/8/8/8/7K/8", last: ["h7", "g7"], at: bots) : Self.chessCom("\(man.uppercased())7/6k1/8/8/8/8/7K/8", last: ["a7", "a8"], at: bots)
+        }
+        let outcome = await rig.engine.run(task: "сделай ход", asked: "сделай ход")
+        let squares = [7, 8] + (byItself ? [] : [rank])
+        #expect(rig.desktop.inputs == squares.map { .click(at: CGPoint(x: 396 + 37, y: 246 + (8 - $0) * 74 + 37), button: .left, count: 1, modifiers: []) })
+        #expect(outcome.state == .done && rig.llm.requests.isEmpty)
+    }
+
+    /// Some bots take their time, and a long game takes more than a task may. He sees his own move, so there is nothing to look for.
+    @Test func aBotMayThinkAndAGameMayBeLong() async throws {
+        let bots = "www.chess.com/play/computer", clock = LeapingClock(), rig = rig([], moves: [], tab: "Play Chess Online Against the Computer - Chess.com", clock: clock), began = clock.now
+        var moves = 0, moved = clock.now
+        // Two rooks go up and down, thirty times, and then the page is gone.
+        func fen(_ white: Int, _ black: Int) -> String { (white % 2 == 0 ? "6k1/5ppp/8/8/8/8/5PPP/R5K1" : "6k1/5ppp/8/8/8/8/R4PPP/6K1").replacingOccurrences(of: "6k1", with: black % 2 == 0 ? "r5k1" : "1r4k1") }
+        rig.desktop.web = { [desktop = rig.desktop] in
+            let made = desktop.inputs.count / 2
+            if made == 30 { return nil }
+            if made > moves { (moves, moved) = (made, clock.now) }
+            let isAnswered = made == 0 || clock.now.timeIntervalSince(moved) > 12
+            let last = made % 2 == 0 ? ["b8", "a8"] : ["a8", "b8"]
+            return isAnswered ? Self.chessCom(fen(made, made), last: last, at: bots) : Self.chessCom(fen(made, made - 1), last: made % 2 == 1 ? ["a1", "a2"] : ["a2", "a1"], at: bots)
+        }
+        rig.engine.chessEngine = { $0.contains("R5K1") ? "move a1a2" : "move a2a1" }
+        rig.llm.then(.says("Still going."))
+        _ = await rig.engine.run(task: "доиграй до конца", asked: "доиграй до конца")
+        #expect(rig.desktop.inputs.count == 60 && clock.now.timeIntervalSince(began) > HandsLimits.taskSeconds)
+        #expect(rig.llm.requests.count == 1, "only once nothing answers any more")
     }
 
     /// Taken in passing: a man goes from a square that nobody has moved to.

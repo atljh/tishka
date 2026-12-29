@@ -82,6 +82,8 @@ public struct ChessBoard: Sendable, Equatable {
 
     struct Move: Equatable {
         var from: String, to: String
+        /// What a pawn becomes on the last rank, in small letters.
+        var becomes: Character?
         /// In words, for the user.
         var text: String
     }
@@ -99,7 +101,7 @@ public struct ChessBoard: Sendable, Equatable {
         let squares = (String(written[0..<2]), String(written[2..<4]))
         var text = "\(Self.name(man)) \(squares.0) → \(squares.1)"
         if written.count == 5 { text += " = \(Self.name(written[4]))" }
-        return Move(from: squares.0, to: squares.1, text: text)
+        return Move(from: squares.0, to: squares.1, becomes: written.count == 5 ? Character(written[4].lowercased()) : nil, text: text)
     }
 
     private static func name(_ man: Character) -> String {
@@ -135,6 +137,13 @@ public struct ChessBoard: Sendable, Equatable {
         guard squares.count == 64, Set(squares.map(\.1.window)).count == 1 else { return nil }
         let board = Dictionary(squares, uniquingKeysWith: { one, _ in one })
         return board.count == 64 ? board : nil
+    }
+
+    /// Where to press for what a pawn becomes: chess.com and lichess lay the queen on the square it has got to, and the others
+    /// on the next ones. nil: it becomes nothing.
+    func choice(for move: Move) -> CGRect? {
+        guard let man = move.becomes, let steps = ["q", "n", "r", "b"].firstIndex(of: man), let to = Self.index(move.to) else { return nil }
+        return frame(of: Self.name(ofSquare: to < 8 ? to + 8 * steps : to - 8 * steps))
     }
 
     /// Where a square lies on a board seen from straight above.

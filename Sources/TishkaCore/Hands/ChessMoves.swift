@@ -1,7 +1,7 @@
 import Foundation
 
-/// What one or two moves make of a position. Whether a king is left in check is not asked: it is only to tell whether one
-/// position can come of another.
+/// What one or two moves make of a position. Whether a king is left in check only `ending` asks: the rest is to tell whether
+/// one position can come of another.
 struct ChessMoves {
     /// From a8 to h1, as in `ChessBoard`.
     var men: [Character?]
@@ -18,6 +18,23 @@ struct ChessMoves {
             if let found = one.after().first(where: { $0.men == now }) { return (found, 2) }
         }
         return nil
+    }
+
+    enum Ending { case mate, draw }
+
+    /// How the game has ended for whoever is to move. nil: they have a move.
+    // ponytail: a pawn beside may always be taken in passing here, so a mate that only this would parry is missed; and a draw by
+    // repetition or for want of men is none. A model has to look then.
+    var ending: Ending? {
+        var other = self
+        other.isWhite.toggle()
+        // Whoever may castle has a step of the king as well, and castling out of check is none.
+        let hasMove = after().contains { next in zip(next.men, men).count(where: { $0 != $1 }) < 4 && !next.takesKing }
+        return hasMove ? nil : other.takesKing ? .mate : .draw
+    }
+    private var takesKing: Bool {
+        let king: Character = isWhite ? "k" : "K"
+        return after().contains { !$0.men.contains(king) }
     }
 
     func after() -> [ChessMoves] {
