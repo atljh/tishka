@@ -322,7 +322,7 @@ private struct Patient: WireTransport {
     }
 }
 
-/// Haiku does not think at all, and the first step of the hands takes as little thought as the others.
+/// Haiku does not think at all, and the first step takes as little thought as the others: since 31 December that is so in the app too, but for showing.
 private struct LessThought: WireTransport {
     func send(_ request: WireRequest) async throws -> WireResponse {
         var request = request, body = try JSONValue.parse(String(decoding: request.body ?? Data(), as: UTF8.self))

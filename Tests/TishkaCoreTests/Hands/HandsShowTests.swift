@@ -49,6 +49,7 @@ import Testing
         #expect(rig.desktop.rings == [fiveLinks[0].frame, fiveLinks[2].frame], "one ring for a reply: the rest was thought out for the screen as it was")
         #expect(rig.desktop.left == [true, nil] && rig.desktop.stays && rig.desktop.ended == 1, "the last one outlives him")
         #expect(rig.llm.requests.count == 2 && rig.llm.text(2).contains(#"show_element {"element":1,"text":"Open the File menu","last":false}: the user clicked it"#))
+        #expect(rig.llm.requests.map(\.effort) == [.medium, .low], "the way is thought out at the first look")
         // He has eyes for this, and no hands.
         #expect(rig.llm.requests.allSatisfy { $0.tools == HandsTools.shows && $0.system == HandsTools.guide } && rig.llm.quickChecks.isEmpty)
         #expect(rig.desktop.reads == ["TextEdit and its menus", "TextEdit and its menus"] && rig.llm.images(2) == 1)

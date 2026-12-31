@@ -13,6 +13,24 @@ last press of a run of twelve, so it leaves out how long the first one takes. A 
 compared on one and the same Mac, in turns: before, after, before, after (`before and after` in `live.yml` on `live-clicks`).
 The two tables of 28 December below are from before that rule, each column from another run.
 
+## 31 December 2026: the first step of his hands takes less thought
+
+`heKeepsALongTaskInMind` on Sonnet 5.6, for $0.97: a sum in Calculator, its result into a note, and a page in Safari filled in from both. Two
+tasks, five times each, the two variants at the same time on the user's Mac. Times are medians.
+
+| first step at | medium, as it was | low |
+|---|---|---|
+| done as it should be | 10 of 10 | 10 of 10 |
+| with a plan | 10 of 10 | 10 of 10 |
+| the first step | 4.3 s | 3.8 s |
+| the whole task | 17.5 s | 17.9 s |
+
+**It is low now**, for tasks. A long one is planned all the same, so the doubt below has gone; it is not over any sooner either: half a
+second does not show where such a task takes 16 to 21 s. What gets shorter are the short tasks: 0.7 s of the first step, see the next entry. The one of 24
+that failed there had not cleared Calculator first and got a question for it, which happens at medium as well: twice in these ten.
+
+**Not measured:** showing the way, which stays at medium, and Gemini.
+
 ## 29 December 2026: does he need to think that much?
 
 `RealModelTests` with and without `TISHKA_TEST_LESS_THOUGHT=1`, on the user's Mac, for $0.95 in all. Times are medians.
@@ -29,8 +47,8 @@ The two tables of 28 December below are from before that rule, each column from 
 **The chat goes on thinking.** A tenth of a second is no price for three times the mistakes: "add a short thank-you note at the end of this
 text" was answered five times of five with "I can't see the text".
 
-**The first step of the hands stays at medium for now.** 0.7 s is worth having, but the plan nearly goes, and the four tasks of the test are
-short: two sums and two pages to fill in. Whether a long one still ends well without a plan is **not known**: `heKeepsALongTaskInMind`, through three apps, is there to tell and has not been run. The one that failed asked a question
+**The first step of the hands stayed at medium that day** (the entry above says how it went on). 0.7 s is worth having, but the plan nearly goes, and the four tasks of the test are
+short: two sums and two pages to fill in. Whether a long one still ends well without a plan was not known. The one that failed asked a question
 that nobody needed, and got a no. The two tasks that show the way are left out: they failed in both, because the test looked for the gear 32 pt beside where its
 picture has it. That is put right.
 

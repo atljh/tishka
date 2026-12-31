@@ -44,7 +44,7 @@ import Testing
         #expect(first.messages.count == 1 && second.messages.count == 1, "no earlier turn is ever sent again")
         #expect(first.tier == .strong && first.maxTokens == 8192 && first.cacheSystem && first.system == HandsTools.system)
         #expect(first.tools == HandsTools.all && first.toolChoice == .auto)
-        #expect(first.effort == .medium && second.effort == .low, "the first look takes more thought")
+        #expect(first.effort == .low && second.effort == .low)
         #expect(rig.llm.images(1) == 1 && rig.llm.images(2) == 0)
     }
 

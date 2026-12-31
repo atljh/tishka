@@ -192,7 +192,7 @@ extension HandsEngine {
         var zoom: HandsShot?
         var circles = CircleDetector()
         var plans = 0   // steps in a row that wrote a plan and did nothing else
-        var begun = false   // the first look at a task takes more thought than what follows
+        var begun = false   // the first look may take more thought than what follows
         for step in run.step + 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
