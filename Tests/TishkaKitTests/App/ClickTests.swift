@@ -35,8 +35,7 @@ import TishkaCore
                 panel.sendEvent(try #require(NSEvent.mouseEvent(
                     with: type, location: CGPoint(x: right.map { size.width / 2 + model.place.rect.width / 2 - $0 } ?? size.width / 2, y: size.height - IslandMetrics.overhang - y), modifierFlags: [],
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
-                try await Task.sleep(for: .milliseconds(12))
-            }
+            }   // let go at once: a press held for most of a second is no click to SwiftUI, and on a busy Mac a pause here is that long
             for _ in 0..<1_000 where sent.actions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }   // a busy Mac answers late
             found.append((y, sent.actions))
         }

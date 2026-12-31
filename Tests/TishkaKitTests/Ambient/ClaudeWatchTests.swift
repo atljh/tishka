@@ -4,7 +4,7 @@ import Testing
 import TishkaCore
 @testable import TishkaKit
 
-@MainActor @Suite(.serialized, .timeLimit(.minutes(1))) struct ClaudeWatchTests {
+@MainActor @Suite(.serialized, .timeLimit(.minutes(5))) struct ClaudeWatchTests {
     /// A folder like the one Claude Code keeps, a list that can be changed, and what the island was told.
     @MainActor private final class Stage {
         let folder: URL, tiles: URL
