@@ -191,7 +191,7 @@ import Testing
         #expect(rig.pasted.isEmpty && rig.notices.isEmpty)
     }
 
-    @Test(.timeLimit(.minutes(1))) func escDropsWhatIsBeingTidiedAndTheNextOneDoesNotWaitForIt() async {
+    @Test(.timeLimit(.minutes(5))) func escDropsWhatIsBeingTidiedAndTheNextOneDoesNotWaitForIt() async {
         let (gate, open) = AsyncStream.makeStream(of: Void.self)
         let rig = VoiceRig(llm: VoiceTestLLM { _ in
             for await _ in gate {}

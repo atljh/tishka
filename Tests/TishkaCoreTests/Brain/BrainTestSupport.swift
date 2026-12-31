@@ -122,7 +122,7 @@ final class ScriptedWire: WireTransport, @unchecked Sendable {
         case .fail(let error):
             throw error
         case .hang:
-            try await Task.sleep(nanoseconds: 60_000_000_000)
+            try await Task.sleep(for: .seconds(600))
             throw WireFailure.timedOut
         case nil:
             Issue.record("the transport was asked more often than the script expects")
@@ -190,10 +190,10 @@ final class ScriptedLLM: LLMClient, @unchecked Sendable {
         case .fail(let error):
             throw error
         case .hang:
-            try await Task.sleep(nanoseconds: 60_000_000_000)
+            try await Task.sleep(for: .seconds(600))
             throw CancellationError()
         case .late(let reply):
-            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            try? await Task.sleep(for: .seconds(600))
             return reply
         case nil:
             Issue.record("the model was asked more often than the script expects")
