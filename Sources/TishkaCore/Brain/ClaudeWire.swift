@@ -90,14 +90,23 @@ enum ClaudeWire {
         private var ended = false
         private var text = ""
         private var lastTextBlock: Int?
+        /// Counts of tokens, for the log: read anew, read from the cache, and written, thinking included.
+        private(set) var fresh = 0, cached = 0, written = 0
+        /// It has begun with what it was asked for: words or a call, and not a thought.
+        private(set) var speaks = false
 
         /// Takes one event. Returns the text to show, when the event carried some.
         mutating func take(_ event: JSONValue, model: String = "") throws -> String? {
             let index = event["index"]?.int ?? 0
             switch event["type"]?.string {
+            case "message_start":
+                let usage = event["message"]?["usage"]
+                fresh = (usage?["input_tokens"]?.int ?? 0) + (usage?["cache_creation_input_tokens"]?.int ?? 0)
+                cached = usage?["cache_read_input_tokens"]?.int ?? 0
             case "content_block_start":
                 guard let block = event["content_block"] else { return nil }
                 blocks[index] = block
+                if ["text", "tool_use"].contains(block["type"]?.string) { speaks = true }
                 if block["type"]?.string == "tool_use" { inputs[index] = "" }
             case "content_block_delta":
                 guard let delta = event["delta"], var block = blocks[index] else { return nil }
@@ -130,6 +139,7 @@ enum ClaudeWire {
                 }
             case "message_delta":
                 if let reason = event["delta"]?["stop_reason"]?.string { stop = reason }
+                written = event["usage"]?["output_tokens"]?.int ?? written
             case "message_stop":
                 ended = true
             case "error":

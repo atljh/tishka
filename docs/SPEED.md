@@ -13,6 +13,78 @@ last press of a run of twelve, so it leaves out how long the first one takes. A 
 compared on one and the same Mac, in turns: before, after, before, after (`before and after` in `live.yml` on `live-clicks`).
 The two tables of 28 December below are from before that rule, each column from another run.
 
+## 31 December 2026: the first step of his hands takes less thought
+
+`heKeepsALongTaskInMind` on Sonnet 5.6, for $0.97: a sum in Calculator, its result into a note, and a page in Safari filled in from both. Two
+tasks, five times each, the two variants at the same time on the user's Mac. Times are medians.
+
+| first step at | medium, as it was | low |
+|---|---|---|
+| done as it should be | 10 of 10 | 10 of 10 |
+| with a plan | 10 of 10 | 10 of 10 |
+| the first step | 4.3 s | 3.8 s |
+| the whole task | 17.5 s | 17.9 s |
+
+**It is low now**, for tasks. A long one is planned all the same, so the doubt below has gone; it is not over any sooner either: half a
+second does not show where such a task takes 16 to 21 s. What gets shorter are the short tasks: 0.7 s of the first step, see the next entry. The one of 24
+that failed there had not cleared Calculator first and got a question for it, which happens at medium as well: twice in these ten.
+
+**Not measured:** showing the way, which stays at medium, and Gemini.
+
+## 29 December 2026: does he need to think that much?
+
+`RealModelTests` with and without `TISHKA_TEST_LESS_THOUGHT=1`, on the user's Mac, for $0.95 in all. Times are medians.
+
+| | as it is | less thought |
+|---|---|---|
+| the chat, Haiku 5.5: first word, with thinking off | 0.97 s | 0.85 s |
+| the chat: whole reply | 1.31 s | 1.21 s |
+| the chat: right tool, 22 sentences five times | 106 of 110 | 97 of 110 |
+| the hands, Sonnet 5.6: first step, effort low in place of medium | 2.76 s | 2.07 s |
+| the hands: tasks done as they should be | 24 of 24 | 23 of 24 |
+| the hands: first steps with a plan | 10 of 24 | 1 of 24 |
+
+**The chat goes on thinking.** A tenth of a second is no price for three times the mistakes: "add a short thank-you note at the end of this
+text" was answered five times of five with "I can't see the text".
+
+**The first step of the hands stayed at medium that day** (the entry above says how it went on). 0.7 s is worth having, but the plan nearly goes, and the four tasks of the test are
+short: two sums and two pages to fill in. Whether a long one still ends well without a plan was not known. The one that failed asked a question
+that nobody needed, and got a no. The two tasks that show the way are left out: they failed in both, because the test looked for the gear 32 pt beside where its
+picture has it. That is put right.
+
+The two variants of the chat ran in turns and not side by side, those of the hands (but for the first round) at the same time.
+
+**What it showed besides.** His hands spoke of themselves as "she" in 7 of 12 Russian answers, and once answered in Bulgarian. Now that their
+last word is the answer, their rules say who he is. After that: seven of seven in Russian and none as "she".
+
+## 29 December 2026: fewer requests to the model
+
+From the user's own log, 24 to 29 December (macOS 27.3, Claude; many builds, much of it chess, so read it as a rough picture):
+
+| | median | n |
+|---|---|---|
+| the model, one step of his hands | 3.3 s | 42 |
+| reading the screen | 41 ms | 17 |
+| the picture | 33 ms | 17 |
+| the chat, first round | 2.2 s | 15 |
+| the chat, second round | 1.5 s | 11 |
+
+**Another language would not help.** What the app itself does is some 75 ms of a step of 3 s, and most of that is macOS answering.
+A new connection to the API costs about 30 ms, so opening one ahead is not worth it either. What is left is to ask less often.
+
+**The second round of the chat.** All eight tasks that went through the chat and ended well were told once more by its model, for
+1.2 to 2.6 s each, 1.5 in the middle. The rule against that wanted the task word for word as the user had said it, and it never applied. Why is not
+in the log; most likely the model puts the task into its own words. Now what his hands say last is the answer in that case as well, unless the user asked a question or spoke of what only the chat
+knows. How many of the eight were such, the log does not tell, so up to 1.5 s is saved, and not each time. From now on it says why.
+
+**A picture after a wait.** All six steps that did nothing but ask for a picture came right after a wait. The three whose time is in the
+log took the model 1.0, 1.3 and 2.4 s. Now the picture comes along. The price is its tokens where the list would have done.
+
+**The pause at the end of a step** (0.25 s) is left out where he has only looked or planned, or has waited since. After the pointer has moved it stays: a menu may come up.
+
+**None of this is measured afterwards**, and the quality of the answers was not checked with a real model. The log now has a line for
+each request to Claude: when it began to answer, when its first word came after the thinking, when it ended, and the tokens.
+
 ## 28 December 2026: a wait ends when the screen has settled
 
 From the user's own log, two tasks by voice in Russian (macOS 27.3, Claude), in seconds:
@@ -65,7 +137,7 @@ one before it, dropped or not (`aDroppedLookIsOverBeforeTheNextBegins`).
 
 **Not changed, because nothing here can tell whether it would do harm:** the wording that has him write a plan first, the effort of the
 first step, and the model. Claude's Haiku 5.5 costs a twentieth of Sonnet 5.6 and may well be quicker; whether it hits what it means
-to click is for `RealModelTests` to say, which now takes Claude's models too. It costs money and has not been run.
+to click is for `RealModelTests` to say, which now takes Claude's models too. It costs money and has not been run for that.
 
 ## 28 December 2026: why Skydive answers at once
 

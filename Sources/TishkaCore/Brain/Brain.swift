@@ -382,9 +382,14 @@ public final class Brain: ChatPort {
                 // Not only this task: neither the next call nor another one the model would make now.
                 if ran.halted { throw Halted() }
                 // The model would only say once more how it ended, and the user would wait for that as long as for a step.
-                if calls.count == 1, ChatTools.isAll(call, of: turn.words), let outcome = ran.outcome, outcome.state == .done, outcome.added.isEmpty,
-                   let last = outcome.notes.last {
-                    return try await self.answer(with: last, turn, llm, reply)
+                // However it has put the task, his hands had the user's own words beside it and were told to answer all of them:
+                // only of the coding agents and of what stands in `me.md` they know nothing.
+                if calls.count == 1, call.name == ChatTools.useComputer.name, let outcome = ran.outcome, outcome.state == .done {
+                    let last = outcome.notes.last
+                    let why = !outcome.added.isEmpty ? "the user spoke meanwhile" : last == nil ? "his hands said nothing"
+                        : !ChatTools.isAll(call, of: turn.words) && InstantCommand.isForChat(turn.words, me: turn.me) ? "a question, or what only the chat knows" : nil
+                    if why == nil, let last { return try await self.answer(with: last, turn, llm, reply) }
+                    Log.info("chat: his hands are done, and the model is asked once more: \(why ?? "")")
                 }
             }
             try Task.checkCancellation()

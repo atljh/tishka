@@ -125,7 +125,7 @@ import Testing
 
     @Test func aToolRoundRunsTheHandsAndTheModelGoesOn() async throws {
         let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("send the draft")), .says("It is sent.")]))
-        chat.hands?.outcomes = [mailDone]
+        chat.hands?.outcomes = [HandsOutcome(state: .stopped, actions: mailDone.actions, notes: mailDone.notes, app: mailDone.app)]
         #expect(await chat.say("send my draft") == 1)
         #expect(chat.hands?.tasks == ["send the draft"])
         // Text of successive rounds, in order, one space between.
@@ -137,11 +137,28 @@ import Testing
         #expect(requests[1].messages == [
             .user(chat.turn("send my draft")),
             .assistant(LLMAssistantTurn(text: "Opening Mail.", toolCalls: [useComputer("send the draft")])),
-            .toolResults([LLMToolResult(id: "call-1", text: #"{"state":"done","actions":["Opening Mail","Pressing Send"],"notes":["The message is sent."],"app":"Mail"}"#)]),
+            .toolResults([LLMToolResult(id: "call-1", text: #"{"state":"stopped","actions":["Opening Mail","Pressing Send"],"notes":["The message is sent."],"app":"Mail"}"#)]),
         ])
     }
 
-    /// Of what the model has passed on as it was said nothing is left to do: it would only say once more how it ended.
+    /// The model puts most requests into words of its own. His hands have the user's beside them and answer all of those.
+    @Test func whatTheHandsSayLastIsTheAnswerHoweverTheTaskWasPut() async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("Open Mail and send the draft to Ana"))]))
+        chat.hands?.outcomes = [mailDone]
+        await chat.say("send my draft")
+        #expect(chat.screen.reply == "Opening Mail. The message is sent." && chat.llm.requests.count == 1)
+    }
+
+    /// Of the coding agents and of what the user wrote about themselves his hands know nothing.
+    @Test(arguments: ["open Mail and tell me which agent is waiting", "write to Anna that I am late"]) func whatOnlyTheChatKnowsItStillAnswers(words: String) async throws {
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("", useComputer("open Mail")), .says("Mail is open, and there is more.")]))
+        try Data("Anna.".utf8).write(to: chat.brain.meFile)
+        chat.hands?.outcomes = [mailDone]
+        await chat.say(words)
+        #expect(chat.screen.reply == "Mail is open, and there is more." && chat.llm.requests.count == 2)
+    }
+
+    /// Once he was done the model would only say once more how it ended.
     @Test func whatTheHandsSayLastIsTheAnswer() async throws {
         let both = LLMReply(turn: LLMAssistantTurn(text: "", toolCalls: [useComputer("send my draft", id: "a"), lookAtScreen(id: "b")]), stop: .toolUse)
         let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("Send my draft")), .calls("", useComputer("send my draft")), .says("Not sent."),
@@ -286,14 +303,14 @@ import Testing
     // MARK: Memory
 
     @Test func earlierTurnsAreReplayedAsText() async throws {
-        let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("send the draft")), .says("It is sent."), .says("You asked me to send a draft.")]))
+        let chat = try Chat(ScriptedLLM(.claude, [.calls("Opening Mail.", useComputer("send the draft")), .says("You asked me to send a draft.")]))
         chat.hands?.outcomes = [mailDone]
         await chat.say("send my draft")
         await chat.say("what did I ask?")
         let record = "hands, asked for \"send the draft\": done. looked at the screen. Steps that ran: Opening Mail, Pressing Send"
         #expect(chat.llm.requests.last?.messages == [
             .user(chat.turn("send my draft") + "\n\n<what_ran>\n\(record)\n</what_ran>"),
-            .assistant("Opening Mail. It is sent."),
+            .assistant("Opening Mail. The message is sent."),
             .user(chat.turn("what did I ask?")),
         ])
         #expect(chat.brain.memory.ran == [record])

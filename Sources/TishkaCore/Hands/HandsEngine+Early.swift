@@ -129,7 +129,7 @@ extension HandsEngine {
     }
 
     /// - Parameters:
-    ///   - begun: the first look at a task takes more thought than what follows.
+    ///   - begun: when he shows the way, the first look takes more thought than what follows.
     ///   - plans: some small models would plan for ever: whoever has written a plan twice running can only act on it.
     func stepRequest(_ run: HandsRun, _ text: String, _ shot: HandsShot?, zoom: HandsShot? = nil, begun: Bool = false, plans: Int = 0) -> LLMRequest {
         var parts: [LLMPart] = [.text(text)]
@@ -140,7 +140,7 @@ extension HandsEngine {
         }
         var request = LLMRequest(tier: .strong, system: run.showing ? HandsTools.guide : HandsTools.system, messages: [.user(parts)],
                                  tools: plans > 1 ? run.tools.filter { $0.name != "plan" } : run.tools, maxTokens: HandsLimits.replyTokens)
-        request.effort = begun ? .low : .medium
+        request.effort = run.showing && !begun ? .medium : .low   // measured for the tasks only: docs/SPEED.md
         request.cacheSystem = true
         return request
     }

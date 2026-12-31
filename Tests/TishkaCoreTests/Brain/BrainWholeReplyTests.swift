@@ -9,7 +9,8 @@ import Testing
     private let claim = ScriptedLLM.Step.verdict(#"{"claim":"sent the email","denied":false}"#)
     private let shown = ScriptedLLM.Step.verdict(#"{"shown":true}"#)
     private let notShown = ScriptedLLM.Step.verdict(#"{"shown":false}"#)
-    private let mailDone = HandsOutcome(state: .done, actions: ["Opening Mail", "Pressing Send"], notes: ["The message is sent."])
+    /// Without a word of his hands about it, or that would be the answer.
+    private let mailDone = HandsOutcome(state: .done, actions: ["Opening Mail", "Pressing Send"])
     private let turnedDown = LLMError(kind: .other, provider: .local, status: 400, message: "Something broke on your local model's side (400).")
 
     @Test func aReplyIsCheckedThenShownInOnePiece() async throws {

@@ -44,7 +44,7 @@ import Testing
         #expect(first.messages.count == 1 && second.messages.count == 1, "no earlier turn is ever sent again")
         #expect(first.tier == .strong && first.maxTokens == 8192 && first.cacheSystem && first.system == HandsTools.system)
         #expect(first.tools == HandsTools.all && first.toolChoice == .auto)
-        #expect(first.effort == .medium && second.effort == .low, "the first look takes more thought")
+        #expect(first.effort == .low && second.effort == .low)
         #expect(rig.llm.images(1) == 1 && rig.llm.images(2) == 0)
     }
 
@@ -57,14 +57,14 @@ import Testing
         #expect((1...3).map(rig.llm.images) == [1, 1, 0])
     }
 
-    @Test func aScreenshotComesWithStepOneAndAfterPixelsFailuresAndRequests() async {
+    @Test func aScreenshotComesWithStepOneAndAfterPixelsWaitsFailuresAndRequests() async {
         rig.show(fiveLinks + [field(6, "Note", value: "hi")])
         rig.llm.then(.calls(("type", ["text": "hi", "say": ""])),                                                   // 2: text only
                      .calls(("click", ["x": 10, "y": 20, "button": "left", "count": 1, "modifiers": "", "say": ""])),   // 3: picture
                      .calls(("open", ["target": "https://example.com", "say": ""])),                                // 4: text only
                      .calls(("press_element", ["element": 99, "say": ""])),                                         // 5: picture (it failed)
                      .calls(("screenshot", ["say": ""])),                                                           // 6: picture
-                     .calls(("wait", ["seconds": 0.5, "say": ""])),                                                 // 7: text only
+                     .calls(("wait", ["seconds": 0.5, "say": ""])),                                                 // 7: picture
                      .calls(("zoom", ["left": 10, "top": 20, "right": 110, "bottom": 70, "say": ""])),              // 8: the zoomed view only
                      .calls(("scroll", ["x": 5, "y": 5, "direction": "down", "amount": 3, "modifiers": "", "say": ""])),   // 9: picture
                      .says("Done."))
@@ -73,7 +73,7 @@ import Testing
         rig.clock.advance(by: 0.5)
         _ = await running
 
-        #expect((1...9).map(rig.llm.images) == [1, 0, 1, 0, 1, 1, 0, 1, 1])
+        #expect((1...9).map(rig.llm.images) == [1, 0, 1, 0, 1, 1, 1, 1, 1])
         #expect(rig.llm.text(8).contains("No screenshot this step.\n\nThe zoomed view you asked for"))
         #expect(!rig.llm.text(9).contains("zoomed view"), "a zoom is shown once")
         // The zoomed region is the model's rectangle in screen points (2 pt per px here).

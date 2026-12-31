@@ -10,6 +10,19 @@ import Testing
                      transport: wire, sleep: { _ in })
     }
 
+    /// What the log needs to tell reading, thinking and writing apart.
+    @Test func aReplyKnowsWhenItSpeaksAndWhatItTook() throws {
+        var reply = ClaudeWire.Reply(), spoke: String?
+        for line in String(decoding: try fixture("claude-tool.sse"), as: UTF8.self).split(separator: "\n") {
+            guard let data = Wire.eventData(String(line)) else { continue }
+            let event = try JSONValue.parse(String(data))
+            _ = try reply.take(event)
+            if spoke == nil, reply.speaks { spoke = event["content_block"]?["type"]?.string }
+        }
+        #expect(spoke == "text", "not at the thought before it")
+        #expect(reply.fresh == 980 && reply.cached == 640 && reply.written == 61)
+    }
+
     // MARK: The request
 
     @Test func sendsTheChatRequestTheMessagesAPIExpects() async throws {

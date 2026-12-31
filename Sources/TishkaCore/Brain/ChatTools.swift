@@ -90,8 +90,7 @@ enum ChatTools {
         }
     }
 
-    /// Whether his hands were given all that the user said, as they said it. Of what the model has put into other words
-    /// something may be left to do, or to answer.
+    /// Whether his hands were given all that the user said, as they said it.
     static func isAll(_ call: LLMToolCall, of words: String) -> Bool {
         call.name == useComputer.name && MacCommand.bare(call.arguments["task"]?.string ?? "").caseInsensitiveCompare(MacCommand.bare(words)) == .orderedSame
     }

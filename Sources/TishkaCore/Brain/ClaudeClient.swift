@@ -26,7 +26,8 @@ struct ClaudeClient: LLMClient {
         let wire = WireRequest(url: ClaudeWire.endpoint,
                                headers: ["x-api-key": key, "anthropic-version": ClaudeWire.version, "content-type": "application/json"],
                                body: Data(ClaudeWire.body(request, model: model).serialized().utf8), timeout: request.timeout ?? 60)
-        let response: WireResponse
+        let response: WireResponse, start = ContinuousClock.now
+        func since() -> Int { Int((ContinuousClock.now - start) / .milliseconds(1)) }
         do {
             response = try await Wire.send(wire, over: transport, sleep: sleep)
         } catch let failure as WireFailure {
@@ -41,12 +42,15 @@ struct ClaudeClient: LLMClient {
 
         var reply = ClaudeWire.Reply()
         var lines = WireLines()
+        var first: Int?, spoke: Int?
         do {
             for try await chunk in response.body {
                 for line in try lines.append(chunk) {
                     guard let data = Wire.eventData(line) else { continue }
                     guard let event = try? JSONValue.parse(String(data)) else { throw LLMError.cutOff(.claude) }
                     if let text = try reply.take(event, model: model) { onText?(text) }
+                    first = first ?? since()
+                    if spoke == nil, reply.speaks { spoke = since() }
                 }
             }
         } catch let failure as WireFailure {
@@ -55,6 +59,9 @@ struct ClaudeClient: LLMClient {
         }
         // A cancelled task ends the stream quietly: say so before calling the reply cut off.
         try Task.checkCancellation()
+        // Where the time went: up to the first event it reads, from there to its first word it thinks, and then it writes.
+        Log.info("claude: \(model): begins after \(first ?? 0) ms, speaks after \(spoke ?? since()), ends after \(since()); "
+            + "tokens: \(reply.fresh) read, \(reply.cached) from the cache, \(reply.written) written")
         return try reply.finished()
     }
 }

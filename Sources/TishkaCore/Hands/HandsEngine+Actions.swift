@@ -293,6 +293,7 @@ extension HandsEngine {
             var settled = false
             try await uncut(action, run) { settled = try await self.wait(seconds, since: before, run) }
             Log.info("hands: waited \(milliseconds(since: start)) of \(Int(seconds * 1000)) ms, \(settled ? "the screen has settled" : "the full time")")
+            did.wantShot = true   // whoever waits wants to see what came of it, and would ask for the picture with a request of its own
         }
     }
 

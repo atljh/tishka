@@ -192,7 +192,7 @@ extension HandsEngine {
         var zoom: HandsShot?
         var circles = CircleDetector()
         var plans = 0   // steps in a row that wrote a plan and did nothing else
-        var begun = false   // the first look at a task takes more thought than what follows
+        var begun = false   // the first look may take more thought than what follows
         for step in run.step + 1...HandsLimits.steps {
             try checkpoint(run)
             run.step = step
@@ -277,7 +277,8 @@ extension HandsEngine {
             if desktop.user.acts == run.acts, circles.add(did.map(\.line).joined(separator: "|") + "\n" + saw) {
                 return ended(run, .stopped, tr("I was going in circles, so I stopped.", "Я ходил по кругу, поэтому остановился."))
             }
-            try await pause(pauses.settle)
+            // What came of it may still be on its way, a menu under the pointer too: not after a wait, nor where he has only looked.
+            if !(did.last { !$0.isStill || $0.isWait }?.isWait ?? true) { try await pause(pauses.settle) }
         }
         return ended(run, .stopped, tr("I stopped after \(HandsLimits.steps) steps.", "Я остановился после \(HandsLimits.steps) шагов."))
     }
@@ -365,4 +366,12 @@ struct Did {
     var endsStep = false
     /// They said no to the gate's; and what else went wrong.
     var declined = false, error: HandsError?
+    /// It has moved nothing on the screen, and brings nothing up there.
+    var isStill: Bool {
+        switch action {
+        case .plan, .screenshot, .zoom, .wait: !failed
+        default: false
+        }
+    }
+    var isWait: Bool { if case .wait = action { !failed } else { false } }
 }
