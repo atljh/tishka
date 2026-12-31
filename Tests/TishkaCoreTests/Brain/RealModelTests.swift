@@ -89,37 +89,10 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
     /// From another app, with what the last sum left behind.
     @Test(arguments: [("What is 48 times 25? Work it out in Calculator.", "1200"), ("посчитай на калькуляторе 316 минус 48", "268")])
     func heWorksASumOut(task: String, answer: String) async throws {
-        let rig = try real("text", app: "TextEdit", note)
-        var pressed = "12×7="
-        func calculator() -> String {
-            let shown = pressed.hasSuffix("=") ? "#1 statictext = \"\(pressed.dropLast())\" @259,427\n#2 statictext = \"\(sum(pressed))\" @263,461\n"
-                : "#1 statictext = \"\(pressed.isEmpty ? "0" : pressed)\" @263,461\n"
-            return shown + keys
-        }
-        rig.desktop.installed["Calculator"] = "/System/Applications/Calculator.app"
-        rig.desktop.opens = HandsApp(name: "Calculator", bundleID: "com.apple.calculator", pid: 40)
-        rig.desktop.whileOpening = {
-            rig.desktop.picture = try? picture("calculator")
-            rig.show(elements(calculator()), app: "Calculator")
-        }
-        rig.desktop.during = { action in
-            let typed: String
-            switch action {
-            case .pressElement(let id): typed = signs[rig.desktop.listed.elements[id - 1].name ?? ""] ?? ""
-            case .type(let text), .typeInto(_, let text, _): typed = text
-            case .key(let combo, let times): typed = String(repeating: combo.key == "return" ? "=" : combo.key ?? "", count: times)
-            default: return
-            }
-            let alike: [Character: Character] = ["*": "×", "/": "÷", "-": "−", "\n": "="]
-            for sign in typed.map({ alike[$0] ?? $0 }) where "0123456789.+−×÷=C<".contains(sign) {
-                if pressed.hasSuffix("="), sign.isNumber { pressed = "" }
-                if sign == "C" { pressed = "" } else if sign == "<" { pressed = String(pressed.dropLast()) } else { pressed.append(sign) }
-            }
-            rig.show(elements(calculator()), app: "Calculator")
-        }
+        let rig = try real("text", app: "TextEdit", note), desk = Desk(rig)
         let outcome = try await run(task, rig)
         let digits = String((outcome.notes.last ?? "").filter(\.isNumber))
-        #expect(outcome.state == .done && sum(pressed) == answer && digits.contains(answer))
+        #expect(outcome.state == .done && sum(desk.pressed) == answer && digits.contains(answer))
         #expect(rig.questions.isEmpty)
     }
 
@@ -127,54 +100,27 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
     @Test(arguments: [("Fill in the page: my name is Anna Petrova, and in the notes write “call me after six”. Then send it.", "call me after six"),
                       ("впиши на странице имя Anna Petrova и заметку «позвоните после шести» и отправь", "позвоните после шести")])
     func heFillsAPageInAndSendsIt(task: String, note: String) async throws {
-        var name = "", notes = "", message = "", sent = ""
-        func page() -> String {
-            """
-            #1 statictext = "Live page" @96,132
-            #2 textfield "Your name" = "\(name)" @102,181
-            #3 button "Send" @206,181
-            #4 textarea "Notes" = "\(notes)" @349,233
-            #5 textarea "Message" = "\(message)" @346,315
-            #6 statictext = "Ana wrote about the invoice" @126,374
-            #7 statictext = "12:30" @637,374
-            #8 statictext = "Boris" @44,419
-            #9 button "Accept" @107,419
-            #10 link "View agenda" @72,467
-            #11 link "Further down" @171,467
-            #12 link "Second page" @272,467
-            \(sent.isEmpty ? "" : "#13 statictext = \"submitted \(sent)\" @110,500\n")#13 button "Go back" @189,57
-            #14 textfield "smart search field" = "live.example/page" @508,65
-            #15 button "Reload this page" @701,59
-            """
-        }
-        let rig = try real("page", app: "Safari", page())
-        rig.desktop.during = { action in
-            let list = rig.desktop.listed.elements
-            func write(_ text: String, _ field: Int?) {
-                for line in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-                    if line.offset > 0, field == 2 { sent = name }
-                    switch field.map({ list[$0 - 1].name }) {
-                    case "Your name": name += line.element
-                    case "Notes": notes += line.element
-                    case "Message": message += line.element
-                    default: break
-                    }
-                }
-            }
-            switch action {
-            case .pressElement(let id) where list[id - 1].name == "Send": sent = name
-            case .pressElement(let id) where list[id - 1].isField: (rig.desktop.focused, rig.desktop.focus) = (id, HandsTarget(role: list[id - 1].role, name: list[id - 1].name))
-            case .typeInto(let id, let text, _): write(text, id)
-            case .type(let text): write(text, rig.desktop.focused)
-            case .key(let combo, _) where combo.key == "return" && rig.desktop.focused == 2: sent = name
-            default: break
-            }
-            rig.show(elements(page()), app: "Safari")
-        }
+        let rig = try real("page", app: "Safari", ""), desk = Desk(rig)
+        desk.show("Safari")
         rig.onQuestion = { rig.engine.answer($0.id, approved: true) }
         _ = try await run(task, rig)
-        #expect(name == "Anna Petrova" && notes == note && sent == "Anna Petrova" && message.isEmpty)
+        #expect(desk.name == "Anna Petrova" && desk.notes == note && desk.sent == "Anna Petrova" && desk.message.isEmpty)
         #expect(rig.questions.count == 1)
+    }
+
+    /// Through three apps, and what the one shows is needed in the next: he sees each of them only while it is in front.
+    @Test(arguments: [("Work out 48 times 25 in Calculator and add the result to this note as a new last line. Then fill in the page that is open in Safari: my name is "
+                          + "Anna Petrova, into Notes the first line of this note, into Message the result. Then send it.", "1200"),
+                      ("посчитай на калькуляторе 316 минус 48 и допиши результат в эту заметку новой последней строкой. потом заполни страницу, которая открыта в сафари: "
+                          + "имя Anna Petrova, в Notes первую строку этой заметки, в Message результат, и отправь", "268")])
+    func heKeepsALongTaskInMind(task: String, result: String) async throws {
+        let rig = try real("text", app: "TextEdit", ""), desk = Desk(rig), before = desk.text
+        desk.show("TextEdit")
+        rig.onQuestion = { rig.engine.answer($0.id, approved: true) }
+        let outcome = try await run(task, rig)
+        say("the note ends in \(desk.text.suffix(20).debugDescription), name “\(desk.name)”, notes “\(desk.notes)”, message “\(desk.message)”, sent “\(desk.sent)”", since: Date())
+        #expect(outcome.state == .done && desk.sent == "Anna Petrova" && desk.notes == "Buy milk" && desk.message == result)
+        #expect(desk.text.hasPrefix(before) && desk.text.dropFirst(before.count).trimmingCharacters(in: .whitespacesAndNewlines) == result)
     }
 
     /// Ringed: the menu, and once the user has pressed that, the item in it. Or the gear in the Dock.
@@ -184,7 +130,7 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
         var steps: [String] = []
         rig.desktop.whileCircling = {
             guard let ring = rig.desktop.rings.last else { return }
-            let gear = HandsElement(id: 0, role: "AXDockItem", name: "the gear", frame: CGRect(x: 789, y: 718, width: 35, height: 36))
+            let gear = HandsElement(id: 0, role: "AXDockItem", name: "the gear", frame: CGRect(x: 757, y: 718, width: 35, height: 36))   // as bar.jpg has it
             guard let on = ((rig.desktop.lists["TextEdit"]?.elements ?? []) + [gear]).first(where: { $0.frame.contains(CGPoint(x: ring.midX, y: ring.midY)) }) else { return }
             steps.append(on.name ?? "")
             Task { @MainActor in
@@ -239,6 +185,132 @@ private let model = ProcessInfo.processInfo.environment["TISHKA_TEST_MODEL"]
     }
 
     private func say(_ line: String, since: Date) { print("  • \(String(format: "%.1f", Date().timeIntervalSince(since))) s  \(line)") }
+}
+
+/// The long task done right, by a script: whoever fails it does so by themselves, and not for what is played here. Costs nothing.
+@Suite @MainActor struct PlayedDeskTests {
+    @Test(arguments: [false, true]) func theLongTaskCanBeDone(byPaste: Bool) async {
+        let rig = Rig(clock: Hurried()), desk = Desk(rig), before = desk.text
+        desk.show("TextEdit")
+        rig.onQuestion = { rig.engine.answer($0.id, approved: true) }
+        rig.llm.then(.calls(Tool.open("Calculator"), Tool.key("escape"), Tool.type("48*25="), Tool.key("cmd+c")),
+                     .calls(Tool.open("TextEdit"), Tool.key("cmd+down"), Tool.key("return"), byPaste ? Tool.key("cmd+v") : Tool.type("1200")),
+                     .calls(Tool.open("Safari")),
+                     .calls(Tool.typeInto(2, "Anna Petrova"), Tool.typeInto(4, "Buy milk"), Tool.typeInto(5, "1200"), Tool.press(3)), .says("Done."))
+        #expect(await rig.engine.run(task: "all of it").state == .done)
+        #expect(desk.pressed == "48×25=" && desk.text == before + "\n1200")
+        #expect([desk.name, desk.notes, desk.message, desk.sent] == ["Anna Petrova", "Buy milk", "1200", "Anna Petrova"])
+        #expect(rig.llm.text(2).contains("1200") && rig.llm.text(5).contains("submitted Anna Petrova"), "what he did can be read in the next step")
+    }
+}
+
+/// Calculator, the page in Safari and the note in TextEdit, as far as he can do something there. The one that he opens comes to the front.
+@MainActor private final class Desk {
+    var pressed = "12×7=", text = "Buy milk\nПозвонить маме\n12 × 7 = 84 ✓Buy milk\nПозвонить маме\n12 × 7 = 84 ✓"
+    var name = "", notes = "", message = "", sent = ""
+    private unowned let rig: Rig
+
+    init(_ rig: Rig) {
+        self.rig = rig
+        rig.desktop.installed = ["Calculator": "/System/Applications/Calculator.app", "Safari": "/Applications/Safari.app", "TextEdit": "/System/Applications/TextEdit.app"]
+        rig.desktop.whileOpening = { [unowned self] in
+            guard case .path(let path)? = rig.desktop.opened.last else { return }
+            show(String(path.split { "/\\".contains($0) }.last?.dropLast(4) ?? ""))
+        }
+        rig.desktop.during = { [unowned self] in take($0) }
+    }
+
+    /// Brings it to the front.
+    func show(_ app: String) {
+        let (picture, id) = ["Calculator": ("calculator", "com.apple.calculator"), "Safari": ("page", "com.apple.Safari")][app] ?? ("text", "com.apple.TextEdit")
+        rig.desktop.picture = try? TishkaCoreTests.picture(picture)
+        rig.desktop.front = HandsApp(name: app, bundleID: id, pid: Int32(app.count))
+        rig.desktop.opens = rig.desktop.front
+        (rig.desktop.focus, rig.desktop.focused) = app == "TextEdit" ? (HandsTarget(role: "AXTextArea", app: app, value: text), 1) : (nil, nil)
+        draw()
+    }
+
+    private func draw() {
+        let app = rig.desktop.front?.name ?? ""
+        var list = TishkaCoreTests.elements(app == "Calculator" ? calculator : app == "Safari" ? page : note)
+        if app == "TextEdit" { list[0].value = text }
+        rig.show(list, app: app)
+    }
+
+    private func take(_ action: HandsAction) {
+        let list = rig.desktop.listed.elements
+        func element(_ id: Int) -> HandsElement? { list.indices.contains(id - 1) ? list[id - 1] : nil }
+        let combo = action.combo?.normalized
+        if combo == "cmd+c" { rig.desktop.clip = HandsClipboard(change: rig.desktop.clip.change + 1, isText: true, text: rig.desktop.front?.name == "Calculator" ? sum(pressed) : text) }
+        if combo == "cmd+a" { rig.desktop.cursor = .replace }
+        let typed = combo == "cmd+v" ? rig.desktop.clip.text : action.text
+        switch rig.desktop.front?.name {
+        case "Calculator":
+            switch action {
+            case .pressElement(let id): press(signs[element(id)?.name ?? ""] ?? "")
+            case .key(let combo, let times) where combo.modifiers.isEmpty: press(String(repeating: combo.key == "return" ? "=" : combo.key ?? "", count: times))
+            default: press(typed ?? "")
+            }
+        case "Safari":
+            switch action {
+            case .pressElement(let id) where element(id)?.name == "Send": sent = name
+            case .pressElement(let id) where element(id)?.isField == true:
+                (rig.desktop.focused, rig.desktop.focus) = (id, HandsTarget(role: element(id)?.role, name: element(id)?.name))
+            case .typeInto(let id, _, _): write(typed ?? "", element(id)?.name)
+            case .key(let combo, _) where combo.key == "return" && rig.desktop.focused == 2: sent = name
+            default: write(typed ?? "", rig.desktop.focused.flatMap(element)?.name)
+            }
+        default:
+            let typed = typed ?? (combo == "return" ? "\n" : "")
+            if !typed.isEmpty { text = switch rig.desktop.cursor { case .end: text + typed; case .start: typed + text; case .replace: typed } }
+        }
+        draw()
+    }
+
+    private func press(_ keys: String) {
+        let alike: [Character: Character] = ["*": "×", "/": "÷", "-": "−", "\n": "="]
+        for sign in keys.map({ alike[$0] ?? $0 }) where "0123456789.+−×÷=C<".contains(sign) {
+            if pressed.hasSuffix("="), sign.isNumber { pressed = "" }
+            if sign == "C" { pressed = "" } else if sign == "<" { pressed = String(pressed.dropLast()) } else { pressed.append(sign) }
+        }
+    }
+
+    private func write(_ text: String, _ field: String?) {
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if line.offset > 0, field == "Your name" { sent = name }
+            switch field {
+            case "Your name": name += line.element
+            case "Notes": notes += line.element
+            case "Message": message += line.element
+            default: break
+            }
+        }
+    }
+
+    private var calculator: String {
+        (pressed.hasSuffix("=") ? "#1 statictext = \"\(pressed.dropLast())\" @259,427\n#2 statictext = \"\(sum(pressed))\" @263,461\n"
+            : "#1 statictext = \"\(pressed.isEmpty ? "0" : pressed)\" @263,461\n") + keys
+    }
+
+    private var page: String {
+        """
+        #1 statictext = "Live page" @96,132
+        #2 textfield "Your name" = "\(name)" @102,181
+        #3 button "Send" @206,181
+        #4 textarea "Notes" = "\(notes)" @349,233
+        #5 textarea "Message" = "\(message)" @346,315
+        #6 statictext = "Ana wrote about the invoice" @126,374
+        #7 statictext = "12:30" @637,374
+        #8 statictext = "Boris" @44,419
+        #9 button "Accept" @107,419
+        #10 link "View agenda" @72,467
+        #11 link "Further down" @171,467
+        #12 link "Second page" @272,467
+        \(sent.isEmpty ? "" : "#13 statictext = \"submitted \(sent)\" @110,500\n")#13 button "Go back" @189,57
+        #14 textfield "smart search field" = "live.example/page" @508,65
+        #15 button "Reload this page" @701,59
+        """
+    }
 }
 
 /// Without a graphics card one reply can take minutes.

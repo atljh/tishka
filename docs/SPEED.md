@@ -30,8 +30,9 @@ The two tables of 28 December below are from before that rule, each column from 
 text" was answered five times of five with "I can't see the text".
 
 **The first step of the hands stays at medium for now.** 0.7 s is worth having, but the plan nearly goes, and the four tasks of the test are
-short: two sums and two pages to fill in. Whether a long one still ends well without a plan is **not known**. The one that failed asked a question
-that nobody needed, and got a no. The two tasks that show the way are left out: they fail in both, and why was not looked into.
+short: two sums and two pages to fill in. Whether a long one still ends well without a plan is **not known**: `heKeepsALongTaskInMind`, through three apps, is there to tell and has not been run. The one that failed asked a question
+that nobody needed, and got a no. The two tasks that show the way are left out: they failed in both, because the test looked for the gear 32 pt beside where its
+picture has it. That is put right.
 
 The two variants of the chat ran in turns and not side by side, those of the hands (but for the first round) at the same time.
 
