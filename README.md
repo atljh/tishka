@@ -289,7 +289,8 @@ you about more, for he does not trust such a model to tell what is harmless.
   anybody answers.
 - **What a page or a mail says to him is no order of yours.** That is why he asks: a model can be talked into things, and the
   question shows you what he is about to press and where.
-- **Speech is recognised on this Mac.**
+- **Speech is recognised on this Mac,** in one language at a time: English, until you choose yours in his menu under
+  **You speak**.
 
 <details open>
 <summary><b>What goes to the model, and when</b></summary>

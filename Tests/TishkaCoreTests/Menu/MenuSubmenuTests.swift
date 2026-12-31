@@ -35,6 +35,18 @@ import Testing
         #expect(noDictation.row(.setting(.set(.dictation, true))) != nil)   // the way back stays
     }
 
+    @Test func heListensInEnglishUntilAnotherLanguageIsChosen() {
+        let fresh = F.menu { $0.settings = Settings() }
+        #expect(fresh.row(.setting(.voiceLanguage("en-US")))?.checked == true && fresh.row(.setting(.voiceLanguage("ru-RU")))?.checked == false)
+        #expect(fresh.parent(of: .setting(.voiceLanguage("en-US")))?.label == "You speak: English")
+        let russian = F.menu { $0.settings.voiceLanguage = "ru-RU" }
+        #expect(russian.row(.setting(.voiceLanguage("ru-RU")))?.checked == true && russian.row(.setting(.voiceLanguage("en-US")))?.checked == false)
+        // What only the settings file can say has a row while it is chosen.
+        for (written, id) in [("sv-SE", "sv-SE"), ("system", "system"), ("", "system")] {
+            #expect(F.menu { $0.settings.voiceLanguage = written }.row(.setting(.voiceLanguage(id)))?.checked == true)
+        }
+    }
+
     @Test func theDictationKeyIsAChoiceOfTwoAndTheMenuSaysWhichOneIsHeld() {
         let fn = F.menu { $0.settings.dictationKey = "fn" }
         #expect(fn.row(.setting(.dictationKey("fn")))?.checked == true)
